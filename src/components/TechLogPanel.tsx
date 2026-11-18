@@ -493,6 +493,11 @@ export function TechLogPanel({
                   {x.melId && <span className="ml-1.5 font-mono text-[10px] text-sf-muted">MEL {x.melId}</span>}
                 </div>
                 {x.detail && <div className="mt-0.5 text-[11px] text-sf-muted">{x.detail}</div>}
+                {data.source === "simfleet" && x.failure && (
+                  <div className="mt-0.5 text-[11px] text-amber-300/90">
+                    {t("techlog.defects.in_aircraft", { name: x.failure })}
+                  </div>
+                )}
                 {x.report && (
                   <div className="mt-0.5 text-[11px] text-sf-text/90">{t("techlog.defects.report", { text: x.report })}</div>
                 )}

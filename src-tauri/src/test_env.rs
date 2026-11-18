@@ -94,6 +94,43 @@ pub fn real_sim() -> bool {
     std::env::var_os("SIMFLEET_REAL_SIM").is_some()
 }
 
+/// (14/11) `SIMFLEET_FENIX_GATEWAY`: pasarela de un Fenix de mentira
+/// (`http://127.0.0.1:<puerto>/fenix`) para probar los fallos en el avión sin
+/// el simulador. Sólo en pruebas.
+pub fn fenix_gateway() -> Option<String> {
+    if !is_active() {
+        return None;
+    }
+    std::env::var("SIMFLEET_FENIX_GATEWAY").ok().filter(|v| !v.trim().is_empty())
+}
+
+/// (14/11) `SIMFLEET_FAKE_AIRCRAFT`: "título|matrícula" de un avión que se da
+/// por cargado sin simulador (p. ej. `FenixA320 IAE WF|N657JB`). Sólo en pruebas.
+pub fn fake_aircraft() -> Option<(String, String)> {
+    if !is_active() {
+        return None;
+    }
+    let v = std::env::var("SIMFLEET_FAKE_AIRCRAFT").ok()?;
+    let (title, reg) = v.split_once('|')?;
+    Some((title.trim().to_string(), reg.trim().to_string()))
+}
+
+/// (16/11) `SIMFLEET_ADRENALIN_ROOT`: carpeta con copias de los archivos de
+/// Adrenalin (`gmdb.blb`, `GExDb.blb`, `RGStats.db`, `User.blb`) para probar
+/// su arreglo sin tocar los reales. Sólo en pruebas.
+pub fn adrenalin_root() -> Option<PathBuf> {
+    if !is_active() {
+        return None;
+    }
+    std::env::var_os("SIMFLEET_ADRENALIN_ROOT").filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// (16/11) `SIMFLEET_ADRENALIN_REAL`: deja corregir Adrenalin de verdad en
+/// pruebas (sin ella, en pruebas sólo se revisa).
+pub fn adrenalin_real() -> bool {
+    std::env::var_os("SIMFLEET_ADRENALIN_REAL").is_some()
+}
+
 /// `true` si el watcher de SimConnect debe arrancar. En pruebas está
 /// ENCENDIDO por defecto (pedido del usuario); se apaga con
 /// `SIMFLEET_DISABLE_WATCHER=1`. La instancia principal siempre lo arranca.

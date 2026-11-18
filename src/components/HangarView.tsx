@@ -55,9 +55,8 @@ import type {
 } from "../lib/types";
 import { deriveTelemetry, type FlightTelemetry } from "../lib/flightTelemetry";
 import worldLand from "../lib/worldLand.json";
-import { convertFileSrc } from "@tauri-apps/api/core";
-import { api, isTauri } from "../lib/tauri";
-import { t } from "../lib/i18n";
+import { api } from "../lib/tauri";
+import { getActiveLocale, t } from "../lib/i18n";
 import { TechLogBadge, TechLogSummaryCard, useTechLogAircraft } from "./TechLogPanel";
 import { TechLogTabs } from "./TechLogTabs";
 import { useChartInk } from "./TechLogFlights";
@@ -65,6 +64,7 @@ import { normalizeTechLogReg, useTechLogStore } from "../stores/useTechLogStore"
 import { isRefundComponent, maintComponentLabel } from "../lib/maintLabels";
 import { useAppStore, type HangarFocusTarget } from "../stores/useAppStore";
 import { AirlineLogo } from "./AirlineLogo";
+import { ClipPlayerModal } from "./ClipPlayerModal";
 import { cleanAtcType } from "../lib/aircraft";
 import { airportRegion } from "../lib/oaciRegion";
 import { resolveIata } from "../lib/airlineCodes";
@@ -104,15 +104,31 @@ function clipMatchesAircraft(c: LandingClip, ac: HangarAircraft): boolean {
   return false;
 }
 
-/** (v6.1 #28) URL reproducible del clip local para la miniatura `<video>`.
- *  Usa el protocolo asset de Tauri; en demo (web) no aplica. */
-function clipSrc(path: string): string | null {
-  if (!isTauri) return null;
-  try {
-    return convertFileSrc(path);
-  } catch {
-    return null;
-  }
+/** (16/11) Miniaturas de los clips (la imagen que da Windows), una vez por sesión. */
+const thumbCache = new Map<string, string | null>();
+
+function useClipThumb(id: string): string | null | undefined {
+  const [thumb, setThumb] = useState<string | null | undefined>(() => thumbCache.get(id));
+  useEffect(() => {
+    if (thumbCache.has(id)) {
+      setThumb(thumbCache.get(id));
+      return;
+    }
+    let alive = true;
+    api
+      .landingClipThumbnail(id)
+      .then((url) => {
+        thumbCache.set(id, url);
+        if (alive) setThumb(url);
+      })
+      .catch(() => {
+        if (alive) setThumb(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  return thumb;
 }
 
 export function HangarView() {
@@ -2160,13 +2176,9 @@ function ClipCard({ clip, onReload }: { clip: LandingClip; onReload: () => void 
   const grade = clip.grade ?? "";
   const color = GRADE_COLOR[grade] ?? "#38bdf8";
 
-  const play = () => {
-    api
-      .openLocalPath(clip.path)
-      .catch((e) =>
-        push({ kind: "error", title: t("hangar.clip.play_error"), message: String(e) }),
-      );
-  };
+  // (16/11) Se ve dentro de SimFleet; el reproductor ofrece abrirlo en el de Windows.
+  const [playing, setPlaying] = useState(false);
+  const play = () => setPlaying(true);
   const toggleFav = async () => {
     try {
       await api.setLandingFavorite(clip.id, !clip.favorite);
@@ -2184,27 +2196,28 @@ function ClipCard({ clip, onReload }: { clip: LandingClip; onReload: () => void 
     }
   };
 
-  const src = clipSrc(clip.path);
+  const thumb = useClipThumb(clip.id);
+  const where = [clip.airportIcao, clip.airportName].filter(Boolean).join(" · ");
   return (
     <div className="group w-full overflow-hidden rounded-xl border border-sf-border bg-sf-bg/40">
+      {playing && (
+        <ClipPlayerModal
+          clip={clip}
+          title={`${where || t("hangar.clip.test")} · ${fmtDate(clip.recordedAt)}`}
+          onClose={() => setPlaying(false)}
+        />
+      )}
       <button
         onClick={play}
         className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-gradient-to-br from-sf-raised via-sf-surface to-sf-bg"
       >
-        {/* (v6.1 #28) Miniatura REAL: el <video> con preload=metadata pinta
-            el primer frame del clip (como el explorador de Windows). Sin
-            asset/src cae al ICAO. */}
-        {src ? (
-          <video
-            src={src}
-            muted
-            playsInline
-            preload="metadata"
-            className="absolute inset-0 h-full w-full object-cover"
-          />
+        {/* (16/11) Miniatura: la imagen que da Windows (el <video> no pintaba
+            ningún fotograma). Mientras llega, o sin ella, el ICAO. */}
+        {thumb ? (
+          <img src={thumb} alt="" className="absolute inset-0 h-full w-full object-cover" />
         ) : (
           <span className="font-mono text-2xl font-bold text-sf-text">
-            {clip.airportIcao ?? "✈"}
+            {thumb === undefined ? <Loader2 className="h-5 w-5 animate-spin text-sf-muted" /> : clip.airportIcao ?? "✈"}
           </span>
         )}
         <span className="absolute inset-0 flex items-center justify-center bg-slate-950/0 transition-colors group-hover:bg-sf-bg/40">
@@ -2307,7 +2320,8 @@ function fmtDate(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString(undefined, {
+  // (16/11) En el idioma de la app, no en el de Windows («16 nov 2026», no «Nov 16, 2026»).
+  return d.toLocaleDateString(getActiveLocale() === "es" ? "es-ES" : "en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",

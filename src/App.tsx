@@ -54,6 +54,7 @@ import {
 import { DownloadRecoveryModal } from "./components/DownloadRecoveryModal";
 import { SimBriefConfirmModal } from "./components/SimBriefConfirmModal";
 import { IncompleteFlightModal } from "./components/IncompleteFlightModal";
+import { PmdgEulaModal } from "./components/PmdgEulaModal";
 import { ReplayBanner } from "./components/ReplayBanner";
 import { GsxSearchSummary } from "./components/GsxSearchSummary";
 import { SettingsView } from "./components/SettingsModal";
@@ -1237,6 +1238,8 @@ export default function App() {
       <DownloadRecoveryModal />
       <SimBriefConfirmModal />
       <IncompleteFlightModal />
+      {/* (16/11) EULA de PMDG antes de usar su SDK (fallos del Tech Log). */}
+      <PmdgEulaModal />
       <ReplayBanner />
       {/* (v5.1.0) Elección de versión de MSFS al primer arranque. */}
       {settingsLoaded && simVersion === "" && <SimVersionModal />}

@@ -144,7 +144,11 @@ windows-core = "=0.61.2"
 # (02/11) + Win32_UI_Shell / Win32_System_Threading: secuencia de arranque
 # (ShellExecuteExW para abrir minimizado o como administrador, y el PID de lo
 # que abre para cerrarlo al salir del simulador).
-windows = { version = "=0.61.3", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_Storage_FileSystem", "Foundation", "Security_Credentials", "Security_Credentials_UI", "Win32_System_WinRT", "Win32_Security", "Win32_System_Registry", "Media_MediaProperties", "Media_Transcoding", "Storage", "Storage_FileProperties", "Storage_Streams", "Win32_UI_Shell", "Win32_System_Threading"] }
+windows = { version = "=0.61.3", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_Storage_FileSystem", "Foundation", "Security_Credentials", "Security_Credentials_UI", "Win32_System_WinRT", "Win32_Security", "Win32_System_Registry", "Media_MediaProperties", "Media_Transcoding", "Storage", "Storage_FileProperties", "Storage_Streams", "Win32_UI_Shell", "Win32_System_Threading", "Graphics_Imaging", "Win32_System_Wmi", "Win32_System_Variant", "Win32_System_Ole", "Win32_UI_Shell_PropertiesSystem"] }
+# (16/11) + Wmi/Variant/Ole: la gráfica y su driver (Win32_VideoController) y
+# PropertiesSystem: el nombre de cada micrófono, para el arreglo de Adrenalin
+# (`adrenalin/system.rs`).
+# (16/11) + Graphics_Imaging: la miniatura de cada clip, a JPEG (`clip_thumb.rs`).
 # (8.4.0) Media_*/Storage_*: recorte del clip de aterrizaje con el
 # MediaTranscoder de Windows (ver `clip_trim.rs`) — sin crates nuevos.
 # (v6.2.17) Motor de grabación de "Best Landings": Windows Graphics Capture +

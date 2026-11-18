@@ -1111,6 +1111,7 @@ mod windows_simconnect {
 
     fn mark_disconnected(app: &AppHandle, state: &SharedState) {
         crate::cockpit_std::disconnected();
+        crate::mx::failures::disconnected();
         crate::launch_flow::sim_disconnected();
         // Spinlock breve sobre el lock async — el thread blocking
         // no puede await, así que `try_lock` en un loop corto. Si
@@ -2744,6 +2745,8 @@ mod windows_simconnect {
                         // Crew VS — la ficha usa esto, no el OFP de SimBrief.
                         // (02/11) Cockpit propio: qué avión está cargado.
                         crate::cockpit_std::set_aircraft(registration.clone());
+                        // (14/11) Fallos del Tech Log propio en el avión cargado.
+                        crate::mx::failures::aircraft_seen(title.as_deref(), registration.as_deref());
                         if let Ok(mut guard) = state.try_lock() {
                             guard.status.aircraft_registration = registration.clone();
                             guard.status.aircraft_airline = airline.clone();

@@ -3,14 +3,22 @@
 //! Sustituye el sistema anterior de daños/desgaste para todos los aviones que
 //! NO tienen Fenix/PMDG TechLog (iFly 737 MAX, PMDG 777, iniBuilds A350/A310,
 //! FlyByWire A32NX y cualquier otro con un catálogo genérico). Mismo modelo
-//! que TechLog (piezas con vida, MEL, checks, GO/NO-GO), "solo registro": no
-//! activa fallos en el avión.
+//! que TechLog (piezas con vida, MEL, checks, GO/NO-GO). Es "solo registro"
+//! salvo en el Fenix A320 sin TechLog instalado, donde las piezas falladas
+//! ponen su fallo en el avión (`failures`).
 //!
 //!   · `catalog`  — catálogos por familia y detección de perfil.
 //!   · `recorder` — registrador en vuelo (lo alimenta el watcher).
 //!   · `store`    — reglas al cerrar el vuelo, vistas y acciones.
+//!   · `failures` — fallos en el avión según el estado de sus piezas.
 
 pub mod catalog;
+pub mod failures;
+// (16/11) Fallos en vuelo: evaluación de las piezas mientras el vuelo está abierto.
+pub mod live;
+pub mod pmdg;
+// (16/11) EULA de PMDG y `EnableCDUBroadcast` en las opciones del avión.
+pub mod pmdg_setup;
 // (02/11) Etapa 5b: Vuelos, Cabina y Cockpit del Tech Log propio.
 pub mod pages;
 pub mod recorder;
@@ -49,6 +57,7 @@ pub fn spawn_nightly(app: AppHandle, pool: SqlitePool) {
                         .await;
                         if n > 0 {
                             let _ = app.emit("mx://changed", 0);
+                            failures::changed();
                         }
                     }
                     Err(e) => tracing::warn!(target: "mx", "mantenimiento nocturno: {e}"),
@@ -61,12 +70,15 @@ pub fn spawn_nightly(app: AppHandle, pool: SqlitePool) {
 
 /// El watcher cerró el vuelo: aplica su registro al Tech Log.
 pub async fn flight_closed(pool: &SqlitePool, app: &AppHandle, flight_id: i64, landing_fpm: Option<i64>) {
+    // Nunca a la vez que una evaluación en vuelo: las dos escriben las piezas.
+    let _guard = live::WRITE.lock().await;
     let Some(rec) = recorder::take(flight_id) else {
         return;
     };
     match store::commit_flight(pool, rec, landing_fpm).await {
         Ok(()) => {
             let _ = app.emit("mx://changed", flight_id);
+            failures::changed();
             // (21/10) El puntaje del FlightBook se calcula antes de que el
             // registro del Tech Log exista: se recalcula para sus reglas.
             if let Err(e) = crate::scoring::score_flight(pool, flight_id).await {

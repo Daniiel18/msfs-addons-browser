@@ -35,7 +35,7 @@ fn cut(from_s: f64, to_s: f64, total_s: f64) -> Option<(Option<f64>, Option<f64>
 }
 
 /// `StorageFile` de una ruta local (WinRT no acepta el prefijo `\\?\`).
-fn storage_file(path: &Path) -> anyhow::Result<StorageFile> {
+pub(crate) fn storage_file(path: &Path) -> anyhow::Result<StorageFile> {
     let abs = std::fs::canonicalize(path).with_context(|| format!("{}", path.display()))?;
     let s = abs.to_string_lossy();
     let plain = match s.strip_prefix(r"\\?\UNC\") {

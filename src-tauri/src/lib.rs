@@ -1,4 +1,7 @@
 pub mod achievements;
+// (16/11) Arreglo de AMD Adrenalin para MSFS (antes un script con su tarea programada).
+#[cfg(windows)]
+pub mod adrenalin;
 pub mod airac;
 pub mod aircraft_maintenance;
 pub mod airline_economy;
@@ -39,6 +42,8 @@ pub mod install;
 pub mod landing_recorder;
 // (8.4.0) Recorte del clip de aterrizaje con el transcodificador de Windows.
 pub mod clip_trim;
+// (16/11) Miniaturas de los clips de aterrizaje (la imagen que da Windows).
+pub mod clip_thumb;
 pub mod logger;
 // Puente LVar opcional vía el módulo WASM de MobiFlight (brake temps).
 // El archivo tiene `#![cfg(target_os = "windows")]`, así que en otros
@@ -58,6 +63,8 @@ pub mod runways;
 pub mod service_refunds;
 pub mod pmdg_install;
 pub mod pmdg_liveries;
+// (15/11) CDU de los PMDG por su SDK oficial. Como `mobiflight_lvars`, sólo en Windows.
+pub mod pmdg_cdu;
 pub mod scoring;
 pub mod sim;
 pub mod simbrief;
@@ -257,6 +264,10 @@ pub fn run() {
                     maint_prices::reprice_history_once(&pool).await;
                 });
             }
+            // (14/11) Sin TechLog: las piezas falladas ponen su fallo en el Fenix.
+            mx::failures::spawn(app.handle().clone(), techlog_pool.clone());
+            // (16/11) Fallos en vuelo: las piezas se evalúan mientras el vuelo está abierto.
+            mx::live::spawn(app.handle().clone(), techlog_pool.clone());
             // (19/10) Etapa 3B: mantenimiento nocturno de la aerolínea.
             mx::spawn_nightly(app.handle().clone(), techlog_pool);
             // (v7.4.2) Título de la instancia de pruebas (taskbar / Alt-Tab).
@@ -398,6 +409,19 @@ pub fn run() {
             commands::mx::mx_flight,
             commands::mx::mx_get_wear_rates,
             commands::mx::mx_set_wear_rates,
+            commands::adrenalin::adrenalin_status,
+            commands::adrenalin::adrenalin_runs,
+            commands::adrenalin::adrenalin_set_enabled,
+            commands::adrenalin::adrenalin_run_now,
+            commands::adrenalin::adrenalin_save_profile,
+            commands::adrenalin::adrenalin_remove_old_task,
+            commands::adrenalin::adrenalin_grant_permission,
+            commands::adrenalin::adrenalin_revoke_permission,
+            commands::mx::mx_failures_status,
+            commands::mx::mx_failures_set_enabled,
+            commands::mx::pmdg_cdu_probe,
+            commands::mx::pmdg_eula,
+            commands::mx::pmdg_eula_accept,
             commands::livery::save_installer_to,
             commands::livery::flightsim_check_updates,
             commands::livery::flightsim_ack_update,
@@ -516,6 +540,7 @@ pub fn run() {
             commands::recording::list_landing_clips,
             commands::recording::set_landing_favorite,
             commands::recording::delete_landing_clip,
+            commands::recording::landing_clip_thumbnail,
             commands::flight_log::list_incomplete_flights,
             commands::flight_log::keep_partial_flight,
             commands::flight_log::delete_flight_log_entry,
@@ -1013,6 +1038,10 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     // (v7) Discord Rich Presence — hilo propio, opt-in desde Ajustes. Lee el
     // estado en vivo del watcher; si Discord no está abierto no hace nada.
     discord_rpc::spawn(db.clone(), app.clone());
+
+    // (16/11) Arreglo de AMD Adrenalin: al abrir (2 min después) y cada hora.
+    #[cfg(windows)]
+    adrenalin::spawn(app.clone(), db.clone());
 
     // (v3.1.0) Auto-sync con la nube — silencioso, una vez al día.
     // Sólo dispara si:

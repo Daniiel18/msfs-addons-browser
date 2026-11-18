@@ -230,5 +230,45 @@ pub async fn delete_landing_clip(
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
     let cfg = landing_recorder::load_config(&state.db, &app_data_dir(&app)).await;
-    landing_recorder::delete_clip(&clips_index(&app, &cfg), &id).map_err(|e| e.to_string())
+    let data = clips_index(&app, &cfg);
+    #[cfg(windows)]
+    crate::clip_thumb::forget(&data.join(THUMBS_DIR), &id);
+    landing_recorder::delete_clip(&data, &id).map_err(|e| e.to_string())
+}
+
+/// Carpeta de las miniaturas de los clips, dentro de los datos de SimFleet.
+const THUMBS_DIR: &str = "clip-thumbs";
+
+/// (16/11) Miniatura de un clip (la imagen que da Windows) como `data:` URL.
+/// `None` si el clip ya no existe o Windows no da una imagen.
+#[tauri::command]
+pub async fn landing_clip_thumbnail(
+    id: String,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    let cfg = landing_recorder::load_config(&state.db, &app_data_dir(&app)).await;
+    let data = clips_index(&app, &cfg);
+    let Some(clip) = landing_recorder::load_clips(&data).into_iter().find(|c| c.id == id) else {
+        return Ok(None);
+    };
+    #[cfg(windows)]
+    {
+        let dir = data.join(THUMBS_DIR);
+        let made = tokio::task::spawn_blocking(move || crate::clip_thumb::data_url(&dir, &clip.id, std::path::Path::new(&clip.path)))
+            .await
+            .map_err(|e| e.to_string())?;
+        match made {
+            Ok(url) => Ok(Some(url)),
+            Err(e) => {
+                tracing::warn!(target: "recorder", "sin miniatura: {e:#}");
+                Ok(None)
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = clip;
+        Ok(None)
+    }
 }

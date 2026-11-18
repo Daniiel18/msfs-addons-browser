@@ -800,6 +800,7 @@
     ["Nose gear slammed down at {a}°/s", "Tren de morro golpeado contra la pista a {a}°/s"],
     ["EGT margin {a} °C.", "Margen de EGT {a} °C."],
     ["{name} failed: gave way at {m}", "{name}: falló, cedió en {m}"],
+    ["{name} gave out at {m} for {s} s and came back", "{name}: se cayó {s} s en {m} y volvió"],
     ["{name} failed: worn to limits", "{name}: falló, desgastado al límite"],
     ["{name} failed: end of its life", "{name}: falló, fin de su vida útil"],
     ["{x}: gave way at {m}.", "{x}: cedió en {m}."],

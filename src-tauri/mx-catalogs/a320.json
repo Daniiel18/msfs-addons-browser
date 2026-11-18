@@ -16,7 +16,9 @@
    "symptom": "PACK {pos} REGUL FAULT",
    "stress": "takeoff",
    "degradedMel": "21-51-02",
-   "degradedSymptom": "Pack {pos} trips at takeoff thrust and comes back"
+   "degradedSymptom": "Pack {pos} trips at takeoff thrust and comes back",
+   "failure": "F_PNEUMATIC_PACK_{pos}_REG_FAULT",
+   "pulseSec": 120
   },
   {
    "key": "PACK_HX",
@@ -31,7 +33,8 @@
    "life": 22000,
    "mel": "21-51-01",
    "symptom": "PACK {pos} OVHT",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_PNEUMATIC_PACK_{pos}_OVERHEAT"
   },
   {
    "key": "CPC",
@@ -46,7 +49,8 @@
    "life": 30000,
    "mel": "21-31-01",
    "symptom": "CAB PR SYS {pos} FAULT",
-   "stress": "climb"
+   "stress": "climb",
+   "failure": "F_PNEUMATIC_CPC_{pos}"
   },
   {
    "key": "OUTFLOW",
@@ -57,7 +61,8 @@
    "life": 40000,
    "mel": "21-31-02",
    "symptom": "Outflow valve does not move",
-   "stress": "climb"
+   "stress": "climb",
+   "failure": "F_PNEUMATIC_OUTFLOWVALVE_STUCK"
   },
   {
    "key": "VENT_BLOWER",
@@ -67,7 +72,8 @@
    "basis": "blockHours",
    "life": 25000,
    "mel": "21-26-01",
-   "symptom": "VENT BLOWER FAULT"
+   "symptom": "VENT BLOWER FAULT",
+   "failure": "F_PNEUMATIC_BLOWER"
   },
   {
    "key": "VENT_EXTRACT",
@@ -77,7 +83,8 @@
    "basis": "blockHours",
    "life": 25000,
    "mel": "21-26-02",
-   "symptom": "VENT EXTRACT FAULT"
+   "symptom": "VENT EXTRACT FAULT",
+   "failure": "F_PNEUMATIC_EXTRACT"
   },
   {
    "key": "RECIRC_FANS",
@@ -88,7 +95,8 @@
    "life": 20000,
    "mel": "21-21-01",
    "symptom": "Recirculation fans inop",
-   "stress": "climb"
+   "stress": "climb",
+   "failure": "F_PNEUMATIC_RECIRC_FANS"
   },
   {
    "key": "LAV_GAL_FAN",
@@ -98,7 +106,8 @@
    "basis": "blockHours",
    "life": 15000,
    "mel": "21-23-01",
-   "symptom": "L+G VENT FAULT"
+   "symptom": "L+G VENT FAULT",
+   "failure": "F_PNEUMATIC_LAV_GAL_FAN"
   },
   {
    "key": "HOT_AIR_VALVE",
@@ -109,7 +118,8 @@
    "life": 30000,
    "mel": "21-63-01",
    "symptom": "HOT AIR FAULT",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_PNEUMATIC_HOT_AIR_VALVE"
   },
   {
    "key": "TRIM_AIR",
@@ -120,7 +130,8 @@
    "life": 35000,
    "mel": "21-63-02",
    "symptom": "Zone temperature not controlled",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_PNEUMATIC_TRIM_AIR"
   },
   {
    "key": "CARGO_HOT_AIR",
@@ -131,7 +142,8 @@
    "life": 40000,
    "mel": "21-43-01",
    "symptom": "AFT CRG HOT AIR FAULT",
-   "stress": "climb"
+   "stress": "climb",
+   "failure": "F_PNEUMATIC_HOT_AIR_VALVE_AFT_CARGO"
   },
   {
    "key": "PACK_VALVE",
@@ -146,7 +158,8 @@
    "life": 25000,
    "mel": "21-51-01",
    "symptom": "PACK {pos} FAULT: flow control valve stuck",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_PNEUMATIC_PACK_VALVE_{pos}"
   },
   {
    "key": "RAM_AIR_VALVE",
@@ -156,7 +169,8 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "21-52-01",
-   "symptom": "Ram air valve does not move"
+   "symptom": "Ram air valve does not move",
+   "failure": "F_PNEUMATIC_RAM_AIR_VALVE"
   },
   {
    "key": "ZONE_CTL",
@@ -170,7 +184,11 @@
    "basis": "flightHours",
    "life": 45000,
    "mel": "21-61-01",
-   "symptom": "COND ZONE REGUL FAULT ({pos})"
+   "symptom": "COND ZONE REGUL FAULT ({pos})",
+   "failureByPos": {
+    "PRIM": "F_PNEUMATIC_ZONECONTROLLER_PRIM",
+    "SEC": "F_PNEUMATIC_ZONECONTROLLER_SEC"
+   }
   },
   {
    "key": "AEVC",
@@ -180,7 +198,8 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "21-26-03",
-   "symptom": "VENT AVNCS SYS FAULT"
+   "symptom": "VENT AVNCS SYS FAULT",
+   "failure": "F_PNEUMATIC_AEVC"
   },
   {
    "key": "VENT_VALVE",
@@ -194,7 +213,11 @@
    "basis": "flightHours",
    "life": 40000,
    "mel": "21-26-04",
-   "symptom": "Avionics ventilation {pos} valve fault"
+   "symptom": "Avionics ventilation {pos} valve fault",
+   "failureByPos": {
+    "INLET": "F_PNEUMATIC_VENT_INLET",
+    "EXTRACT": "F_PNEUMATIC_VENT_EXTRACT"
+   }
   },
   {
    "key": "CVC",
@@ -204,7 +227,8 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "21-28-01",
-   "symptom": "CARGO VENT FAULT"
+   "symptom": "CARGO VENT FAULT",
+   "failure": "F_PNEUMATIC_CVC"
   },
   {
    "key": "CARGO_ISOL",
@@ -220,7 +244,13 @@
    "basis": "flightHours",
    "life": 45000,
    "mel": "21-28-02",
-   "symptom": "CARGO ISOL VALVE fault ({pos})"
+   "symptom": "CARGO ISOL VALVE fault ({pos})",
+   "failureByPos": {
+    "FWD INLET": "F_PNEUMATIC_CARGO_ISOL_FWD_UP",
+    "FWD OUTLET": "F_PNEUMATIC_CARGO_ISOL_FWD_DOWN",
+    "AFT INLET": "F_PNEUMATIC_CARGO_ISOL_AFT_UP",
+    "AFT OUTLET": "F_PNEUMATIC_CARGO_ISOL_AFT_DOWN"
+   }
   },
   {
    "key": "AP",
@@ -234,7 +264,8 @@
    "basis": "flightHours",
    "life": 40000,
    "mel": "22-11-01",
-   "symptom": "AP {pos} will not engage"
+   "symptom": "AP {pos} will not engage",
+   "failure": "F_AUTOFLIGHT_AP{pos}"
   },
   {
    "key": "ATHR",
@@ -248,7 +279,8 @@
    "basis": "flightHours",
    "life": 45000,
    "mel": "22-31-01",
-   "symptom": "A/THR {pos} fault"
+   "symptom": "A/THR {pos} fault",
+   "failure": "F_AUTOFLIGHT_ATHR{pos}"
   },
   {
    "key": "FCU",
@@ -262,7 +294,8 @@
    "basis": "flightHours",
    "life": 45000,
    "mel": "22-81-01",
-   "symptom": "FCU {pos} FAULT"
+   "symptom": "FCU {pos} FAULT",
+   "failure": "F_FCU_{pos}"
   },
   {
    "key": "FMGC",
@@ -276,7 +309,8 @@
    "basis": "flightHours",
    "life": 30000,
    "mel": "22-70-01",
-   "symptom": "FMGC {pos} FAULT"
+   "symptom": "FMGC {pos} FAULT",
+   "failure": "F_FMGC_{pos}"
   },
   {
    "key": "MCDU",
@@ -294,7 +328,11 @@
    "stress": "start",
    "degradedMel": "22-82-02",
    "degradedSymptom": "MCDU {pos} blanks, recovers after a reset",
-   "recurring": true
+   "recurring": true,
+   "failure": "F_MCDU_{pos}",
+   "degraded": [
+    "F_MCDU_{pos}_RECOVERABLE"
+   ]
   },
   {
    "key": "FAC",
@@ -312,7 +350,11 @@
    "stress": "start",
    "degradedMel": "22-60-05",
    "degradedSymptom": "FAC {pos} FAULT, recovers after a reset",
-   "recurring": true
+   "recurring": true,
+   "failure": "F_OH_FLT_CTL_FAC_{pos}",
+   "degraded": [
+    "F_OH_FLT_CTL_FAC_RECOVERABLE_{pos}"
+   ]
   },
   {
    "key": "YAW_DAMPER",
@@ -326,7 +368,8 @@
    "basis": "flightHours",
    "life": 45000,
    "mel": "22-60-02",
-   "symptom": "YAW DAMPER {pos} FAULT"
+   "symptom": "YAW DAMPER {pos} FAULT",
+   "failure": "F_FC_YAW_DAMPER_{pos}"
   },
   {
    "key": "RUDDER_TRIM",
@@ -340,7 +383,8 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "22-60-03",
-   "symptom": "RUD TRIM {pos} FAULT"
+   "symptom": "RUD TRIM {pos} FAULT",
+   "failure": "F_FC_RUDDERTRIM_{pos}"
   },
   {
    "key": "RTL",
@@ -354,7 +398,11 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "22-60-04",
-   "symptom": "RUD TRV LIM {pos} FAULT"
+   "symptom": "RUD TRV LIM {pos} FAULT",
+   "failureByPos": {
+    "1": "F_FC_YAW_RTL_1",
+    "2": "F_FC_YAW_RTL_2"
+   }
   },
   {
    "key": "PTT",
@@ -368,7 +416,11 @@
    "basis": "flightHours",
    "life": 30000,
    "mel": "23-51-01",
-   "symptom": "Stuck microphone"
+   "symptom": "Stuck microphone",
+   "failureByPos": {
+    "CAPT": "F_COMM_STUCK_PTT_CAPT",
+    "FO": "F_COMM_STUCK_PTT_FO"
+   }
   },
   {
    "key": "CVR",
@@ -378,7 +430,8 @@
    "basis": "flightHours",
    "life": 40000,
    "mel": "23-71-01",
-   "symptom": "RCDR CVR FAULT"
+   "symptom": "RCDR CVR FAULT",
+   "failure": "F_CVR"
   },
   {
    "key": "IDG_OIL",
@@ -393,7 +446,11 @@
    "life": 12000,
    "mel": "24-21-01",
    "symptom": "IDG {pos} OIL LO PR",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failureByPos": {
+    "1": "F_ELEC_DRIVE_OIL_LOW_PR_L",
+    "2": "F_ELEC_DRIVE_OIL_LOW_PR_R"
+   }
   },
   {
    "key": "IDG_TEMP",
@@ -408,7 +465,11 @@
    "life": 18000,
    "mel": "24-21-01",
    "symptom": "IDG {pos} OIL OVHT",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failureByPos": {
+    "1": "F_ELEC_GEN_OVERHEAT_L",
+    "2": "F_ELEC_GEN_OVERHEAT_R"
+   }
   },
   {
    "key": "GEN",
@@ -425,7 +486,12 @@
    "symptom": "GEN {pos} FAULT",
    "stress": "takeoff",
    "degradedMel": "24-21-02",
-   "degradedSymptom": "Generator {pos} drops off under load and comes back"
+   "degradedSymptom": "Generator {pos} drops off under load and comes back",
+   "failureByPos": {
+    "1": "F_ELEC_DRIVE_FAILURE_L",
+    "2": "F_ELEC_DRIVE_FAILURE_R"
+   },
+   "pulseSec": 60
   },
   {
    "key": "APU_GEN",
@@ -436,7 +502,8 @@
    "life": 12000,
    "mel": "24-22-01",
    "symptom": "APU GEN FAULT",
-   "stress": "apu"
+   "stress": "apu",
+   "failure": "F_ELEC_APU_GEN"
   },
   {
    "key": "TR",
@@ -450,7 +517,8 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "24-31-01",
-   "symptom": "TR {pos} FAULT"
+   "symptom": "TR {pos} FAULT",
+   "failure": "F_ELEC_TR{pos}"
   },
   {
    "key": "ESS_TR",
@@ -460,7 +528,8 @@
    "basis": "flightHours",
    "life": 60000,
    "mel": "24-31-02",
-   "symptom": "ESS TR FAULT"
+   "symptom": "ESS TR FAULT",
+   "failure": "F_ELEC_TR_ESS"
   },
   {
    "key": "STATIC_INV",
@@ -470,7 +539,8 @@
    "basis": "flightHours",
    "life": 60000,
    "mel": "24-24-01",
-   "symptom": "STAT INV FAULT"
+   "symptom": "STAT INV FAULT",
+   "failure": "F_ELEC_STATIC_INVERTER"
   },
   {
    "key": "AC_ESS_FEED",
@@ -484,7 +554,11 @@
    "basis": "flightHours",
    "life": 60000,
    "mel": "24-50-01",
-   "symptom": "AC ESS FEED {pos} contactor fault"
+   "symptom": "AC ESS FEED {pos} contactor fault",
+   "failureByPos": {
+    "NORM": "F_ELEC_AC_ESS_FEED_1",
+    "ALTN": "F_ELEC_AC_ESS_FEED_2"
+   }
   },
   {
    "key": "BUS",
@@ -511,7 +585,24 @@
    "basis": "flightHours",
    "life": 160000,
    "mel": "24-50-02",
-   "symptom": "{pos} BUS FAULT"
+   "symptom": "{pos} BUS FAULT",
+   "failureByPos": {
+    "AC 1": "F_ELEC_BUS_AC_1",
+    "AC 2": "F_ELEC_BUS_AC_2",
+    "AC ESS": "F_ELEC_BUS_AC_ESSENTIAL",
+    "AC ESS SHED": "F_ELEC_BUS_AC_SHED",
+    "DC 1": "F_ELEC_BUS_DC_1",
+    "DC 2": "F_ELEC_BUS_DC_2",
+    "DC ESS": "F_ELEC_BUS_DC_ESSENTIAL",
+    "DC ESS SHED": "F_ELEC_BUS_DC_SHED",
+    "DC BAT": "F_ELEC_BUS_BAT",
+    "HOT 1": "F_ELEC_BUS_HOT_1",
+    "HOT 2": "F_ELEC_BUS_HOT_2",
+    "AC 26V 1": "F_ELEC_BUS_AC26_1",
+    "AC 26V 2": "F_ELEC_BUS_AC26_2",
+    "AC 26V ESS": "F_ELEC_BUS_AC26_ESS",
+    "AC STAT INV": "F_ELEC_BUS_AC_STATIC_INVERTER"
+   }
   },
   {
    "key": "FDU",
@@ -526,7 +617,8 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "26-12-01",
-   "symptom": "FIRE DET {pos} FAULT"
+   "symptom": "FIRE DET {pos} FAULT",
+   "failure": "F_FIRE_FDU{pos}"
   },
   {
    "key": "ENG_FIRE_LOOP",
@@ -542,7 +634,13 @@
    "basis": "flightHours",
    "life": 30000,
    "mel": "26-12-02",
-   "symptom": "ENG LOOP FAULT"
+   "symptom": "ENG LOOP FAULT",
+   "failureByPos": {
+    "1A": "F_OH_FIRE_ENG1_LOOP_A",
+    "1B": "F_OH_FIRE_ENG1_LOOP_B",
+    "2A": "F_OH_FIRE_ENG2_LOOP_A",
+    "2B": "F_OH_FIRE_ENG2_LOOP_B"
+   }
   },
   {
    "key": "APU_FIRE_LOOP",
@@ -556,7 +654,11 @@
    "basis": "apuHours",
    "life": 20000,
    "mel": "26-15-01",
-   "symptom": "APU LOOP {pos} FAULT"
+   "symptom": "APU LOOP {pos} FAULT",
+   "failureByPos": {
+    "A": "F_OH_FIRE_AP2_LOOP_A",
+    "B": "F_OH_FIRE_APU_LOOP_B"
+   }
   },
   {
    "key": "SMOKE_DET_LAV",
@@ -566,7 +668,8 @@
    "basis": "flightHours",
    "life": 40000,
    "mel": "26-17-01",
-   "symptom": "LAV SMOKE warning; no smoke found (detector fault)"
+   "symptom": "LAV SMOKE warning; no smoke found (detector fault)",
+   "failure": "F_FIRE_LAVATORY_SMOKE"
   },
   {
    "key": "SMOKE_DET_CARGO",
@@ -580,7 +683,11 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "26-16-01",
-   "symptom": "{pos} CARGO SMOKE warning; no fire found (detector fault)"
+   "symptom": "{pos} CARGO SMOKE warning; no fire found (detector fault)",
+   "failureByPos": {
+    "FWD": "F_FIRE_CARGO_FWD_SMOKE",
+    "AFT": "F_FIRE_CARGO_AFT_SMOKE"
+   }
   },
   {
    "key": "SMOKE_DET_AVNCS",
@@ -590,7 +697,8 @@
    "basis": "flightHours",
    "life": 60000,
    "mel": "26-15-02",
-   "symptom": "AVIONICS SMOKE warning; no smoke found (detector fault)"
+   "symptom": "AVIONICS SMOKE warning; no smoke found (detector fault)",
+   "failure": "F_FIRE_AVIONICS_SMOKE"
   },
   {
    "key": "SDCU",
@@ -600,7 +708,8 @@
    "basis": "flightHours",
    "life": 60000,
    "mel": "26-16-02",
-   "symptom": "SMOKE DET FAULT: cargo smoke detection lost"
+   "symptom": "SMOKE DET FAULT: cargo smoke detection lost",
+   "failure": "F_SDCU"
   },
   {
    "key": "ELAC",
@@ -618,7 +727,11 @@
    "stress": "start",
    "degradedMel": "27-93-02",
    "degradedSymptom": "ELAC {pos} FAULT, recovers after a reset",
-   "recurring": true
+   "recurring": true,
+   "failure": "F_OH_FLT_CTL_ELAC_{pos}",
+   "degraded": [
+    "F_OH_FLT_CTL_ELAC_RECOVERABLE_{pos}"
+   ]
   },
   {
    "key": "SEC",
@@ -637,7 +750,11 @@
    "stress": "start",
    "degradedMel": "27-94-02",
    "degradedSymptom": "SEC {pos} FAULT, recovers after a reset",
-   "recurring": true
+   "recurring": true,
+   "failure": "F_OH_FLT_CTL_SEC_{pos}",
+   "degraded": [
+    "F_OH_FLT_CTL_SEC_RECOVERABLE_{pos}"
+   ]
   },
   {
    "key": "SFCC",
@@ -652,7 +769,8 @@
    "life": 35000,
    "mel": "27-51-01",
    "symptom": "SFCC {pos} FAULT",
-   "stress": "flaps"
+   "stress": "flaps",
+   "failure": "F_OH_FLT_CLT_SFCC_{pos}"
   },
   {
    "key": "SFCC_FLAP",
@@ -667,7 +785,8 @@
    "life": 40000,
    "mel": "27-51-01",
    "symptom": "FLAP SYS {pos} FAULT",
-   "stress": "flaps"
+   "stress": "flaps",
+   "failure": "F_SFCC_{pos}_FLAP"
   },
   {
    "key": "SFCC_SLAT",
@@ -682,7 +801,8 @@
    "life": 40000,
    "mel": "27-51-01",
    "symptom": "SLAT SYS {pos} FAULT",
-   "stress": "flaps"
+   "stress": "flaps",
+   "failure": "F_SFCC_{pos}_SLAT"
   },
   {
    "key": "IPPU",
@@ -697,7 +817,8 @@
    "life": 45000,
    "mel": "27-51-02",
    "symptom": "Flap/slat position {pos} disagree",
-   "stress": "flaps"
+   "stress": "flaps",
+   "failure": "F_FC_IPPU{pos}"
   },
   {
    "key": "FCDC",
@@ -711,7 +832,11 @@
    "basis": "flightHours",
    "life": 60000,
    "mel": "27-95-01",
-   "symptom": "FCDC {pos} FAULT"
+   "symptom": "FCDC {pos} FAULT",
+   "failureByPos": {
+    "1": "F_FC_SFCDC1F",
+    "2": "F_FC_SFCDC2F"
+   }
   },
   {
    "key": "SIDESTICK",
@@ -725,7 +850,11 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "27-92-01",
-   "symptom": "SIDESTICK FAULT"
+   "symptom": "SIDESTICK FAULT",
+   "failureByPos": {
+    "CAPT": "F_FC_SIDESTICK_FAULT_CAPT",
+    "FO": "F_FC_SIDESTICK_FAULT_FO"
+   }
   },
   {
    "key": "ELEV_SERVO",
@@ -739,7 +868,11 @@
    "basis": "flightHours",
    "life": 60000,
    "mel": "27-34-01",
-   "symptom": "{pos} ELEV FAULT"
+   "symptom": "{pos} ELEV FAULT",
+   "failureByPos": {
+    "L": "F_FCTL_ELEV_L",
+    "R": "F_FCTL_ELEV_R"
+   }
   },
   {
    "key": "THS_ACTUATOR",
@@ -750,7 +883,8 @@
    "life": 70000,
    "mel": "27-41-01",
    "symptom": "Pitch trim jammed (STABILIZER JAM)",
-   "stress": "climb"
+   "stress": "climb",
+   "failure": "F_FCTL_STAB_JAM"
   },
   {
    "key": "FUEL_PUMP",
@@ -769,7 +903,15 @@
    "life": 20000,
    "mel": "28-21-01",
    "symptom": "FUEL PUMP LO PR",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failureByPos": {
+    "L1": "F_FUEL_PUMP_LEFT_1",
+    "L2": "F_FUEL_PUMP_LEFT_2",
+    "C1": "F_FUEL_PUMP_CENTER_1",
+    "C2": "F_FUEL_PUMP_CENTER_2",
+    "R1": "F_FUEL_PUMP_RIGHT_1",
+    "R2": "F_FUEL_PUMP_RIGHT_2"
+   }
   },
   {
    "key": "XFER_VALVE",
@@ -786,7 +928,13 @@
    "life": 40000,
    "mel": "28-22-01",
    "symptom": "Transfer valve does not open",
-   "stress": "climb"
+   "stress": "climb",
+   "failureByPos": {
+    "L1": "F_FUEL_XFER_VALVE_1_L",
+    "L2": "F_FUEL_XFER_VALVE_2_L",
+    "R1": "F_FUEL_XFER_VALVE_1_R",
+    "R2": "F_FUEL_XFER_VALVE_2_R"
+   }
   },
   {
    "key": "XFEED_VALVE",
@@ -796,7 +944,8 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "28-23-01",
-   "symptom": "X FEED VALVE FAULT"
+   "symptom": "X FEED VALVE FAULT",
+   "failure": "F_FUEL_VALVE_CROSSFEED"
   },
   {
    "key": "LP_VALVE",
@@ -811,7 +960,8 @@
    "life": 60000,
    "mel": "28-24-01",
    "symptom": "ENG {pos} LP VALVE FAULT",
-   "stress": "start"
+   "stress": "start",
+   "failure": "F_FUEL_ENGINE_{pos}_VALVE"
   },
   {
    "key": "HP_VALVE",
@@ -826,7 +976,8 @@
    "life": 50000,
    "mel": "73-11-01",
    "symptom": "ENG {pos} HP VALVE FAULT",
-   "stress": "start"
+   "stress": "start",
+   "failure": "F_ENG{pos}_HP_VALVE"
   },
   {
    "key": "FQI",
@@ -840,7 +991,8 @@
    "basis": "flightHours",
    "life": 40000,
    "mel": "28-42-01",
-   "symptom": "FQI CH {pos} FAULT"
+   "symptom": "FQI CH {pos} FAULT",
+   "failure": "F_FUEL_FQI{pos}"
   },
   {
    "key": "APU_FUEL_VALVE",
@@ -851,7 +1003,8 @@
    "life": 25000,
    "mel": "49-00-01",
    "symptom": "APU LP VALVE FAULT",
-   "stress": "apu"
+   "stress": "apu",
+   "failure": "F_FUEL_VALVE_APU"
   },
   {
    "key": "DEFUEL_VALVE",
@@ -861,7 +1014,8 @@
    "basis": "flightHours",
    "life": 60000,
    "mel": "28-26-01",
-   "symptom": "Defuel/transfer valve open: fuel transferring"
+   "symptom": "Defuel/transfer valve open: fuel transferring",
+   "failure": "F_DEFUEL_TRANSFER_VALVE"
   },
   {
    "key": "FUEL_TANK",
@@ -880,7 +1034,14 @@
    "mel": "28-11-01",
    "symptom": "Fuel leaking from the {pos} tank",
    "degradedMel": "28-11-03",
-   "degradedSymptom": "Fuel seeping from the {pos} tank"
+   "degradedSymptom": "Fuel seeping from the {pos} tank",
+   "failureByPos": {
+    "L OUTER": "F_FUEL_LEAK_LEFT_OUTER",
+    "L INNER": "F_FUEL_LEAK_LEFT_INNER",
+    "CENTER": "F_FUEL_LEAK_CENTER",
+    "R INNER": "F_FUEL_LEAK_RIGHT_INNER",
+    "R OUTER": "F_FUEL_LEAK_RIGHT_OUTER"
+   }
   },
   {
    "key": "EDP_GREEN",
@@ -896,7 +1057,11 @@
    "symptom": "HYD G ENG 1 PUMP LO PR",
    "stress": "takeoff",
    "degradedMel": "29-10-01",
-   "degradedSymptom": "HYD G RSVR OVHT: worn pump heating the fluid"
+   "degradedSymptom": "HYD G RSVR OVHT: worn pump heating the fluid",
+   "failure": "F_HYD_PUMP_ENG_1",
+   "degraded": [
+    "F_HYD_RSVR_OVERHEAT_GREEN"
+   ]
   },
   {
    "key": "EDP_YELLOW",
@@ -912,7 +1077,11 @@
    "symptom": "HYD Y ENG 2 PUMP LO PR",
    "stress": "takeoff",
    "degradedMel": "29-10-02",
-   "degradedSymptom": "HYD Y RSVR OVHT: worn pump heating the fluid"
+   "degradedSymptom": "HYD Y RSVR OVHT: worn pump heating the fluid",
+   "failure": "F_HYD_PUMP_ENG_2",
+   "degraded": [
+    "F_HYD_RSVR_OVERHEAT_YELLOW"
+   ]
   },
   {
    "key": "EPUMP_BLUE",
@@ -925,7 +1094,11 @@
    "symptom": "HYD B ELEC PUMP LO PR",
    "stress": "takeoff",
    "degradedMel": "29-10-03",
-   "degradedSymptom": "HYD B RSVR OVHT: worn pump heating the fluid"
+   "degradedSymptom": "HYD B RSVR OVHT: worn pump heating the fluid",
+   "failure": "F_HYD_PUMP_BLUE",
+   "degraded": [
+    "F_HYD_RSVR_OVERHEAT_BLUE"
+   ]
   },
   {
    "key": "EPUMP_YELLOW",
@@ -936,7 +1109,8 @@
    "life": 25000,
    "mel": "29-12-02",
    "symptom": "HYD Y ELEC PUMP LO PR",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_HYD_PUMP_YELLOW"
   },
   {
    "key": "EPUMP_BLUE_TEMP",
@@ -947,7 +1121,8 @@
    "life": 30000,
    "mel": "29-12-01",
    "symptom": "HYD B ELEC PUMP OVHT",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_HYD_PUMP_OVERHEAT_BLUE"
   },
   {
    "key": "EPUMP_YELLOW_TEMP",
@@ -958,7 +1133,8 @@
    "life": 30000,
    "mel": "29-12-02",
    "symptom": "HYD Y ELEC PUMP OVHT",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_HYD_PUMP_OVERHEAT_YELLOW"
   },
   {
    "key": "PTU",
@@ -969,7 +1145,8 @@
    "life": 25000,
    "mel": "29-23-01",
    "symptom": "HYD PTU FAULT",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_HYD_PTU"
   },
   {
    "key": "RSVR_AIR",
@@ -984,7 +1161,8 @@
    "basis": "days",
    "life": 1400,
    "mel": "29-14-01",
-   "symptom": "HYD {pos} RSVR LO AIR PR"
+   "symptom": "HYD {pos} RSVR LO AIR PR",
+   "failure": "F_HYD_RSVR_AIR_PRESSURE_{pos}"
   },
   {
    "key": "HYD_SEALS",
@@ -1002,7 +1180,8 @@
    "symptom": "HYD {pos} RSVR LO LVL",
    "stress": "takeoff",
    "degradedMel": "29-00-02",
-   "degradedSymptom": "Hydraulic fluid seeping from the {pos} system"
+   "degradedSymptom": "Hydraulic fluid seeping from the {pos} system",
+   "failure": "F_HYD_LEAK_{pos}"
   },
   {
    "key": "HYD_FIRE_VALVE",
@@ -1016,7 +1195,8 @@
    "basis": "flightHours",
    "life": 80000,
    "mel": "29-11-03",
-   "symptom": "Fire valve position disagree"
+   "symptom": "Fire valve position disagree",
+   "failure": "F_HYD_FIRE_VALVE_{pos}"
   },
   {
    "key": "PITOT_HEAT",
@@ -1032,7 +1212,12 @@
    "life": 15000,
    "mel": "30-31-01",
    "symptom": "PITOT HEAT FAULT",
-   "stress": "start"
+   "stress": "start",
+   "failureByPos": {
+    "CAPT": "F_ICE_PITOT_HEAT_CPT",
+    "FO": "F_ICE_PITOT_FO",
+    "STBY": "F_ICE_PITOT_STBY"
+   }
   },
   {
    "key": "TAT_HEAT",
@@ -1048,7 +1233,12 @@
    "life": 20000,
    "mel": "30-31-02",
    "symptom": "TAT HEAT FAULT",
-   "stress": "start"
+   "stress": "start",
+   "failureByPos": {
+    "CAPT": "F_ICE_TAT_HEAT_CPT",
+    "FO": "F_ICE_TAT_FO",
+    "STBY": "F_ICE_TAT_STBY"
+   }
   },
   {
    "key": "AOA_HEAT",
@@ -1064,7 +1254,12 @@
    "life": 20000,
    "mel": "30-31-03",
    "symptom": "AOA HEAT FAULT",
-   "stress": "start"
+   "stress": "start",
+   "failureByPos": {
+    "CAPT": "F_ICE_AOA_HEAT_CPT",
+    "FO": "F_ICE_AOA_FO",
+    "STBY": "F_ICE_AOA_STBY"
+   }
   },
   {
    "key": "STATIC_HEAT",
@@ -1083,7 +1278,15 @@
    "life": 25000,
    "mel": "30-31-04",
    "symptom": "STAT HEAT FAULT",
-   "stress": "start"
+   "stress": "start",
+   "failureByPos": {
+    "CAPT L": "F_ICE_STAT_HEAT_CPT_L",
+    "CAPT R": "F_ICE_STAT_HEAT_CPT_R",
+    "FO L": "F_ICE_STAT_FO_L",
+    "FO R": "F_ICE_STAT_FO_R",
+    "STBY L": "F_ICE_STAT_STBY_L",
+    "STBY R": "F_ICE_STAT_STBY_R"
+   }
   },
   {
    "key": "PHC",
@@ -1099,7 +1302,8 @@
    "life": 35000,
    "mel": "30-31-05",
    "symptom": "PROBES HEAT {pos} FAULT",
-   "stress": "start"
+   "stress": "start",
+   "failure": "F_ICE_PHC{pos}"
   },
   {
    "key": "WHC",
@@ -1114,7 +1318,8 @@
    "life": 25000,
    "mel": "30-42-01",
    "symptom": "WINDOW HEAT FAULT",
-   "stress": "start"
+   "stress": "start",
+   "failure": "F_ICE_WHC_{pos}"
   },
   {
    "key": "EAI_VALVE",
@@ -1129,7 +1334,8 @@
    "life": 25000,
    "mel": "30-21-01",
    "symptom": "ENG {pos} ANTI ICE VALVE",
-   "stress": "climb"
+   "stress": "climb",
+   "failure": "F_PNEUMATIC_EAI_{pos}"
   },
   {
    "key": "WAI_VALVE",
@@ -1144,7 +1350,8 @@
    "life": 25000,
    "mel": "30-11-01",
    "symptom": "WING A.ICE VALVE",
-   "stress": "climb"
+   "stress": "climb",
+   "failure": "F_PNEUMATIC_WAI_{pos}"
   },
   {
    "key": "DMC",
@@ -1159,7 +1366,8 @@
    "basis": "flightHours",
    "life": 45000,
    "mel": "31-62-01",
-   "symptom": "DMC {pos} FAULT"
+   "symptom": "DMC {pos} FAULT",
+   "failure": "F_DISPLAY_DMC_{pos}"
   },
   {
    "key": "DU",
@@ -1177,7 +1385,15 @@
    "basis": "flightHours",
    "life": 30000,
    "mel": "31-63-01",
-   "symptom": "Display blank"
+   "symptom": "Display blank",
+   "failureByPos": {
+    "CAPT PFD": "F_DISPLAY_DU_CAPTAIN_OUT",
+    "CAPT ND": "F_DISPLAY_DU_CAPTAIN_IN",
+    "FO PFD": "F_DISPLAY_DU_FO_OUT",
+    "FO ND": "F_DISPLAY_DU_FO_IN",
+    "ECAM UPPER": "F_DISPLAY_DU_ECAM_UPPER",
+    "ECAM LOWER": "F_DISPLAY_DU_ECAM_LOWER"
+   }
   },
   {
    "key": "ECP",
@@ -1187,7 +1403,8 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "31-55-01",
-   "symptom": "ECP keys inop"
+   "symptom": "ECP keys inop",
+   "failure": "F_ECP"
   },
   {
    "key": "FWC",
@@ -1201,7 +1418,8 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "31-52-01",
-   "symptom": "FWC {pos} FAULT"
+   "symptom": "FWC {pos} FAULT",
+   "failure": "F_FWC{pos}"
   },
   {
    "key": "SDAC",
@@ -1215,7 +1433,8 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "31-54-01",
-   "symptom": "SDAC {pos} FAULT"
+   "symptom": "SDAC {pos} FAULT",
+   "failure": "F_SDAC_{pos}"
   },
   {
    "key": "CFDIU",
@@ -1225,7 +1444,8 @@
    "basis": "flightHours",
    "life": 60000,
    "mel": "31-32-01",
-   "symptom": "CFDIU FAULT"
+   "symptom": "CFDIU FAULT",
+   "failure": "F_CFDIU"
   },
   {
    "key": "ATSU",
@@ -1235,7 +1455,8 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "46-21-01",
-   "symptom": "DATALINK ATSU FAULT"
+   "symptom": "DATALINK ATSU FAULT",
+   "failure": "F_INFO_ATSU"
   },
   {
    "key": "DCDU",
@@ -1249,7 +1470,11 @@
    "basis": "flightHours",
    "life": 40000,
    "mel": "46-21-02",
-   "symptom": "DCDU {pos} blank"
+   "symptom": "DCDU {pos} blank",
+   "failureByPos": {
+    "CAPT": "F_DISPLAY_DCDU_CAPT",
+    "FO": "F_DISPLAY_DCDU_FO"
+   }
   },
   {
    "key": "BRAKE",
@@ -1266,7 +1491,8 @@
    "mel": "32-42-01",
    "symptom": "Brake {pos} wear pin flush",
    "stress": "landing",
-   "wearModel": "brake"
+   "wearModel": "brake",
+   "failure": "F_BRAKE_WHEEL_{pos}_WEAR"
   },
   {
    "key": "TYRE_MAIN",
@@ -1283,7 +1509,13 @@
    "mel": "32-41-01",
    "symptom": "Tyre {pos} worn to limits",
    "stress": "landing",
-   "wearModel": "tyreMain"
+   "wearModel": "tyreMain",
+   "failureByPos": {
+    "1": "F_GEAR_TYRE_PSI_LEFT_1",
+    "2": "F_GEAR_TYRE_PSI_LEFT_2",
+    "3": "F_GEAR_TYRE_PSI_RIGHT_1",
+    "4": "F_GEAR_TYRE_PSI_RIGHT_2"
+   }
   },
   {
    "key": "TYRE_NOSE",
@@ -1298,7 +1530,11 @@
    "mel": "32-41-02",
    "symptom": "Nose tyre {pos} worn to limits",
    "stress": "landing",
-   "wearModel": "tyreNose"
+   "wearModel": "tyreNose",
+   "failureByPos": {
+    "1": "F_GEAR_TYRE_PSI_NOSE_1",
+    "2": "F_GEAR_TYRE_PSI_NOSE_2"
+   }
   },
   {
    "key": "LGCIU",
@@ -1313,7 +1549,8 @@
    "life": 40000,
    "mel": "32-69-01",
    "symptom": "L/G SYS {pos} FAULT",
-   "stress": "gear"
+   "stress": "gear",
+   "failure": "F_MISC_LGCIU{pos}"
   },
   {
    "key": "BSCU",
@@ -1328,7 +1565,8 @@
    "life": 35000,
    "mel": "32-42-02",
    "symptom": "BRAKES BSCU CH {pos} FAULT",
-   "stress": "landing"
+   "stress": "landing",
+   "failure": "F_BSCU_{pos}"
   },
   {
    "key": "BSCU_BRAKE",
@@ -1343,7 +1581,8 @@
    "life": 30000,
    "mel": "32-42-02",
    "symptom": "BRAKES SYS {pos} FAULT",
-   "stress": "landing"
+   "stress": "landing",
+   "failure": "F_BRAKE_NORM_SV_W{pos}_FAIL"
   },
   {
    "key": "ABCU",
@@ -1353,7 +1592,8 @@
    "basis": "cycles",
    "life": 45000,
    "mel": "32-42-04",
-   "symptom": "BRAKES ALTN BRK FAULT"
+   "symptom": "BRAKES ALTN BRK FAULT",
+   "failure": "F_BRAKE_ABCU"
   },
   {
    "key": "AUTOBRAKE",
@@ -1364,7 +1604,8 @@
    "life": 30000,
    "mel": "32-42-03",
    "symptom": "AUTO BRK FAULT",
-   "stress": "landing"
+   "stress": "landing",
+   "failure": "F_BRAKE_AUTOBRAKE"
   },
   {
    "key": "NWS",
@@ -1375,7 +1616,8 @@
    "life": 40000,
    "mel": "32-51-01",
    "symptom": "WHEEL N/W STEER FAULT",
-   "stress": "landing"
+   "stress": "landing",
+   "failure": "F_BRAKE_NWS"
   },
   {
    "key": "GEAR_SAFETY_VALVE",
@@ -1386,7 +1628,8 @@
    "life": 40000,
    "mel": "32-31-01",
    "symptom": "Gear safety valve fault",
-   "stress": "gear"
+   "stress": "gear",
+   "failure": "F_GEAR_SAFETY_VALVE"
   },
   {
    "key": "GEAR_UPLOCK",
@@ -1397,7 +1640,8 @@
    "life": 50000,
    "mel": "32-32-01",
    "symptom": "Gear does not extend normally (uplock jammed): gravity extension",
-   "stress": "gear"
+   "stress": "gear",
+   "failure": "F_GEAR_LOCKED_UP"
   },
   {
    "key": "GEAR_DOWNLOCK",
@@ -1413,7 +1657,12 @@
    "life": 50000,
    "mel": "32-33-01",
    "symptom": "{pos} gear not downlocked",
-   "stress": "gear"
+   "stress": "gear",
+   "failureByPos": {
+    "LEFT": "F_GEAR_LOCK_LEFT",
+    "RIGHT": "F_GEAR_LOCK_RIGHT",
+    "NOSE": "F_GEAR_LOCK_NOSE"
+   }
   },
   {
    "key": "GEAR_RETRACT",
@@ -1424,7 +1673,8 @@
    "life": 45000,
    "mel": "32-30-02",
    "symptom": "Gear does not retract",
-   "stress": "gear"
+   "stress": "gear",
+   "failure": "F_GEAR_LOCKED_DOWN"
   },
   {
    "key": "ADR",
@@ -1439,7 +1689,8 @@
    "basis": "flightHours",
    "life": 35000,
    "mel": "34-10-01",
-   "symptom": "NAV ADR {pos} FAULT"
+   "symptom": "NAV ADR {pos} FAULT",
+   "failure": "F_OH_NAV_ADR_ADR{pos}"
   },
   {
    "key": "IR",
@@ -1456,7 +1707,13 @@
    "mel": "34-12-01",
    "symptom": "NAV IR {pos} FAULT",
    "degradedMel": "34-12-02",
-   "degradedSymptom": "IR {pos} drifting: attitude/heading disagree"
+   "degradedSymptom": "IR {pos} drifting: attitude/heading disagree",
+   "failure": "F_OH_NAV_IR_TOTAL_{pos}",
+   "degraded": [
+    "F_NAV_IR{pos}_HDG_DISCREPANCY",
+    "F_NAV_IR{pos}_PITCH_DISCREPANCY",
+    "F_NAV_IR{pos}_BANK_DISCREPANCY"
+   ]
   },
   {
    "key": "RA",
@@ -1470,7 +1727,8 @@
    "basis": "flightHours",
    "life": 30000,
    "mel": "34-42-01",
-   "symptom": "RA {pos} FAULT"
+   "symptom": "RA {pos} FAULT",
+   "failure": "F_NAV_RALT{pos}"
   },
   {
    "key": "VOR",
@@ -1484,7 +1742,8 @@
    "basis": "flightHours",
    "life": 45000,
    "mel": "34-51-01",
-   "symptom": "VOR {pos} flag"
+   "symptom": "VOR {pos} flag",
+   "failure": "F_NAV_VOR{pos}"
   },
   {
    "key": "ADF",
@@ -1498,7 +1757,8 @@
    "basis": "flightHours",
    "life": 45000,
    "mel": "34-53-01",
-   "symptom": "ADF {pos} flag"
+   "symptom": "ADF {pos} flag",
+   "failure": "F_NAV_ADF{pos}"
   },
   {
    "key": "XPDR",
@@ -1512,7 +1772,8 @@
    "basis": "flightHours",
    "life": 45000,
    "mel": "34-52-01",
-   "symptom": "ATC {pos} FAULT"
+   "symptom": "ATC {pos} FAULT",
+   "failure": "F_NAV_ATC{pos}"
   },
   {
    "key": "TCAS",
@@ -1522,7 +1783,8 @@
    "basis": "flightHours",
    "life": 45000,
    "mel": "34-43-01",
-   "symptom": "NAV TCAS FAULT"
+   "symptom": "NAV TCAS FAULT",
+   "failure": "F_NAV_TCAS_TCAS"
   },
   {
    "key": "GPWS",
@@ -1532,7 +1794,8 @@
    "basis": "flightHours",
    "life": 50000,
    "mel": "34-48-01",
-   "symptom": "NAV GPWS FAULT"
+   "symptom": "NAV GPWS FAULT",
+   "failure": "F_GPWS"
   },
   {
    "key": "GPS",
@@ -1548,7 +1811,11 @@
    "mel": "34-36-01",
    "symptom": "GPS {pos} FAULT",
    "degradedMel": "34-36-02",
-   "degradedSymptom": "GPS {pos} losing satellites: NAV ACCUR DOWNGRAD"
+   "degradedSymptom": "GPS {pos} losing satellites: NAV ACCUR DOWNGRAD",
+   "failure": "F_NAV_GPS{pos}",
+   "degraded": [
+    "F_NAV_ACCURACY_DOWNGRADE"
+   ]
   },
   {
    "key": "ILS_LOC",
@@ -1562,7 +1829,8 @@
    "basis": "flightHours",
    "life": 45000,
    "mel": "34-32-01",
-   "symptom": "LOC {pos} flag"
+   "symptom": "LOC {pos} flag",
+   "failure": "F_NAV_ILS{pos}_LOC"
   },
   {
    "key": "ILS_GS",
@@ -1576,7 +1844,8 @@
    "basis": "flightHours",
    "life": 45000,
    "mel": "34-32-01",
-   "symptom": "G/S {pos} flag"
+   "symptom": "G/S {pos} flag",
+   "failure": "F_NAV_ILS{pos}_GS"
   },
   {
    "key": "BLEED_VALVE",
@@ -1593,7 +1862,9 @@
    "symptom": "BLEED {pos} FAULT",
    "stress": "takeoff",
    "degradedMel": "36-11-04",
-   "degradedSymptom": "Engine {pos} bleed valve sticks at takeoff thrust and frees again"
+   "degradedSymptom": "Engine {pos} bleed valve sticks at takeoff thrust and frees again",
+   "failure": "F_PNEUMATIC_BLEED_VALVE_{pos}",
+   "pulseSec": 90
   },
   {
    "key": "HP_BLEED_VALVE",
@@ -1608,7 +1879,8 @@
    "life": 22000,
    "mel": "36-11-02",
    "symptom": "HP VALVE {pos} FAULT",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_PNEUMATIC_HP_VALVE_{pos}"
   },
   {
    "key": "PRECOOLER",
@@ -1623,7 +1895,8 @@
    "life": 25000,
    "mel": "36-11-01",
    "symptom": "BLEED {pos} LO TEMP",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_ENG{pos}_BLEED_LOW_TEMP"
   },
   {
    "key": "BMC",
@@ -1638,7 +1911,8 @@
    "life": 50000,
    "mel": "36-11-03",
    "symptom": "BMC {pos} FAULT",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_PNEUMATIC_BMC_{pos}"
   },
   {
    "key": "XBLEED_VALVE",
@@ -1648,7 +1922,8 @@
    "basis": "flightHours",
    "life": 40000,
    "mel": "36-12-01",
-   "symptom": "X BLEED FAULT"
+   "symptom": "X BLEED FAULT",
+   "failure": "F_PNEUMATIC_CROSS_BLEED_VALVE"
   },
   {
    "key": "APU_BLEED_VALVE",
@@ -1659,7 +1934,8 @@
    "life": 12000,
    "mel": "36-12-02",
    "symptom": "APU BLEED FAULT",
-   "stress": "apu"
+   "stress": "apu",
+   "failure": "F_PNEUMATIC_APU_VALVE"
   },
   {
    "key": "BLEED_DUCT_PYLON",
@@ -1674,7 +1950,8 @@
    "life": 90000,
    "mel": "36-22-01",
    "symptom": "ENG {pos} BLEED LEAK",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_PNEUMATIC_LEAK_PYLON_ENG{pos}"
   },
   {
    "key": "BLEED_DUCT_WING",
@@ -1689,7 +1966,8 @@
    "life": 90000,
    "mel": "36-22-01",
    "symptom": "AIR L(R) WING LEAK",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_PNEUMATIC_LEAK_WING_ENG{pos}"
   },
   {
    "key": "APU_BLEED_DUCT",
@@ -1700,7 +1978,8 @@
    "life": 60000,
    "mel": "36-22-02",
    "symptom": "AIR APU LEAK",
-   "stress": "apu"
+   "stress": "apu",
+   "failure": "F_PNEUMATIC_LEAK_APU"
   },
   {
    "key": "APU_ECB",
@@ -1711,7 +1990,8 @@
    "life": 9000,
    "mel": "49-00-01",
    "symptom": "APU FAULT / APU AUTO SHUT DOWN",
-   "stress": "apu"
+   "stress": "apu",
+   "failure": "F_ELEC_APU_ECB"
   },
   {
    "key": "DOOR",
@@ -1730,7 +2010,16 @@
    "basis": "cycles",
    "life": 25000,
    "mel": "52-71-01",
-   "symptom": "DOOR {pos} indication"
+   "symptom": "DOOR {pos} indication",
+   "failureByPos": {
+    "FWD ENTRY L": "F_DOOR_FWD_ENTRY_LEFT",
+    "FWD ENTRY R": "F_DOOR_FWD_ENTRY_RIGHT",
+    "AFT ENTRY L": "F_DOOR_AFT_ENTRY_LEFT",
+    "AFT ENTRY R": "F_DOOR_AFT_ENTRY_RIGHT",
+    "FWD CARGO": "F_DOOR_FWD_CARGO",
+    "AFT CARGO": "F_DOOR_AFT_CARGO",
+    "BULK": "F_DOOR_BULK"
+   }
   },
   {
    "key": "CARGO_DOOR",
@@ -1760,7 +2049,13 @@
    "basis": "cycles",
    "life": 40000,
    "mel": "52-71-01",
-   "symptom": "DOOR AVIONICS indication"
+   "symptom": "DOOR AVIONICS indication",
+   "failureByPos": {
+    "FWD": "F_DOOR_AVIONICS_1",
+    "LEFT": "F_DOOR_AVIONICS_2",
+    "RIGHT": "F_DOOR_AVIONICS_3",
+    "AFT": "F_DOOR_AVIONICS_4"
+   }
   },
   {
    "key": "OVERWING_EXIT",
@@ -1776,7 +2071,13 @@
    "basis": "flightHours",
    "life": 60000,
    "mel": "52-71-01",
-   "symptom": "DOOR EMER EXIT indication"
+   "symptom": "DOOR EMER EXIT indication",
+   "failureByPos": {
+    "L1": "F_DOOR_LEFT_WING_1",
+    "L2": "F_DOOR_LEFT_WING_2",
+    "R1": "F_DOOR_RIGHT_WING_1",
+    "R2": "F_DOOR_RIGHT_WING_2"
+   }
   },
   {
    "key": "DOOR_SEAL",
@@ -1795,7 +2096,8 @@
    "life": 30000,
    "mel": "52-00-01",
    "symptom": "Cabin pressure leaking at the {pos} door seal",
-   "stress": "climb"
+   "stress": "climb",
+   "failure": "F_PNEUMATIC_DECOMPRESSION_MINOR"
   },
   {
    "key": "FADEC",
@@ -1812,7 +2114,13 @@
    "life": 30000,
    "mel": "73-21-01",
    "symptom": "ENG FADEC A(B) FAULT",
-   "stress": "start"
+   "stress": "start",
+   "failureByPos": {
+    "1A": "F_ENGINE_FADEC_LEFT_A",
+    "1B": "F_ENGINE_FADEC_LEFT_B",
+    "2A": "F_ENGINE_FADEC_RIGHT_A",
+    "2B": "F_ENGINE_FADEC_RIGHT_B"
+   }
   },
   {
    "key": "EIU",
@@ -1827,7 +2135,8 @@
    "life": 50000,
    "mel": "73-25-01",
    "symptom": "EIU {pos} FAULT",
-   "stress": "start"
+   "stress": "start",
+   "failure": "F_ENG{pos}_EIU"
   },
   {
    "key": "ENG_CORE",
@@ -1844,7 +2153,11 @@
    "symptom": "ENG {pos} FAIL: in-flight shutdown",
    "stress": "takeoff",
    "degradedMel": "72-00-08",
-   "degradedSymptom": "ENG {pos} N2 vibration high"
+   "degradedSymptom": "ENG {pos} N2 vibration high",
+   "failure": "F_ENGINE_{pos}",
+   "degraded": [
+    "F_VIB_N2_ENG_{pos}"
+   ]
   },
   {
    "key": "ENG_FAN",
@@ -1859,7 +2172,8 @@
    "life": 30000,
    "mel": "72-31-01",
    "symptom": "ENG {pos} N1 vibration high: fan blades worn or damaged",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_VIB_N1_ENG_{pos}"
   },
   {
    "key": "ENG_HPC",
@@ -1874,7 +2188,8 @@
    "life": 20000,
    "mel": "72-32-01",
    "symptom": "ENG {pos} N2 vibration high: compressor blades worn",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_VIB_N2_ENG_{pos}"
   },
   {
    "key": "ENG_COMBUSTOR",
@@ -1889,7 +2204,8 @@
    "life": 12000,
    "mel": "72-40-01",
    "symptom": "ENG {pos} DAMAGE: combustor liner burnt through",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_ENGINE_{pos}_DAMAGE"
   },
   {
    "key": "ENG_HPT",
@@ -1904,7 +2220,8 @@
    "life": 15000,
    "mel": "72-50-01",
    "symptom": "ENG {pos} DAMAGE: HP turbine blades worn out",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_ENGINE_{pos}_DAMAGE"
   },
   {
    "key": "ENG_NGV",
@@ -1919,7 +2236,8 @@
    "life": 18000,
    "mel": "72-50-02",
    "symptom": "ENG {pos} DAMAGE: nozzle guide vanes burnt",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_ENGINE_{pos}_DAMAGE"
   },
   {
    "key": "ENG_LPT",
@@ -1934,7 +2252,8 @@
    "life": 30000,
    "mel": "72-52-01",
    "symptom": "ENG {pos} N1 vibration high: LP turbine blades worn",
-   "stress": "takeoff"
+   "stress": "takeoff",
+   "failure": "F_VIB_N1_ENG_{pos}"
   },
   {
    "key": "OIL_COOLER",
@@ -1951,7 +2270,8 @@
    "symptom": "ENG {pos} oil quantity falling: the heat exchanger leaks oil into the fuel",
    "stress": "takeoff",
    "degradedMel": "79-00-06",
-   "degradedSymptom": "Engine {pos} is using more oil than it should"
+   "degradedSymptom": "Engine {pos} is using more oil than it should",
+   "failure": "F_ENG{pos}_OIL_LEAK"
   },
   {
    "key": "START_VALVE",
@@ -1968,7 +2288,8 @@
    "symptom": "ENG {pos} START VALVE FAULT",
    "stress": "start",
    "degradedMel": "80-11-02",
-   "degradedSymptom": "Engine {pos} start valve sticks on the first start of a flight"
+   "degradedSymptom": "Engine {pos} start valve sticks on the first start of a flight",
+   "failure": "F_PNEUMATIC_START_VALVE_{pos}"
   },
   {
    "key": "IGNITER",
@@ -1985,7 +2306,8 @@
    "symptom": "ENG {pos} IGN FAULT",
    "stress": "start",
    "degradedMel": "74-00-02",
-   "degradedSymptom": "Engine {pos} does not light on the first start of a flight"
+   "degradedSymptom": "Engine {pos} does not light on the first start of a flight",
+   "failure": "F_START_FAULT_{pos}_NO_IGNITION"
   },
   {
    "key": "STARTER",
@@ -2002,7 +2324,8 @@
    "symptom": "ENG {pos} START FAULT (hung start)",
    "stress": "start",
    "degradedMel": "80-00-02",
-   "degradedSymptom": "Engine {pos} hangs on the first start of a flight"
+   "degradedSymptom": "Engine {pos} hangs on the first start of a flight",
+   "failure": "F_START_FAULT_{pos}_HUNG_START"
   },
   {
    "key": "REV_LOCK",
@@ -2017,7 +2340,8 @@
    "life": 15000,
    "mel": "78-30-01",
    "symptom": "ENG {pos} REVERSE UNLOCKED",
-   "stress": "reverse"
+   "stress": "reverse",
+   "failure": "F_REV_UNLOCK_ENG_{pos}"
   },
   {
    "key": "REV_HCU",
@@ -2032,7 +2356,8 @@
    "life": 20000,
    "mel": "78-30-01",
    "symptom": "ENG {pos} REV PRESSURIZED",
-   "stress": "reverse"
+   "stress": "reverse",
+   "failure": "F_REV_PRESS_ENG_{pos}"
   },
   {
    "key": "REV_SOV",
@@ -2047,7 +2372,8 @@
    "life": 25000,
    "mel": "78-30-01",
    "symptom": "ENG {pos} REV ISOL FAULT",
-   "stress": "reverse"
+   "stress": "reverse",
+   "failure": "F_HYD_REVERSER_SHUTOFF_VALVE_{pos}"
   },
   {
    "key": "GALLEY_OVEN",

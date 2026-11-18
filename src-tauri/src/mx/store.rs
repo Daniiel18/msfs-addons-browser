@@ -336,6 +336,74 @@ async fn create_airframe(pool: &SqlitePool, reg: &str, p: &Profile, title: Optio
     Ok(a)
 }
 
+/// (16/11) Un avión dado de alta como genérico (sin saber qué avión era) que
+/// resulta ser de una familia con catálogo pasa a ella: sus piezas nuevas
+/// llevan la vida de todo lo que ha volado desde el alta (las de desgaste,
+/// como neumáticos y frenos, empiezan nuevas); contadores, defectos, checks e
+/// historial se quedan. `true` si lo reclasificó.
+pub async fn adopt_family(pool: &SqlitePool, reg: &str, title: &str) -> Result<bool> {
+    let Some(a) = load_airframe(pool, reg).await? else { return Ok(false) };
+    let p = detect_profile(&[Some(title)]);
+    if a.family != Family::Generic || p.family == Family::Generic {
+        return Ok(false);
+    }
+    let created: String = sqlx::query_scalar("SELECT created_at FROM mx_airframe WHERE registration = ?1")
+        .bind(reg)
+        .fetch_one(pool)
+        .await?;
+    let since = parse_any_utc(&created).unwrap_or_else(Utc::now);
+    let cat = catalog(p.family);
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE mx_airframe SET family = ?2, variant = ?3, engine = ?4, title = COALESCE(title, ?5) WHERE registration = ?1")
+        .bind(reg)
+        .bind(p.family.id())
+        .bind(&p.variant)
+        .bind(&p.engine)
+        .bind(title)
+        .execute(&mut *tx)
+        .await?;
+    let mut added = 0;
+    for def in cat.components.iter().filter(|d| d.applies_to(&p.variant)) {
+        for pos in def.positions_or_single() {
+            let life = (def.life * life_factor(reg, &def.key, &pos, 0) * 10.0).round() / 10.0;
+            // Montada desde el alta: los contadores del avión empezaron en 0.
+            let basis = if def.basis() == "days" { day_number(since) } else { 0.0 };
+            added += sqlx::query(
+                "INSERT OR IGNORE INTO mx_component (registration, key, position, serial, installed_at, basis_at_install, life)
+                 VALUES (?1,?2,?3,0,?4,?5,?6)",
+            )
+            .bind(reg)
+            .bind(&def.key)
+            .bind(&pos)
+            .bind(&created)
+            .bind(basis)
+            .bind(life)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        }
+    }
+    for chk in &cat.limits.checks {
+        sqlx::query(
+            "INSERT OR IGNORE INTO mx_check (registration, key, last_done_at, last_done_fh, last_done_fc) VALUES (?1,?2,?3,0,0)",
+        )
+        .bind(reg)
+        .bind(&chk.key)
+        .bind(&created)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    tracing::info!(
+        target: "mx",
+        "{reg}: era genérico en el Tech Log y es {} {} {} ({added} piezas añadidas)",
+        p.family.id(),
+        p.variant,
+        p.engine
+    );
+    Ok(true)
+}
+
 async fn load_components(pool: &SqlitePool, reg: &str) -> Result<Vec<Comp>> {
     let rows = sqlx::query("SELECT * FROM mx_component WHERE registration = ?1 ORDER BY id")
         .bind(reg)
@@ -712,6 +780,376 @@ fn targets<'a>(t: &Target, pos: &Option<String>, comps: &'a mut [Comp], cat: &Ca
         .collect()
 }
 
+/// Paso 1 del cierre: los contadores del vuelo, sumados a los del avión.
+fn add_counters(c: &mut Counters, rec: &FlightRecord, pax: f64, wear: &mut WearLog) {
+    c.block_hours += rec.block_h;
+    c.flight_hours += rec.air_h;
+    c.cycles += rec.takeoffs as f64;
+    c.landings += rec.landings.len() as f64;
+    c.pax_cycles += pax * rec.landings.len() as f64;
+    for i in 0..2 {
+        c.eng_hours[i] += rec.eng_h[i];
+        c.eng_starts[i] += rec.eng_starts[i] as f64;
+        if rec.eng_ran[i] && rec.takeoffs > 0 {
+            c.eng_cycles[i] += 1.0;
+        }
+        c.rev_deploys[i] += rec.rev_deploys[i] as f64;
+        if rec.workload_extra_h[i] > 0.0 {
+            *c.wear_extra.entry(format!("EngHours:{}", i + 1)).or_default() += rec.workload_extra_h[i];
+            wear.add(format!("Engine {} workload", i + 1), rec.workload_extra_h[i], "h");
+        }
+    }
+    c.apu_hours += rec.apu_h;
+    c.apu_starts += rec.apu_starts as f64;
+}
+
+/// Paso 3: abusos y daños a neumáticos. Devuelve los defectos que piden.
+fn apply_effects(
+    effects: Vec<Effect>,
+    comps: &mut [Comp],
+    cat: &Catalog,
+    r: &Rates,
+    wear: &mut WearLog,
+) -> Vec<(&'static str, Option<String>, String)> {
+    let mut raises = Vec::new();
+    for e in effects {
+        match e {
+            Effect::Raise { mel, pos, detail } => raises.push((mel, pos, detail)),
+            Effect::Abuse { target, pos, share, why: _ } => {
+                for c in targets(&target, &pos, comps, cat) {
+                    if let Some(def) = cat.component(&c.key) {
+                        consume(c, def, r, share);
+                        wear.add(def.name_for(&c.pos), share * 100.0, "% of life");
+                    }
+                }
+            }
+            Effect::Tyres { main, pct, why: _ } => {
+                let key = if main { "TYRE_MAIN" } else { "TYRE_NOSE" };
+                for c in comps.iter_mut().filter(|c| c.key == key) {
+                    c.wear = (c.wear + pct).min(100.0);
+                    if let Some(def) = cat.component(key) {
+                        wear.add(def.name_for(&c.pos), pct, "% worn");
+                    }
+                }
+            }
+        }
+    }
+    raises
+}
+
+/// Paso 4: desgaste normal de neumáticos y frenos por aterrizaje y rodaje.
+fn landing_wear(rec: &FlightRecord, comps: &mut [Comp], cat: &Catalog, r: &Rates, wear: &mut WearLog) {
+    for l in &rec.landings {
+        let sev = l.brake_energy_mj / 25.0;
+        let wet = if l.wet { 1.15 } else { 1.0 };
+        for c in comps.iter_mut() {
+            let Some(def) = cat.component(&c.key) else { continue };
+            let pct = match c.key.as_str() {
+                "TYRE_MAIN" | "TYRE_NOSE" => {
+                    let nose = c.key == "TYRE_NOSE";
+                    let base = if nose { 250.0 } else { 300.0 };
+                    let k = 1.0
+                        + (l.gs_kt - 135.0).max(0.0) / 40.0
+                        + (l.sink_fpm - 300.0).max(0.0) / 600.0
+                        + if nose { 0.0 } else { (sev - 1.0).max(0.0) * 0.3 };
+                    100.0 / base * k * r.life * wet
+                }
+                "BRAKE" => 0.05 * (0.4 + 0.6 * sev.clamp(0.0, 4.0)) * r.life * wet,
+                _ => continue,
+            };
+            c.wear = (c.wear + pct).min(100.0);
+            wear.add(def.name_for(&c.pos), pct, "% worn");
+        }
+    }
+    if rec.taxi_m > 0.0 {
+        let pct = rec.taxi_m / 1000.0 * 0.015 * r.life;
+        for c in comps.iter_mut().filter(|c| c.key == "TYRE_MAIN" || c.key == "TYRE_NOSE") {
+            c.wear = (c.wear + pct).min(100.0);
+        }
+    }
+}
+
+/// ¿Esta pieza se rinde en este momento de estrés? (≤ 3 % de vida).
+fn gives_way(c: &Comp, def: &CompDef, moment: &str, engine: Option<usize>, a: &Airframe, r: &Rates, now: DateTime<Utc>) -> bool {
+    if c.status == "Failed" || def.stress.as_deref() != Some(moment) {
+        return false;
+    }
+    if let Some(e) = engine {
+        if def.basis().starts_with("eng") && engine_index(&c.pos) != e {
+            return false;
+        }
+    }
+    remaining(c, def, a, r, now) <= STRESS_MARGIN_PCT
+}
+
+/// Paso 6: piezas que se rinden en los momentos de estrés `stress`.
+fn stress_failures(
+    stress: &[(String, Option<usize>)],
+    comps: &[Comp],
+    a: &Airframe,
+    r: &Rates,
+    now: DateTime<Utc>,
+    failures: &mut Vec<(usize, String)>,
+) {
+    let cat = a.cat();
+    for (moment, engine) in stress {
+        for (idx, c) in comps.iter().enumerate() {
+            let Some(def) = cat.component(&c.key) else { continue };
+            if gives_way(c, def, moment, *engine, a, r, now) && !failures.iter().any(|(i, _)| *i == idx) {
+                failures.push((idx, format!("gave way at {moment}")));
+            }
+        }
+    }
+}
+
+/// Paso 7: piezas al final de su vida.
+fn life_failures(comps: &[Comp], a: &Airframe, r: &Rates, now: DateTime<Utc>, failures: &mut Vec<(usize, String)>) {
+    let cat = a.cat();
+    for (idx, c) in comps.iter().enumerate() {
+        if c.status == "Failed" || failures.iter().any(|(i, _)| *i == idx) {
+            continue;
+        }
+        let Some(def) = cat.component(&c.key) else { continue };
+        if remaining(c, def, a, r, now) <= 0.0 {
+            failures.push((idx, if matches!(def.kind(), "wear" | "seat") { "worn to limits".into() } else { "end of its life".into() }));
+        }
+    }
+}
+
+/// % restante si la pieza (aún sana) pasa a degradada: tiene etapa degradada y le queda ≤ 15 %.
+fn degrades(c: &Comp, def: &CompDef, a: &Airframe, r: &Rates, now: DateTime<Utc>) -> Option<f64> {
+    if c.status != "Ok" || (def.degraded_mel.is_none() && def.degraded_symptom.is_none()) {
+        return None;
+    }
+    let rem = remaining(c, def, a, r, now);
+    (rem <= DEGRADED_AT_PCT).then_some(rem)
+}
+
+/// Defecto y texto de una pieza fallada: (ítem MEL, origen, detalle).
+fn failure_defect<'a>(c: &Comp, def: &'a CompDef, why: &str) -> (&'a str, &'static str, String) {
+    let (mel, source) = match c.key.as_str() {
+        "TYRE_MAIN" => ("32-41-01", "Wear"),
+        "TYRE_NOSE" => ("32-41-02", "Wear"),
+        _ => (
+            def.mel.as_str(),
+            if def.kind() == "wear" {
+                "Wear"
+            } else if matches!(def.kind(), "cabin" | "seat") {
+                "Cabin"
+            } else {
+                "Life"
+            },
+        ),
+    };
+    let detail = format!(
+        "{}: {why}.",
+        def.symptom.as_deref().map(|s| s.replace("{pos}", &c.pos)).unwrap_or_else(|| def.name_for(&c.pos))
+    );
+    (mel, source, detail)
+}
+
+/// Defecto y texto de una pieza degradada: (ítem MEL, detalle).
+fn degraded_defect(c: &Comp, def: &CompDef, rem: f64) -> (String, String) {
+    let mel = def.degraded_mel.clone().unwrap_or_else(|| def.mel.clone());
+    let detail = format!(
+        "{}. The part is near the end of its life ({rem:.0}% left); replacing it clears the fault.",
+        def.degraded_symptom.as_deref().map(|s| s.replace("{pos}", &c.pos)).unwrap_or_else(|| format!("{} degraded", def.name_for(&c.pos)))
+    );
+    (mel, detail)
+}
+
+/// (16/11) Pieza cambiada en vuelo, para el registro de deshacer del vuelo.
+fn live_part_undo(c: &Comp, status_after: &str, defect_after: Option<i64>) -> PartUndo {
+    PartUndo {
+        id: c.id,
+        key: c.key.clone(),
+        pos: c.pos.clone(),
+        serial: c.serial,
+        basis_before: c.basis_at_install,
+        basis_after: c.basis_at_install,
+        wear_before: c.wear,
+        wear_after: c.wear,
+        status_before: c.status.clone(),
+        status_after: status_after.into(),
+        defect_before: c.defect_id,
+        defect_after,
+    }
+}
+
+/// (16/11) El registro de deshacer del vuelo existe desde su primer fallo en
+/// vuelo: borrar un vuelo aún abierto (o perder su registro al reiniciar
+/// SimFleet) también devuelve las piezas a como estaban. El cierre lo
+/// sustituye por el completo.
+async fn save_live_undo(pool: &SqlitePool, flight_id: i64, reg: &str, parts: Vec<PartUndo>) -> Result<()> {
+    let mut undo = live_undo(pool, flight_id).await.unwrap_or_default();
+    for p in parts {
+        match undo.parts.iter_mut().find(|u| u.id == p.id) {
+            // Cambió otra vez (degradada → fallada): vale el estado de antes del vuelo.
+            Some(u) => {
+                u.status_after = p.status_after;
+                u.defect_after = p.defect_after;
+            }
+            None => undo.parts.push(p),
+        }
+    }
+    sqlx::query(
+        "INSERT INTO mx_flight (flight_id, registration, summary, events, wear, dispatch_violation, created_at, undo)
+         VALUES (?1, ?2, NULL, '[]', '[]', 0, ?3, ?4)
+         ON CONFLICT(flight_id) DO UPDATE SET undo = excluded.undo",
+    )
+    .bind(flight_id)
+    .bind(reg)
+    .bind(Utc::now().to_rfc3339())
+    .bind(serde_json::to_string(&undo)?)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Registro de deshacer guardado de un vuelo (el de en vuelo, o el del cierre).
+async fn live_undo(pool: &SqlitePool, flight_id: i64) -> Option<FlightUndo> {
+    sqlx::query_scalar::<_, Option<String>>("SELECT undo FROM mx_flight WHERE flight_id = ?1")
+        .bind(flight_id)
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten()
+        .flatten()
+        .and_then(|s| serde_json::from_str(&s).ok())
+}
+
+/// (16/11) Lo que decidió una evaluación en vuelo.
+#[derive(Debug, Default)]
+pub struct LiveOutcome {
+    /// Momentos de estrés ya evaluados (los primeros N de `rec.stress`).
+    pub stress_seen: usize,
+    pub changes: Vec<super::recorder::LiveChange>,
+    pub events: Vec<FlightEvent>,
+    /// Fallos intermitentes que empiezan ahora: (matrícula, pieza, posición, ID del fallo, segundos).
+    pub pulses: Vec<(String, String, String, String, f64)>,
+}
+
+/// (16/11) Fallos en vuelo: aplica a las piezas lo que lleva el vuelo en curso
+/// (horas, ciclos, abusos, aterrizajes terminados) con las mismas reglas que
+/// el cierre, sin guardar el desgaste (lo guarda el cierre). Lo que falla o se
+/// degrada se guarda ya, con su defecto, para que llegue al avión.
+pub async fn live_evaluate(pool: &SqlitePool, rec: &FlightRecord) -> Result<LiveOutcome> {
+    let mut out = LiveOutcome { stress_seen: rec.live_stress_seen, ..Default::default() };
+    let raw_reg: Option<String> = sqlx::query_scalar("SELECT aircraft_registration FROM flight_log WHERE id = ?1")
+        .bind(rec.flight_id)
+        .fetch_optional(pool)
+        .await?
+        .flatten();
+    let reg = raw_reg.as_deref().map(normalize_reg).unwrap_or_default();
+    if reg.is_empty() || crate::techlog::managed_registrations().await.contains_key(&reg) {
+        return Ok(out);
+    }
+    let Some(mut a) = load_airframe(pool, &reg).await? else { return Ok(out) };
+    let cat = a.cat();
+    let r = rates(pool).await;
+    let now = Utc::now();
+    let stored = load_components(pool, &reg).await?;
+    let mut comps = stored.clone();
+    let mut scratch = WearLog(Vec::new());
+    let pax = (cat.seats(&a.variant) * 0.8).round();
+    add_counters(&mut a.counters, rec, pax, &mut scratch);
+    let mut effects = rec.effects.clone();
+    for l in &rec.landings {
+        effects.extend(landing_effects(l, cat, &a.variant, &mut Vec::new()));
+    }
+    apply_effects(effects, &mut comps, cat, &r, &mut scratch);
+    landing_wear(rec, &mut comps, cat, &r, &mut scratch);
+
+    let unseen = &rec.stress[rec.live_stress_seen.min(rec.stress.len())..];
+    let mut failures: Vec<(usize, String)> = Vec::new();
+    stress_failures(unseen, &comps, &a, &r, now, &mut failures);
+    life_failures(&comps, &a, &r, now, &mut failures);
+    out.stress_seen = rec.stress.len();
+
+    let mut degraded_now: Vec<usize> = Vec::new();
+    let mut undo_parts: Vec<PartUndo> = Vec::new();
+    for (idx, why) in &failures {
+        let c = &stored[*idx];
+        let Some(def) = cat.component(&c.key) else { continue };
+        let (mel, source, detail) = failure_defect(c, def, why);
+        if let Some(prev) = c.defect_id {
+            rectify(pool, prev, "superseded by the failure").await?;
+        }
+        let pos = (!c.pos.is_empty()).then_some(c.pos.as_str());
+        let defect = raise(pool, cat, &reg, mel, pos, source, Some(&c.key), &detail, Some(rec.flight_id)).await?;
+        sqlx::query("UPDATE mx_component SET status = 'Failed', defect_id = ?2 WHERE id = ?1")
+            .bind(c.id)
+            .bind(defect)
+            .execute(pool)
+            .await?;
+        if def.kind() == "seat" {
+            if let Some(id) = defect {
+                defer_defect(pool, &a, id).await?;
+            }
+        }
+        out.changes.push(super::recorder::LiveChange { id: c.id, status_before: c.status.clone(), defect_before: c.defect_id });
+        undo_parts.push(live_part_undo(c, "Failed", defect));
+        out.events.push(FlightEvent {
+            phase: "FLIGHT".into(),
+            kind: "DEFECT".into(),
+            severity: "Warning".into(),
+            text: format!("{} failed: {why}", def.name_for(&c.pos)),
+        });
+        tracing::info!(target: "mx", "{reg}: en vuelo, {} falla ({why})", def.name_for(&c.pos));
+    }
+    for (idx, c) in comps.iter().enumerate() {
+        if failures.iter().any(|(i, _)| *i == idx) {
+            continue;
+        }
+        let Some(def) = cat.component(&c.key) else { continue };
+        let Some(rem) = degrades(c, def, &a, &r, now) else { continue };
+        let (mel, detail) = degraded_defect(c, def, rem);
+        let pos = (!c.pos.is_empty()).then_some(c.pos.as_str());
+        let defect = raise(pool, cat, &reg, &mel, pos, "Life", Some(&c.key), &detail, Some(rec.flight_id)).await?;
+        sqlx::query("UPDATE mx_component SET status = 'Degraded', defect_id = ?2 WHERE id = ?1")
+            .bind(c.id)
+            .bind(defect)
+            .execute(pool)
+            .await?;
+        out.changes.push(super::recorder::LiveChange { id: c.id, status_before: c.status.clone(), defect_before: c.defect_id });
+        undo_parts.push(live_part_undo(&stored[idx], "Degraded", defect));
+        degraded_now.push(idx);
+        tracing::info!(target: "mx", "{reg}: en vuelo, {} degradada ({rem:.0} %)", def.name_for(&c.pos));
+    }
+
+    if !undo_parts.is_empty() {
+        save_live_undo(pool, rec.flight_id, &reg, undo_parts).await?;
+    }
+
+    // Degradadas con fallo intermitente: se caen en su momento de estrés.
+    for (moment, engine) in unseen {
+        for (idx, c) in stored.iter().enumerate() {
+            let degraded = c.status == "Degraded" || degraded_now.contains(&idx);
+            if !degraded || failures.iter().any(|(i, _)| *i == idx) {
+                continue;
+            }
+            let Some(def) = cat.component(&c.key) else { continue };
+            let (Some(secs), Some(id)) = (def.pulse_sec, def.failure_id(&c.pos)) else { continue };
+            if def.stress.as_deref() != Some(moment.as_str()) {
+                continue;
+            }
+            if let Some(e) = engine {
+                if def.basis().starts_with("eng") && engine_index(&c.pos) != *e {
+                    continue;
+                }
+            }
+            out.pulses.push((reg.clone(), c.key.clone(), c.pos.clone(), id, secs));
+            out.events.push(FlightEvent {
+                phase: "FLIGHT".into(),
+                kind: "DEFECT".into(),
+                severity: "Caution".into(),
+                text: format!("{} gave out at {moment} for {secs:.0} s and came back", def.name_for(&c.pos)),
+            });
+        }
+    }
+    Ok(out)
+}
+
 /// Aplica un vuelo cerrado al Tech Log. `landing_fpm` = FPM final del
 /// watcher (más preciso que el del registrador) para el último aterrizaje.
 pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm: Option<i64>) -> Result<()> {
@@ -744,7 +1182,24 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
     // (24/10) Foto de antes: si se borra el vuelo, se resta exactamente lo
     // que cambió (aunque haya vuelos después).
     let before_af = (a.counters.clone(), a.consumables.clone(), a.egt.clone());
-    let before_comps = comps.clone();
+    let mut before_comps = comps.clone();
+    // (16/11) Lo que falló o se degradó en vuelo ya está guardado: su estado de
+    // antes es el de antes del vuelo (del registro de deshacer guardado en
+    // vuelo, que sobrevive a reiniciar SimFleet, y del registrador).
+    if let Some(saved) = live_undo(pool, rec.flight_id).await {
+        for p in &saved.parts {
+            if let Some(b) = before_comps.iter_mut().find(|b| b.id == p.id) {
+                b.status = p.status_before.clone();
+                b.defect_id = p.defect_before;
+            }
+        }
+    }
+    for ch in &rec.live_changes {
+        if let Some(b) = before_comps.iter_mut().find(|b| b.id == ch.id) {
+            b.status = ch.status_before.clone();
+            b.defect_id = ch.defect_before;
+        }
+    }
     let mut wear = WearLog(Vec::new());
     let mut events = std::mem::take(&mut rec.events);
 
@@ -757,28 +1212,7 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
     // 1) Contadores.
     let seats = cat.seats(&a.variant);
     let pax = (seats * 0.8).round();
-    {
-        let c = &mut a.counters;
-        c.block_hours += rec.block_h;
-        c.flight_hours += rec.air_h;
-        c.cycles += rec.takeoffs as f64;
-        c.landings += rec.landings.len() as f64;
-        c.pax_cycles += pax * rec.landings.len() as f64;
-        for i in 0..2 {
-            c.eng_hours[i] += rec.eng_h[i];
-            c.eng_starts[i] += rec.eng_starts[i] as f64;
-            if rec.eng_ran[i] && rec.takeoffs > 0 {
-                c.eng_cycles[i] += 1.0;
-            }
-            c.rev_deploys[i] += rec.rev_deploys[i] as f64;
-            if rec.workload_extra_h[i] > 0.0 {
-                *c.wear_extra.entry(format!("EngHours:{}", i + 1)).or_default() += rec.workload_extra_h[i];
-                wear.add(format!("Engine {} workload", i + 1), rec.workload_extra_h[i], "h");
-            }
-        }
-        c.apu_hours += rec.apu_h;
-        c.apu_starts += rec.apu_starts as f64;
-    }
+    add_counters(&mut a.counters, &rec, pax, &mut wear);
 
     // 1b) (02/11) Asientos: sólo se gastan los ocupados.
     let flight_pax: Option<i64> = sqlx::query_scalar("SELECT passengers FROM flight_log WHERE id = ?1")
@@ -818,60 +1252,10 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
     for l in &rec.landings {
         effects.extend(landing_effects(l, cat, &a.variant, &mut events));
     }
-    let mut raises: Vec<(&'static str, Option<String>, String)> = Vec::new();
-    for e in effects {
-        match e {
-            Effect::Raise { mel, pos, detail } => raises.push((mel, pos, detail)),
-            Effect::Abuse { target, pos, share, why } => {
-                for c in targets(&target, &pos, &mut comps, cat) {
-                    if let Some(def) = cat.component(&c.key) {
-                        consume(c, def, &r, share);
-                        wear.add(def.name_for(&c.pos), share * 100.0, "% of life");
-                        let _ = why.as_str();
-                    }
-                }
-            }
-            Effect::Tyres { main, pct, why: _ } => {
-                let key = if main { "TYRE_MAIN" } else { "TYRE_NOSE" };
-                for c in comps.iter_mut().filter(|c| c.key == key) {
-                    c.wear = (c.wear + pct).min(100.0);
-                    if let Some(def) = cat.component(key) {
-                        wear.add(def.name_for(&c.pos), pct, "% worn");
-                    }
-                }
-            }
-        }
-    }
+    let mut raises = apply_effects(effects, &mut comps, cat, &r, &mut wear);
 
     // 4) Desgaste normal de neumáticos y frenos (WearRules de TechLog).
-    for l in &rec.landings {
-        let sev = l.brake_energy_mj / 25.0;
-        let wet = if l.wet { 1.15 } else { 1.0 };
-        for c in comps.iter_mut() {
-            let Some(def) = cat.component(&c.key) else { continue };
-            let pct = match c.key.as_str() {
-                "TYRE_MAIN" | "TYRE_NOSE" => {
-                    let nose = c.key == "TYRE_NOSE";
-                    let base = if nose { 250.0 } else { 300.0 };
-                    let k = 1.0
-                        + (l.gs_kt - 135.0).max(0.0) / 40.0
-                        + (l.sink_fpm - 300.0).max(0.0) / 600.0
-                        + if nose { 0.0 } else { (sev - 1.0).max(0.0) * 0.3 };
-                    100.0 / base * k * r.life * wet
-                }
-                "BRAKE" => 0.05 * (0.4 + 0.6 * sev.clamp(0.0, 4.0)) * r.life * wet,
-                _ => continue,
-            };
-            c.wear = (c.wear + pct).min(100.0);
-            wear.add(def.name_for(&c.pos), pct, "% worn");
-        }
-    }
-    if rec.taxi_m > 0.0 {
-        let pct = rec.taxi_m / 1000.0 * 0.015 * r.life;
-        for c in comps.iter_mut().filter(|c| c.key == "TYRE_MAIN" || c.key == "TYRE_NOSE") {
-            c.wear = (c.wear + pct).min(100.0);
-        }
-    }
+    landing_wear(&rec, &mut comps, cat, &r, &mut wear);
 
     // 5) Consumibles.
     for cdef in &cat.consumables {
@@ -904,60 +1288,18 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
         }
     }
 
-    // 6) Fallos bajo carga (≤ 3 %) en los momentos de estrés del vuelo.
+    // 6) Fallos bajo carga (≤ 3 %) en los momentos de estrés del vuelo (los
+    //    que no se evaluaron ya en vuelo).
     let mut failures: Vec<(usize, String)> = Vec::new();
-    for (moment, engine) in &rec.stress {
-        for (idx, c) in comps.iter().enumerate() {
-            if c.status == "Failed" {
-                continue;
-            }
-            let Some(def) = cat.component(&c.key) else { continue };
-            if def.stress.as_deref() != Some(moment.as_str()) {
-                continue;
-            }
-            if let Some(e) = engine {
-                if def.basis().starts_with("eng") && engine_index(&c.pos) != *e {
-                    continue;
-                }
-            }
-            if remaining(c, def, &a, &r, now) <= STRESS_MARGIN_PCT && !failures.iter().any(|(i, _)| *i == idx) {
-                failures.push((idx, format!("gave way at {moment}")));
-            }
-        }
-    }
+    let unseen = &rec.stress[rec.live_stress_seen.min(rec.stress.len())..];
+    stress_failures(unseen, &comps, &a, &r, now, &mut failures);
 
     // 7) Vida: fallo (≤ 0 %) y degradación (≤ 15 %).
-    for (idx, c) in comps.iter().enumerate() {
-        if c.status == "Failed" || failures.iter().any(|(i, _)| *i == idx) {
-            continue;
-        }
-        let Some(def) = cat.component(&c.key) else { continue };
-        let rem = remaining(c, def, &a, &r, now);
-        if rem <= 0.0 {
-            failures.push((idx, if matches!(def.kind(), "wear" | "seat") { "worn to limits".into() } else { "end of its life".into() }));
-        }
-    }
+    life_failures(&comps, &a, &r, now, &mut failures);
     for (idx, why) in failures {
         let c = &mut comps[idx];
         let Some(def) = cat.component(&c.key) else { continue };
-        let (mel, source) = match c.key.as_str() {
-            "TYRE_MAIN" => ("32-41-01", "Wear"),
-            "TYRE_NOSE" => ("32-41-02", "Wear"),
-            _ => (
-                def.mel.as_str(),
-                if def.kind() == "wear" {
-                    "Wear"
-                } else if matches!(def.kind(), "cabin" | "seat") {
-                    "Cabin"
-                } else {
-                    "Life"
-                },
-            ),
-        };
-        let detail = format!(
-            "{}: {why}.",
-            def.symptom.as_deref().map(|s| s.replace("{pos}", &c.pos)).unwrap_or_else(|| def.name_for(&c.pos))
-        );
+        let (mel, source, detail) = failure_defect(c, def, &why);
         if let Some(prev) = c.defect_id.take() {
             rectify(pool, prev, "superseded by the failure").await?;
         }
@@ -978,16 +1320,8 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
             continue;
         }
         let Some(def) = cat.component(&c.key) else { continue };
-        if def.degraded_mel.is_none() && def.degraded_symptom.is_none() {
-            continue;
-        }
-        let rem = remaining(c, def, &a, &r, now);
-        if rem <= DEGRADED_AT_PCT {
-            let mel = def.degraded_mel.clone().unwrap_or_else(|| def.mel.clone());
-            let detail = format!(
-                "{}. The part is near the end of its life ({rem:.0}% left); replacing it clears the fault.",
-                def.degraded_symptom.as_deref().map(|s| s.replace("{pos}", &c.pos)).unwrap_or_else(|| format!("{} degraded", def.name_for(&c.pos)))
-            );
+        if let Some(rem) = degrades(c, def, &a, &r, now) {
+            let (mel, detail) = degraded_defect(c, def, rem);
             let pos = (!c.pos.is_empty()).then_some(c.pos.as_str());
             c.defect_id = raise(pool, cat, &reg, &mel, pos, "Life", Some(&c.key), &detail, Some(rec.flight_id)).await?;
             c.status = "Degraded".into();
@@ -1831,6 +2165,8 @@ pub async fn aircraft_view(pool: &SqlitePool, registration: &str, title_hint: Op
         .bind(&reg)
         .fetch_all(pool)
         .await?;
+    // (14/11) Fallo que SimFleet tiene puesto en el avión por cada pieza.
+    let in_aircraft = super::failures::applied_by_part(pool, &reg).await;
     let defects: Vec<TlDefect> = rows
         .iter()
         .map(|d| {
@@ -1839,6 +2175,12 @@ pub async fn aircraft_view(pool: &SqlitePool, registration: &str, title_hint: Op
             let latest = defer_days(&category)
                 .filter(|_| status == "Open")
                 .map(|days| (today + CDur::days(days)).format("%Y-%m-%d").to_string());
+            let position: Option<String> = d.try_get::<Option<String>, _>("position").ok().flatten().filter(|p| !p.is_empty());
+            let failure = d
+                .try_get::<Option<String>, _>("component_key")
+                .ok()
+                .flatten()
+                .and_then(|k| in_aircraft.get(&(k, position.clone().unwrap_or_default())).cloned());
             TlDefect {
                 id: d.try_get("id").unwrap_or(0),
                 ata: d.try_get("ata").unwrap_or(0),
@@ -1848,11 +2190,11 @@ pub async fn aircraft_view(pool: &SqlitePool, registration: &str, title_hint: Op
                 category,
                 status,
                 mel_id: d.try_get("mel_id").ok().flatten(),
-                position: d.try_get::<Option<String>, _>("position").ok().flatten().filter(|p| !p.is_empty()),
+                position,
                 raised_utc: d.try_get("raised_at").ok(),
                 deferred_until: d.try_get("deferred_until").ok().flatten(),
                 latest_deferral: latest,
-                failure: None,
+                failure,
                 placard: None,
                 restrictions: None,
                 report: None,
@@ -2750,6 +3092,269 @@ mod tests {
         assert_eq!(rows[1], ("mx:check:DAILY".to_string(), 374.0), "2,5 h × 110 USD/h × 1,36");
         let v = aircraft_view(&pool, "EC-TST", None).await.unwrap().unwrap();
         assert_eq!(v.defects.len(), 1, "queda el overspeed");
+    }
+
+    /// Base de un vuelo abierto (id 1) con un PMDG 737 de matrícula `reg` en el Tech Log.
+    async fn open_flight_db(reg: &str) -> SqlitePool {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        for stmt in include_str!("../../migrations/065_mx_techlog.sql").split(';') {
+            if stmt.lines().any(|l| !l.trim().is_empty() && !l.trim_start().starts_with("--")) {
+                sqlx::query(stmt).execute(&pool).await.unwrap();
+            }
+        }
+        for sql in [
+            "ALTER TABLE mx_flight ADD COLUMN undo TEXT",
+            "CREATE TABLE flight_log (id INTEGER PRIMARY KEY, aircraft_registration TEXT, aircraft_title TEXT, aircraft_atc_type TEXT, started_at TEXT, ended_at TEXT, passengers INTEGER)",
+            "CREATE TABLE maintenance_log (id INTEGER PRIMARY KEY, registration TEXT, component TEXT, cost REAL, serviced_at TEXT)",
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        sqlx::query("INSERT INTO flight_log VALUES (1, ?1, 'PMDG 737-800 Test', 'B738', '2026-11-16T10:00:00Z', NULL, NULL)")
+            .bind(reg)
+            .execute(&pool)
+            .await
+            .unwrap();
+        aircraft_view(&pool, reg, Some("PMDG 737-800 Test")).await.unwrap().unwrap();
+        pool
+    }
+
+    /// Deja a la pieza `pct` % de vida (ritmo de desgaste ×3, contadores a 0).
+    async fn set_life(pool: &SqlitePool, reg: &str, key: &str, pos: &str, pct: f64) {
+        sqlx::query("UPDATE mx_component SET basis_at_install = -(life / 3.0) * (1.0 - ?4 / 100.0) WHERE registration = ?1 AND key = ?2 AND position = ?3")
+            .bind(normalize_reg(reg))
+            .bind(key)
+            .bind(pos)
+            .bind(pct)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    async fn part_state(pool: &SqlitePool, reg: &str, key: &str, pos: &str) -> (String, Option<i64>) {
+        sqlx::query_as("SELECT status, defect_id FROM mx_component WHERE registration = ?1 AND key = ?2 AND position = ?3")
+            .bind(normalize_reg(reg))
+            .bind(key)
+            .bind(pos)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    /// (16/11) Una pieza al 2 % se rinde al poner empuje de despegue, en
+    /// vuelo; el cierre no la cuenta dos veces y borrar el vuelo lo deshace.
+    #[tokio::test]
+    async fn a_part_gives_way_in_flight_once_and_deleting_the_flight_undoes_it() {
+        let pool = open_flight_db("EC-LIV").await;
+        set_life(&pool, "EC-LIV", "PACK_REG", "1", 2.0).await;
+        let mut rec = FlightRecord {
+            flight_id: 1,
+            block_h: 0.1,
+            eng_h: [0.1, 0.1],
+            eng_starts: [1, 1],
+            eng_ran: [true, true],
+            stress: vec![("start".into(), Some(1)), ("start".into(), Some(2)), ("takeoff".into(), None)],
+            ..Default::default()
+        };
+        let o = live_evaluate(&pool, &rec).await.unwrap();
+        assert_eq!(o.stress_seen, 3);
+        assert_eq!(o.changes.len(), 1, "{:?}", o.changes);
+        assert_eq!(o.changes[0].status_before, "Ok");
+        let (status, defect) = part_state(&pool, "EC-LIV", "PACK_REG", "1").await;
+        assert_eq!(status, "Failed");
+        let raised_by: Option<i64> = sqlx::query_scalar("SELECT raised_flight_id FROM mx_defect WHERE id = ?1")
+            .bind(defect.unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(raised_by, Some(1));
+        assert!(o.events.iter().any(|e| e.text.ends_with("failed: gave way at takeoff")), "{:?}", o.events);
+
+        // Lo que guarda el registrador (`note_live`) y una segunda pasada: nada nuevo.
+        rec.live_stress_seen = o.stress_seen;
+        rec.live_changes = o.changes.clone();
+        rec.events.extend(o.events);
+        let again = live_evaluate(&pool, &rec).await.unwrap();
+        assert!(again.changes.is_empty() && again.events.is_empty());
+
+        // Cierre del vuelo: sin defecto ni evento repetidos.
+        rec.block_h = 1.5;
+        rec.air_h = 1.2;
+        rec.eng_h = [1.5, 1.5];
+        rec.takeoffs = 1;
+        rec.landings = vec![LandingRec { sink_fpm: 150.0, peak_g: 1.2, weight_kg: 60_000.0, gs_kt: 130.0, ..Default::default() }];
+        commit_flight(&pool, rec, Some(-150)).await.unwrap();
+        let open: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM mx_defect WHERE registration = 'ECLIV' AND component_key = 'PACK_REG' AND status IN ('Open','Deferred')",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(open, 1);
+        let f = flight_view(&pool, 1).await.unwrap().unwrap();
+        assert_eq!(f.events.iter().filter(|e| e.text.contains("gave way at takeoff")).count(), 1);
+        assert_eq!(part_state(&pool, "EC-LIV", "PACK_REG", "1").await.0, "Failed");
+
+        // Borrar el vuelo devuelve la pieza como estaba antes de despegar.
+        sqlx::query("DELETE FROM flight_log WHERE id = 1").execute(&pool).await.unwrap();
+        assert_eq!(revert_orphans(&pool).await.unwrap(), 1);
+        assert_eq!(part_state(&pool, "EC-LIV", "PACK_REG", "1").await, ("Ok".to_string(), None));
+    }
+
+    /// (16/11) Borrar un vuelo aún abierto deshace lo que falló en él.
+    #[tokio::test]
+    async fn deleting_an_open_flight_undoes_its_in_flight_failures() {
+        let pool = open_flight_db("EC-OPN").await;
+        set_life(&pool, "EC-OPN", "PACK_REG", "1", 2.0).await;
+        let rec = FlightRecord { flight_id: 1, block_h: 0.1, stress: vec![("takeoff".into(), None)], ..Default::default() };
+        live_evaluate(&pool, &rec).await.unwrap();
+        assert_eq!(part_state(&pool, "EC-OPN", "PACK_REG", "1").await.0, "Failed");
+
+        sqlx::query("DELETE FROM flight_log WHERE id = 1").execute(&pool).await.unwrap();
+        assert_eq!(revert_orphans(&pool).await.unwrap(), 1);
+        assert_eq!(part_state(&pool, "EC-OPN", "PACK_REG", "1").await, ("Ok".to_string(), None));
+        let defects: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mx_defect WHERE raised_flight_id = 1").fetch_one(&pool).await.unwrap();
+        assert_eq!(defects, 0);
+    }
+
+    /// (16/11) Si SimFleet se reinicia en vuelo y el registrador empieza de
+    /// nuevo, el cierre sabe igualmente cómo estaba la pieza antes del vuelo.
+    #[tokio::test]
+    async fn a_restart_in_flight_still_lets_the_flight_be_undone() {
+        let pool = open_flight_db("EC-RST").await;
+        set_life(&pool, "EC-RST", "PACK_REG", "1", 2.0).await;
+        let rec = FlightRecord { flight_id: 1, block_h: 0.1, stress: vec![("takeoff".into(), None)], ..Default::default() };
+        live_evaluate(&pool, &rec).await.unwrap();
+        // Registrador nuevo tras el reinicio: no sabe nada de lo de antes.
+        let after_restart = FlightRecord {
+            flight_id: 1,
+            block_h: 1.0,
+            air_h: 0.9,
+            landings: vec![LandingRec { sink_fpm: 150.0, peak_g: 1.2, weight_kg: 60_000.0, gs_kt: 130.0, ..Default::default() }],
+            ..Default::default()
+        };
+        commit_flight(&pool, after_restart, Some(-150)).await.unwrap();
+        assert_eq!(part_state(&pool, "EC-RST", "PACK_REG", "1").await.0, "Failed");
+        sqlx::query("DELETE FROM flight_log WHERE id = 1").execute(&pool).await.unwrap();
+        assert_eq!(revert_orphans(&pool).await.unwrap(), 1);
+        assert_eq!(part_state(&pool, "EC-RST", "PACK_REG", "1").await, ("Ok".to_string(), None));
+    }
+
+    /// (16/11) Un abuso gasta vida en el acto: la pieza falla en vuelo.
+    #[tokio::test]
+    async fn an_abuse_makes_a_part_fail_in_flight() {
+        let pool = open_flight_db("EC-ABU").await;
+        set_life(&pool, "EC-ABU", "THS_ACTUATOR", "", 30.0).await;
+        let rec = FlightRecord {
+            flight_id: 1,
+            block_h: 0.5,
+            air_h: 0.4,
+            takeoffs: 1,
+            effects: vec![Effect::Abuse { target: Target::Key("THS_ACTUATOR"), pos: None, share: 0.5, why: "overspeed".into() }],
+            ..Default::default()
+        };
+        let o = live_evaluate(&pool, &rec).await.unwrap();
+        assert_eq!(o.changes.len(), 1);
+        assert_eq!(part_state(&pool, "EC-ABU", "THS_ACTUATOR", "").await.0, "Failed");
+        // El abuso no se guarda en vuelo (lo guarda el cierre): la vida sigue igual.
+        let basis: f64 = sqlx::query_scalar("SELECT basis_at_install FROM mx_component WHERE registration = 'ECABU' AND key = 'THS_ACTUATOR'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let life: f64 = sqlx::query_scalar("SELECT life FROM mx_component WHERE registration = 'ECABU' AND key = 'THS_ACTUATOR'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!((basis + life / 3.0 * 0.7).abs() < 1e-6);
+    }
+
+    /// (16/11) Una pieza degradada con fallo intermitente se cae al despegar
+    /// y sólo mientras dura; no falla del todo ni abre otro defecto.
+    #[tokio::test]
+    async fn a_degraded_pack_gives_out_at_takeoff_for_a_while() {
+        let pool = open_flight_db("EC-PUL").await;
+        set_life(&pool, "EC-PUL", "PACK_REG", "2", 10.0).await;
+        sqlx::query("UPDATE mx_component SET status = 'Degraded' WHERE registration = 'ECPUL' AND key = 'PACK_REG' AND position = '2'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let rec = FlightRecord {
+            flight_id: 1,
+            block_h: 0.1,
+            stress: vec![("takeoff".into(), None)],
+            ..Default::default()
+        };
+        let o = live_evaluate(&pool, &rec).await.unwrap();
+        assert!(o.changes.is_empty(), "{:?}", o.changes);
+        assert_eq!(
+            o.pulses,
+            vec![("ECPUL".to_string(), "PACK_REG".to_string(), "2".to_string(), "PNEUMATIC|ENG2 BLEED OVER TEMP".to_string(), 120.0)]
+        );
+        assert_eq!(part_state(&pool, "EC-PUL", "PACK_REG", "2").await.0, "Degraded");
+
+        // Mientras dura, el motor de fallos lo pide; al acabar, ya no.
+        use super::super::failures::{wanted, Target as Aircraft};
+        super::super::live::add_pulse("ECPUL", "PACK_REG", "2", "PNEUMATIC|ENG2 BLEED OVER TEMP", 1.0);
+        let w = wanted(&pool, "ECPUL", Aircraft::Pmdg737).await.unwrap();
+        assert!(w.iter().any(|w| w.failure_id == "PNEUMATIC|ENG2 BLEED OVER TEMP" && w.level == "Pulse"), "{w:?}");
+        tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        let w = wanted(&pool, "ECPUL", Aircraft::Pmdg737).await.unwrap();
+        assert!(!w.iter().any(|w| w.level == "Pulse"), "{w:?}");
+    }
+
+    /// (16/11) Un Fenix dado de alta como genérico pasa a A320 al reconocerlo,
+    /// con piezas que ya llevan lo volado, y conserva todo lo demás.
+    #[tokio::test]
+    async fn a_generic_airframe_is_adopted_by_its_real_family() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        for stmt in include_str!("../../migrations/065_mx_techlog.sql").split(';') {
+            if stmt.lines().any(|l| !l.trim().is_empty() && !l.trim_start().starts_with("--")) {
+                sqlx::query(stmt).execute(&pool).await.unwrap();
+            }
+        }
+        for sql in [
+            "CREATE TABLE flight_log (id INTEGER PRIMARY KEY, aircraft_registration TEXT, aircraft_title TEXT, aircraft_atc_type TEXT, started_at TEXT, ended_at TEXT)",
+            "CREATE TABLE maintenance_log (id INTEGER PRIMARY KEY, registration TEXT, component TEXT, cost REAL, serviced_at TEXT)",
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        // Alta sin saber qué avión era.
+        aircraft_view(&pool, "N538AV", Some("N538AV")).await.unwrap().unwrap();
+        let fam: String = sqlx::query_scalar("SELECT family FROM mx_airframe WHERE registration = 'N538AV'").fetch_one(&pool).await.unwrap();
+        assert_eq!(fam, "generic");
+        // Ya ha volado 1100 h de bloque y tiene un defecto abierto.
+        sqlx::query(r#"UPDATE mx_airframe SET counters = '{"flightHours":1000,"blockHours":1100,"cycles":500,"landings":500}' WHERE registration = 'N538AV'"#)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let cat = catalog(Family::Generic);
+        raise(&pool, cat, "N538AV", "05-51-01", None, "Landing", None, "Hard landing", None).await.unwrap();
+
+        assert!(adopt_family(&pool, "N538AV", "FenixA320 CFM WF").await.unwrap());
+        let v = aircraft_view(&pool, "N538AV", None).await.unwrap().unwrap();
+        assert_eq!((v.variant.as_str(), v.engine.as_str()), ("A320", "CFM"));
+        assert_eq!(v.flight_hours, 1000.0, "conserva sus horas");
+        assert!(v.defects.iter().any(|d| d.mel_id.as_deref() == Some("05-51-01")), "conserva sus defectos");
+        let pack = v.all_parts.iter().find(|p| p.key == "PACK_REG").unwrap();
+        assert!(pack.remaining_pct < 100.0 && pack.remaining_pct > 0.0, "lleva lo volado: {}", pack.remaining_pct);
+        let checks: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mx_check WHERE registration = 'N538AV'").fetch_one(&pool).await.unwrap();
+        assert_eq!(checks as usize, catalog(Family::A320).limits.checks.len().max(cat.limits.checks.len()));
+
+        // Ya no es genérico: no se vuelve a tocar.
+        assert!(!adopt_family(&pool, "N538AV", "FenixA320 CFM WF").await.unwrap());
+        // Un título que no dice qué avión es tampoco lo reclasifica.
+        aircraft_view(&pool, "XXTEST", Some("XXTEST")).await.unwrap();
+        assert!(!adopt_family(&pool, "XXTEST", "Mystery plane").await.unwrap());
+        assert!(!adopt_family(&pool, "NOEXISTE", "FenixA320 CFM WF").await.unwrap());
     }
 
     #[test]

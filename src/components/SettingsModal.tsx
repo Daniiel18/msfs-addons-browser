@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   Boxes,
   Gauge,
+  Cpu,
   ChevronDown,
   Cloud,
   CloudOff,
@@ -59,10 +60,12 @@ import { gsxStatusFor } from "../lib/gsxStatus";
 import { t } from "../lib/i18n";
 import { RecordingSettings } from "./RecordingSettings";
 import { MxWearRateSetting } from "./MxWearRateSetting";
+import { MxFailuresSetting } from "./MxFailuresSetting";
 import { OpenSkySetting } from "./OpenSkySetting";
 import { DiagnosticsSettings } from "./DiagnosticsSettings";
 import { ContentXmlPanel } from "./ContentXmlPanel";
 import { OptimizerPanel } from "./OptimizerPanel";
+import { AdrenalinFixPanel } from "./AdrenalinFixPanel";
 
 /**
  * Modal de configuración.
@@ -86,6 +89,7 @@ const SECTION_META: Array<{ key: string; labelKey: string }> = [
   { key: "folders", labelKey: "settings.section.folders" },
   { key: "gsx", labelKey: "settings.section.gsx" },
   { key: "optimizer", labelKey: "settings.section.optimizer" },
+  { key: "adrenalin", labelKey: "settings.section.adrenalin" },
   { key: "sim_content", labelKey: "settings.section.sim_content" },
   { key: "cloud", labelKey: "settings.section.cloud" },
   { key: "msfs_logbook", labelKey: "settings.section.msfs_logbook" },
@@ -119,7 +123,7 @@ const SETTINGS_GROUPS: Array<{
     labelKey: "settings.group.flight",
     icon: <Plane className="h-4 w-4" />,
     // (v7.4.2) "skybound" oculto mientras la fuente esté caída.
-    sections: ["flights", "maintenance", "real_flights", "map_display", "discord", "gsx", "optimizer", "sim_content"],
+    sections: ["flights", "maintenance", "real_flights", "map_display", "discord", "gsx", "optimizer", "adrenalin", "sim_content"],
   },
   {
     id: "data",
@@ -741,6 +745,7 @@ export function SettingsModal({
               {/* (19/10) Etapa 3B — Tech Log de SimFleet. */}
               <Section navKey="maintenance" title={t("settings.section.maintenance")} icon={<Wrench className="h-3.5 w-3.5" />}>
                 <MxWearRateSetting />
+                <MxFailuresSetting />
               </Section>
 
               {/* (v8.3 · Etapa 6.2a) Vuelos reales de OpenSky (tu cuenta). */}
@@ -844,6 +849,11 @@ export function SettingsModal({
 
               <Section navKey="optimizer" title={t("settings.section.optimizer")} icon={<Gauge className="h-3.5 w-3.5" />}>
                 <OptimizerPanel />
+              </Section>
+
+              {/* (16/11) Arreglo de AMD Adrenalin (antes un script con su tarea programada). */}
+              <Section navKey="adrenalin" title={t("settings.section.adrenalin")} icon={<Cpu className="h-3.5 w-3.5" />}>
+                <AdrenalinFixPanel />
               </Section>
 
               <Section

@@ -1738,6 +1738,73 @@ export interface TechLogActionResult {
   queued?: boolean;
 }
 
+/** (14/11) Un fallo que SimFleet tiene puesto en el avión por una pieza de su Tech Log. */
+export interface MxAppliedFailure {
+  failureId: string;
+  registration: string;
+  componentKey: string;
+  position: string;
+  /** "Failed" | "Degraded" */
+  level: string;
+  title: string | null;
+}
+
+/** (14/11) Fallos en el avión desde el Tech Log de SimFleet (Fenix sin TechLog). */
+export interface MxFailuresStatus {
+  enabled: boolean;
+  /** "idle" sin avión compatible · "techlog" manda TechLog · "active" · "off" · "unreachable" el avión aún no responde. */
+  state: "idle" | "techlog" | "active" | "off" | "unreachable" | "eula";
+  registration: string | null;
+  applied: MxAppliedFailure[];
+  /** Con "unreachable": por qué no se llegó al avión. */
+  detail: string | null;
+  /** Cuándo se aceptó la EULA de PMDG; sin ella no se tocan los PMDG. */
+  pmdgEula: string | null;
+}
+
+/** (16/11) Arreglo de AMD Adrenalin: una línea de lo que dijo un paso. */
+export type AdrenalinLineKind = "step" | "ok" | "info" | "warn" | "fail" | "would" | "done";
+export interface AdrenalinLine {
+  k: AdrenalinLineKind;
+  text: string;
+}
+
+/** (16/11) Una revisión del arreglo de Adrenalin (registro). */
+export interface AdrenalinRun {
+  id: number;
+  startedAt: string;
+  finishedAt: string;
+  trigger: "inicio" | "hora" | "manual";
+  outcome: "sin_cambios" | "cambios" | "fallo" | "pendiente";
+  changed: boolean;
+  lines: AdrenalinLine[];
+}
+
+export interface AdrenalinStatus {
+  installed: boolean;
+  enabled: boolean;
+  running: boolean;
+  /** "real" · "sandbox" pruebas sobre copias · "readOnly" pruebas, solo revisa. */
+  mode: "real" | "sandbox" | "readOnly";
+  /** Sigue la tarea programada del script. */
+  oldTask: boolean;
+  /** Existe la tarea de SimFleet que solo cierra Adrenalin (permiso para corregir). */
+  canFix: boolean;
+  skippedAt: string | null;
+  skipped: string | null;
+  /** Días seguidos sin tener que corregir nada (si la última salió limpia). */
+  quietDays: number | null;
+  idleDays: number;
+  fixDir: string | null;
+  profiles: { sim: string; date: string }[];
+}
+
+/** (16/11) La EULA de PMDG, leída del PMDG instalado. */
+export interface PmdgEula {
+  package: string;
+  text: string;
+}
+
 /** (20/10) Orden en cola para Fenix/PMDG TechLog. */
 export interface TechLogPendingOrder {
   id: number;

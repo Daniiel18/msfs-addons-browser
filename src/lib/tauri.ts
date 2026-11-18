@@ -65,6 +65,11 @@ import type {
   TechLogAppStatus,
   TechLogActionRequest,
   TechLogActionResult,
+  MxFailuresStatus,
+  AdrenalinStatus,
+  AdrenalinRun,
+  AdrenalinLine,
+  PmdgEula,
   TechLogCabin,
   TechLogCabinLights,
   TechLogReadings,
@@ -284,6 +289,24 @@ interface Api {
   mxFlight: (flightId: number) => Promise<TechLogFlight | null>;
   mxGetWearRates: () => Promise<[number, number]>;
   mxSetWearRates: (life: number, cabin: number) => Promise<void>;
+  /** (14/11) Fallos que el Tech Log de SimFleet pone en el avión (Fenix sin TechLog). */
+  mxFailuresStatus: () => Promise<MxFailuresStatus>;
+  mxFailuresSetEnabled: (enabled: boolean) => Promise<void>;
+  /** (16/11) Arreglo de AMD Adrenalin para MSFS (antes un script con su tarea programada). */
+  adrenalinStatus: () => Promise<AdrenalinStatus>;
+  adrenalinRuns: (limit?: number) => Promise<AdrenalinRun[]>;
+  adrenalinSetEnabled: (enabled: boolean) => Promise<void>;
+  adrenalinRunNow: () => Promise<AdrenalinRun>;
+  /** Guarda los ajustes gráficos de MSFS que tiene ahora Adrenalin: [ok, líneas]. */
+  adrenalinSaveProfile: () => Promise<[boolean, AdrenalinLine[]]>;
+  /** Quita la tarea programada del script (Windows pide permiso). `true` si ya no está. */
+  adrenalinRemoveOldTask: () => Promise<boolean>;
+  /** Permiso para corregir: la tarea de SimFleet que solo cierra Adrenalin (Windows pide permiso). */
+  adrenalinGrantPermission: () => Promise<boolean>;
+  adrenalinRevokePermission: () => Promise<boolean>;
+  /** (16/11) EULA de PMDG: leída del PMDG instalado, y aceptarla. */
+  pmdgEula: () => Promise<PmdgEula | null>;
+  pmdgEulaAccept: () => Promise<void>;
   /** (20/10) Abre TechLog si está cerrado; si no deja elegir el avión, la deja en cola. */
   techlogAction: (request: TechLogActionRequest) => Promise<TechLogActionResult>;
   techlogPending: (registration: string) => Promise<TechLogPendingOrder[]>;
@@ -911,6 +934,8 @@ interface Api {
   setLandingFavorite: (id: string, favorite: boolean) => Promise<void>;
   /** (v6 #2b) Borra un clip (archivo + manifiesto). */
   deleteLandingClip: (id: string) => Promise<void>;
+  /** (16/11) Miniatura del clip (la que da Windows), `data:` URL o null. */
+  landingClipThumbnail: (id: string) => Promise<string | null>;
   /** Eventos emitidos por el watcher al auto-puntuar un vuelo. */
   onScoreDone: (cb: (report: ScoreReport) => void) => Promise<UnlistenFn>;
   onScoreUploadSuccess: (cb: (report: unknown) => void) => Promise<UnlistenFn>;
@@ -998,6 +1023,18 @@ const realApi: Api = {
   mxFlight: (flightId) => invoke<TechLogFlight | null>("mx_flight", { flightId }),
   mxGetWearRates: () => invoke<[number, number]>("mx_get_wear_rates"),
   mxSetWearRates: (life, cabin) => invoke<void>("mx_set_wear_rates", { life, cabin }),
+  mxFailuresStatus: () => invoke<MxFailuresStatus>("mx_failures_status"),
+  mxFailuresSetEnabled: (enabled) => invoke<void>("mx_failures_set_enabled", { enabled }),
+  adrenalinStatus: () => invoke<AdrenalinStatus>("adrenalin_status"),
+  adrenalinRuns: (limit) => invoke<AdrenalinRun[]>("adrenalin_runs", { limit: limit ?? null }),
+  adrenalinSetEnabled: (enabled) => invoke<void>("adrenalin_set_enabled", { enabled }),
+  adrenalinRunNow: () => invoke<AdrenalinRun>("adrenalin_run_now"),
+  adrenalinSaveProfile: () => invoke<[boolean, AdrenalinLine[]]>("adrenalin_save_profile"),
+  adrenalinRemoveOldTask: () => invoke<boolean>("adrenalin_remove_old_task"),
+  adrenalinGrantPermission: () => invoke<boolean>("adrenalin_grant_permission"),
+  adrenalinRevokePermission: () => invoke<boolean>("adrenalin_revoke_permission"),
+  pmdgEula: () => invoke<PmdgEula | null>("pmdg_eula"),
+  pmdgEulaAccept: () => invoke<void>("pmdg_eula_accept"),
   techlogAction: (request) => invoke<TechLogActionResult>("techlog_action", { request }),
   techlogPending: (registration) => invoke<TechLogPendingOrder[]>("techlog_pending", { registration }),
   techlogCancelPending: (id) => invoke<void>("techlog_cancel_pending", { id }),
@@ -1387,6 +1424,7 @@ const realApi: Api = {
   setLandingFavorite: (id, favorite) =>
     invoke<void>("set_landing_favorite", { id, favorite }),
   deleteLandingClip: (id) => invoke<void>("delete_landing_clip", { id }),
+  landingClipThumbnail: (id) => invoke<string | null>("landing_clip_thumbnail", { id }),
   onScoreDone: (cb) =>
     listen<ScoreReport>("score:done", (event) => cb(event.payload)),
   onScoreUploadSuccess: (cb) =>
@@ -1868,6 +1906,49 @@ const demoApi: Api = {
     return [3, 2] as [number, number];
   },
   async mxSetWearRates() {},
+  async mxFailuresStatus() {
+    return { enabled: true, state: "idle", registration: null, applied: [], detail: null, pmdgEula: null } as MxFailuresStatus;
+  },
+  async mxFailuresSetEnabled() {},
+  async adrenalinStatus() {
+    return {
+      installed: false,
+      enabled: true,
+      running: false,
+      mode: "real",
+      oldTask: false,
+      canFix: false,
+      skippedAt: null,
+      skipped: null,
+      quietDays: null,
+      idleDays: 7,
+      fixDir: null,
+      profiles: [],
+    } as AdrenalinStatus;
+  },
+  async adrenalinRuns() {
+    return [] as AdrenalinRun[];
+  },
+  async adrenalinSetEnabled() {},
+  async adrenalinRunNow(): Promise<AdrenalinRun> {
+    throw new Error("Solo en la app de escritorio");
+  },
+  async adrenalinSaveProfile(): Promise<[boolean, AdrenalinLine[]]> {
+    return [false, []];
+  },
+  async adrenalinRemoveOldTask() {
+    return false;
+  },
+  async adrenalinGrantPermission() {
+    return false;
+  },
+  async adrenalinRevokePermission() {
+    return false;
+  },
+  async pmdgEula() {
+    return null;
+  },
+  async pmdgEulaAccept() {},
   // (20/10) Demo: sin TechLog de verdad, las órdenes quedan en cola.
   async techlogAction(request) {
     const reg = request.registration.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
@@ -3329,6 +3410,9 @@ const demoApi: Api = {
   },
   async setLandingFavorite() {},
   async deleteLandingClip() {},
+  async landingClipThumbnail() {
+    return null;
+  },
   async onScoreDone() {
     return async () => {};
   },

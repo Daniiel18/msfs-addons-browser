@@ -25,6 +25,7 @@ import { AirlineLogo } from "./AirlineLogo";
 import { gateKey } from "../lib/gsxAirlines";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
 import type { AirportCardData, AirportRunway, GsxAirportParkings, LandingClip } from "../lib/types";
+import { ClipPlayerModal } from "./ClipPlayerModal";
 
 /**
  * (26/10) Filtro de aerolínea del FlightBook: la tarjeta cuenta sólo esos
@@ -87,6 +88,8 @@ export function AirportCard({
   const [error, setError] = useState(false);
   const [photo, setPhoto] = useState<PhotoState>(() => photoStateOf(icao));
   const [clip, setClip] = useState<LandingClip | null>(null);
+  // (16/11) El clip se ve dentro de SimFleet.
+  const [playingClip, setPlayingClip] = useState(false);
   const [tab, setTab] = useState<Tab>("summary");
   const [runways, setRunways] = useState<AirportRunway[] | null>(null);
   const [gsx, setGsx] = useState<GsxAirportParkings | null | undefined>(undefined);
@@ -206,6 +209,13 @@ export function AirportCard({
       className="pointer-events-auto absolute right-3 top-12 z-20 flex max-h-[calc(100%-3.75rem)] w-[320px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-sf-border bg-sf-surface/95 text-[13px] text-sf-text shadow-2xl backdrop-blur"
       onMouseDown={(e) => e.stopPropagation()}
     >
+      {playingClip && clip && (
+        <ClipPlayerModal
+          clip={clip}
+          title={[clip.airportIcao, clip.airportName].filter(Boolean).join(" · ") || icao}
+          onClose={() => setPlayingClip(false)}
+        />
+      )}
       {/* Foto (o el aeropuerto visto desde el satélite) */}
       <div className="relative h-32 shrink-0 overflow-hidden bg-gradient-to-br from-sky-900/60 via-slate-900 to-slate-950">
         {photo ? (
@@ -343,7 +353,7 @@ export function AirportCard({
                                 )}
                                 {clip && (
                                   <button
-                                    onClick={() => void api.openLocalPath(clip.path).catch(() => {})}
+                                    onClick={() => setPlayingClip(true)}
                                     className="inline-flex items-center gap-0.5 text-brand-300 hover:underline"
                                   >
                                     · <Play className="h-3 w-3" />

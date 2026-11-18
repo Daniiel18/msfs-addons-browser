@@ -137,6 +137,18 @@ pub struct FlightRecord {
     pub stress: Vec<(String, Option<usize>)>,
     pub effects: Vec<Effect>,
     pub events: Vec<FlightEvent>,
+    /// (16/11) Momentos de estrés ya evaluados en vuelo (los primeros N de `stress`).
+    pub live_stress_seen: usize,
+    /// (16/11) Piezas que fallaron o se degradaron en vuelo, con su estado de antes.
+    pub live_changes: Vec<LiveChange>,
+}
+
+/// (16/11) Una pieza cambiada en vuelo: lo que era antes, para deshacer el vuelo.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LiveChange {
+    pub id: i64,
+    pub status_before: String,
+    pub defect_before: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -345,6 +357,27 @@ pub fn feed(s: WatcherSample) {
         sess.rec.profile = current_profile();
     }
     sess.step(&s, &extra, &opt);
+}
+
+/// (16/11) El vuelo en curso tal como va (aterrizajes terminados incluidos).
+pub fn live_snapshot() -> Option<FlightRecord> {
+    let g = SESSION.lock().ok()?;
+    g.as_ref().map(|s| s.rec.clone())
+}
+
+/// (16/11) Lo decidido en vuelo para `flight_id`: hasta qué momento de estrés
+/// se evaluó, qué piezas cambiaron y sus eventos.
+pub fn note_live(flight_id: i64, stress_seen: usize, changes: Vec<LiveChange>, events: Vec<FlightEvent>) {
+    let Ok(mut g) = SESSION.lock() else { return };
+    let Some(sess) = g.as_mut().filter(|s| s.rec.flight_id == flight_id) else { return };
+    sess.rec.live_stress_seen = stress_seen.max(sess.rec.live_stress_seen);
+    for c in changes {
+        // Si una pieza cambia dos veces (degradada y luego fallada), vale el estado de antes del vuelo.
+        if !sess.rec.live_changes.iter().any(|x| x.id == c.id) {
+            sess.rec.live_changes.push(c);
+        }
+    }
+    sess.rec.events.extend(events);
 }
 
 /// Cierra el vuelo: entrega el registro (si había sesión para él).

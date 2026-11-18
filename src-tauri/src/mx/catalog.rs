@@ -67,6 +67,15 @@ pub struct CompDef {
     pub degraded_mel: Option<String>,
     pub degraded_symptom: Option<String>,
     pub variants: Option<Vec<String>>,
+    /// ID del fallo en la aeronave (Fenix / PMDG) para esta pieza.
+    /// `{pos}` se reemplaza por la posición concreta.
+    pub failure: Option<String>,
+    /// Mapa de posición → ID de fallo cuando cada posición tiene un ID distinto.
+    pub failure_by_pos: Option<HashMap<String, String>>,
+    /// IDs de fallos degradados (parciales / intermitentes).
+    pub degraded: Option<Vec<String>>,
+    /// (16/11) Degradada, se cae este tiempo (s) en su momento de estrés y vuelve.
+    pub pulse_sec: Option<f64>,
 }
 
 impl CompDef {
@@ -91,6 +100,24 @@ impl CompDef {
             Some(v) if !v.is_empty() => v.iter().any(|x| x.eq_ignore_ascii_case(variant)),
             _ => true,
         }
+    }
+
+    /// ID del fallo en la aeronave para esta pieza y posición.
+    pub fn failure_id(&self, pos: &str) -> Option<String> {
+        if let Some(map) = &self.failure_by_pos {
+            return map.get(pos).cloned();
+        }
+        self.failure.as_ref().map(|f| f.replace("{pos}", pos))
+    }
+
+    /// IDs de fallo degradado para esta pieza y posición.
+    pub fn degraded_ids(&self, pos: &str) -> Vec<String> {
+        self.degraded
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .map(|f| f.replace("{pos}", pos))
+            .collect()
     }
 }
 
@@ -480,9 +507,12 @@ pub fn detect_profile(parts: &[Option<&str>]) -> Profile {
         let v = if has("a321") { "A321" } else { "A320" };
         return p(Family::A320, v, "LEAP-1A");
     }
-    // 737 MAX (iFly). "737-8" sólo si no sigue otra cifra ("737-800" es NG).
+    // 737 MAX (iFly): "737-8" solo o "737-8200". Con más letras o cifras es un
+    // 737-800: "737-800", o con el código de cliente de Boeing ("737-8Q8",
+    // "737-8GJ", "737-85P"), como titulan sus libreas los PMDG.
     let max8 = hay.match_indices("737-8").any(|(i, m)| {
-        !hay[i + m.len()..].chars().next().is_some_and(|c| c.is_ascii_digit())
+        let tail: String = hay[i + m.len()..].chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+        tail.is_empty() || tail == "200"
     });
     if has("737 max") || has("737max") || has("737-max") || max8 || has("b38m") || has("ifly") {
         return p(Family::B737, "737-8", "LEAP-1B");
@@ -579,6 +609,13 @@ mod tests {
         assert_eq!(d("iniBuilds A350-900 Air France").variant, "A350-900");
         assert_eq!(d("Airbus A310-300 Lufthansa").variant, "A310-300");
         assert_eq!(d("PMDG 737-800 Ryanair").variant, "737-800");
+        // Código de cliente de Boeing: es un 737-800, no un MAX.
+        assert_eq!(d("Boeing 737-8Q8(WL)").variant, "737-800");
+        assert_eq!(d("Boeing 737-8GJ(WL)").variant, "737-800");
+        assert_eq!(d("Boeing 737-85P").variant, "737-800");
+        assert_eq!(d("Boeing 737-8 MAX").variant, "737-8");
+        assert_eq!(d("Boeing 737-8200 Ryanair").variant, "737-8");
+        assert_eq!(d("iFly 737-MAX8200 Ryanair EI-HGE").variant, "737-8");
         assert_eq!(d("Cessna 172 Skyhawk").family, Family::Generic);
     }
 }

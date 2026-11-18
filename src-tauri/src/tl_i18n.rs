@@ -310,6 +310,11 @@ mod tests {
             assert_eq!(name("Green pressure"), "Presión verde");
             assert_eq!(name("Battery 1"), "Batería 1");
             assert_eq!(sentence("⚠ Daily check overdue"), "⚠ Check diario vencido");
+            // (16/11) Fallos en vuelo e intermitentes.
+            let s = sentence("Pack 1 temperature control valve failed: gave way at takeoff");
+            assert!(s.ends_with(": falló, cedió en el despegue") && !s.contains("valve"), "{s}");
+            let s = sentence("Pack 2 temperature control valve gave out at takeoff for 120 s and came back");
+            assert!(s.ends_with(": se cayó 120 s en el despegue y volvió") && !s.contains("valve"), "{s}");
         });
     }
 }

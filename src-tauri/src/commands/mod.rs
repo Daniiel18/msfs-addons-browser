@@ -1,4 +1,5 @@
 pub mod addons;
+pub mod adrenalin;
 pub mod airports;
 pub mod backup;
 pub mod changelog;
