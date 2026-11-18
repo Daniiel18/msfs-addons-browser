@@ -104,6 +104,12 @@ pub fn fenix_gateway() -> Option<String> {
     std::env::var("SIMFLEET_FENIX_GATEWAY").ok().filter(|v| !v.trim().is_empty())
 }
 
+/// `SIMFLEET_FAILURES_REAL`: lets the test environment put failures in a real
+/// aircraft (it works on the test database, so by default it never does).
+pub fn failures_real() -> bool {
+    std::env::var_os("SIMFLEET_FAILURES_REAL").is_some()
+}
+
 /// (14/11) `SIMFLEET_FAKE_AIRCRAFT`: "título|matrícula" de un avión que se da
 /// por cargado sin simulador (p. ej. `FenixA320 IAE WF|N657JB`). Sólo en pruebas.
 pub fn fake_aircraft() -> Option<(String, String)> {

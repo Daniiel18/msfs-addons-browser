@@ -78,6 +78,7 @@ macro_rules! tr {
 // Poblado por la limpieza de i18n de backend (v7.1).
 #[rustfmt::skip]
 static ENTRIES: &[(&str, &str, &str)] = &[
+    ("pilot.guest", "Piloto", "Pilot"),
     // (16/11) Arreglo de AMD Adrenalin (`adrenalin/`).
     ("adr.step.review", "Revisión", "Check"),
     ("adr.step.mic", "Micrófono de Adrenalin", "Adrenalin microphone"),

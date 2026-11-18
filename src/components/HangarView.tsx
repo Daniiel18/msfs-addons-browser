@@ -2187,7 +2187,22 @@ function ClipCard({ clip, onReload }: { clip: LandingClip; onReload: () => void 
       push({ kind: "error", title: String(e) });
     }
   };
+  // Deleting erases the video file from disk: the first click only asks, and
+  // a confirmation sooner than 400 ms (the second click of a double-click) is ignored.
+  const [armedAt, setArmedAt] = useState<number | null>(null);
+  const confirming = armedAt != null;
+  useEffect(() => {
+    if (armedAt == null) return;
+    const timer = window.setTimeout(() => setArmedAt(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [armedAt]);
   const remove = async () => {
+    if (armedAt == null) {
+      setArmedAt(Date.now());
+      return;
+    }
+    if (Date.now() - armedAt < 400) return;
+    setArmedAt(null);
     try {
       await api.deleteLandingClip(clip.id);
       onReload();
@@ -2259,13 +2274,24 @@ function ClipCard({ clip, onReload }: { clip: LandingClip; onReload: () => void 
               fill={clip.favorite ? "currentColor" : "none"}
             />
           </button>
-          <button
-            onClick={remove}
-            title={t("hangar.clip.delete")}
-            className="rounded p-1 text-sf-muted hover:bg-sf-raised hover:text-rose-400"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          {confirming ? (
+            <button
+              onClick={remove}
+              title={t("hangar.clip.delete")}
+              className="flex items-center gap-1 rounded bg-rose-500/15 px-1.5 py-1 text-[10px] font-medium text-rose-300 hover:bg-rose-500/25"
+            >
+              <Trash2 className="h-3 w-3" />
+              {t("hangar.clip.deleteConfirm")}
+            </button>
+          ) : (
+            <button
+              onClick={remove}
+              title={t("hangar.clip.delete")}
+              className="rounded p-1 text-sf-muted hover:bg-sf-raised hover:text-rose-400"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -204,7 +204,7 @@ export function Avatar({
       />
     );
   }
-  const initials = identity === "daniel" ? "D" : "H";
+  const initials = identity === "daniel" ? "D" : identity === "hector" ? "H" : "P";
   return (
     <span
       style={{ width: size, height: size, fontSize: size * 0.4 }}

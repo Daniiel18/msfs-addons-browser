@@ -93,6 +93,32 @@ impl Model {
             Model::B777 => Layout { menu: 22, exec: 21, prev: 24, digit1: 26, letter_a: 38 },
         };
         let k = key.to_ascii_uppercase();
+        // Function keys used to give the CDU back to the pilot's page, as listed
+        // in each SDK header (EVT_CDU_L_* minus EVT_CDU_L_L1): PMDG_NG3_SDK.h and
+        // PMDG_777X_SDK.h.
+        let function = match (self, k.as_str()) {
+            (_, "RTE") => Some(13),
+            (_, "LEGS") => Some(18),
+            (Model::Ng3, "CLB") => Some(14),
+            (Model::Ng3, "CRZ") => Some(15),
+            (Model::Ng3, "DES") => Some(16),
+            (Model::Ng3, "DEP_ARR") => Some(19),
+            (Model::Ng3, "HOLD") => Some(20),
+            (Model::Ng3, "PROG") => Some(21),
+            (Model::Ng3, "N1_LIMIT") => Some(23),
+            (Model::Ng3, "FIX") => Some(24),
+            (Model::B777, "DEP_ARR") => Some(14),
+            (Model::B777, "ALTN") => Some(15),
+            (Model::B777, "VNAV") => Some(16),
+            (Model::B777, "FIX") => Some(17),
+            (Model::B777, "HOLD") => Some(19),
+            (Model::B777, "PROG") => Some(20),
+            (Model::B777, "NAV_RAD") => Some(23),
+            _ => None,
+        };
+        if function.is_some() {
+            return function;
+        }
         Some(match k.as_str() {
             "INIT_REF" => 12,
             "MENU" => l.menu,
@@ -326,6 +352,29 @@ mod tests {
         assert_eq!(key(Model::B777, 2, "MENU"), 653 + 22);
         assert!(Model::Ng3.key_offset("L7").is_none());
         assert!(Model::Ng3.area(2).is_none());
+        // Function keys (right CDU), values from the SDK headers.
+        assert_eq!(key(Model::Ng3, 1, "INIT_REF"), 618);
+        assert_eq!(key(Model::Ng3, 1, "RTE"), 619);
+        assert_eq!(key(Model::Ng3, 1, "CLB"), 620);
+        assert_eq!(key(Model::Ng3, 1, "DES"), 622);
+        assert_eq!(key(Model::Ng3, 1, "LEGS"), 624);
+        assert_eq!(key(Model::Ng3, 1, "DEP_ARR"), 625);
+        assert_eq!(key(Model::Ng3, 1, "HOLD"), 626);
+        assert_eq!(key(Model::Ng3, 1, "PROG"), 627);
+        assert_eq!(key(Model::Ng3, 1, "N1_LIMIT"), 629);
+        assert_eq!(key(Model::Ng3, 1, "FIX"), 630);
+        assert_eq!(key(Model::B777, 0, "RTE"), 341);
+        assert_eq!(key(Model::B777, 0, "DEP_ARR"), 342);
+        assert_eq!(key(Model::B777, 0, "ALTN"), 343);
+        assert_eq!(key(Model::B777, 0, "VNAV"), 344);
+        assert_eq!(key(Model::B777, 0, "FIX"), 345);
+        assert_eq!(key(Model::B777, 0, "LEGS"), 346);
+        assert_eq!(key(Model::B777, 0, "HOLD"), 347);
+        assert_eq!(key(Model::B777, 0, "PROG"), 348);
+        assert_eq!(key(Model::B777, 0, "NAV_RAD"), 351);
+        // Keys a model does not have are refused (the next candidate is tried).
+        assert!(Model::Ng3.key_offset("VNAV").is_none());
+        assert!(Model::B777.key_offset("N1_LIMIT").is_none());
     }
 
     #[test]

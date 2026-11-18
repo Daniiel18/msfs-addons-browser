@@ -56,13 +56,10 @@ export function LiveVsManager() {
   // "357", el resto = Daniel) en vez del más reciente — así nunca reclamo el
   // vuelo del otro ni se cruzan los números en la base de datos. Si todavía no
   // sé mi identidad, no arranco (para no subir un OFP equivocado).
-  const ofp =
-    identity != null
-      ? (flights.find((f) => vsCallsignOwner(f.callsign) === identity.identity) ??
-        ((identity.identity !== "hector" && identity.identity !== "daniel"
-          ? flights[0]
-          : undefined)))
-      : undefined;
+  // Only the two crew members join Crew VS and the live presence: a guest
+  // (any other installation) never broadcasts its position.
+  const crew = identity?.identity === "daniel" || identity?.identity === "hector";
+  const ofp = crew && identity != null ? flights.find((f) => vsCallsignOwner(f.callsign) === identity.identity) : undefined;
 
   // Arrancar / detener el canal cuando cambian credenciales, identidad u OFP.
   useEffect(() => {
@@ -103,12 +100,12 @@ export function LiveVsManager() {
   // (8.4.x) Presencia siempre activa con el otro piloto (pantalla «En
   // vuelo»): no depende del OFP, sólo de la identidad y las credenciales.
   useEffect(() => {
-    if (!u || !k || !identity) {
+    if (!u || !k || !identity || !crew) {
       useCrewLiveStore.getState().stop();
       return;
     }
     useCrewLiveStore.getState().start(u, k, { identity: identity.identity, name: identity.name });
-  }, [u, k, identity?.identity, identity?.name]);
+  }, [u, k, crew, identity?.identity, identity?.name]);
   useEffect(() => () => useCrewLiveStore.getState().stop(), []);
 
   // Emitir la posición en vivo cada 1.5s (el store no-opera si no hay canal).
@@ -172,12 +169,12 @@ export function LiveVsManager() {
   // cuando el vuelo cierra (el FlightBook recarga sus vuelos). Con espera para
   // no consultar en cada recarga seguida.
   useEffect(() => {
-    if (!identity) return;
+    if (!identity || !crew) return;
     const timer = setTimeout(() => {
       void syncVsMetrics(identity.identity, useFlightLogStore.getState().entries);
     }, 5000);
     return () => clearTimeout(timer);
-  }, [identity?.identity, entries]);
+  }, [identity?.identity, crew, entries]);
 
   // (v6.1 #34) Al tocar pista el watcher emite `landing://osd` con el FPM/grado.
   // Lo retransmitimos al rival para la comparativa final del duelo.

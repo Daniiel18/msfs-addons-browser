@@ -2226,6 +2226,7 @@
   "hangar.clip.test": "Test",
   "hangar.clip.favorite": "Favorite (won't be deleted)",
   "hangar.clip.delete": "Delete",
+  "hangar.clip.deleteConfirm": "Delete the video?",
   "hangar.clip.play_error": "Couldn't play the clip",
   "rec.title": "Best Landings (recording)",
   "notice.open_hint": "Click to open SimFleet",

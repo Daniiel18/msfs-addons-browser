@@ -153,11 +153,89 @@ fn expect(s: &Screen, ok: impl Fn(&str) -> bool, what: &str) -> Result<()> {
     }
 }
 
-/// Deja la CDU en la primera página de FAILURES.
-fn open_failures(port: &mut dyn CduPort) -> Result<Screen> {
-    if !port.screen()?.powered {
+/// Row of the scratchpad (the bottom line of the CDU).
+const SCRATCHPAD: usize = ROWS - 1;
+
+/// The CDU can be borrowed only when nobody is using it: it must be powered,
+/// with an empty scratchpad (the pilot may be typing, and a line key would
+/// enter that text) and no pending route modification (EXEC would execute it).
+/// Messages are user-facing (Settings shows why failures are not applied yet).
+fn check_free(s: &Screen) -> Result<()> {
+    if !s.powered {
         bail!("la CDU no tiene energía");
     }
+    let pad = s.lines[SCRATCHPAD].trim();
+    if !pad.is_empty() {
+        bail!("la CDU tiene texto o un mensaje en el bloc de notas («{pad}»); se espera a que quede libre");
+    }
+    let title = s.title();
+    if title.starts_with("MOD ") {
+        bail!("la CDU tiene una modificación pendiente («{title}»); se espera a que se ejecute o se borre");
+    }
+    // A failure change the pilot left without EXEC: MENU would throw it away.
+    if s.left(KEY_ROWS[5]).as_deref() == Some("ERASE") {
+        bail!("la CDU tiene un cambio sin confirmar («{title}»); se espera a que se confirme o se borre");
+    }
+    Ok(())
+}
+
+/// The screen the pilot has, if the CDU can be borrowed now.
+fn borrow(port: &mut dyn CduPort) -> Result<Screen> {
+    let start = port.screen()?;
+    check_free(&start)?;
+    Ok(start)
+}
+
+/// Function keys that bring the CDU back to a page with this title, the first
+/// one the model has. Unknown pages (and MENU) go back to MENU.
+fn back_keys(title: &str) -> &'static [&'static str] {
+    let t = title.to_uppercase();
+    if t.contains("LEGS") {
+        &["LEGS"]
+    } else if t.contains("HOLD") {
+        &["HOLD"]
+    } else if t.contains("PROGRESS") {
+        &["PROG"]
+    } else if t.contains("RTE") {
+        &["RTE"]
+    } else if t.contains("DEPARTURES") || t.contains("ARRIVALS") || t.contains("DEP/ARR") {
+        &["DEP_ARR"]
+    } else if t.contains("FIX INFO") {
+        &["FIX"]
+    } else if t.ends_with(" CLB") {
+        &["CLB", "VNAV"]
+    } else if t.ends_with(" CRZ") {
+        &["CRZ", "VNAV"]
+    } else if t.ends_with(" DES") {
+        &["DES", "VNAV"]
+    } else if t.contains("N1 LIMIT") {
+        &["N1_LIMIT"]
+    } else if t.contains("NAV RADIO") {
+        &["NAV_RAD"]
+    } else if t.contains("ALTN") || t.contains("ALTERNATE") {
+        &["ALTN"]
+    } else if ["IDENT", "POS INIT", "PERF INIT", "TAKEOFF REF", "APPROACH REF", "INIT/REF INDEX", "THRUST LIM"]
+        .iter()
+        .any(|p| t.contains(p))
+    {
+        &["INIT_REF"]
+    } else {
+        &[]
+    }
+}
+
+/// Leaves the CDU where the pilot had it (first page of that function), or on MENU.
+fn give_back(port: &mut dyn CduPort, start: &Screen) -> Result<()> {
+    for key in back_keys(&start.title()) {
+        if port.press(key).is_ok() {
+            return Ok(());
+        }
+    }
+    port.press("MENU").map(|_| ())
+}
+
+/// Takes the CDU to the first FAILURES page (after `borrow`).
+fn open_failures(port: &mut dyn CduPort) -> Result<Screen> {
     let s = port.press("MENU")?;
     expect(&s, |t| t == "MENU", "MENU")?;
     // 737: «PMDG» encima y «SETUP>» debajo; 777: «PMDG SETUP>» en una línea.
@@ -193,9 +271,21 @@ fn find_in_pages(port: &mut dyn CduPort, mut s: Screen, name: &str) -> Result<Op
     Ok(None)
 }
 
-/// Fallos activos en el avión (`GRUPO|NOMBRE`).
+/// Fallos activos en el avión (`GRUPO|NOMBRE`). The CDU is given back to the
+/// page the pilot had, also when reading fails half-way.
 pub fn active(port: &mut dyn CduPort) -> Result<Vec<String>> {
-    let s = open_failures(port)?;
+    let start = borrow(port)?;
+    let result = match open_failures(port) {
+        Ok(s) => read_failed(port, s),
+        Err(e) => Err(e),
+    };
+    let back = give_back(port, &start);
+    let ids = result?;
+    back?;
+    Ok(ids)
+}
+
+fn read_failed(port: &mut dyn CduPort, s: Screen) -> Result<Vec<String>> {
     let row = s.left(KEY_ROWS[0]).unwrap_or_default();
     if !row.starts_with("ACTIVE") {
         bail!("FAILURES sin su línea ACTIVE");
@@ -221,16 +311,26 @@ pub fn active(port: &mut dyn CduPort) -> Result<Vec<String>> {
             }
         }
     }
-    port.press("MENU")?;
     Ok(out)
 }
 
 /// Pone (`on`) o quita el fallo `id`. `None` si el avión no tiene ese fallo.
+/// The CDU is given back to the page the pilot had, also on errors.
 pub fn set(port: &mut dyn CduPort, id: &str, on: bool) -> Result<Option<bool>> {
     let (group, item) = id.split_once('|').ok_or_else(|| anyhow!("fallo de PMDG sin grupo: {id}"))?;
-    let s = open_failures(port)?;
+    let start = borrow(port)?;
+    let result = match open_failures(port) {
+        Ok(s) => toggle(port, s, group, item, on),
+        Err(e) => Err(e),
+    };
+    let back = give_back(port, &start);
+    let done = result?;
+    back?;
+    Ok(done)
+}
+
+fn toggle(port: &mut dyn CduPort, s: Screen, group: &str, item: &str, on: bool) -> Result<Option<bool>> {
     let Some(key) = find_in_pages(port, s, group)? else {
-        port.press("MENU")?;
         return Ok(None);
     };
     let s = port.press(&key)?;
@@ -239,7 +339,6 @@ pub fn set(port: &mut dyn CduPort, id: &str, on: bool) -> Result<Option<bool>> {
     let s = port.press(&key)?;
     expect(&s, |t| t == group, group)?;
     let Some(key) = find_in_pages(port, s, item)? else {
-        port.press("MENU")?;
         return Ok(None);
     };
     let mut s = port.press(&key)?;
@@ -256,7 +355,6 @@ pub fn set(port: &mut dyn CduPort, id: &str, on: bool) -> Result<Option<bool>> {
             bail!("EXEC no confirmó «{item}»");
         }
     }
-    port.press("MENU")?;
     Ok(Some(on))
 }
 
@@ -272,6 +370,15 @@ pub(crate) mod tests {
         pub active: Vec<String>,
         pub powered: bool,
         pub keys: Vec<String>,
+        /// Title of the pilot's own page (where the CDU starts and where the
+        /// function keys take it back).
+        pub home: String,
+        /// Text in the scratchpad (bottom line).
+        pub scratchpad: String,
+        /// L6 of the pilot's page (e.g. `<ERASE` for a change left without EXEC).
+        pub home_l6: Option<String>,
+        /// AIRCRAFT without its FAILURES line: navigation fails half-way.
+        pub broken: bool,
         page: Page,
         /// Cambio de ACTIVE sin confirmar con EXEC.
         pending: Option<bool>,
@@ -307,6 +414,10 @@ pub(crate) mod tests {
                 active: Vec::new(),
                 powered: true,
                 keys: Vec::new(),
+                home: "IDENT".into(),
+                scratchpad: String::new(),
+                home_l6: None,
+                broken: false,
                 page: Page::Fmc,
                 pending: None,
             }
@@ -346,7 +457,12 @@ pub(crate) mod tests {
             }
             let mut c = Canvas(vec![vec![' '; COLUMNS]; ROWS], vec![vec!['0'; COLUMNS]; ROWS]);
             match &self.page {
-                Page::Fmc => c.title("IDENT", None),
+                Page::Fmc => {
+                    c.title(&self.home, None);
+                    if let Some(l6) = &self.home_l6 {
+                        c.left(12, l6);
+                    }
+                }
                 Page::Menu => {
                     c.title("MENU", None);
                     c.left(2, "<FMC");
@@ -366,7 +482,9 @@ pub(crate) mod tests {
                     c.left(2, "<EQUIPMENT");
                     c.left(4, "<DISPLAYS");
                     c.right(4, "ORIGINAL>");
-                    c.left(6, "<FAILURES");
+                    if !self.broken {
+                        c.left(6, "<FAILURES");
+                    }
                     c.right(6, "ANOTHER>");
                     c.left(12, "<SETUP");
                 }
@@ -432,6 +550,7 @@ pub(crate) mod tests {
             if !self.powered {
                 return Screen { lines: blank, colors: zeros.clone(), flags: zeros, powered: false };
             }
+            c.left(ROWS - 1, &self.scratchpad);
             Screen { lines: text(&c.0), colors: zeros, flags: text(&c.1), powered: true }
         }
 
@@ -441,6 +560,12 @@ pub(crate) mod tests {
             if key == "MENU" {
                 leaving(self);
                 self.page = Page::Menu;
+                return;
+            }
+            // Any function key takes the fake back to the pilot's page.
+            if ["INIT_REF", "RTE", "LEGS", "DEP_ARR", "HOLD", "PROG", "FIX", "CLB", "CRZ", "DES", "N1_LIMIT"].contains(&key) {
+                leaving(self);
+                self.page = Page::Fmc;
                 return;
             }
             self.page = match (self.page.clone(), key) {
@@ -522,7 +647,8 @@ pub(crate) mod tests {
         assert_eq!(set(&mut cdu, "PNEUMATIC|PACK R", true).unwrap(), Some(true));
         assert_eq!(cdu.active, vec!["PNEUMATIC|PACK R".to_string()]);
         assert!(cdu.keys.contains(&"EXEC".to_string()));
-        assert_eq!(cdu.keys.last().map(String::as_str), Some("MENU"), "deja la CDU en MENU");
+        assert_eq!(cdu.keys.last().map(String::as_str), Some("INIT_REF"), "gives the CDU back to IDENT");
+        assert_eq!(cdu.screen().unwrap().title(), "IDENT");
 
         assert_eq!(set(&mut cdu, "MISCELLANEOUS|WX RADAR SYS FAIL", true).unwrap(), Some(true));
         let mut now = active(&mut cdu).unwrap();
@@ -554,6 +680,60 @@ pub(crate) mod tests {
         assert!(active(&mut cdu).is_err());
         assert!(set(&mut cdu, "PNEUMATIC|PACK R", true).is_err());
         assert!(cdu.keys.is_empty(), "no se pulsa nada en una CDU apagada");
+    }
+
+    #[test]
+    fn a_cdu_in_use_is_not_borrowed() {
+        // The pilot is typing: nothing is pressed (a line key would enter the text).
+        let mut cdu = FakeCdu::new();
+        cdu.scratchpad = "KJFK".into();
+        let err = set(&mut cdu, "PNEUMATIC|PACK R", true).unwrap_err().to_string();
+        assert!(err.contains("KJFK"), "{err}");
+        assert!(active(&mut cdu).is_err());
+        assert!(cdu.keys.is_empty() && cdu.active.is_empty());
+
+        // A route modification is pending: EXEC would execute it.
+        let mut cdu = FakeCdu::new();
+        cdu.home = "MOD RTE 1 LEGS".into();
+        assert!(set(&mut cdu, "PNEUMATIC|PACK R", true).is_err());
+        assert!(cdu.keys.is_empty());
+
+        // A failure change the pilot left without EXEC: MENU would throw it away.
+        let mut cdu = FakeCdu::new();
+        cdu.home = "PACK R".into();
+        cdu.home_l6 = Some("<ERASE".into());
+        assert!(set(&mut cdu, "PNEUMATIC|PACK L", true).is_err());
+        assert!(cdu.keys.is_empty());
+    }
+
+    #[test]
+    fn the_cdu_is_given_back_when_navigation_fails_half_way() {
+        let mut cdu = FakeCdu::new();
+        cdu.broken = true;
+        assert!(set(&mut cdu, "PNEUMATIC|PACK R", true).is_err());
+        assert_eq!(cdu.screen().unwrap().title(), "IDENT");
+        assert!(active(&mut cdu).is_err());
+        assert_eq!(cdu.screen().unwrap().title(), "IDENT");
+        assert!(cdu.active.is_empty());
+    }
+
+    #[test]
+    fn the_cdu_is_given_back_to_the_pilots_page() {
+        let mut cdu = FakeCdu::new();
+        cdu.home = "ACT RTE 1 LEGS".into();
+        assert_eq!(set(&mut cdu, "PNEUMATIC|PACK R", true).unwrap(), Some(true));
+        assert_eq!(cdu.keys.last().map(String::as_str), Some("LEGS"));
+        assert_eq!(cdu.screen().unwrap().title(), "ACT RTE 1 LEGS");
+        // Also when the failure does not exist (early return) and after reading.
+        cdu.keys.clear();
+        assert_eq!(set(&mut cdu, "NO SUCH GROUP|X", true).unwrap(), None);
+        assert_eq!(cdu.keys.last().map(String::as_str), Some("LEGS"));
+        active(&mut cdu).unwrap();
+        assert_eq!(cdu.screen().unwrap().title(), "ACT RTE 1 LEGS");
+        // Unknown pages go back to MENU.
+        assert_eq!(back_keys("PMDG SETUP"), &[] as &[&str]);
+        assert_eq!(back_keys("ACT ECON CLB"), &["CLB", "VNAV"]);
+        assert_eq!(back_keys("ACT RTE 1 HOLD"), &["HOLD"]);
     }
 
     #[test]

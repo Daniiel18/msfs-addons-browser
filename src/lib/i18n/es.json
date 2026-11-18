@@ -2226,6 +2226,7 @@
   "hangar.clip.test": "Prueba",
   "hangar.clip.favorite": "Favorito (no se borra)",
   "hangar.clip.delete": "Eliminar",
+  "hangar.clip.deleteConfirm": "¿Borrar el vídeo?",
   "hangar.clip.play_error": "No se pudo reproducir el clip",
   "rec.title": "Best Landings (grabación)",
   "notice.open_hint": "Clic para abrir SimFleet",

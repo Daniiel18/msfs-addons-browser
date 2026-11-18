@@ -121,6 +121,9 @@ pub async fn wanted(pool: &SqlitePool, reg: &str, target: Target) -> Result<Vec<
             def.degraded_ids(&pos)
         };
         for failure_id in ids {
+            if breaks_our_cdu(target, &failure_id) {
+                continue;
+            }
             // Las falladas van primero: si dos piezas piden el mismo fallo, gana la fallada.
             if !out.iter().any(|w| w.failure_id == failure_id) {
                 out.push(Want { failure_id, key: key.clone(), pos: pos.clone(), level: level.clone() });
@@ -129,11 +132,40 @@ pub async fn wanted(pool: &SqlitePool, reg: &str, target: Target) -> Result<Vec<
     }
     // (16/11) Degradadas que se han caído un rato en su momento de estrés.
     for (failure_id, key, pos) in super::live::pulses(reg) {
-        if !out.iter().any(|w| w.failure_id == failure_id) {
+        if !breaks_our_cdu(target, &failure_id) && !out.iter().any(|w| w.failure_id == failure_id) {
             out.push(Want { failure_id, key, pos, level: "Pulse".into() });
         }
     }
     Ok(out)
+}
+
+/// A PMDG failure that would blank the CDU SimFleet drives (the right one, on
+/// both the 737 and the 777): SimFleet could no longer read or clear anything,
+/// so the part stays failed in the Tech Log only.
+fn breaks_our_cdu(target: Target, failure_id: &str) -> bool {
+    let item = pmdg_title(failure_id).to_uppercase();
+    let cdu_r = item.contains("CDU R") || item.contains("CDU RIGHT") || item.contains("RIGHT CDU");
+    match target {
+        Target::Fenix => false,
+        // On the 737NG the right CDU is fed by AC transfer bus 2.
+        Target::Pmdg737 => cdu_r || item.contains("AC XFR BUS 2"),
+        Target::Pmdg777 => cdu_r,
+    }
+}
+
+/// The aircraft's entry for `id`. PMDG pages cut long names to the line width,
+/// so a PMDG id also matches the same group with a cut name; the shorter name
+/// must be long enough to have been cut (avoids "GEN 1" matching "GEN 10").
+fn find_actual<'a>(actual: &'a HashMap<String, Actual>, id: &str) -> Option<&'a Actual> {
+    const CUT: usize = 20;
+    actual.get(id).or_else(|| {
+        let (group, item) = id.split_once('|')?;
+        actual.values().find(|a| {
+            a.id.split_once('|').is_some_and(|(g, i)| {
+                g == group && i.len().min(item.len()) >= CUT && (item.starts_with(i) || i.starts_with(item))
+            })
+        })
+    })
 }
 
 /// Un fallo del avión, tal como lo da el propio avión.
@@ -167,6 +199,9 @@ pub trait Transport: Send + Sync {
 pub struct FenixGateway {
     base: String,
     http: reqwest::Client,
+    /// Arming conditions the pilot set on the EFB, from the last list. They are
+    /// sent back on every write so SimFleet never erases them.
+    conditions: Mutex<HashMap<String, Value>>,
 }
 
 impl FenixGateway {
@@ -183,8 +218,32 @@ impl FenixGateway {
                 .no_proxy()
                 .build()
                 .unwrap_or_default(),
+            conditions: Mutex::new(HashMap::new()),
         }
     }
+}
+
+/// Non-empty `failureCondition` of each failure in the EFB list.
+fn fenix_conditions(v: &Value) -> HashMap<String, Value> {
+    let list = |v: &Value, k: &str| v.get(k).and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut out = HashMap::new();
+    for ata in list(v, "atas") {
+        for group in list(&ata, "groups") {
+            for f in list(&group, "failures") {
+                if let (Some(id), Some(c)) = (f.get("id").and_then(Value::as_str), f.get("failureCondition")) {
+                    if !c.is_null() {
+                        out.insert(id.to_string(), c.clone());
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Body of `saveManual`, keeping the pilot's arming condition (null when none).
+fn fenix_body(failure: &Actual, condition: Option<&Value>, failed: bool) -> Value {
+    json!({ "id": failure.id, "title": failure.title, "failureCondition": condition.cloned().unwrap_or(Value::Null), "failed": failed })
 }
 
 fn parse_fenix_list(v: &Value) -> Vec<Actual> {
@@ -220,12 +279,14 @@ impl Transport for FenixGateway {
         if list.is_empty() {
             return Err(anyhow!("el Fenix no devolvió su lista de fallos"));
         }
+        *self.conditions.lock().unwrap_or_else(|e| e.into_inner()) = fenix_conditions(&v);
         Ok(list)
     }
 
     async fn set(&self, failure: &Actual, failed: bool) -> Result<Option<bool>> {
-        // Sin condición de armado: el fallo se pone o se quita ya.
-        let body = json!({ "id": failure.id, "title": failure.title, "failureCondition": null, "failed": failed });
+        // The failure goes on or off now; an arming condition the pilot set stays.
+        let condition = self.conditions.lock().unwrap_or_else(|e| e.into_inner()).get(&failure.id).cloned();
+        let body = fenix_body(failure, condition.as_ref(), failed);
         let v: Value = self
             .http
             .post(format!("{}/failures/saveManual", self.base))
@@ -298,6 +359,17 @@ impl Transport for PmdgCdu {
     }
 }
 
+/// Ledger levels for failures SimFleet did NOT set itself: already on in the
+/// aircraft when SimFleet wanted them (the pilot's), or not in the aircraft at
+/// all. They keep the ledger "settled", so the aircraft is not polled for them
+/// again, and SimFleet never clears them.
+const PILOT: &str = "Pilot";
+const UNSUPPORTED: &str = "Unsupported";
+/// A failure SimFleet is putting in the aircraft, recorded BEFORE the write:
+/// if the aircraft takes it but the confirmation is lost (timeout, a screen
+/// read too early), it is still SimFleet's on the next pass, never the pilot's.
+const PENDING: &str = "Pending";
+
 /// Un fallo que SimFleet tiene puesto en el avión.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -308,6 +380,43 @@ pub struct Applied {
     pub position: String,
     pub level: String,
     pub title: Option<String>,
+}
+
+impl Applied {
+    /// SimFleet put this failure in the aircraft (so it may take it out).
+    fn owned(&self) -> bool {
+        self.level != PILOT && self.level != UNSUPPORTED
+    }
+}
+
+async fn record(pool: &SqlitePool, target: Target, reg: &str, w: &Want, level: &str, title: Option<&str>) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO mx_applied_failure (target, failure_id, registration, component_key, position, level, title, applied_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+         ON CONFLICT(target, failure_id) DO UPDATE SET registration = excluded.registration,
+           component_key = excluded.component_key, position = excluded.position,
+           level = excluded.level, title = excluded.title",
+    )
+    .bind(target.id())
+    .bind(&w.failure_id)
+    .bind(reg)
+    .bind(&w.key)
+    .bind(&w.pos)
+    .bind(level)
+    .bind(title)
+    .bind(Utc::now().to_rfc3339())
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn forget(pool: &SqlitePool, target: Target, failure_id: Option<&str>) -> Result<()> {
+    sqlx::query("DELETE FROM mx_applied_failure WHERE target = ?1 AND (?2 IS NULL OR failure_id = ?2)")
+        .bind(target.id())
+        .bind(failure_id)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 async fn ledger(pool: &SqlitePool, target: Target) -> Result<Vec<Applied>> {
@@ -354,68 +463,93 @@ pub async fn reconcile(pool: &SqlitePool, t: &dyn Transport, target: Target, reg
     if wants.is_empty() && applied.is_empty() {
         return Ok(out);
     }
+    // Nothing wanted and nothing of SimFleet's own left in the aircraft: the
+    // pilot's and unsupported entries are just forgotten, without asking it.
+    if wants.is_empty() && !applied.iter().any(Applied::owned) {
+        forget(pool, target, None).await?;
+        return Ok(out);
+    }
+    // Settled: every wanted failure has a confirmed row for this airframe and
+    // nothing else is recorded. A pending write is never settled.
     let settled = applied.len() == wants.len()
-        && wants.iter().all(|w| applied.iter().any(|a| a.failure_id == w.failure_id && a.registration == reg));
+        && wants
+            .iter()
+            .all(|w| applied.iter().any(|a| a.failure_id == w.failure_id && a.registration == reg && a.level != PENDING));
     if settled && !verify && !t.reads_freely() {
         return Ok(out);
     }
     let actual: HashMap<String, Actual> = t.list().await?.into_iter().map(|a| (a.id.clone(), a)).collect();
     let want_ids: HashSet<&str> = wants.iter().map(|w| w.failure_id.as_str()).collect();
 
-    for e in applied {
+    for e in &applied {
         if want_ids.contains(e.failure_id.as_str()) {
             continue;
         }
-        if let Some(a) = actual.get(&e.failure_id).filter(|a| a.failed) {
-            if t.set(a, false).await? == Some(true) {
-                return Err(anyhow!("el avión no quitó el fallo {}", a.id));
-            }
-            out.cleared.push(a.title.clone());
-        }
-        sqlx::query("DELETE FROM mx_applied_failure WHERE target = ?1 AND failure_id = ?2")
-            .bind(target.id())
-            .bind(&e.failure_id)
-            .execute(pool)
-            .await?;
-    }
-
-    for w in &wants {
-        let a = match actual.get(&w.failure_id) {
-            Some(a) => a.clone(),
-            None if t.lists_all() => {
-                out.unknown.push(w.failure_id.clone());
-                continue;
-            }
-            // El avión sólo lista los activos: éste no lo está.
-            None => Actual { id: w.failure_id.clone(), title: pmdg_title(&w.failure_id), failed: false },
-        };
-        if !a.failed {
-            match t.set(&a, true).await? {
-                Some(true) => out.set.push(a.title.clone()),
-                Some(false) => return Err(anyhow!("el avión no aceptó el fallo {}", a.id)),
-                None => {
-                    out.unknown.push(w.failure_id.clone());
-                    continue;
+        // Only what SimFleet set is taken out; the pilot's failures stay.
+        if e.owned() {
+            if let Some(a) = find_actual(&actual, &e.failure_id).filter(|a| a.failed) {
+                // Cleared under the id SimFleet set: a PMDG list may show the name cut.
+                let ours = Actual { id: e.failure_id.clone(), ..a.clone() };
+                match t.set(&ours, false).await? {
+                    Some(false) => out.cleared.push(a.title.clone()),
+                    Some(true) => return Err(anyhow!("el avión no quitó el fallo {}", e.failure_id)),
+                    // The row stays, so the next pass tries again.
+                    None => return Err(anyhow!("el avión no encontró el fallo {} para quitarlo", e.failure_id)),
                 }
             }
         }
-        sqlx::query(
-            "INSERT INTO mx_applied_failure (target, failure_id, registration, component_key, position, level, title, applied_at)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
-             ON CONFLICT(target, failure_id) DO UPDATE SET registration = excluded.registration,
-               component_key = excluded.component_key, position = excluded.position,
-               level = excluded.level, title = excluded.title",
-        )
-        .bind(target.id())
-        .bind(&w.failure_id)
-        .bind(reg)
-        .bind(&w.key)
-        .bind(&w.pos)
-        .bind(&w.level)
-        .bind(&a.title)
-        .bind(Utc::now().to_rfc3339())
-        .execute(pool)
-        .await?;
+        forget(pool, target, Some(&e.failure_id)).await?;
+    }
+
+    for w in &wants {
+        let mine = applied.iter().find(|e| e.failure_id == w.failure_id);
+        let owned = mine.is_some_and(Applied::owned);
+        // Reported once; later passes stay quiet about it.
+        let known_missing = mine.is_some_and(|e| e.level == UNSUPPORTED);
+        let a = match find_actual(&actual, &w.failure_id) {
+            Some(a) => a.clone(),
+            None if t.lists_all() => {
+                // A row of SimFleet's own stays as it is: one list without the id
+                // must not turn its failure into someone else's.
+                if !owned {
+                    if !known_missing {
+                        out.unknown.push(w.failure_id.clone());
+                    }
+                    record(pool, target, reg, w, UNSUPPORTED, None).await?;
+                }
+                continue;
+            }
+            // Known missing on a PMDG: tried again only when the aircraft is checked on load.
+            None if known_missing && !verify => continue,
+            // El avión sólo lista los activos: éste no lo está.
+            None => Actual { id: w.failure_id.clone(), title: pmdg_title(&w.failure_id), failed: false },
+        };
+        if a.failed {
+            // Already on: SimFleet's if it put (or was putting) it there,
+            // otherwise the pilot's (recorded, never cleared).
+            let level = if owned { w.level.as_str() } else { PILOT };
+            record(pool, target, reg, w, level, Some(&a.title)).await?;
+            continue;
+        }
+        record(pool, target, reg, w, PENDING, Some(&a.title)).await?;
+        match t.set(&a, true).await? {
+            Some(true) => {
+                out.set.push(a.title.clone());
+                record(pool, target, reg, w, &w.level, Some(&a.title)).await?;
+            }
+            // The row stays pending (SimFleet's), so the next pass checks again.
+            Some(false) => return Err(anyhow!("el avión no aceptó el fallo {}", a.id)),
+            None => match mine.filter(|e| e.owned() && e.level != PENDING) {
+                // The aircraft lacks it, but SimFleet had it confirmed: never given up.
+                Some(before) => record(pool, target, reg, w, &before.level, Some(&a.title)).await?,
+                None => {
+                    if !known_missing {
+                        out.unknown.push(w.failure_id.clone());
+                    }
+                    record(pool, target, reg, w, UNSUPPORTED, None).await?;
+                }
+            },
+        }
     }
     Ok(out)
 }
@@ -425,7 +559,7 @@ pub async fn reconcile(pool: &SqlitePool, t: &dyn Transport, target: Target, reg
 pub async fn applied_by_part(pool: &SqlitePool, reg: &str) -> HashMap<(String, String), String> {
     let rows = sqlx::query(
         "SELECT component_key, position, title, failure_id FROM mx_applied_failure
-         WHERE registration = ?1 ORDER BY applied_at, failure_id",
+         WHERE registration = ?1 AND level NOT IN ('Pilot', 'Unsupported') ORDER BY applied_at, failure_id",
     )
     .bind(reg)
     .fetch_all(pool)
@@ -581,16 +715,18 @@ fn report(app: &AppHandle, reg: &str, o: &Outcome) {
     }
 }
 
-/// Transporte del avión cargado.
+/// Transporte del avión cargado. The test environment works on its own test
+/// database, so it reaches a real aircraft only when asked to
+/// (`SIMFLEET_FAILURES_REAL`); a fake Fenix gateway is always fine.
 fn transport(target: Target) -> Option<Box<dyn Transport>> {
+    let real = !crate::test_env::is_active() || crate::test_env::failures_real();
     match target {
-        Target::Fenix => Some(Box::new(FenixGateway::new())),
+        Target::Fenix if real || crate::test_env::fenix_gateway().is_some() => Some(Box::new(FenixGateway::new())),
         #[cfg(target_os = "windows")]
-        Target::Pmdg737 => Some(Box::new(PmdgCdu::b737())),
+        Target::Pmdg737 if real => Some(Box::new(PmdgCdu::b737())),
         #[cfg(target_os = "windows")]
-        Target::Pmdg777 => Some(Box::new(PmdgCdu::b777())),
-        #[cfg(not(target_os = "windows"))]
-        Target::Pmdg737 | Target::Pmdg777 => None,
+        Target::Pmdg777 if real => Some(Box::new(PmdgCdu::b777())),
+        _ => None,
     }
 }
 
@@ -646,8 +782,27 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
             if !due || Instant::now() < not_before {
                 continue;
             }
-            let Some(aircraft) = transport(target) else { continue };
+            // In the test environment there may be no transport (see `transport`);
+            // the airframe is still reclassified and the PMDG EULA still asked.
+            let aircraft = transport(target);
             if techlog_rules(target).await {
+                // TechLog takes over. SimFleet first takes out what it left in the
+                // aircraft, so nothing stays on without an owner; while TechLog is
+                // running both would drive the same CDU, so that waits until it closes.
+                let left = ledger(&pool, target).await.is_ok_and(|l| l.iter().any(Applied::owned));
+                if let Some(aircraft) = aircraft.as_ref().filter(|_| left) {
+                    if !tokio::task::spawn_blocking(techlog_open).await.unwrap_or(true) {
+                        if let Err(e) = reconcile(&pool, aircraft.as_ref(), target, &reg, false, true)
+                            .await
+                            .map(|o| report(&app, &reg, &o))
+                        {
+                            tracing::debug!(target: "mx", "{reg}: SimFleet's failures not cleared before TechLog yet: {e:#}");
+                            not_before = Instant::now() + RETRY;
+                            set_state("techlog");
+                            continue;
+                        }
+                    }
+                }
                 DIRTY.store(false, Ordering::Relaxed);
                 done = Some((key, Instant::now()));
                 set_state("techlog");
@@ -680,6 +835,12 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
                 }
                 continue;
             }
+            let Some(aircraft) = aircraft else {
+                DIRTY.store(false, Ordering::Relaxed);
+                done = Some((key, Instant::now()));
+                set_state("idle");
+                continue;
+            };
             DIRTY.store(false, Ordering::Relaxed);
             let verify = verified.as_deref() != Some(key.as_str());
             match reconcile(&pool, aircraft.as_ref(), target, &reg, on, verify).await {
@@ -724,7 +885,7 @@ pub async fn status(pool: &SqlitePool) -> FailuresStatus {
     let state = *STATE.lock().unwrap_or_else(|e| e.into_inner());
     let mut applied = Vec::new();
     for target in Target::ALL {
-        applied.extend(ledger(pool, target).await.unwrap_or_default());
+        applied.extend(ledger(pool, target).await.unwrap_or_default().into_iter().filter(Applied::owned));
     }
     FailuresStatus {
         enabled: enabled(pool).await,
@@ -745,6 +906,8 @@ mod tests {
     struct FakeAircraft {
         failed: Mutex<HashMap<String, bool>>,
         calls: Mutex<Vec<(String, bool)>>,
+        /// The next write reaches the aircraft but its answer is lost.
+        lose_answer: AtomicBool,
     }
 
     impl FakeAircraft {
@@ -782,7 +945,54 @@ mod tests {
         async fn set(&self, failure: &Actual, failed: bool) -> Result<Option<bool>> {
             self.failed.lock().unwrap().insert(failure.id.clone(), failed);
             self.calls.lock().unwrap().push((failure.id.clone(), failed));
+            if self.lose_answer.swap(false, Ordering::Relaxed) {
+                return Err(anyhow!("timeout"));
+            }
             Ok(Some(failed))
+        }
+    }
+
+    /// A PMDG-like aircraft whose FAILED ITEMS page cuts long names (22
+    /// characters), while the PROGRAMMED lists find items only by full name.
+    #[derive(Default)]
+    struct CutNames {
+        on: Mutex<HashMap<String, bool>>,
+        calls: Mutex<Vec<(String, bool)>>,
+    }
+
+    fn cut(id: &str) -> String {
+        let (group, item) = id.split_once('|').unwrap();
+        format!("{group}|{}", item.chars().take(22).collect::<String>())
+    }
+
+    #[async_trait]
+    impl Transport for CutNames {
+        async fn list(&self) -> Result<Vec<Actual>> {
+            Ok(self
+                .on
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(_, on)| **on)
+                .map(|(id, _)| Actual { id: cut(id), title: pmdg_title(&cut(id)), failed: true })
+                .collect())
+        }
+        fn lists_all(&self) -> bool {
+            false
+        }
+        fn reads_freely(&self) -> bool {
+            false
+        }
+        async fn set(&self, failure: &Actual, failed: bool) -> Result<Option<bool>> {
+            self.calls.lock().unwrap().push((failure.id.clone(), failed));
+            let mut on = self.on.lock().unwrap();
+            match on.get_mut(&failure.id) {
+                Some(v) => {
+                    *v = failed;
+                    Ok(Some(failed))
+                }
+                None => Ok(None),
+            }
         }
     }
 
@@ -920,11 +1130,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_pmdg_failure_the_aircraft_lacks_is_reported_and_not_recorded() {
+    async fn a_pmdg_failure_the_aircraft_lacks_is_reported_once_and_not_retried() {
         let pool = db().await;
         let plane = FakePmdg(Mutex::new(crate::mx::pmdg::tests::FakeCdu::new()));
         airframe(&pool, "N737", "b737").await;
-        // Una pieza cuyo grupo no tiene esta CDU de mentira.
+        // A part whose group this fake CDU does not have.
         let groups: Vec<String> = plane.0.lock().unwrap().groups.keys().cloned().collect();
         let (key, pos, id) = catalog(Family::B737)
             .components
@@ -939,7 +1149,19 @@ mod tests {
         let o = reconcile(&pool, &plane, Target::Pmdg737, "N737", true, true).await.unwrap();
         assert_eq!(o.unknown, vec![id]);
         assert!(o.set.is_empty() && plane.active().is_empty());
+        // Recorded as unsupported: not shown as set, and the CDU is not driven again.
+        let l = ledger(&pool, Target::Pmdg737).await.unwrap();
+        assert_eq!((l.len(), l[0].level.as_str(), l[0].owned()), (1, UNSUPPORTED, false));
+        assert!(applied_by_part(&pool, "N737").await.is_empty());
+        plane.keys();
+        let o = reconcile(&pool, &plane, Target::Pmdg737, "N737", true, false).await.unwrap();
+        assert_eq!(o, Outcome::default());
+        assert!(plane.keys().is_empty(), "an unsupported failure is not retried every pass");
+        // Repaired: forgotten without touching the CDU.
+        part(&pool, "N737", &key, &pos, "Ok").await;
+        reconcile(&pool, &plane, Target::Pmdg737, "N737", true, false).await.unwrap();
         assert!(ledger(&pool, Target::Pmdg737).await.unwrap().is_empty());
+        assert!(plane.keys().is_empty());
     }
 
     #[test]
@@ -1066,10 +1288,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_failure_already_active_is_adopted_and_an_unknown_one_is_reported() {
+    async fn a_failure_the_pilot_set_is_left_on_and_an_unknown_one_is_reported_once() {
         let pool = db().await;
         let (pack1, _) = ids("PACK_REG", "1");
-        // Este Fenix no conoce el fallo de PACK 2.
+        let pack2 = ids("PACK_REG", "2").0;
+        // This Fenix does not know the PACK 2 failure; the pilot already failed PACK 1.
         let plane = FakeAircraft::with(&[&pack1]);
         plane.fail(&pack1);
         airframe(&pool, "ECTST", "a320").await;
@@ -1077,13 +1300,169 @@ mod tests {
         part(&pool, "ECTST", "PACK_REG", "2", "Failed").await;
 
         let o = reconcile(&pool, &plane, Target::Fenix, "ECTST", true, true).await.unwrap();
-        assert!(o.set.is_empty() && plane.calls().is_empty(), "ya estaba activo");
-        assert_eq!(o.unknown, vec![ids("PACK_REG", "2").0]);
-        // Queda a cargo de SimFleet: al reparar la pieza se quita.
+        assert!(o.set.is_empty() && plane.calls().is_empty(), "already on");
+        assert_eq!(o.unknown, vec![pack2.clone()]);
+        let levels: HashMap<String, String> =
+            ledger(&pool, Target::Fenix).await.unwrap().into_iter().map(|a| (a.failure_id, a.level)).collect();
+        assert_eq!(levels.get(&pack1).map(String::as_str), Some(PILOT));
+        assert_eq!(levels.get(&pack2).map(String::as_str), Some(UNSUPPORTED));
+        // Later passes do not report the unknown one again.
+        let o = reconcile(&pool, &plane, Target::Fenix, "ECTST", true, false).await.unwrap();
+        assert!(o.unknown.is_empty());
+
+        // Repaired in SimFleet: the pilot's failure stays on.
         part(&pool, "ECTST", "PACK_REG", "1", "Ok").await;
         part(&pool, "ECTST", "PACK_REG", "2", "Ok").await;
         reconcile(&pool, &plane, Target::Fenix, "ECTST", true, true).await.unwrap();
+        assert_eq!(plane.active(), vec![pack1.clone()]);
+        assert!(plane.calls().is_empty());
+        assert!(ledger(&pool, Target::Fenix).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_pilot_failure_cleared_by_the_pilot_becomes_simfleets() {
+        let pool = db().await;
+        let (pack1, _) = ids("PACK_REG", "1");
+        let plane = FakeAircraft::with(&[&pack1]);
+        plane.fail(&pack1);
+        airframe(&pool, "ECTST", "a320").await;
+        part(&pool, "ECTST", "PACK_REG", "1", "Failed").await;
+        reconcile(&pool, &plane, Target::Fenix, "ECTST", true, true).await.unwrap();
+        // The pilot clears it while the part is still failed: SimFleet puts it back as its own...
+        plane.failed.lock().unwrap().insert(pack1.clone(), false);
+        reconcile(&pool, &plane, Target::Fenix, "ECTST", true, false).await.unwrap();
+        assert_eq!(plane.calls(), vec![(pack1.clone(), true)]);
+        assert!(ledger(&pool, Target::Fenix).await.unwrap()[0].owned());
+        // ...and takes it out on repair.
+        part(&pool, "ECTST", "PACK_REG", "1", "Ok").await;
+        reconcile(&pool, &plane, Target::Fenix, "ECTST", true, false).await.unwrap();
         assert!(plane.active().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_cut_pmdg_name_is_cleared_under_the_id_simfleet_set() {
+        let pool = db().await;
+        let long = "PNEUMATIC|ENG1 BLEED AIR OVER TEMPERATURE".to_string();
+        let plane = CutNames::default();
+        plane.on.lock().unwrap().insert(long.clone(), true);
+        let w = Want { failure_id: long.clone(), key: "BLEED".into(), pos: "1".into(), level: "Failed".into() };
+        record(&pool, Target::Pmdg737, "N737", &w, "Failed", Some("ENG1 BLEED")).await.unwrap();
+        // Nothing wanted any more (repaired): cleared with the full id, and only then forgotten.
+        let o = reconcile(&pool, &plane, Target::Pmdg737, "N737", true, true).await.unwrap();
+        assert_eq!(o.cleared.len(), 1);
+        assert_eq!(plane.calls.lock().unwrap().clone(), vec![(long.clone(), false)]);
+        assert_eq!(plane.on.lock().unwrap().get(&long), Some(&false));
+        assert!(ledger(&pool, Target::Pmdg737).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_failure_the_aircraft_took_without_answering_stays_simfleets() {
+        let pool = db().await;
+        let (pack1, _) = ids("PACK_REG", "1");
+        let plane = FakeAircraft::with(&[&pack1]);
+        airframe(&pool, "ECTST", "a320").await;
+        part(&pool, "ECTST", "PACK_REG", "1", "Failed").await;
+        plane.lose_answer.store(true, Ordering::Relaxed);
+        assert!(reconcile(&pool, &plane, Target::Fenix, "ECTST", true, true).await.is_err());
+        assert_eq!(plane.active(), vec![pack1.clone()], "the aircraft took it");
+        // Next pass: it is on, and it is SimFleet's (not the pilot's).
+        reconcile(&pool, &plane, Target::Fenix, "ECTST", true, false).await.unwrap();
+        let l = ledger(&pool, Target::Fenix).await.unwrap();
+        assert_eq!((l.len(), l[0].level.as_str()), (1, "Failed"));
+        // So it goes away on repair.
+        part(&pool, "ECTST", "PACK_REG", "1", "Ok").await;
+        reconcile(&pool, &plane, Target::Fenix, "ECTST", true, false).await.unwrap();
+        assert!(plane.active().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_list_missing_simfleets_failure_once_does_not_give_it_away() {
+        let pool = db().await;
+        let (pack1, _) = ids("PACK_REG", "1");
+        let plane = FakeAircraft::with(&[&pack1]);
+        airframe(&pool, "ECTST", "a320").await;
+        part(&pool, "ECTST", "PACK_REG", "1", "Failed").await;
+        reconcile(&pool, &plane, Target::Fenix, "ECTST", true, true).await.unwrap();
+        // One list without it: nothing reported, the row stays SimFleet's.
+        let saved = plane.failed.lock().unwrap().remove(&pack1).unwrap();
+        let o = reconcile(&pool, &plane, Target::Fenix, "ECTST", true, false).await.unwrap();
+        assert!(o.unknown.is_empty());
+        assert_eq!(ledger(&pool, Target::Fenix).await.unwrap()[0].level, "Failed");
+        // Back in the list: still SimFleet's, cleared on repair.
+        plane.failed.lock().unwrap().insert(pack1.clone(), saved);
+        part(&pool, "ECTST", "PACK_REG", "1", "Ok").await;
+        reconcile(&pool, &plane, Target::Fenix, "ECTST", true, false).await.unwrap();
+        assert!(plane.active().is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_unsupported_pmdg_failure_is_not_retried_while_others_change() {
+        let pool = db().await;
+        let plane = FakePmdg(Mutex::new(crate::mx::pmdg::tests::FakeCdu::new()));
+        airframe(&pool, "N737", "b737").await;
+        let groups: Vec<String> = plane.0.lock().unwrap().groups.keys().cloned().collect();
+        let (key, pos, _) = catalog(Family::B737)
+            .components
+            .iter()
+            .find_map(|c| {
+                let pos = c.positions_or_single()[0].clone();
+                let id = c.failure_id(&pos)?;
+                (!groups.iter().any(|g| id.starts_with(&format!("{g}|")))).then(|| (c.key.clone(), pos, id))
+            })
+            .unwrap();
+        part(&pool, "N737", &key, &pos, "Failed").await;
+        reconcile(&pool, &plane, Target::Pmdg737, "N737", true, true).await.unwrap();
+        plane.keys();
+        // Another part fails: one read of the list and one walk for the new
+        // failure; the unsupported one is not searched again.
+        part(&pool, "N737", "PACK_REG", "1", "Failed").await;
+        let o = reconcile(&pool, &plane, Target::Pmdg737, "N737", true, false).await.unwrap();
+        assert_eq!(o.set.len(), 1);
+        let menus = plane.keys().iter().filter(|k| *k == "MENU").count();
+        assert_eq!(menus, 2, "list + the new failure only");
+    }
+
+    #[tokio::test]
+    async fn the_cdu_simfleet_drives_is_never_failed() {
+        let pool = db().await;
+        airframe(&pool, "N737", "b737").await;
+        part(&pool, "N737", "MCDU", "R", "Failed").await;
+        part(&pool, "N737", "MCDU", "L", "Failed").await;
+        let w: Vec<String> = wanted(&pool, "N737", Target::Pmdg737).await.unwrap().into_iter().map(|w| w.failure_id).collect();
+        assert_eq!(w, vec!["NAVIGATION|CDU L FAIL".to_string()]);
+        assert!(breaks_our_cdu(Target::Pmdg777, "FMS/NAV/ADIRU|CDU R FAIL"));
+        assert!(!breaks_our_cdu(Target::Pmdg777, "FMS/NAV/ADIRU|CDU C FAIL"));
+        assert!(!breaks_our_cdu(Target::Fenix, "CDU R"));
+        // On the 737 the right CDU is fed by AC transfer bus 2.
+        assert!(breaks_our_cdu(Target::Pmdg737, "ELECTRICAL|AC XFR BUS 2 FAIL"));
+        assert!(!breaks_our_cdu(Target::Pmdg737, "ELECTRICAL|AC XFR BUS 1 FAIL"));
+    }
+
+    #[test]
+    fn cut_pmdg_names_still_match_but_short_ones_must_be_exact() {
+        let mut actual = HashMap::new();
+        for id in ["PNEUMATIC|ENG1 BLEED AIR OVER TEMPERA", "ELECTRICAL|GEN 1"] {
+            actual.insert(id.to_string(), Actual { id: id.into(), title: pmdg_title(id), failed: true });
+        }
+        assert!(find_actual(&actual, "PNEUMATIC|ENG1 BLEED AIR OVER TEMPERATURE").is_some());
+        assert!(find_actual(&actual, "ELECTRICAL|GEN 1").is_some());
+        assert!(find_actual(&actual, "ELECTRICAL|GEN 10").is_none());
+        assert!(find_actual(&actual, "HYDRAULICS|ENG1 BLEED AIR OVER TEMPERATURE").is_none());
+    }
+
+    #[test]
+    fn the_pilots_arming_condition_is_kept_on_every_write() {
+        let v = json!({ "atas": [{ "groups": [{ "failures": [
+            { "id": "A", "title": "Armed", "failed": false, "failureCondition": { "type": "altitude", "value": 10000 } },
+            { "id": "B", "title": "Plain", "failed": false, "failureCondition": null }
+        ] }] }] });
+        let c = fenix_conditions(&v);
+        assert_eq!(c.len(), 1);
+        let a = Actual { id: "A".into(), title: "Armed".into(), failed: false };
+        let body = fenix_body(&a, c.get("A"), true);
+        assert_eq!((body["failureCondition"]["value"].as_i64(), body["failed"].as_bool()), (Some(10000), Some(true)));
+        let b = Actual { id: "B".into(), title: "Plain".into(), failed: false };
+        assert!(fenix_body(&b, c.get("B"), true)["failureCondition"].is_null());
     }
 
     /// Pasarela del Fenix de mentira: mismas rutas y mismo JSON que la real.

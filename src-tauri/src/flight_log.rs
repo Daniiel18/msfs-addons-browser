@@ -2359,14 +2359,36 @@ pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
             .flatten()
             .map(|(v,)| v)
             .filter(|s| !s.trim().is_empty());
-    let is_daniel = email
-        .as_deref()
-        .map(|e| crate::owner_ids::is_owner(e))
-        .unwrap_or(false);
-    let (identity, name) = if is_daniel {
-        ("daniel", "Capitán Daniel")
+    // Only the two crew members get a crew identity (Crew VS, live presence):
+    // the owner, and the other account allowed to sync. Anyone else running a
+    // public build is a guest and never joins the crew channels. The identity
+    // is remembered once an authorized Drive account was seen, so
+    // disconnecting Drive does not turn a crew member into a guest.
+    let email = email.as_deref();
+    let seen = if email.is_some_and(crate::owner_ids::is_owner) {
+        Some("daniel")
+    } else if email.is_some_and(crate::owner_ids::is_sync_authorized) {
+        Some("hector")
     } else {
-        ("hector", "Capitán Héctor")
+        None
+    };
+    let remembered: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = 'crew_identity'")
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten();
+    if let Some(id) = seen.filter(|id| remembered.as_deref() != Some(*id)) {
+        let _ = sqlx::query(
+            "INSERT INTO settings (key, value) VALUES ('crew_identity', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        )
+        .bind(id)
+        .execute(pool)
+        .await;
+    }
+    let (identity, name) = match seen.or(remembered.as_deref()) {
+        Some("daniel") => ("daniel", "Capitán Daniel".to_string()),
+        Some("hector") => ("hector", "Capitán Héctor".to_string()),
+        _ => ("guest", crate::tr!("pilot.guest")),
     };
 
     // Puntos acumulados de vuelos completados con score.
@@ -2387,8 +2409,8 @@ pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
         if remaining < need || level > 9999 {
             return Ok(PilotProfile {
                 identity: identity.to_string(),
-                name: name.to_string(),
-                email,
+                name: name.clone(),
+                email: email.map(str::to_string),
                 total_xp,
                 level,
                 xp_in_level: remaining.max(0),

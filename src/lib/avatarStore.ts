@@ -89,12 +89,16 @@ function getClient(): SupabaseClient | null {
   }
 }
 
+/** Only the two crew members share their avatar through the cloud; a guest's stays on this PC. */
+const isCrew = (identity: string) => identity === "daniel" || identity === "hector";
+
 /**
  * Carga el avatar: devuelve YA el valor local (sin parpadeo) y, en paralelo,
  * consulta la nube; si la nube trae algo distinto, actualiza local + notifica.
  */
 export async function loadAvatar(identity: string): Promise<string | null> {
   const local = readLocal(identity);
+  if (!isCrew(identity)) return local;
   // Fetch nube en segundo plano (no bloquea el retorno local).
   void (async () => {
     const c = getClient();
@@ -121,7 +125,7 @@ export async function loadAvatar(identity: string): Promise<string | null> {
 export async function saveAvatar(identity: string, dataUrl: string): Promise<void> {
   writeLocal(identity, dataUrl);
   emit(identity, dataUrl);
-  const c = getClient();
+  const c = isCrew(identity) ? getClient() : null;
   if (!c) return;
   try {
     await c

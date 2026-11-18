@@ -301,7 +301,7 @@ export interface LandingClip {
 
 /** (v6 #2a) Perfil del piloto + nivel/XP. */
 export interface PilotProfile {
-  /** "daniel" | "hector" */
+  /** "daniel" | "hector" (the crew) | "guest" (any other installation: no crew features). */
   identity: string;
   name: string;
   email: string | null;
