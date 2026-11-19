@@ -23,8 +23,8 @@
 //!   · **archivo `menu`** → el TÍTULO, que dice QUÉ menú está abierto
 //!     (solo nos interesa el principal: "Activate Services at …").
 //!   · **subtítulo (LVar)** → el GATE, leído/decodificado por
-//!     [`crate::mobiflight_lvars`] vía el puente WASM de MobiFlight y
-//!     pasado a [`gate_from_menu`].
+//!     [`crate::sim_lvars`] straight through SimConnect and passed to
+//!     [`gate_from_menu`].
 //!
 //! El archivo solo tiene contenido mientras el menú de GSX está abierto;
 //! el watcher lo lee mientras el avión está parado en tierra.

@@ -104,19 +104,16 @@ pub struct FlightLogEntry {
     /// SIM_ON_GROUND con radio_alt < 50ft). La UI lo marca como
     /// "Bouncing Detected" al lado del FPM.
     pub bounced: bool,
-    /// (v4.0.0 P7.4b) Temperatura máxima de frenos (°C) alcanzada
-    /// durante el vuelo. Solo se puebla cuando el avión publica el
-    /// LVar de brake temp (FBW A32NX, etc.) Y el usuario tiene el
-    /// módulo WASM de MobiFlight instalado (puente LVar opcional).
-    /// `None` en la inmensa mayoría de vuelos. `#[sqlx(default)]`
-    /// para que cualquier SELECT que no incluya la columna siga
-    /// mapeando sin error.
+    /// Highest brake temperature (°C) reached during the flight, read from
+    /// the aircraft's L-vars through SimConnect (`sim_lvars`: FlyByWire
+    /// A32NX, iFly 737 MAX). `None` for aircraft that do not publish it.
+    /// `#[sqlx(default)]` keeps SELECTs without the column working.
     #[sqlx(default)]
     pub max_brake_temp_c: Option<f64>,
-    /// (v6.1 Layer 2) Desgaste de neumático máximo (%) leído del addon
-    /// (iniBuilds A350 vía `INI_TIREx_WEAR`). `None` si el addon no lo publica
-    /// o no hay módulo WASM de MobiFlight. Lo usa el desgaste de neumáticos del
-    /// panel de mantenimiento como fuente REAL cuando existe.
+    /// Highest tyre wear (%) the add-on itself reports (iniBuilds A350
+    /// `INI_TIREx_WEAR`, read through SimConnect by `sim_lvars`). `None` if
+    /// the add-on does not publish it. The maintenance panel uses it as the
+    /// real tyre wear when present.
     #[sqlx(default)]
     pub max_tire_wear_pct: Option<f64>,
     /// (v4.16.1 #5b) METAR REAL de salida/llegada (vida real) capturado del
@@ -709,10 +706,9 @@ pub async fn touch_max_altitude(
     Ok(())
 }
 
-/// (v4.0.0 P7.4b) Actualiza el `max_brake_temp_c` con el máximo
-/// histórico, sin tocar el resto del vuelo. Lo llama el watcher cada
-/// vez que el puente LVar (MobiFlight) reporta una lectura de
-/// temperatura de frenos válida para el vuelo abierto.
+/// Raises `max_brake_temp_c` to a new maximum without touching the rest of
+/// the flight. Called by the watcher whenever the L-var reading
+/// (`sim_lvars`) reports a higher valid brake temperature for the open flight.
 pub async fn touch_max_brake_temp(
     pool: &SqlitePool,
     id: i64,

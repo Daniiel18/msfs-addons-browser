@@ -783,6 +783,10 @@ mod windows_simconnect {
     const REQUEST_ID_FBW_PB: u32 = 7;
     /// (02/11) Etapa 5b — interruptores estándar del Cockpit propio.
     const DEFINE_ID_COCKPIT: u32 = 8;
+    /// L-vars read straight through SimConnect once a second: brake
+    /// temperatures, the GSX gate subtitle and real tyre wear (`sim_lvars`).
+    const DEFINE_ID_LVARS: u32 = 10;
+    const REQUEST_ID_LVARS: u32 = 10;
     const REQUEST_ID_COCKPIT: u32 = 8;
     /// Primer id de evento de cliente (Cockpit propio).
     const COCKPIT_EVENT_BASE: u32 = 9000;
@@ -1883,12 +1887,53 @@ mod windows_simconnect {
         // se mantiene (no estorba) por si en una iteración futura
         // queremos suscribirnos a algún CDA específico.
 
-        // (v4.0.0 P7.4b) Puente LVar OPCIONAL de MobiFlight para leer la
-        // temperatura de frenos (FBW A32NX, etc.). Si el módulo WASM no
-        // está instalado, esto no produce datos y nada se rompe — el
-        // resto del watcher es independiente. Ver `mobiflight_lvars.rs`.
-        let brake_bridge =
-            unsafe { crate::mobiflight_lvars::setup(&lib, handle) };
+        // Brake temperatures, the GSX gate subtitle and real tyre wear: L-vars
+        // read straight through SimConnect once a second (see `sim_lvars`; it
+        // replaces the MobiFlight bridge). If the simulator refuses one, only
+        // these readings are lost.
+        {
+            let mut ok = true;
+            for name in crate::sim_lvars::names() {
+                let cname = sc::cstr(&name);
+                let unit = sc::cstr("number");
+                let hr = unsafe {
+                    (lib.AddToDataDefinition)(
+                        handle,
+                        DEFINE_ID_LVARS,
+                        cname.as_ptr(),
+                        unit.as_ptr(),
+                        SIMCONNECT_DATATYPE_FLOAT64,
+                        0.0,
+                        u32::MAX,
+                    )
+                };
+                note_sent(&lib, handle, &format!("AddToDataDefinition[LVARS] '{name}'"));
+                if !sc::succeeded(hr) {
+                    tracing::warn!(target: "simconnect", "L-var '{name}' refused (0x{hr:08x}); L-var readings disabled");
+                    ok = false;
+                    break;
+                }
+            }
+            if ok {
+                let hr = unsafe {
+                    (lib.RequestDataOnSimObject)(
+                        handle,
+                        REQUEST_ID_LVARS,
+                        DEFINE_ID_LVARS,
+                        SIMCONNECT_OBJECT_ID_USER,
+                        SIMCONNECT_PERIOD_SECOND,
+                        SIMCONNECT_DATA_REQUEST_FLAG_DEFAULT,
+                        0,
+                        0,
+                        0,
+                    )
+                };
+                note_sent(&lib, handle, "RequestDataOnSimObject[LVARS]");
+                if !sc::succeeded(hr) {
+                    tracing::warn!(target: "simconnect", "RequestDataOnSimObject LVARS failed (0x{hr:08x})");
+                }
+            }
+        }
 
         // Marca conectado.
         update_connected(state, app, true);
@@ -2021,10 +2066,9 @@ mod windows_simconnect {
         let mut last_menu_read_at = std::time::Instant::now()
             .checked_sub(Duration::from_secs(60))
             .unwrap_or_else(std::time::Instant::now);
-        // (v4.4.0) Último subtítulo del menú de GSX (= el gate) decodificado
-        // del LVar `L:FSDT_GSX_MENU_SUBTITLE_*` vía el puente de MobiFlight.
-        // Lo actualiza el dispatch de Client Data (1 Hz) y lo consume el
-        // bloque de detección de gate de abajo.
+        // Latest GSX menu subtitle (the gate), decoded from the
+        // `L:FSDT_GSX_MENU_SUBTITLE_*` L-vars read through SimConnect
+        // (`sim_lvars`, once a second); the gate detection below uses it.
         let mut latest_gsx_subtitle: Option<String> = None;
         // (v3.0.0) Throttle del preflight gate detection — re-disparamos
         // cada vez que el avión cambia de aeropuerto en tierra. Si
@@ -2601,6 +2645,54 @@ mod windows_simconnect {
                                 .map(|i| unsafe { std::ptr::read_unaligned(base.add(i * 8) as *const f64) })
                                 .collect();
                             crate::cockpit_std::on_snapshot(&values);
+                        }
+                        continue;
+                    }
+
+                    // L-vars (see `sim_lvars`): the highest brake temperature and
+                    // tyre wear are stored while a flight is open, as they grow;
+                    // the GSX subtitle is kept for the gate block.
+                    if request_id == REQUEST_ID_LVARS {
+                        if in_replay_mode {
+                            continue;
+                        }
+                        let base = unsafe {
+                            let header_size = std::mem::size_of::<sc::SIMCONNECT_RECV_SIMOBJECT_DATA>();
+                            (p_data as *const u8).add(header_size - 4)
+                        };
+                        let values: Vec<f64> = (0..crate::sim_lvars::names().len())
+                            .map(|i| unsafe { std::ptr::read_unaligned(base.add(i * 8) as *const f64) })
+                            .collect();
+                        let reading = crate::sim_lvars::read(&values);
+                        latest_gsx_subtitle = reading.gsx_subtitle;
+                        let fid = current_flight_id.lock().ok().and_then(|g| *g);
+                        if let Some(t) = reading.max_brake_temp_c {
+                            let grew = max_brake_temp_c.map_or(true, |m| t > m + 0.5);
+                            if max_brake_temp_c.map_or(true, |m| t > m) {
+                                max_brake_temp_c = Some(t);
+                            }
+                            if let Some(fid) = fid.filter(|_| grew) {
+                                let pool2 = pool.clone();
+                                tokio::runtime::Handle::current().spawn(async move {
+                                    if let Err(e) = crate::flight_log::touch_max_brake_temp(&pool2, fid, t).await {
+                                        tracing::warn!(target: "lvar_bridge", "touch_max_brake_temp failed: {e:#}");
+                                    }
+                                });
+                            }
+                        }
+                        if let Some(w) = reading.max_tire_wear_pct {
+                            let grew = max_tire_wear_pct.map_or(true, |m| w > m + 0.1);
+                            if max_tire_wear_pct.map_or(true, |m| w > m) {
+                                max_tire_wear_pct = Some(w);
+                            }
+                            if let Some(fid) = fid.filter(|_| grew) {
+                                let pool2 = pool.clone();
+                                tokio::runtime::Handle::current().spawn(async move {
+                                    if let Err(e) = crate::flight_log::touch_max_tire_wear(&pool2, fid, w).await {
+                                        tracing::warn!(target: "lvar_bridge", "touch_max_tire_wear failed: {e:#}");
+                                    }
+                                });
+                            }
                         }
                         continue;
                     }
@@ -3382,102 +3474,6 @@ mod windows_simconnect {
                         &*(p_data as *const sc::SIMCONNECT_RECV_CLIENT_DATA)
                     };
                     let request_id = evt.dwRequestID;
-
-                    // (v4.0.0 P7.4b) ¿Es el stream de brake temps del
-                    // puente LVar de MobiFlight? Si sí, leemos el máximo
-                    // y lo persistimos cuando crece y hay vuelo abierto.
-                    if let Some(bridge) = brake_bridge.as_ref() {
-                        if request_id == bridge.request_id {
-                            if let Some(t) = unsafe {
-                                crate::mobiflight_lvars::parse_max_brake_temp(
-                                    p_data as *const sc::SIMCONNECT_RECV_CLIENT_DATA,
-                                    bridge.brake_count,
-                                )
-                            } {
-                                let grew =
-                                    max_brake_temp_c.map_or(true, |m| t > m + 0.5);
-                                if max_brake_temp_c.map_or(true, |m| t > m) {
-                                    max_brake_temp_c = Some(t);
-                                }
-                                if grew {
-                                    let fid = current_flight_id
-                                        .lock()
-                                        .ok()
-                                        .and_then(|g| *g);
-                                    if let Some(fid) = fid {
-                                        let pool2 = pool.clone();
-                                        tokio::runtime::Handle::current().spawn(
-                                            async move {
-                                                if let Err(e) =
-                                                    crate::flight_log::touch_max_brake_temp(
-                                                        &pool2, fid, t,
-                                                    )
-                                                    .await
-                                                {
-                                                    tracing::warn!(
-                                                        target: "lvar_bridge",
-                                                        "touch_max_brake_temp falló: {e:#}"
-                                                    );
-                                                }
-                                            },
-                                        );
-                                    }
-                                }
-                            }
-                            // (v4.4.0) El subtítulo del menú de GSX = el
-                            // gate cuando el menú principal está abierto.
-                            // Lo decodificamos del slot LVar y lo guardamos;
-                            // el bloque de gate (SIMOBJECT_DATA) lo combina
-                            // con el título del archivo `menu` y lo aplica.
-                            latest_gsx_subtitle = unsafe {
-                                crate::mobiflight_lvars::parse_gate_subtitle(
-                                    p_data as *const sc::SIMCONNECT_RECV_CLIENT_DATA,
-                                    bridge.subtitle_len_index,
-                                    bridge.subtitle_chunk_count,
-                                )
-                            };
-                            // (v6.1 Layer 2) Desgaste de neumático real del addon
-                            // (iniBuilds). Se persiste cuando sube y hay vuelo
-                            // abierto — mismo patrón que la temperatura de frenos.
-                            if bridge.tire_wear_count > 0 {
-                                if let Some(w) = unsafe {
-                                    crate::mobiflight_lvars::parse_max_tire_wear(
-                                        p_data as *const sc::SIMCONNECT_RECV_CLIENT_DATA,
-                                        bridge.tire_wear_start_index,
-                                        bridge.tire_wear_count,
-                                    )
-                                } {
-                                    let grew = max_tire_wear_pct.map_or(true, |m| w > m + 0.1);
-                                    if max_tire_wear_pct.map_or(true, |m| w > m) {
-                                        max_tire_wear_pct = Some(w);
-                                    }
-                                    if grew {
-                                        let fid =
-                                            current_flight_id.lock().ok().and_then(|g| *g);
-                                        if let Some(fid) = fid {
-                                            let pool2 = pool.clone();
-                                            tokio::runtime::Handle::current().spawn(
-                                                async move {
-                                                    if let Err(e) =
-                                                        crate::flight_log::touch_max_tire_wear(
-                                                            &pool2, fid, w,
-                                                        )
-                                                        .await
-                                                    {
-                                                        tracing::warn!(
-                                                            target: "lvar_bridge",
-                                                            "touch_max_tire_wear falló: {e:#}"
-                                                        );
-                                                    }
-                                                },
-                                            );
-                                        }
-                                    }
-                                }
-                            }
-                            continue;
-                        }
-                    }
 
                     let cda_name = match request_id {
                         100 => Some("FSDT_GSX_AIRCRAFT_DATA"),

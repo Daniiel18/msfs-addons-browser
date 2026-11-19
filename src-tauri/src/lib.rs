@@ -45,10 +45,8 @@ pub mod clip_trim;
 // (16/11) Miniaturas de los clips de aterrizaje (la imagen que da Windows).
 pub mod clip_thumb;
 pub mod logger;
-// Puente LVar opcional vía el módulo WASM de MobiFlight (brake temps).
-// El archivo tiene `#![cfg(target_os = "windows")]`, así que en otros
-// SO el módulo queda vacío.
-pub mod mobiflight_lvars;
+// L-vars read straight through SimConnect (brake temperatures, GSX gate, tyre wear).
+pub mod sim_lvars;
 pub mod msfs_logbook;
 pub mod addon_meta;
 pub mod content_xml;
@@ -63,7 +61,7 @@ pub mod runways;
 pub mod service_refunds;
 pub mod pmdg_install;
 pub mod pmdg_liveries;
-// (15/11) CDU de los PMDG por su SDK oficial. Como `mobiflight_lvars`, sólo en Windows.
+// (15/11) CDU de los PMDG por su SDK oficial. Sólo en Windows.
 pub mod pmdg_cdu;
 pub mod scoring;
 pub mod sim;
