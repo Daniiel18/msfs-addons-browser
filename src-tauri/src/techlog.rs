@@ -93,8 +93,8 @@ impl TlSource {
         if let Some(p) = test_override(self, "PORT").and_then(|p| p.parse().ok()) {
             return p;
         }
-        if unified_for(self).is_some() {
-            return UNIFIED_PORT;
+        if let Some(dir) = unified_for(self) {
+            return unified_port(&dir);
         }
         match self {
             TlSource::Fenix => 7733,
@@ -182,6 +182,18 @@ fn find_unified() -> Option<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)?;
     let p = local.join("Programs").join(UNIFIED_NAME);
     is_unified(&p).then_some(p)
+}
+
+/// Port of the unified TechLog page and API, from its own settings
+/// (`data/client.json`, `Port`); 7720 when missing.
+fn unified_port(dir: &Path) -> u16 {
+    std::fs::read_to_string(dir.join("data").join("client.json"))
+        .ok()
+        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+        .and_then(|v| v.get("Port").and_then(Value::as_u64))
+        .and_then(|p| u16::try_from(p).ok())
+        .filter(|p| *p != 0)
+        .unwrap_or(UNIFIED_PORT)
 }
 
 /// El unificado, para las fuentes que atiende (no el Tech Log de SimFleet).
@@ -435,6 +447,14 @@ fn family_label(family: &str) -> Option<String> {
         "aerosoft-a346" => "Aerosoft A346",
         "inibuilds-a350" => "iniBuilds A350",
         "inibuilds-a340" => "iniBuilds A340",
+        // Families added in TechLog 2.0.
+        "fbw-a320" => "FlyByWire A32NX",
+        "fbw-a380x" => "FlyByWire A380X",
+        "bbs-757" => "BlueBird 757",
+        "ifly-737max" => "iFly 737 MAX",
+        "inibuilds-a380" => "iniBuilds A380",
+        "headwind-a339" => "Headwind A330neo",
+        "tfdi-md11" => "TFDi MD-11",
         _ => return None,
     };
     Some(label.to_string())
@@ -677,8 +697,17 @@ fn is_wide_airbus(variant: &str) -> bool {
 /// (`catalog/b777`: sus piezas, MEL, límites y fallos). (06/11) El unificado
 /// tiene una carpeta por familia; las apps antiguas lo llevan en la raíz. FSL
 /// no trae catálogo propio en 1.2.0: se lee con el de la familia A320.
-fn catalog_dir(dir: &Path, source: TlSource, variant: &str) -> PathBuf {
+fn catalog_dir(dir: &Path, source: TlSource, family: Option<&str>, variant: &str) -> PathBuf {
     let root = dir.join("catalog");
+    // TechLog 2.x: one folder per family. Without it (pack not unpacked yet,
+    // or an older TechLog), the type-based choice below.
+    if let Some(p) = family
+        .and_then(family_folder)
+        .map(|f| root.join(f))
+        .filter(|p| p.join("components.json").is_file())
+    {
+        return p;
+    }
     let folders: &[&str] = if is_777(variant) {
         &["b777"]
     } else if is_wide_airbus(variant) {
@@ -697,9 +726,40 @@ fn catalog_dir(dir: &Path, source: TlSource, variant: &str) -> PathBuf {
         .unwrap_or(root)
 }
 
-fn catalog_for(dir: &Path, source: TlSource, variant: &str) -> Catalog {
+/// Catalogue folder of each TechLog family (unified TechLog 2.x, family ids as
+/// in its `client.json` `Aircraft` switches).
+fn family_folder(family: &str) -> Option<&'static str> {
+    Some(match family.trim().to_ascii_lowercase().as_str() {
+        "fenix-a32x" => "fenix",
+        "pmdg-737" => "pmdg737",
+        "pmdg-777" => "b777",
+        "fsl-a32x" => "fsl",
+        "fbw-a320" => "fbw320",
+        "bbs-757" => "b757",
+        "ifly-737max" => "ifly737",
+        "inibuilds-a350" => "a350",
+        "inibuilds-a340" | "aerosoft-a346" => "a340",
+        "inibuilds-a380" => "a380",
+        "fbw-a380x" => "fbw380",
+        "headwind-a339" => "a339",
+        "tfdi-md11" => "md11",
+        _ => return None,
+    })
+}
+
+/// Folder of the same type whose files a family folder may lack: the iFly 737
+/// MAX ships without MEL and uses the PMDG 737 one, as TechLog itself does.
+fn sibling_folder(folder: &str) -> Option<&'static str> {
+    match folder {
+        "ifly737" => Some("pmdg737"),
+        "fbw320" | "fsl" => Some("fenix"),
+        _ => None,
+    }
+}
+
+fn catalog_for(dir: &Path, source: TlSource, family: Option<&str>, variant: &str) -> Catalog {
     static CACHE: OnceLock<Mutex<HashMap<PathBuf, (SystemTime, Catalog)>>> = OnceLock::new();
-    let cat_dir = catalog_dir(dir, source, variant);
+    let cat_dir = catalog_dir(dir, source, family, variant);
     let stamp = std::fs::metadata(cat_dir.join("components.json"))
         .and_then(|m| m.modified())
         .unwrap_or(SystemTime::UNIX_EPOCH);
@@ -711,9 +771,23 @@ fn catalog_for(dir: &Path, source: TlSource, variant: &str) -> Catalog {
             }
         }
     }
+    // A file the folder lacks comes from its sibling of the same type.
+    let sibling = cat_dir
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(sibling_folder)
+        .map(|f| dir.join("catalog").join(f));
+    let file = |name: &str| {
+        [Some(cat_dir.clone()), sibling.clone()]
+            .into_iter()
+            .flatten()
+            .map(|d| d.join(name))
+            .find(|p| p.is_file())
+            .unwrap_or_else(|| cat_dir.join(name))
+    };
     let comps: ComponentsFile = read_jsonc(&cat_dir.join("components.json"));
-    let limits: LimitsFile = read_jsonc(&cat_dir.join("limits.json"));
-    let mel: MelFile = read_jsonc(&cat_dir.join("mel.json"));
+    let limits: LimitsFile = read_jsonc(&file("limits.json"));
+    let mel: MelFile = read_jsonc(&file("mel.json"));
     // El del 777 no trae repuestos propios: los del catálogo general
     // (`catalog/common` en el unificado).
     let root = dir.join("catalog");
@@ -1223,7 +1297,21 @@ async fn settings_json(conn: &mut SqliteConnection) -> Value {
     raw.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
 }
 
-async fn wear_rates(conn: &mut SqliteConnection) -> (f64, f64) {
+/// Life and cabin wear rates of an airframe. TechLog 2.x keeps them per
+/// airframe (`wear-rates:<id>` = "life|cabin"); older versions only have the
+/// global ones.
+async fn wear_rates(conn: &mut SqliteConnection, airframe_id: i64) -> (f64, f64) {
+    let own: Option<String> = sqlx::query_scalar("SELECT value FROM setting WHERE key = ?1")
+        .bind(format!("wear-rates:{airframe_id}"))
+        .fetch_optional(&mut *conn)
+        .await
+        .ok()
+        .flatten();
+    if let Some((life, cabin)) = own.as_deref().and_then(|v| v.split_once('|')) {
+        if let (Ok(life), Ok(cabin)) = (life.trim().parse::<f64>(), cabin.trim().parse::<f64>()) {
+            return (life, cabin);
+        }
+    }
     let v = settings_json(conn).await;
     (
         v.get("wearRate").and_then(|x| x.as_f64()).unwrap_or(3.0),
@@ -1246,8 +1334,8 @@ async fn aircraft_from_db(
         conn.close().await.ok();
         return Ok(None);
     };
-    let cat = catalog_for(dir, source, &a.variant);
-    let (rate, cabin_rate) = wear_rates(&mut conn).await;
+    let cat = catalog_for(dir, source, a.family.as_deref(), &a.variant);
+    let (rate, cabin_rate) = wear_rates(&mut conn, a.id).await;
     let extras = match a.family.as_deref() {
         Some(family) => Some(TlExtras {
             family_label: family_label(family),
@@ -2457,8 +2545,19 @@ pub(crate) fn part_cost_by_ata(ata: Option<i64>, common: &[i64], rare: &[i64]) -
 /// (24/10) Flota de precios de un avión de TechLog. (25/10) PMDG TechLog
 /// 0.2 lleva también el 777: precios de fuselaje ancho. (06/11) Igual el A340
 /// y el A350 del unificado; FSL es de pasillo único, como el A320.
-fn fleet_of(source: TlSource, variant: &str) -> crate::maint_prices::Fleet {
+fn fleet_of(source: TlSource, family: Option<&str>, variant: &str) -> crate::maint_prices::Fleet {
     use crate::maint_prices::Fleet;
+    // TechLog 2.x families first: the 757 and the 737 MAX price like a 737,
+    // the wide bodies as wide bodies.
+    match family.map(|f| f.trim().to_ascii_lowercase()).as_deref() {
+        Some("pmdg-737" | "ifly-737max" | "bbs-757") => return Fleet::B737,
+        Some(
+            "pmdg-777" | "inibuilds-a350" | "inibuilds-a340" | "aerosoft-a346" | "inibuilds-a380" | "fbw-a380x"
+            | "headwind-a339" | "tfdi-md11",
+        ) => return Fleet::Widebody,
+        Some("fenix-a32x" | "fbw-a320" | "fsl-a32x") => return Fleet::A320,
+        _ => {}
+    }
     if is_777(variant) || is_wide_airbus(variant) {
         return Fleet::Widebody;
     }
@@ -2621,8 +2720,8 @@ async fn sync_charges_at(pool: &SqlitePool, source: TlSource, dir: &Path, db: &P
             continue;
         }
         // (25/10) Cada avión con el catálogo y los precios de su tipo (777).
-        let cat = catalog_for(dir, source, &a.variant);
-        let fleet = fleet_of(source, &a.variant);
+        let cat = catalog_for(dir, source, a.family.as_deref(), &a.variant);
+        let fleet = fleet_of(source, a.family.as_deref(), &a.variant);
         let mut events: Vec<ChargeEvent> = Vec::new();
         for r in sqlx::query("SELECT * FROM servicing WHERE airframe_id = ?1")
             .bind(a.id)
@@ -2825,7 +2924,8 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
     }
     let managed = managed_registrations().await;
     // Por app TechLog: su base abierta y la variante de cada avión (777).
-    type Open = (Option<SqliteConnection>, HashMap<String, String>);
+    /// Open snapshot and, per registration, (family, variant).
+    type Open = (Option<SqliteConnection>, HashMap<String, (Option<String>, String)>);
     let mut cats: HashMap<TlSource, Open> = HashMap::new();
     let mut rates: HashMap<String, (f64, f64)> = HashMap::new();
     let mut changed = 0;
@@ -2846,7 +2946,7 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
             let mut variants = HashMap::new();
             if let Some(c) = conn.as_mut() {
                 for a in db_airframes(c).await.unwrap_or_default() {
-                    variants.insert(normalize_reg(&a.registration), a.variant);
+                    variants.insert(normalize_reg(&a.registration), (a.family, a.variant));
                 }
             }
             slot.insert((conn, variants));
@@ -2862,8 +2962,8 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
             }
         };
         let (conn, variants) = cats.get_mut(&source).expect("base abierta");
-        let variant = variants.get(&reg).cloned().unwrap_or_default();
-        let cat = &catalog_for(&dir, source, &variant);
+        let (family, variant) = variants.get(&reg).cloned().unwrap_or_default();
+        let cat = &catalog_for(&dir, source, family.as_deref(), &variant);
         let basis = match label {
             "check" => Some(Basis::Check(detail.to_string())),
             "part_replace" | "part_repair" => Some(Basis::Part {
@@ -2892,7 +2992,7 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
             _ => None,
         };
         let Some(basis) = basis else { continue };
-        let new = (basis.cost(cat, fleet_of(source, &variant), rate) * mult).round();
+        let new = (basis.cost(cat, fleet_of(source, family.as_deref(), &variant), rate) * mult).round();
         if (new - old).abs() < 0.5 {
             continue;
         }
@@ -3218,18 +3318,18 @@ mod tests {
     fn a_pmdg_777_gets_its_own_catalog_and_widebody_prices() {
         use crate::maint_prices::Fleet;
         assert!(is_777("777-300ER") && is_777("777F") && !is_777("737-800BCF"));
-        assert_eq!(fleet_of(TlSource::Pmdg, "777-200LR"), Fleet::Widebody);
-        assert_eq!(fleet_of(TlSource::Pmdg, "737-900ER"), Fleet::B737);
-        assert_eq!(fleet_of(TlSource::Fenix, "A320"), Fleet::A320);
+        assert_eq!(fleet_of(TlSource::Pmdg, None, "777-200LR"), Fleet::Widebody);
+        assert_eq!(fleet_of(TlSource::Pmdg, None, "737-900ER"), Fleet::B737);
+        assert_eq!(fleet_of(TlSource::Fenix, None, "A320"), Fleet::A320);
         let root = std::env::temp_dir().join(format!("simfleet-tl-b777-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("catalog/b777")).unwrap();
         std::fs::write(root.join("catalog/components.json"), r#"{"components":[{"key":"BRAKE","name":"Brake {pos}","ata":32,"positions":["1"]}],"consumables":[]}"#).unwrap();
         std::fs::write(root.join("catalog/b777/components.json"), r#"// del 777
 {"components":[{"key":"RAT","name":"Ram air turbine","ata":29}],"consumables":[]}"#).unwrap();
-        assert_eq!(catalog_for(&root, TlSource::Pmdg, "777-300ER").key_by_name("Ram air turbine").as_deref(), Some("RAT"));
-        assert_eq!(catalog_for(&root, TlSource::Pmdg, "737-800").key_by_name("Brake 1").as_deref(), Some("BRAKE"));
-        assert!(catalog_for(&root, TlSource::Pmdg, "737-800").key_by_name("Ram air turbine").is_none());
+        assert_eq!(catalog_for(&root, TlSource::Pmdg, None, "777-300ER").key_by_name("Ram air turbine").as_deref(), Some("RAT"));
+        assert_eq!(catalog_for(&root, TlSource::Pmdg, None, "737-800").key_by_name("Brake 1").as_deref(), Some("BRAKE"));
+        assert!(catalog_for(&root, TlSource::Pmdg, None, "737-800").key_by_name("Ram air turbine").is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -3239,9 +3339,14 @@ mod tests {
     #[ignore]
     fn pmdg_777_real_catalog() {
         use crate::maint_prices::{part, Fleet};
-        let dir = install_dir(TlSource::Pmdg).expect("PMDG TechLog instalado");
-        let cat = catalog_for(&dir, TlSource::Pmdg, "777-300ER");
-        let b737 = catalog_for(&dir, TlSource::Pmdg, "737-800");
+        // Only for the old standalone PMDG TechLog (the unified one is covered
+        // by `unified_real_catalogs`).
+        let Some(dir) = install_dir(TlSource::Pmdg) else {
+            eprintln!("old PMDG TechLog not installed: nothing to check");
+            return;
+        };
+        let cat = catalog_for(&dir, TlSource::Pmdg, None, "777-300ER");
+        let b737 = catalog_for(&dir, TlSource::Pmdg, None, "737-800");
         println!("777: {} piezas, {} consumibles, {} MEL, {} checks; 737: {} piezas",
             cat.components.len(), cat.consumables.len(), cat.mel.len(), cat.limits.checks.len(), b737.components.len());
         assert!(cat.components.len() > 100 && !cat.mel.is_empty() && !cat.limits.checks.is_empty());
@@ -3440,10 +3545,10 @@ mod tests {
         assert_eq!(TlSource::of_family("inibuilds-a350"), TlSource::Other);
         assert_eq!(family_label("fsl-a32x").as_deref(), Some("FSL A321neo"));
         assert_eq!(family_label("nueva-familia"), None);
-        assert_eq!(fleet_of(TlSource::Other, "A321neo"), Fleet::A320);
-        assert_eq!(fleet_of(TlSource::Other, "A350-900"), Fleet::Widebody);
-        assert_eq!(fleet_of(TlSource::Other, "A340-600"), Fleet::Widebody);
-        assert_eq!(fleet_of(TlSource::Pmdg, "777-300ER"), Fleet::Widebody);
+        assert_eq!(fleet_of(TlSource::Other, None, "A321neo"), Fleet::A320);
+        assert_eq!(fleet_of(TlSource::Other, None, "A350-900"), Fleet::Widebody);
+        assert_eq!(fleet_of(TlSource::Other, None, "A340-600"), Fleet::Widebody);
+        assert_eq!(fleet_of(TlSource::Pmdg, None, "777-300ER"), Fleet::Widebody);
 
         let root = std::env::temp_dir().join(format!("simfleet-tl-unified-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -3461,13 +3566,13 @@ mod tests {
         )
         .unwrap();
         assert!(is_unified(&root));
-        let key = |source, variant| catalog_for(&root, source, variant).components[0].key.clone();
+        let key = |source, variant| catalog_for(&root, source, None, variant).components[0].key.clone();
         assert_eq!(key(TlSource::Fenix, "A320"), "FENIX");
         assert_eq!(key(TlSource::Pmdg, "737-800"), "B737");
         assert_eq!(key(TlSource::Pmdg, "777-300ER"), "B777");
         // FSL no trae catálogo propio: el de la familia A320.
         assert_eq!(key(TlSource::Other, "A321neo"), "FENIX");
-        assert_eq!(catalog_for(&root, TlSource::Fenix, "A320").spares.common_ata, vec![32]);
+        assert_eq!(catalog_for(&root, TlSource::Fenix, None, "A320").spares.common_ata, vec![32]);
         assert!(oil_follows_sim(TlSource::Fenix, &root));
         assert!(!oil_follows_sim(TlSource::Pmdg, &root));
         std::fs::create_dir_all(root.join("app")).unwrap();
@@ -3698,15 +3803,20 @@ mod tests {
         use crate::maint_prices::{part, Fleet};
         let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap();
         let dir = local.join("Programs").join(UNIFIED_NAME);
-        assert!(is_unified(&dir), "TechLog 1.2 instalado");
-        for (source, variant, fleet) in [
-            (TlSource::Fenix, "A320", Fleet::A320),
-            (TlSource::Pmdg, "737-800", Fleet::B737),
-            (TlSource::Pmdg, "777-300ER", Fleet::Widebody),
-            (TlSource::Other, "A350-900", Fleet::Widebody),
-            (TlSource::Other, "A321neo", Fleet::A320),
+        assert!(is_unified(&dir), "unified TechLog installed");
+        for (source, family, variant, fleet) in [
+            (TlSource::Fenix, None, "A320", Fleet::A320),
+            (TlSource::Pmdg, None, "737-800", Fleet::B737),
+            (TlSource::Pmdg, None, "777-300ER", Fleet::Widebody),
+            (TlSource::Other, None, "A350-900", Fleet::Widebody),
+            (TlSource::Other, None, "A321neo", Fleet::A320),
+            // TechLog 2.x families with their own folder.
+            (TlSource::Other, Some("fbw-a320"), "A320", Fleet::A320),
+            (TlSource::Other, Some("bbs-757"), "757-200", Fleet::B737),
+            (TlSource::Other, Some("ifly-737max"), "737-8", Fleet::B737),
         ] {
-            let cat = catalog_for(&dir, source, variant);
+            assert_eq!(fleet_of(source, family, variant), fleet);
+            let cat = catalog_for(&dir, source, family, variant);
             let missing: Vec<&str> = cat
                 .components
                 .iter()
@@ -3796,5 +3906,52 @@ mod tests {
         assert_eq!(live.values.get("cabDoorD1L"), Some(&1.0));
         assert_eq!(live.values.get("cabSlideD1L"), Some(&0.0));
         assert!(!live.values.contains_key("x"));
+    }
+    /// TechLog 2.x: the catalogue folder, prices and name come from the
+    /// airframe's family; a file the folder lacks comes from its sibling.
+    #[test]
+    fn techlog_2_families_get_their_own_catalogue_prices_and_name() {
+        use crate::maint_prices::Fleet;
+        let root = tempfile::tempdir().unwrap();
+        let cat = root.path().join("catalog");
+        let comp = |key: &str| format!(r#"{{"components":[{{"key":"{key}","name":"{key} part","ata":21}}],"consumables":[]}}"#);
+        let mel = |id: &str| format!(r#"{{"items":[{{"id":"{id}","title":"{id} item","ata":21,"category":"C"}}]}}"#);
+        for (folder, key) in [("fenix", "FENIX"), ("pmdg737", "B737"), ("fbw320", "FBW"), ("b757", "B757"), ("ifly737", "IFLY")] {
+            std::fs::create_dir_all(cat.join(folder)).unwrap();
+            std::fs::write(cat.join(folder).join("components.json"), comp(key)).unwrap();
+        }
+        std::fs::write(cat.join("pmdg737").join("mel.json"), mel("21-11-01")).unwrap();
+        std::fs::write(cat.join("fbw320").join("mel.json"), mel("21-22-01")).unwrap();
+        let key = |family: &str, source| catalog_for(root.path(), source, Some(family), "").components[0].key.clone();
+        assert_eq!(key("fbw-a320", TlSource::Other), "FBW", "not the Fenix catalogue any more");
+        assert_eq!(key("bbs-757", TlSource::Other), "B757");
+        assert_eq!(key("ifly-737max", TlSource::Other), "IFLY");
+        assert_eq!(key("pmdg-737", TlSource::Pmdg), "B737");
+        // The iFly ships without MEL: the PMDG 737 one, like TechLog.
+        let ifly = catalog_for(root.path(), TlSource::Other, Some("ifly-737max"), "737-8");
+        assert!(ifly.mel.contains_key("21-11-01"));
+        assert!(catalog_for(root.path(), TlSource::Other, Some("fbw-a320"), "A320").mel.contains_key("21-22-01"));
+        // A pack not unpacked yet falls back to the type-based choice.
+        assert_eq!(key("tfdi-md11", TlSource::Other), "FENIX");
+
+        assert_eq!(fleet_of(TlSource::Other, Some("bbs-757"), "757-200"), Fleet::B737);
+        assert_eq!(fleet_of(TlSource::Other, Some("ifly-737max"), "737-8"), Fleet::B737);
+        assert_eq!(fleet_of(TlSource::Other, Some("tfdi-md11"), "MD-11"), Fleet::Widebody);
+        assert_eq!(fleet_of(TlSource::Other, Some("fbw-a320"), "A320"), Fleet::A320);
+        assert_eq!(fleet_of(TlSource::Other, Some("unknown-x"), "A350-900"), Fleet::Widebody);
+        for family in ["fbw-a320", "fbw-a380x", "bbs-757", "ifly-737max", "inibuilds-a380", "headwind-a339", "tfdi-md11"] {
+            assert!(family_label(family).is_some(), "{family}");
+        }
+    }
+
+    #[test]
+    fn the_unified_port_comes_from_techlog_settings() {
+        let root = tempfile::tempdir().unwrap();
+        assert_eq!(unified_port(root.path()), UNIFIED_PORT);
+        std::fs::create_dir_all(root.path().join("data")).unwrap();
+        std::fs::write(root.path().join("data").join("client.json"), r#"{"Port":7790,"Aircraft":{}}"#).unwrap();
+        assert_eq!(unified_port(root.path()), 7790);
+        std::fs::write(root.path().join("data").join("client.json"), r#"{"Port":0}"#).unwrap();
+        assert_eq!(unified_port(root.path()), UNIFIED_PORT);
     }
 }
