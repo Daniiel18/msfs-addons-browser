@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -31,8 +31,8 @@ import { useFerryStore } from "../stores/useFerryStore";
 import { fmtFerryDuration } from "../lib/preflight";
 import { FerryCountdown } from "./FerryCountdown";
 import { LaunchButton } from "./LaunchButton";
-import { isTopOverlay } from "./DetailModal";
 import { dispatchFlight } from "../lib/dispatch";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 interface Props {
   onClose: () => void;
@@ -64,7 +64,6 @@ export function PreflightModal({ onClose }: Props) {
   const acknowledgeAll = useNewSceneryStore((s) => s.acknowledgeAll);
   const dismissScenery = useNewSceneryStore((s) => s.dismiss);
 
-  const root = useRef<HTMLDivElement>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   // (v8.3) El traslado cuesta dinero: se confirma en la misma fila.
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -79,14 +78,7 @@ export function PreflightModal({ onClose }: Props) {
     [route, plan],
   );
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // Con la revisión de Lanzar encima, Escape es para ella.
-      if (e.key === "Escape" && isTopOverlay(root.current)) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeLayer(() => onClose());
 
   const requestFerry = async (check: PreflightCheck) => {
     const action = check.action;
@@ -222,7 +214,6 @@ export function PreflightModal({ onClose }: Props) {
     <AnimatePresence>
       <motion.div
         key="preflight-backdrop"
-        ref={root}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}

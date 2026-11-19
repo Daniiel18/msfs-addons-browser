@@ -7,7 +7,7 @@
 //!   · `pref_show_simconnect_lines`   — bool
 //!   · `pref_check_updates_on_start`  — bool
 //!   · `pref_minimize_to_tray`        — bool (Cierre = ocultar)
-//!   · `pref_default_view`            — "dashboard" | "search" | "map" | "addons"
+//!   · `pref_desktop_notices`         — bool (notices over the desktop/sim)
 //!
 //! El **autostart con Windows** lo gestiona `tauri-plugin-autostart`
 //! escribiendo en `HKEY_CURRENT_USER\…\Run`. No persistimos el bool
@@ -32,8 +32,10 @@ pub struct AppSettings {
     pub show_simconnect_lines: bool,
     pub check_updates_on_start: bool,
     pub minimize_to_tray: bool,
+    /// Notices in a small window over the desktop and the sim (downloads,
+    /// errors while SimFleet is in the background).
+    pub desktop_notices: bool,
     pub onboarding_completed: bool,
-    pub default_view: String,
     /// Tema visual: "dark" (default) o "light". Controla la clase
     /// `dark` en `<html>` (Tailwind class-based) y el basemap del
     /// mapa de FlightBook.
@@ -84,8 +86,8 @@ impl Default for AppSettings {
             show_simconnect_lines: true,
             check_updates_on_start: true,
             minimize_to_tray: false,
+            desktop_notices: true,
             onboarding_completed: false,
-            default_view: "dashboard".to_string(),
             theme: "dark".to_string(),
             language: "auto".to_string(),
             unit_weight: "lb".to_string(),
@@ -134,11 +136,8 @@ pub async fn get_app_settings(
         show_simconnect_lines: as_bool(&kv, "pref_show_simconnect_lines", true),
         check_updates_on_start: as_bool(&kv, "pref_check_updates_on_start", true),
         minimize_to_tray: as_bool(&kv, "pref_minimize_to_tray", false),
+        desktop_notices: as_bool(&kv, "pref_desktop_notices", true),
         onboarding_completed: as_bool(&kv, "pref_onboarding_completed", false),
-        default_view: kv
-            .get("pref_default_view")
-            .cloned()
-            .unwrap_or_else(|| "dashboard".to_string()),
         theme: kv
             .get("pref_theme")
             .cloned()
@@ -176,8 +175,8 @@ pub async fn get_app_settings(
     })
 }
 
-/// Setter genérico — el frontend pasa `key, value` y guardamos en
-/// `settings`. Usado para los toggles booleanos y para `default_view`.
+/// Generic setter: the frontend passes `key, value` and it is stored in
+/// `settings` (toggles, units, language and the like).
 #[tauri::command]
 pub async fn set_app_setting(
     key: String,
@@ -196,6 +195,9 @@ pub async fn set_app_setting(
     if key == "pref_minimize_to_tray" {
         let on = matches!(value.as_str(), "1" | "true" | "yes");
         state.minimize_to_tray.store(on, Ordering::Relaxed);
+    }
+    if key == "pref_desktop_notices" {
+        crate::desktop_notice::set_enabled(matches!(value.as_str(), "1" | "true" | "yes"));
     }
     // (v5.1.0) Versión de MSFS: actualiza el flag atómico al instante
     // (aunque la UI pide reinicio para reaplicar Community/scan).
@@ -222,8 +224,9 @@ pub async fn reset_settings(state: tauri::State<'_, AppState>) -> Result<u64, St
         .execute(&state.db)
         .await
         .map_err(|e| e.to_string())?;
-    // Reset también del flag atómico — defaults a false.
+    // The flags the app reads live go back to their defaults too.
     state.minimize_to_tray.store(false, Ordering::Relaxed);
+    crate::desktop_notice::set_enabled(true);
     Ok(r.rows_affected())
 }
 
@@ -275,8 +278,8 @@ fn is_valid_key(key: &str) -> bool {
         "pref_show_simconnect_lines"
             | "pref_check_updates_on_start"
             | "pref_minimize_to_tray"
+            | "pref_desktop_notices"
             | "pref_onboarding_completed"
-            | "pref_default_view"
             // `pref_theme`: "dark" | "light" — controla CSS class
             // en <html> (Tailwind class-based dark mode).
             | "pref_theme"

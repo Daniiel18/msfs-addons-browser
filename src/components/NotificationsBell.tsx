@@ -38,6 +38,7 @@ import { openInFlightsimTab } from "../lib/flightsimTab";
 import { useGsxLocalStore } from "../stores/useGsxLocalStore";
 import { useGsxOfferStore } from "../stores/useGsxOfferStore";
 import { useMaintAlertsStore } from "../stores/useMaintAlertsStore";
+import { useAppUpdateDialog, useAutoUpdateChecks } from "../stores/useAppUpdateDialog";
 import { useFpsNoticesStore } from "../stores/useFpsNoticesStore";
 import {
   useInstallQueueStore,
@@ -52,6 +53,7 @@ import type { CommunityPackage, UpdateInfo } from "../lib/types";
 import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import { cn } from "../lib/cn";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 const APP_UPDATE_DISMISSED_KEY = "msfs-addons-browser:updater:dismissed-version";
 /** Cuántas actualizaciones de addons se ven en la campanita (el resto, en el modal). */
@@ -100,10 +102,8 @@ export function NotificationsBell() {
     if (!open) return;
     setPeek(false);
     useDownloadsStore.getState().setPanelOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
   }, [open]);
+  useEscapeLayer(() => setOpen(false), open);
 
   const [appUpdate, setAppUpdate] = useState<UpdateInfo | null>(null);
   const [appUpdateDismissed, setAppUpdateDismissed] = useState(false);
@@ -162,8 +162,12 @@ export function NotificationsBell() {
     fpsStart();
   }, [fpsStart]);
 
-  // Comprobamos updates de la app una vez al montar.
+  // The app's own update, looked for once while automatic checks are on
+  // (the header re-check button below always looks).
+  const autoUpdateChecks = useAutoUpdateChecks();
+  const showUpdateDialog = useAppUpdateDialog((s) => s.show);
   useEffect(() => {
+    if (!autoUpdateChecks) return;
     let cancelled = false;
     api
       .checkForUpdate()
@@ -179,7 +183,7 @@ export function NotificationsBell() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [autoUpdateChecks]);
 
   const showAppUpdate = appUpdate !== null && !appUpdateDismissed;
   // (v6.2.34) Pre-vuelo pendiente — persiste hasta resolver cada punto.
@@ -413,7 +417,12 @@ export function NotificationsBell() {
                       onDismiss={dismissAppUpdate}
                       actions={
                         appUpdate.assetUrl ? (
-                          <PrimaryBtn onClick={() => api.openExternal(appUpdate.assetUrl!)}>
+                          <PrimaryBtn
+                            onClick={() => {
+                              close();
+                              showUpdateDialog(appUpdate);
+                            }}
+                          >
                             <Download className="h-3 w-3" /> {t("notifications.download")}
                           </PrimaryBtn>
                         ) : (

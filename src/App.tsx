@@ -52,7 +52,6 @@ import {
   WHATS_NEW_CLOSED_EVENT,
 } from "./components/WhatsNewModal";
 import { DownloadRecoveryModal } from "./components/DownloadRecoveryModal";
-import { SimBriefConfirmModal } from "./components/SimBriefConfirmModal";
 import { IncompleteFlightModal } from "./components/IncompleteFlightModal";
 import { PmdgEulaModal } from "./components/PmdgEulaModal";
 import { ReplayBanner } from "./components/ReplayBanner";
@@ -621,6 +620,10 @@ export default function App() {
         }
       }
       await wrap(0, async () => {
+        // Automatic checks can be turned off in Settings. The settings store
+        // loads later, so the value is read here directly.
+        const prefs = await api.getAppSettings().catch(() => null);
+        if (prefs && !prefs.checkUpdatesOnStart) return;
         const u = await api.checkForUpdate().catch(() => null);
         if (cancelled) return;
         if (!u) return; // estamos al día
@@ -844,24 +847,12 @@ export default function App() {
           const done = useSettingsStore.getState().settings.onboardingCompleted;
           const firstRun = !skipped && !done;
 
-          // ── What's New ──────────────────────────────────────────────
-          // · Instancia de pruebas (MODO SEGURO): SIEMPRE se muestra (para
-          //   poder revisarlo); al cerrar NO persiste, así reaparece cada vez.
-          // · Instancia principal: SÓLO cuando la app SE ACTUALIZA (la versión
-          //   cambia), una sola vez por versión. Sin línea base (1ª instalación
-          //   o 1ª vez con esta feature) fijamos la versión SIN mostrar nada,
-          //   para no enseñar novedades retroactivas.
-          // Sale en MODO SEGURO siempre, y en la instancia principal cada vez
-          // que la versión cambia (incluida la 1ª vez sin línea base — el
-          // usuario lo pidió: "debe salir cada vez que se actualiza"). Al
-          // cerrarlo se marca la versión vista, así no reaparece hasta el
-          // siguiente bump.
-          // (v6.2.55) What's New ELIMINADO por completo (pedido del usuario).
+          // "What's new" (`WhatsNewModal`) shows itself after an update
+          // that brings new notes, never on a fresh install.
 
-          // Tour de bienvenida sólo para usuarios nuevos. Si el modal BLOQUEANTE
-          // de novedades va a salir (instalación nueva), el tour ESPERA a que se
-          // cierre — si no, su backdrop taparía el botón «Continuar» del modal y
-          // dejaría la app en soft-lock.
+          // The welcome tour is for new users. When the blocking "What's new"
+          // dialog is due (an update before the tour was finished), the tour
+          // waits for it to close: its backdrop would cover the dialog's button.
           if (firstRun) {
             if (isWhatsNewPending()) {
               window.addEventListener(
@@ -1236,7 +1227,6 @@ export default function App() {
       <GsxOfferModal />
       <WhatsNewModal />
       <DownloadRecoveryModal />
-      <SimBriefConfirmModal />
       <IncompleteFlightModal />
       {/* (16/11) EULA de PMDG antes de usar su SDK (fallos del Tech Log). */}
       <PmdgEulaModal />

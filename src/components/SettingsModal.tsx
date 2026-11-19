@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -66,6 +67,10 @@ import { DiagnosticsSettings } from "./DiagnosticsSettings";
 import { ContentXmlPanel } from "./ContentXmlPanel";
 import { OptimizerPanel } from "./OptimizerPanel";
 import { AdrenalinFixPanel } from "./AdrenalinFixPanel";
+import { useEscapeLayer } from "../lib/escapeLayers";
+
+/** How the Settings banner shows a message. */
+type FeedbackTone = "success" | "error" | "info";
 
 /**
  * Modal de configuración.
@@ -200,7 +205,14 @@ export function SettingsModal({
   const [resetting, setResetting] = useState(false);
   const [backing, setBacking] = useState(false);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  // The banner under the section menu: a result (green), an error (red) or
+  // a neutral note such as "opening the browser…".
+  const [feedback, setFeedbackState] = useState<{ text: string; tone: FeedbackTone } | null>(null);
+  const setFeedback = useCallback(
+    (text: string | null, tone: FeedbackTone = "success") =>
+      setFeedbackState(text === null ? null : { text, tone }),
+    [],
+  );
   // Versión real instalada — la lee Tauri desde tauri.conf.json en
   // runtime, así nunca queda hardcoded en el bundle JS.
   const [appVersion, setAppVersion] = useState<string | null>(null);
@@ -316,14 +328,7 @@ export function SettingsModal({
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open || asPage) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, asPage, onClose]);
+  useEscapeLayer(() => onClose(), open && !asPage);
 
   const onSavePilot = async () => {
     const trimmed = pilotDraft.trim();
@@ -343,7 +348,7 @@ export function SettingsModal({
       const n = await clearCaches();
       setFeedback(t("settings.feedback.caches_cleared", { count: String(n) }));
     } catch (e) {
-      setFeedback(`Error: ${String(e)}`);
+      setFeedback(`${t("common.error")}: ${String(e)}`, "error");
     } finally {
       setClearing(false);
     }
@@ -357,7 +362,7 @@ export function SettingsModal({
       const n = await resetSettings();
       setFeedback(t("settings.feedback.reset_done", { count: String(n) }));
     } catch (e) {
-      setFeedback(`${t("common.error")}: ${String(e)}`);
+      setFeedback(`${t("common.error")}: ${String(e)}`, "error");
     } finally {
       setResetting(false);
     }
@@ -367,7 +372,7 @@ export function SettingsModal({
     if (!path) return;
     api
       .openLocalPath(path)
-      .catch((e) => setFeedback(`${t("settings.feedback.open_failed")}: ${String(e)}`));
+      .catch((e) => setFeedback(`${t("settings.feedback.open_failed")}: ${String(e)}`, "error"));
   };
 
   const onBackup = async () => {
@@ -389,7 +394,7 @@ export function SettingsModal({
         }),
       );
     } catch (e) {
-      setFeedback(`${t("settings.feedback.backup_error")}: ${String(e)}`);
+      setFeedback(`${t("settings.feedback.backup_error")}: ${String(e)}`, "error");
     } finally {
       setBacking(false);
     }
@@ -420,7 +425,7 @@ export function SettingsModal({
         }),
       );
     } catch (e) {
-      setFeedback(`${t("settings.feedback.export_error")}: ${String(e)}`);
+      setFeedback(`${t("settings.feedback.export_error")}: ${String(e)}`, "error");
     } finally {
       setExporting(null);
     }
@@ -496,18 +501,30 @@ export function SettingsModal({
                   ref={contentRef}
                   className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5"
                 >
-              {(lastError || feedback) && (
-                <div
-                  className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs ${
-                    lastError
-                      ? "border-rose-500/30 bg-rose-500/10 text-rose-200"
-                      : "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-                  }`}
-                >
-                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>{lastError ?? feedback}</span>
-                </div>
-              )}
+              {(lastError || feedback) && (() => {
+                const tone: FeedbackTone = lastError ? "error" : (feedback?.tone ?? "success");
+                return (
+                  <div
+                    role={tone === "error" ? "alert" : "status"}
+                    className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs ${
+                      tone === "error"
+                        ? "border-rose-500/30 bg-rose-500/10 text-rose-200"
+                        : tone === "info"
+                          ? "border-sf-border bg-sf-surface text-sf-text/90"
+                          : "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+                    }`}
+                  >
+                    {tone === "error" ? (
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    ) : tone === "info" ? (
+                      <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    ) : (
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span>{lastError ?? feedback?.text}</span>
+                  </div>
+                );
+              })()}
 
               <Section navKey="general" title={t("settings.section.general")} icon={<Power className="h-3.5 w-3.5" />} tourId="settings-general">
                 <ThemeRow
@@ -702,6 +719,12 @@ export function SettingsModal({
                   hint={t("settings.tray.hint")}
                   checked={settings.minimizeToTray}
                   onChange={(v) => setMinimizeToTray(v)}
+                />
+                <Toggle
+                  label={t("settings.desktopNotices.title")}
+                  hint={t("settings.desktopNotices.hint")}
+                  checked={settings.desktopNotices}
+                  onChange={(v) => setBoolean("desktopNotices", v)}
                 />
               </Section>
 
@@ -1593,7 +1616,7 @@ function ActionRow({
 function GsxProfilesPanel({
   onFeedback,
 }: {
-  onFeedback: (msg: string | null) => void;
+  onFeedback: (msg: string | null, tone?: FeedbackTone) => void;
 }) {
   const installedIcaos = useGsxLocalStore((s) => s.installedIcaos);
   const refresh = useGsxLocalStore((s) => s.refresh);
@@ -1618,7 +1641,7 @@ function GsxProfilesPanel({
           totalInstalled += report.installedFiles.length;
           skippedAll.push(...report.skippedFiles);
         } catch (e) {
-          onFeedback(t("settings.gsx.feedback.failed", { path: p, error: String(e) }));
+          onFeedback(t("settings.gsx.feedback.failed", { path: p, error: String(e) }), "error");
           setInstalling(false);
           return;
         }
@@ -1635,7 +1658,7 @@ function GsxProfilesPanel({
         }),
       );
     } catch (e) {
-      onFeedback(`${t("common.error")}: ${String(e)}`);
+      onFeedback(`${t("common.error")}: ${String(e)}`, "error");
     } finally {
       setInstalling(false);
     }
@@ -1728,7 +1751,7 @@ function GsxProfileList() {
 function CloudSyncPanel({
   onFeedback,
 }: {
-  onFeedback: (msg: string | null) => void;
+  onFeedback: (msg: string | null, tone?: FeedbackTone) => void;
 }) {
   const [config, setConfig] = useState<CloudConfig | null>(null);
   // (v3.2.0) Form de credenciales eliminado — credenciales OAuth
@@ -1810,7 +1833,7 @@ function CloudSyncPanel({
       const c = await api.cloudGetConfig();
       setConfig(c);
     } catch (e) {
-      onFeedback(`${t("common.error")}: ${String(e)}`);
+      onFeedback(`${t("common.error")}: ${String(e)}`, "error");
     }
   };
 
@@ -1831,6 +1854,7 @@ function CloudSyncPanel({
             t("settings.cloud.feedback.oauth_failed", {
               error: evt.error ?? t("common.unknown"),
             }),
+            "error",
           );
         }
         await refresh();
@@ -1846,14 +1870,14 @@ function CloudSyncPanel({
 
   const onConnect = async () => {
     setConnecting(true);
-    onFeedback(t("settings.cloud.feedback.opening_browser"));
+    onFeedback(t("settings.cloud.feedback.opening_browser"), "info");
     try {
       const start = await api.cloudStartOauth();
       // Abrimos la URL en el navegador del sistema.
       await api.openExternal(start.authUrl);
     } catch (e) {
       setConnecting(false);
-      onFeedback(`${t("settings.cloud.feedback.oauth_start_error")}: ${String(e)}`);
+      onFeedback(`${t("settings.cloud.feedback.oauth_start_error")}: ${String(e)}`, "error");
     }
   };
 
@@ -1864,7 +1888,7 @@ function CloudSyncPanel({
       onFeedback(t("settings.cloud.feedback.disconnected"));
       await refresh();
     } catch (e) {
-      onFeedback(`${t("common.error")}: ${String(e)}`);
+      onFeedback(`${t("common.error")}: ${String(e)}`, "error");
     }
   };
 
@@ -1881,7 +1905,7 @@ function CloudSyncPanel({
       await refresh();
     } catch (e) {
       setProgress(null);
-      onFeedback(`${t("settings.cloud.feedback.upload_error")}: ${String(e)}`);
+      onFeedback(`${t("settings.cloud.feedback.upload_error")}: ${String(e)}`, "error");
     } finally {
       setUploading(false);
       // Red de seguridad (más larga que el clear del evento `done`, 1100ms)
@@ -1903,7 +1927,7 @@ function CloudSyncPanel({
       await reloadFlightLog();
     } catch (e) {
       setProgress(null);
-      onFeedback(`${t("settings.cloud.feedback.download_error")}: ${String(e)}`);
+      onFeedback(`${t("settings.cloud.feedback.download_error")}: ${String(e)}`, "error");
     } finally {
       setDownloading(false);
       window.setTimeout(() => setProgress(null), 1600);
@@ -1919,7 +1943,7 @@ function CloudSyncPanel({
       setTestReport(r);
       onFeedback(null);
     } catch (e) {
-      onFeedback(`${t("settings.cloud.feedback.test_error")}: ${String(e)}`);
+      onFeedback(`${t("settings.cloud.feedback.test_error")}: ${String(e)}`, "error");
     } finally {
       setTesting(false);
     }
@@ -1941,9 +1965,7 @@ function CloudSyncPanel({
       );
       await refresh();
     } catch (e) {
-      onFeedback(
-        t("settings.cloud.purge.error", { message: String(e) }),
-      );
+      onFeedback(t("settings.cloud.purge.error", { message: String(e) }), "error");
     } finally {
       setPurging(false);
     }
@@ -2314,7 +2336,7 @@ function CloudSyncPanel({
 function MsfsLogbookRow({
   onFeedback,
 }: {
-  onFeedback: (msg: string | null) => void;
+  onFeedback: (msg: string | null, tone?: FeedbackTone) => void;
 }) {
   // (v3.6.3 fix J2) Estado del import ahora vive en el store global —
   // el progreso persiste al cerrar y reabrir Settings.
@@ -2332,12 +2354,12 @@ function MsfsLogbookRow({
     // Set inmediato del state para que el botón muestre 0% incluso
     // antes de que llegue el primer evento del backend (latencia ~50ms).
     setVasImport({ running: true, current: 0, total: 0, phase: "started" });
-    onFeedback(t("settings.msfs_logbook.importing"));
+    onFeedback(t("settings.msfs_logbook.importing"), "info");
     try {
       const vas = await api.vasAcarsImport();
       console.log("[logbook] vas result:", vas);
       if (!vas.sourceDir || vas.candidatesFound === 0) {
-        onFeedback(t("settings.msfs_logbook.no_logbook"));
+        onFeedback(t("settings.msfs_logbook.no_logbook"), "error");
         return;
       }
       onFeedback(
@@ -2354,7 +2376,7 @@ function MsfsLogbookRow({
       await Promise.all([reload(), reloadAirlines()]);
     } catch (e) {
       console.error("[logbook] vas import error:", e);
-      onFeedback(t("settings.msfs_logbook.error", { message: String(e) }));
+      onFeedback(t("settings.msfs_logbook.error", { message: String(e) }), "error");
       setVasImport(null); // limpiar barra en caso de error
     }
   };
@@ -2427,7 +2449,7 @@ function MsfsLogbookRow({
 function DeleteImportsButton({
   onFeedback,
 }: {
-  onFeedback: (msg: string | null) => void;
+  onFeedback: (msg: string | null, tone?: FeedbackTone) => void;
 }) {
   const [deleting, setDeleting] = useState(false);
   const reload = useFlightLogStore((s) => s.reload);
@@ -2459,7 +2481,7 @@ function DeleteImportsButton({
       await reloadAirlines();
       setSelectedAirline(null);
     } catch (e) {
-      onFeedback(`${t("common.error")}: ${String(e)}`);
+      onFeedback(`${t("common.error")}: ${String(e)}`, "error");
     } finally {
       setDeleting(false);
     }
@@ -2490,7 +2512,7 @@ function DeleteImportsButton({
 function ImportInventoryRow({
   onFeedback,
 }: {
-  onFeedback: (msg: string | null) => void;
+  onFeedback: (msg: string | null, tone?: FeedbackTone) => void;
 }) {
   const [pickingFile, setPickingFile] = useState(false);
 
@@ -2510,7 +2532,7 @@ function ImportInventoryRow({
         new CustomEvent("msfs-addons:import-inventory", { detail: { path } }),
       );
     } catch (e) {
-      onFeedback(`${t("common.error")}: ${String(e)}`);
+      onFeedback(`${t("common.error")}: ${String(e)}`, "error");
     } finally {
       setPickingFile(false);
     }

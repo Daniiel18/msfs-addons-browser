@@ -22,6 +22,7 @@ import { t } from "../lib/i18n";
 import { BrandMark } from "./BrandMark";
 import { useFstoEmbedStore } from "./FlightsimEmbed";
 import { friendFlying, useCrewLiveStore } from "../stores/useCrewLiveStore";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (Rediseño F1) Menú lateral principal — reemplaza a las pestañas
@@ -168,7 +169,7 @@ export function Sidebar({ safeMode }: SidebarProps) {
     setTip(null);
   }, [expanded]);
 
-  // Superpuesto: se cierra al hacer clic fuera o con Escape.
+  // Overlaid: it closes on a click outside or with Escape.
   useEffect(() => {
     if (!overlayOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -176,16 +177,10 @@ export function Sidebar({ safeMode }: SidebarProps) {
         setOverlayOpen(false);
       }
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOverlayOpen(false);
-    };
     document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("mousedown", onDown);
   }, [overlayOpen]);
+  useEscapeLayer(() => setOverlayOpen(false), overlayOpen);
 
   const toggle = () => {
     setTip(null);

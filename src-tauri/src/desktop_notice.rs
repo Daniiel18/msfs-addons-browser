@@ -43,10 +43,23 @@ static NOTICES: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 /// El último aviso pidió ir en la esquina de la ventana de SimFleet.
 static ANCHOR_APP: AtomicBool = AtomicBool::new(false);
+/// The user's "Desktop notices" setting (`pref_desktop_notices`, on by
+/// default): off, nothing shows over the desktop or the sim.
+static ENABLED: AtomicBool = AtomicBool::new(true);
+
+/// Applies the "Desktop notices" setting (at startup and when it changes).
+pub fn set_enabled(on: bool) {
+    ENABLED.store(on, Ordering::Relaxed);
+}
 
 /// Muestra un aviso. Nunca falla: si la ventana no se puede crear, se loguea.
 /// `in_app`: en la esquina de la ventana de SimFleet (si está a la vista).
 pub fn show(app: &AppHandle, title: String, body: Option<String>, kind: Option<String>, in_app: bool) {
+    // In-app notices stand in for the app's own toasts while flightsim.to
+    // covers them, so they show whatever the setting says.
+    if !in_app && !ENABLED.load(Ordering::Relaxed) {
+        return;
+    }
     ANCHOR_APP.store(in_app, Ordering::Relaxed);
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
     let kind = match kind.as_deref() {

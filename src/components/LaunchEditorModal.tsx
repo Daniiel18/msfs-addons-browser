@@ -27,6 +27,7 @@ import type { LaunchClose, LaunchOpen, LaunchScriptPermission, LaunchSequence, L
 import { useLaunchStore } from "../stores/useLaunchStore";
 import { useSimBriefStore } from "../stores/useSimBriefStore";
 import { useToastStore } from "../stores/useToastStore";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 const SCRIPT_EXTENSIONS = ["bat", "cmd", "ps1"];
 
@@ -214,14 +215,7 @@ function LaunchEditorModal() {
     useLaunchStore.getState().closeEditor();
   };
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") void close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  useEscapeLayer(() => void close());
 
   const create = async () => {
     await flush();

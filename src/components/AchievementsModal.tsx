@@ -6,6 +6,7 @@ import { useAchievementsStore } from "../stores/useAchievementsStore";
 import { MedalBadge, TIERS } from "./MedalBadge";
 import { t } from "../lib/i18n";
 import type { AchievementProgress } from "../lib/types";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /** Orden canónico de las secciones. */
 const CATEGORIES = [
@@ -90,11 +91,7 @@ export function AchievementsModal({ onClose }: { onClose: () => void }) {
     ensureFresh();
   }, [ensureFresh]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeLayer(() => onClose());
 
   const { unlocked, byCategory } = useMemo(() => {
     const byCategory = new Map<string, AchievementProgress[]>();

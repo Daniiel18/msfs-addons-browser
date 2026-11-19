@@ -16,6 +16,7 @@ import { useDownloadsStore } from "../stores/useDownloadsStore";
 import { deriveUpdateSearchQuery } from "../lib/updateSearchQuery";
 import { normalizeTitle, sameCreator } from "../lib/addonMatch";
 import { t } from "../lib/i18n";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * Wizard global que itera la cola `updateQueue` del community store
@@ -149,14 +150,9 @@ export function UpdateWizard() {
 
   // ESC cancela el wizard entero (con confirm implícito: la cola
   // se limpia, las updates siguen en notificaciones).
-  useEffect(() => {
-    if (!current) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) cancel();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [current, busy, cancel]);
+  useEscapeLayer(() => {
+    if (!busy) cancel();
+  }, !!current);
 
   return (
     <AnimatePresence>

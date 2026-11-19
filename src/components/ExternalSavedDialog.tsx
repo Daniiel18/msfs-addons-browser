@@ -1,7 +1,7 @@
-import { useEffect } from "react";
 import { CheckCircle2, FolderOpen, Info, X } from "lucide-react";
 import { t } from "../lib/i18n";
 import { openSaved, useExternalSavedStore } from "../lib/externalSave";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (v8.3) Aviso tras guardar contenido externo (app, instalador, navdata…) en
@@ -12,14 +12,7 @@ export function ExternalSavedDialog() {
   const info = useExternalSavedStore((s) => s.info);
   const close = useExternalSavedStore((s) => s.close);
 
-  useEffect(() => {
-    if (!info) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [info, close]);
+  useEscapeLayer(() => close(), !!info);
 
   if (!info) return null;
   return (

@@ -5,6 +5,7 @@ import { api, isTauri } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import type { PmdgEula } from "../lib/types";
 import { useToastStore } from "../stores/useToastStore";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /** Abre la ventana desde cualquier parte (p. ej. Ajustes). */
 export const PMDG_EULA_EVENT = "simfleet:pmdg-eula";
@@ -46,10 +47,8 @@ export function PmdgEulaModal() {
       .pmdgEula()
       .then(setEula)
       .catch(() => setEula(null));
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
   }, [open]);
+  useEscapeLayer(() => setOpen(false), open);
 
   if (!open) return null;
 

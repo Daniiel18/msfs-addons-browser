@@ -4,6 +4,7 @@ import { AlertTriangle, Loader2, X } from "lucide-react";
 import { useGsxUpdateStore } from "../stores/useGsxUpdateStore";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
 import { t } from "../lib/i18n";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (v6.2.6) Gate de actualización de GSX. GSX/couatl no puede actualizarse con el
@@ -18,6 +19,7 @@ export function GsxUpdateGate() {
   const pendingInstall = useGsxUpdateStore((s) => s.pendingInstall);
   const performInstall = useGsxUpdateStore((s) => s.performInstall);
   const cancelInstall = useGsxUpdateStore((s) => s.cancelInstall);
+  useEscapeLayer(() => cancelInstall(), !!pendingInstall);
   // `simRunning` se refresca por el evento `flight://current` (~5s al cerrar).
   const simRunning = useFlightLogStore((s) => s.status?.simRunning ?? false);
 

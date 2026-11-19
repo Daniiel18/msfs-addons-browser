@@ -226,8 +226,6 @@ pub fn run() {
         // / borra `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`
         // según `manager.enable()` / `manager.disable()`.
         .plugin(autostart)
-        // (v7.4.0) Notificaciones nativas del Action Center de Windows.
-        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let handle_for_init = app.handle().clone();
             let handle_for_tray = app.handle().clone();
@@ -493,7 +491,6 @@ pub fn run() {
             commands::simbrief::simbrief_briefing,
             commands::simbrief::list_simbrief_flights,
             commands::simbrief::delete_simbrief_flight,
-            commands::simbrief::link_simbrief_ofp,
             commands::simbrief::simbrief_exclude_ofp,
             commands::simbrief::list_simbrief_flights_all,
             win_lock::lock_info,
@@ -1107,6 +1104,15 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
             {
                 let on = matches!(value.as_str(), "1" | "true" | "yes");
                 flag.store(on, Ordering::Relaxed);
+            }
+            // The "Desktop notices" setting (on unless the user turned it off).
+            if let Ok(Some((value,))) = sqlx::query_as::<_, (String,)>(
+                "SELECT value FROM settings WHERE key = 'pref_desktop_notices'",
+            )
+            .fetch_optional(&pool)
+            .await
+            {
+                crate::desktop_notice::set_enabled(matches!(value.as_str(), "1" | "true" | "yes"));
             }
         });
     }

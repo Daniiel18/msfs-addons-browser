@@ -75,10 +75,10 @@ interface SettingsState {
     key:
       | "showSimconnectLines"
       | "checkUpdatesOnStart"
+      | "desktopNotices"
       | "discordRpcEnabled",
     value: boolean,
   ) => Promise<void>;
-  setDefaultView: (view: string) => Promise<void>;
   setLanguage: (lang: "auto" | "es" | "en") => Promise<void>;
   setUnitPref: (field: UnitField, value: string) => Promise<void>;
   applyUnitPreset: (preset: "imperial" | "metric") => Promise<void>;
@@ -98,8 +98,8 @@ const DEFAULTS: AppSettings = {
   showSimconnectLines: true,
   checkUpdatesOnStart: true,
   minimizeToTray: false,
+  desktopNotices: true,
   onboardingCompleted: false,
-  defaultView: "dashboard",
   theme: "dark",
   language: "auto",
   unitWeight: "lb",
@@ -125,8 +125,8 @@ const KEY_MAP: Record<string, string> = {
   showSimconnectLines: "pref_show_simconnect_lines",
   checkUpdatesOnStart: "pref_check_updates_on_start",
   minimizeToTray: "pref_minimize_to_tray",
+  desktopNotices: "pref_desktop_notices",
   onboardingCompleted: "pref_onboarding_completed",
-  defaultView: "pref_default_view",
   language: "pref_language",
   unitWeight: "pref_unit_weight",
   unitAltitude: "pref_unit_altitude",
@@ -185,16 +185,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       await api.setAppSetting(dbKey, value ? "1" : "0");
     } catch (e) {
       // Revertir y reportar.
-      set({ settings: prev, lastError: String(e) });
-    }
-  },
-
-  async setDefaultView(view) {
-    const prev = get().settings;
-    set({ settings: { ...prev, defaultView: view } });
-    try {
-      await api.setAppSetting(KEY_MAP.defaultView, view);
-    } catch (e) {
       set({ settings: prev, lastError: String(e) });
     }
   },

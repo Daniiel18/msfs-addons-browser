@@ -8,6 +8,7 @@ import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import { segmentTrackCoords, smoothCatmullRom } from "../lib/smooth";
 import { cleanAtcType } from "../lib/aircraft";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (v4.23.0) Modal de VUELO INCOMPLETO — aparece al abrir la app cuando
@@ -23,6 +24,8 @@ import { cleanAtcType } from "../lib/aircraft";
 export function IncompleteFlightModal() {
   const [queue, setQueue] = useState<FlightLogEntry[]>([]);
   const [busy, setBusy] = useState(false);
+  // The pilot has to decide: Escape only keeps the dialogs under it open.
+  useEscapeLayer(() => {}, queue.length > 0);
 
   // Carga inicial + recarga cuando el watcher detecta otro huérfano.
   useEffect(() => {

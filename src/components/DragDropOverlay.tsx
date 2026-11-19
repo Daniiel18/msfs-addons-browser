@@ -24,6 +24,7 @@ import {
   jobStatus,
   rememberJobKey,
 } from "../lib/downloadJobs";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /** (v8.3) Nombre del addon + notas de una descarga del catálogo. */
 type DownloadMeta = { displayName?: string; notes: string | null };
@@ -131,6 +132,10 @@ export function DragDropOverlay() {
     archives: string[];
   } | null>(null);
   const [fastDeleting, setFastDeleting] = useState(false);
+  // Escape on the delete prompt keeps the archives.
+  useEscapeLayer(() => {
+    if (!fastDeleting) setFastDelete(null);
+  }, !!fastDelete);
   // (v5.2.0) Path de un archivo cifrado esperando contraseña. `wrong` =
   // el último intento falló por clave incorrecta.
   const [pwPrompt, setPwPrompt] = useState<{ path: string; wrong: boolean } | null>(
@@ -747,6 +752,7 @@ function PasswordModal({
   onSubmit: (pw: string) => void;
   onCancel: () => void;
 }) {
+  useEscapeLayer(() => onCancel());
   const [pw, setPw] = useState("");
   return (
     <div
@@ -773,7 +779,11 @@ function PasswordModal({
           onChange={(e) => setPw(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && pw.trim()) onSubmit(pw);
-            else if (e.key === "Escape") onCancel();
+            else if (e.key === "Escape") {
+              // The prompt takes the key: the dialog under it stays.
+              e.preventDefault();
+              onCancel();
+            }
           }}
           placeholder={t("drop.pw.placeholder")}
           className="mt-3 w-full rounded-md border border-sf-border bg-sf-bg/60 px-3 py-2 text-sm text-sf-text placeholder:text-sf-muted/70 focus:border-brand-500/50 focus:outline-none"

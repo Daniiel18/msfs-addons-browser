@@ -47,6 +47,8 @@ export function FindSearch({
             if (e.shiftKey) onPrev();
             else onNext();
           } else if (e.key === "Escape") {
+            // The search bar takes the key, not the dialog it sits in.
+            e.preventDefault();
             onClose();
           }
         }}

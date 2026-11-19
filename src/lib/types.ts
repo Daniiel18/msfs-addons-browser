@@ -518,8 +518,9 @@ export interface AppSettings {
   showSimconnectLines: boolean;
   checkUpdatesOnStart: boolean;
   minimizeToTray: boolean;
+  /** Notices in a small window over the desktop and the sim. */
+  desktopNotices: boolean;
   onboardingCompleted: boolean;
-  defaultView: string;
   /** Tema visual: "dark" o "light". */
   theme: string;
   /** (v3.1.0) Idioma de la UI: "auto" | "es" | "en". Auto resuelve
@@ -2398,15 +2399,6 @@ export interface CloudOauthStart {
 }
 
 /** (v2.0.0) Evento emitido al terminar el flow OAuth. */
-/** (v4.17.0) Resultado del link de OFP con doble validación de matrícula.
- *  `status`: "linked" (guardado OK) | "regMismatch" (conflicto — la UI
- *  debe pedir la última confirmación y reintentar con force=true). */
-export interface LinkOutcome {
-  status: "linked" | "regMismatch";
-  simbriefReg: string | null;
-  simReg: string | null;
-}
-
 export interface CloudOauthCompletedEvent {
   ok: boolean;
   userEmail: string | null;

@@ -114,7 +114,6 @@ import type {
   SimAirport,
   SimBriefBriefing,
   SimBriefFlight,
-  LinkOutcome,
   SimBriefRefreshResult,
   SourceDescriptor,
   ToggleReport,
@@ -764,13 +763,6 @@ interface Api {
   lockVerifyPassword: (password: string) => Promise<boolean>;
   /** (19/10) Todos los OFP de la cuenta (sólo para el rival de Crew VS). */
   listSimbriefFlightsAll: () => Promise<SimBriefFlight[]>;
-  /** (v4.17.0) Link manual de OFP con doble validación de matrícula.
-   *  `force=true` salta la alerta de mismatch (última confirmación). */
-  linkSimbriefOfp: (
-    flightId: number,
-    ofpId: string,
-    force?: boolean,
-  ) => Promise<LinkOutcome>;
 
   // Dismiss de updates
   /** (v6.2.22) `latestVersion` acota el descarte a ESA versión — si sale
@@ -1334,12 +1326,6 @@ const realApi: Api = {
     invoke<boolean>("lock_verify_password", { password }),
   listSimbriefFlightsAll: () =>
     invoke<SimBriefFlight[]>("list_simbrief_flights_all"),
-  linkSimbriefOfp: (flightId, ofpId, force) =>
-    invoke<LinkOutcome>("link_simbrief_ofp", {
-      flightId,
-      ofpId,
-      force: force ?? false,
-    }),
 
   dismissUpdate: (folderName, latestVersion) =>
     invoke<void>("dismiss_update", { folderName, latestVersion }),
@@ -2738,9 +2724,6 @@ const demoApi: Api = {
   async listSimbriefFlightsAll() {
     return [];
   },
-  async linkSimbriefOfp() {
-    return { status: "linked", simbriefReg: null, simReg: null };
-  },
   async fetchChangelog(pageUrl) {
     return {
       sourceUrl: pageUrl,
@@ -2764,8 +2747,8 @@ const demoApi: Api = {
       showSimconnectLines: true,
       checkUpdatesOnStart: true,
       minimizeToTray: false,
+      desktopNotices: true,
       onboardingCompleted: true, // demo: skip tour
-      defaultView: "dashboard",
       theme: "dark",
       language: "auto",
       unitWeight: "lb",

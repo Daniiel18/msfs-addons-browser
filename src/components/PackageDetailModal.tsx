@@ -36,6 +36,7 @@ import { reinstallChoices, type ReinstallChoice } from "../lib/addonMatch";
 import { inSecondFolder, keptNote } from "../lib/packageLinks";
 import { sceneriesFor } from "../lib/dispatch";
 import { gsxStatusFor } from "../lib/gsxStatus";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 interface Props {
   pkg: CommunityPackage;
@@ -140,22 +141,14 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
     }
   };
 
-  // ESC cierra cualquier overlay activo de adentro hacia fuera:
-  // confirmación → sub-modal → modal principal.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || busy !== "none") return;
-      if (confirmingUninstall) {
-        setConfirmingUninstall(false);
-      } else if (pickingRepair) {
-        setPickingRepair(false);
-      } else {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy, confirmingUninstall, pickingRepair, onClose]);
+  // Escape steps back from the inside out: confirmation, then the
+  // sub-dialog, then this dialog. Nothing while an action runs.
+  useEscapeLayer(() => {
+    if (busy !== "none") return;
+    if (confirmingUninstall) setConfirmingUninstall(false);
+    else if (pickingRepair) setPickingRepair(false);
+    else onClose();
+  });
 
   const doUninstall = async (deleteTarget: boolean) => {
     setBusy("uninstalling");

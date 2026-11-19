@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { AirlineTag, FlightLogEntry, FlightStatus } from "../lib/types";
 import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
+import { nativeNotify } from "../lib/nativeNotify";
 import { cleanAtcType } from "../lib/aircraft";
 
 /**
@@ -190,8 +191,7 @@ export const useFlightLogStore = create<FlightLogState>((set, get) => ({
         const p = event.payload;
         if (p.phase === "done") {
           set({ vasImport: { running: true, ...p } });
-          // Pedir permiso lazy (la primera vez) y disparar la nativa.
-          void notifyImportDone(p.imported ?? 0, p.updated ?? 0);
+          notifyImportDone(p.imported ?? 0, p.updated ?? 0);
           // Toast in-app — usar dynamic import para evitar circular
           // dependency con useToastStore.
           import("./useToastStore").then(({ useToastStore }) => {
@@ -285,39 +285,12 @@ if (typeof window !== "undefined") {
     () => useFlightLogStore.getState().seedDemoEntry();
 }
 
-/**
- * (v3.6.4 fix K4) Notificación nativa de Windows cuando termina el
- * import de VAS-ACARS. Usa la Web Notification API que el WebView
- * de Tauri expone gratis — no requiere instalar el plugin
- * `tauri-plugin-notification`.
- *
- * El permiso se pide la primera vez que se intenta notificar; una
- * vez aceptado, Windows lo recuerda y las notificaciones aparecen en
- * el centro de notificaciones aunque la app esté minimizada.
- */
-async function notifyImportDone(imported: number, updated: number) {
-  if (typeof window === "undefined" || !("Notification" in window)) {
-    return;
-  }
-  try {
-    if (Notification.permission === "default") {
-      // Pedir permiso silenciosamente — si el usuario rechaza, no
-      // volvemos a molestar.
-      await Notification.requestPermission().catch(() => {});
-    }
-    if (Notification.permission !== "granted") {
-      return;
-    }
-    const title = t("import.notify.title");
-    const body =
-      imported === 0 && updated === 0
-        ? t("import.notify.none")
-        : t("import.notify.done", { imported, updated });
-    new Notification(title, {
-      body,
-      tag: "simfleet-vas-import-done", // reemplaza notificación previa si existe
-    });
-  } catch (e) {
-    console.warn("notifyImportDone failed:", e);
-  }
+/** Desktop notice when the VAS-ACARS import ends (SimFleet's own notice,
+ *  shown while the app is in the background and the user allows them). */
+function notifyImportDone(imported: number, updated: number) {
+  const body =
+    imported === 0 && updated === 0
+      ? t("import.notify.none")
+      : t("import.notify.done", { imported, updated });
+  void nativeNotify({ title: t("import.notify.title"), body, kind: "success" });
 }

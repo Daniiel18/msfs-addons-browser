@@ -14,26 +14,10 @@ import { isTauri } from "./tauri";
  * el diseño de SimFleet en la esquina de la pantalla, encima del sim y sin
  * robarle el foco (`desktop_notice` en el backend).
  *
- * La preferencia vive en localStorage (`sf_native_notifications`, ON por
- * defecto). En un navegador (build demo) todo esto es no-op.
+ * The "Desktop notices" setting (`pref_desktop_notices`) is applied by the
+ * backend, which also raises notices of its own. In a browser (demo build)
+ * all of this is a no-op.
  */
-
-const PREF_KEY = "sf_native_notifications";
-
-/** ¿El usuario tiene activados los avisos de escritorio? (default ON). */
-export function nativeNotificationsEnabled(): boolean {
-  if (typeof localStorage === "undefined") return true;
-  return localStorage.getItem(PREF_KEY) !== "0";
-}
-
-/** Activa/desactiva los avisos de escritorio (persistente). */
-export function setNativeNotificationsEnabled(on: boolean): void {
-  try {
-    localStorage.setItem(PREF_KEY, on ? "1" : "0");
-  } catch {
-    /* ignore */
-  }
-}
 
 /** ¿La ventana principal está enfocada ahora mismo? */
 async function windowFocused(): Promise<boolean> {
@@ -56,13 +40,12 @@ export interface NativeNotifyOptions {
 }
 
 /**
- * Muestra un aviso de escritorio. No hace nada en el navegador (demo), si el
- * usuario los desactivó, o si la ventana está enfocada (salvo `force`).
- * Nunca lanza: cualquier fallo se loguea y se ignora.
+ * Shows a desktop notice. Nothing happens in the browser (demo) or while the
+ * window has focus (unless `force`); the backend drops it when the user
+ * turned desktop notices off. Never throws: failures are logged.
  */
 export async function nativeNotify(opts: NativeNotifyOptions): Promise<void> {
   if (!isTauri) return;
-  if (!nativeNotificationsEnabled()) return;
   try {
     if (!opts.force && (await windowFocused())) return;
     await invoke("desktop_notice", {

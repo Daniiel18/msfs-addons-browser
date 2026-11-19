@@ -4,6 +4,7 @@ import { AlertTriangle, Download, RefreshCw, X } from "lucide-react";
 import { useDownloadsStore } from "../stores/useDownloadsStore";
 import { t } from "../lib/i18n";
 import type { DownloadMethod } from "../lib/types";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (v7.1) Modal de recuperación tras un fallo de descarga por TORRENT (sin seeds
@@ -17,6 +18,7 @@ export function DownloadRecoveryModal() {
   const dismiss = useDownloadsStore((s) => s.dismissRecovery);
   const start = useDownloadsStore((s) => s.start);
   const [showWhy, setShowWhy] = useState(false);
+  useEscapeLayer(() => dismiss(), !!recovery);
 
   if (!recovery) return null;
   const { addonId, addonTitle, source, addonSimulator, methods, reason, replaces } = recovery;

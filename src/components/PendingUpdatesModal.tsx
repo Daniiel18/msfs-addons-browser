@@ -12,6 +12,7 @@ import { t } from "../lib/i18n";
 import { useFstoEmbedStore } from "./FlightsimEmbed";
 import { useGsxLocalStore } from "../stores/useGsxLocalStore";
 import { openInFlightsimTab } from "../lib/flightsimTab";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /** (25/10) Abre/cierra el modal de updates pendientes (aviso y tarjeta de
  *  Inicio). */
@@ -95,14 +96,7 @@ export function PendingUpdatesModal() {
     if (open) void api.fstoAccountStatus().then(setAccount).catch(() => {});
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, setOpen]);
+  useEscapeLayer(() => setOpen(false), open);
 
   // Si se ignoran todas, no queda nada que enseñar.
   useEffect(() => {

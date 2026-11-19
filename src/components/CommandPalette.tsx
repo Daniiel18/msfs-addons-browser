@@ -19,6 +19,7 @@ import {
 import { useAppStore } from "../stores/useAppStore";
 import { useCommunityStore } from "../stores/useCommunityStore";
 import { t } from "../lib/i18n";
+import { useEscapeLayer } from "../lib/escapeLayers";
 import type { CommunityPackage } from "../lib/types";
 
 interface Props {
@@ -101,6 +102,7 @@ export function CommandPalette({ onOpenSettings }: Props) {
   }, [open]);
 
   const close = () => setOpen(false);
+  useEscapeLayer(() => close(), open);
 
   const items = useMemo<PaletteItem[]>(() => {
     const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -179,6 +181,17 @@ export function CommandPalette({ onOpenSettings }: Props) {
         run: () => {
           close();
           setView("addons");
+        },
+      },
+      {
+        id: "nav-inflight",
+        group: "nav",
+        label: t("nav.inflight"),
+        icon: <Plane className="h-4 w-4 text-sf-muted" />,
+        haystack: "en vuelo in flight live vivo ruta route plan",
+        run: () => {
+          close();
+          setView("inflight");
         },
       },
       {

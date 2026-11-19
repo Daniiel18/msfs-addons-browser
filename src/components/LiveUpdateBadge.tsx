@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Download, Loader2, Sparkles, X } from "lucide-react";
 import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import type { UpdateInfo } from "../lib/types";
+import { useAppUpdateDialog, useAutoUpdateChecks } from "../stores/useAppUpdateDialog";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (v2.1.0) Badge "Hay update" en el header — entre el título y los
@@ -15,17 +18,26 @@ import type { UpdateInfo } from "../lib/types";
  */
 export function LiveUpdateBadge() {
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
-  const [showModal, setShowModal] = useState(false);
+  // The dialog is shared: the bell opens it too (`useAppUpdateDialog`).
+  const dialogInfo = useAppUpdateDialog((s) => s.info);
+  const showDialog = useAppUpdateDialog((s) => s.show);
+  const hideDialog = useAppUpdateDialog((s) => s.hide);
+  const autoChecks = useAutoUpdateChecks();
   const [autoRestart, setAutoRestart] = useState(true);
   const [installing, setInstalling] = useState(false);
   const [downloadPct, setDownloadPct] = useState<number | null>(null);
+  const [installError, setInstallError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  useEscapeLayer(() => {
+    if (!installing) hideDialog();
+  }, !!dialogInfo);
 
   // (v2.2.0 / v3.3.0) Polling cada 15 min + check al montar (5s
   // delay para no chocar con el bootstrap) + trigger inmediato en
   // window.focus. El usuario reportó que con 1h el badge se demoraba
   // en aparecer cuando volvía a la app tras un release reciente.
   useEffect(() => {
+    if (!autoChecks) return;
     let cancelled = false;
     const check = async () => {
       try {
@@ -52,11 +64,12 @@ export function LiveUpdateBadge() {
       clearInterval(interval);
       window.removeEventListener("focus", onFocus);
     };
-  }, [dismissed]);
+  }, [dismissed, autoChecks]);
 
   const onInstall = async () => {
-    if (!update?.assetUrl) return;
+    if (!dialogInfo?.assetUrl) return;
     setInstalling(true);
+    setInstallError(null);
     setDownloadPct(0);
     try {
       const unsub = await api.onUpdateProgress((p) => {
@@ -67,7 +80,7 @@ export function LiveUpdateBadge() {
         }
       });
       try {
-        await api.installUpdate(update.assetUrl, autoRestart);
+        await api.installUpdate(dialogInfo.assetUrl, autoRestart);
         // Si llegamos aquí sin que la app se haya cerrado, mostramos
         // mensaje. Normalmente la app exit(0) y el usuario no ve esto.
       } finally {
@@ -75,37 +88,41 @@ export function LiveUpdateBadge() {
       }
     } catch (e) {
       console.error("install failed:", e);
+      setInstallError(String(e));
       setInstalling(false);
       setDownloadPct(null);
     }
   };
 
-  if (!update) return null;
-
   return (
     <>
-      <button
-        onClick={() => setShowModal(true)}
-        className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 shadow-lg shadow-emerald-500/10 hover:bg-emerald-500/25"
-        title={t("liveUpdate.badgeTip", { version: update.latestVersion })}
-      >
-        <motion.span
-          animate={{ scale: [1, 1.2, 1] }}
-          transition={{ duration: 2, repeat: Infinity }}
-          className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400"
-        />
-        <Sparkles className="h-2.5 w-2.5" />
-        v{update.latestVersion}
-      </button>
+      {update && (
+        <button
+          onClick={() => showDialog(update)}
+          className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-200 shadow-lg shadow-emerald-500/10 hover:bg-emerald-500/25"
+          title={t("liveUpdate.badgeTip", { version: update.latestVersion })}
+        >
+          <motion.span
+            animate={{ scale: [1, 1.2, 1] }}
+            transition={{ duration: 2, repeat: Infinity }}
+            className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-400"
+          />
+          <Sparkles className="h-2.5 w-2.5" />
+          v{update.latestVersion}
+        </button>
+      )}
 
+      {/* In a portal: the header's stacking context would put it under the
+          Downloads panel. */}
+      {createPortal(
       <AnimatePresence>
-        {showModal && (
+        {dialogInfo && (
           <motion.div
             className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-slate-950/80 px-4 py-10 backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => !installing && setShowModal(false)}
+            onClick={() => !installing && hideDialog()}
           >
             <motion.div
               initial={{ y: 16, opacity: 0 }}
@@ -121,7 +138,7 @@ export function LiveUpdateBadge() {
                   {t("liveUpdate.title")}
                 </div>
                 <button
-                  onClick={() => !installing && setShowModal(false)}
+                  onClick={() => !installing && hideDialog()}
                   className="rounded-md p-1 text-sf-muted hover:bg-sf-raised hover:text-sf-text disabled:opacity-50"
                   disabled={installing}
                 >
@@ -132,10 +149,10 @@ export function LiveUpdateBadge() {
               <div className="space-y-3 p-5">
                 <div className="rounded-md border border-emerald-500/20 bg-emerald-500/5 px-3 py-2">
                   <div className="font-mono text-sm text-emerald-100">
-                    v{update.currentVersion} → v{update.latestVersion}
+                    v{dialogInfo.currentVersion} → v{dialogInfo.latestVersion}
                   </div>
                   <a
-                    href={update.releaseUrl}
+                    href={dialogInfo.releaseUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-0.5 inline-block text-[11px] text-emerald-300 hover:underline"
@@ -144,14 +161,14 @@ export function LiveUpdateBadge() {
                   </a>
                 </div>
 
-                {update.notesMarkdown && (
+                {dialogInfo.notesMarkdown && (
                   <div>
                     <div className="mb-1 text-[11px] uppercase tracking-wider text-sf-muted">
                       {t("liveUpdate.changes")}
                     </div>
                     <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md border border-sf-border bg-sf-surface px-3 py-2 font-mono text-[11px] leading-relaxed text-sf-text/90">
-                      {update.notesMarkdown.slice(0, 8000)}
-                      {update.notesMarkdown.length > 8000 && "…"}
+                      {dialogInfo.notesMarkdown.slice(0, 8000)}
+                      {dialogInfo.notesMarkdown.length > 8000 && "…"}
                     </div>
                   </div>
                 )}
@@ -184,6 +201,12 @@ export function LiveUpdateBadge() {
                   </div>
                 )}
 
+                {installError && (
+                  <div role="alert" className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+                    {t("liveUpdate.installFailed", { error: installError })}
+                  </div>
+                )}
+
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-sf-text/90">
                   <input
                     type="checkbox"
@@ -199,8 +222,8 @@ export function LiveUpdateBadge() {
               <footer className="flex items-center justify-end gap-2 border-t border-sf-border bg-sf-surface px-5 py-3">
                 <button
                   onClick={() => {
-                    setDismissed(update.latestVersion);
-                    setShowModal(false);
+                    setDismissed(dialogInfo.latestVersion);
+                    hideDialog();
                   }}
                   disabled={installing}
                   className="rounded-md border border-sf-border px-3 py-1.5 text-xs text-sf-text/90 hover:border-sf-border disabled:opacity-50"
@@ -209,7 +232,7 @@ export function LiveUpdateBadge() {
                 </button>
                 <button
                   onClick={onInstall}
-                  disabled={installing || !update.assetUrl}
+                  disabled={installing || !dialogInfo.assetUrl}
                   className="inline-flex items-center gap-1 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-emerald-950 hover:bg-emerald-400 disabled:opacity-40"
                 >
                   {installing ? (
@@ -223,7 +246,9 @@ export function LiveUpdateBadge() {
             </motion.div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+      document.body,
+      )}
     </>
   );
 }

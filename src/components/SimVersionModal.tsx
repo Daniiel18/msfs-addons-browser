@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { Check, Loader2, Plane } from "lucide-react";
 import { useSettingsStore } from "../stores/useSettingsStore";
 import { t } from "../lib/i18n";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (v5.1.0) Modal de elección de versión de MSFS al primer arranque.
@@ -19,6 +20,8 @@ import { t } from "../lib/i18n";
 export function SimVersionModal({ onChosen }: { onChosen?: () => void } = {}) {
   const setSimVersion = useSettingsStore((s) => s.setSimVersion);
   const [busy, setBusy] = useState<"msfs2020" | "msfs2024" | null>(null);
+  // A choice is required: Escape does nothing here.
+  useEscapeLayer(() => {});
 
   const choose = async (v: "msfs2020" | "msfs2024") => {
     if (busy) return;

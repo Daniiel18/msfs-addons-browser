@@ -470,8 +470,6 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("settings.invalidKey", "clave de setting no permitida: {key}", "setting key not allowed: {key}"),
     ("simbrief.configurePilotIdBriefing", "Configura tu SimBrief Pilot ID para ver el briefing.", "Set your SimBrief Pilot ID to see the briefing."),
     ("simbrief.configurePilotIdRefresh", "Configura tu SimBrief Pilot ID antes de refrescar.", "Set your SimBrief Pilot ID before refreshing."),
-    ("simbrief.flightNotFound", "flight_log id={flightId} no existe", "flight_log id={flightId} does not exist"),
-    ("simbrief.ofpNotFound", "OFP {ofpId} no existe en simbrief_flights", "OFP {ofpId} does not exist in simbrief_flights"),
     ("simbrief.pilotIdEmpty", "El pilot_id no puede estar vacío", "The pilot_id cannot be empty"),
     ("source.unavailable", "{name} no está disponible ahora mismo (HTTP {status}: el sitio no responde). Prueba más tarde.", "{name} is unavailable right now (HTTP {status}: the site is not responding). Try again later."),
     ("skybound.cloudflareBlocked", "Skybound bloqueó la petición (Cloudflare). Prueba de nuevo; si persiste, ábrelo en el navegador.", "Skybound blocked the request (Cloudflare). Try again; if it persists, open it in the browser."),

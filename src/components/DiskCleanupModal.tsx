@@ -19,6 +19,7 @@ import { useCommunityStore } from "../stores/useCommunityStore";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
 import { useToastStore } from "../stores/useToastStore";
 import type { LandingClip } from "../lib/types";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 interface Props {
   onClose: () => void;
@@ -60,13 +61,7 @@ export function DiskCleanupModal({ onClose }: Props) {
   const [busyPkg, setBusyPkg] = useState<string | null>(null);
   const [confirmClip, setConfirmClip] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeLayer(() => onClose());
 
   useEffect(() => {
     let cancelled = false;

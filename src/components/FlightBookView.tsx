@@ -42,6 +42,7 @@ import { ClipPlayerModal } from "./ClipPlayerModal";
 import { DetailModal } from "./DetailModal";
 import { clipForFlight, useLandingClipsStore } from "../stores/useLandingClipsStore";
 import { cn } from "../lib/cn";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 // (v4.24.2) Persistencia del colapso del sidebar de vuelos. El
 // FlightBook se DESMONTA al cambiar de pestaña (App.tsx lo renderiza
@@ -863,6 +864,7 @@ function DeleteFlightModal({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  useEscapeLayer(() => onCancel());
   const orig = entry.originIcao ?? "?";
   const dest = entry.destinationIcao ?? "?";
   return (

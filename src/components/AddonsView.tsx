@@ -64,6 +64,7 @@ import { openInFlightsimTab } from "../lib/flightsimTab";
 import { AddonDocsView } from "./AddonDocsView";
 import { AddonSortSelect, LabeledSelect, StarsShown, fmtUpdate } from "./AddonStars";
 import { compareAddons, readSort, saveSort, type AddonSort } from "../lib/addonSort";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /** (v4.29.0) Píldoras estilo MSFS Marketplace — 5 buckets limpios.
  *  STRICT NO-AIRPORTS: cualquier paquete clasificado como SCENERY
@@ -216,6 +217,10 @@ export function AddonsView() {
     null,
   );
   const [batchBusy, setBatchBusy] = useState(false);
+  useEscapeLayer(() => {
+    if (!batchBusy) setConfirmBatch(null);
+  }, confirmBatch !== null);
+  useEscapeLayer(() => setMenu(false), menu);
   // (v5.0.0 N4) ¿El batch incluye también los aeropuertos? En el Link Map
   // se muestran aviones Y aeropuertos, así que Enable/Disable All debe
   // poder alcanzarlos (en el grid los aeropuertos no se listan).

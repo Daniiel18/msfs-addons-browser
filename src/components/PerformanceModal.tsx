@@ -21,6 +21,7 @@ import { useThumbnail } from "../lib/thumbnails";
 import { looksLikePlaceholderTitle } from "../lib/packageType";
 import { ToggleSwitch } from "./AddonToggle";
 import { t } from "../lib/i18n";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /** Referencia estable para el fallback vacío de `savedIds` — NUNCA crear
  *  un `[]` nuevo dentro de un selector de zustand (dispara React #185). */
@@ -53,6 +54,7 @@ export function PerformanceModal({
   onClose: () => void;
 }) {
   const pushToast = useToastStore((s) => s.push);
+  useEscapeLayer(() => onClose());
   const markOptimizable = usePerfStore((s) => s.markOptimizable);
   const thumb = useThumbnail(pkg.folderName, looksLikePlaceholderTitle(pkg.title));
   const [config, setConfig] = useState<PerfConfig | null>(null);

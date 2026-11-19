@@ -23,7 +23,6 @@ import {
   PlaneLanding,
   Gauge,
   Search,
-  SlidersHorizontal,
   Download,
   ChevronDown,
   Info,
@@ -75,6 +74,7 @@ import { useToastStore } from "../stores/useToastStore";
 import { DetailModal } from "./DetailModal";
 import { FerryCountdown } from "./FerryCountdown";
 import { HangarInsightModal, type InsightTarget } from "./HangarInsightModal";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (v6 #2a) Vista "Hangar & Fleet Analytics" — rediseño maestro/detalle.
@@ -287,9 +287,6 @@ export function HangarView() {
                 className="w-full rounded-lg border border-sf-border bg-sf-bg/60 py-1.5 pl-8 pr-2 text-xs text-sf-text placeholder:text-sf-muted/70 focus:border-brand-500/50 focus:outline-none"
               />
             </div>
-            <button className="rounded-lg border border-sf-border bg-sf-bg/60 p-1.5 text-sf-muted hover:text-sf-text">
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-            </button>
           </div>
           <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
             {fleet.map((ac, i) => (
@@ -1585,6 +1582,7 @@ function DocumentsTab({ ac, tl, realHistory }: { ac: HangarAircraft; tl: TechLog
 function ReportModal({ ac, report, hoursTotal, onClose }: {
   ac: HangarAircraft; report: MaintenanceReport; hoursTotal: number; onClose: () => void;
 }) {
+  useEscapeLayer(() => onClose());
   const r = report;
   const push = useToastStore((s) => s.push);
   const model = ac.model ? cleanAtcType(ac.model) ?? ac.model : "—";
@@ -1824,6 +1822,7 @@ function AircraftReportModal({
 }: {
   ac: HangarAircraft; tl: TechLogAircraft | null; onClose: () => void;
 }) {
+  useEscapeLayer(() => onClose());
   const entries = useFlightLogStore((s) => s.entries);
   const push = useToastStore((s) => s.push);
   const photo = useAircraftPhoto(ac.registration ?? null);

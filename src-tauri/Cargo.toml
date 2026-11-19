@@ -35,10 +35,6 @@ tauri-plugin-autostart = "2"
 # corriendo, le pasamos el control a la existente (la traemos al frente)
 # en vez de spawn un proceso nuevo.
 tauri-plugin-single-instance = "2"
-# (v7.4.0) Notificaciones nativas del SO (Windows Action Center) — avisan
-# de descargas terminadas/fallidas cuando la app corre minimizada en la
-# bandeja mientras el usuario vuela.
-tauri-plugin-notification = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Check,
   Layers,
@@ -38,6 +38,7 @@ import { useDispatchPlan, useDispatchStore, type SetsTab } from "../stores/useDi
 import { liverySearchUrl, openInFlightsimTab } from "../lib/flightsimTab";
 import { usePreflightStore } from "../stores/usePreflightStore";
 import { DetailModal } from "./DetailModal";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /** (03/11) Etapa 7 — revisión antes de cambiar addons, conjuntos y restaurar. */
 export function DispatchHost() {
@@ -742,15 +743,7 @@ function TripModal({ ofpAircraft }: { ofpAircraft: string | null }) {
   const [aircraft, setAircraft] = useState(trip?.aircraft ?? ofpAircraft ?? "");
   const store = useDispatchStore.getState();
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      useDispatchStore.getState().closeTrip();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  useEscapeLayer(() => useDispatchStore.getState().closeTrip());
 
   const stops = useMemo(() => parseStops(text), [text]);
   const hasScenery = (code: string) => sceneriesFor(code, packages).length > 0;

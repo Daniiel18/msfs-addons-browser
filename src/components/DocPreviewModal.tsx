@@ -6,6 +6,7 @@ import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import { parseMarkdown, type MdBlock, type MdInline } from "../lib/miniMarkdown";
 import type { AddonDoc, AddonDocPreview } from "../lib/types";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 function Inline({ parts }: { parts: MdInline[] }) {
   return (
@@ -91,13 +92,7 @@ export function DocPreviewModal({ doc, onClose }: { doc: AddonDoc; onClose: () =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc.path]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeLayer(() => onClose());
 
   const blocks = useMemo(() => (preview?.kind === "markdown" ? parseMarkdown(preview.text ?? "") : []), [preview]);
 

@@ -1,4 +1,4 @@
-import { useEffect, useState, type PointerEvent } from "react";
+import { useState, type PointerEvent } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { BoxSelect } from "lucide-react";
 import { api } from "../lib/tauri";
@@ -7,6 +7,7 @@ import type { CommunityPackage } from "../lib/types";
 import { useDispatchStore } from "../stores/useDispatchStore";
 import { useToastStore } from "../stores/useToastStore";
 import { DetailModal } from "./DetailModal";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 interface Box {
   x0: number;
@@ -33,15 +34,7 @@ export function MapZoneOverlay({
   onCancel: () => void;
 }) {
   const [box, setBox] = useState<Box | null>(null);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      onCancel();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onCancel]);
+  useEscapeLayer(() => onCancel());
 
   const at = (e: PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();

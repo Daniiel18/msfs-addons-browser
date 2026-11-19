@@ -5,6 +5,7 @@ import { useSettingsStore } from "../stores/useSettingsStore";
 import { useAppStore } from "../stores/useAppStore";
 import { requestSettingsGroup } from "./SettingsModal";
 import { t } from "../lib/i18n";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * Tour de bienvenida guiado — recorre las 5 pantallas principales de
@@ -226,11 +227,11 @@ export function OnboardingTour({ onClose, onSettingsOpenChange }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepIdx]);
 
-  // Atajos: ← → para navegar, Esc para cerrar.
+  // Arrow keys move between steps; Escape ends the tour.
+  useEscapeLayer(() => finish());
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") finish();
-      else if (e.key === "ArrowRight") next();
+      if (e.key === "ArrowRight") next();
       else if (e.key === "ArrowLeft") prev();
     };
     window.addEventListener("keydown", onKey);

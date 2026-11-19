@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { t } from "../lib/i18n";
 import {
@@ -24,6 +24,7 @@ import { useGsxLocalStore } from "../stores/useGsxLocalStore";
 import { useToastStore } from "../stores/useToastStore";
 import { formatDropError, isExternalKind, saveExternalItem } from "../lib/externalSave";
 import { discardInternalDownload } from "../lib/downloadJobs";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (v2.1.0, refactor v2.2.0) Modal selector multi-archivo.
@@ -107,22 +108,11 @@ export function DropSelectModal({
 
   const selected = selectionsBySession[inspection.sessionId] ?? new Set();
 
-  // ESC aparca el lote (Ajustes 19/10); sin onDefer, cancela TODAS las sesiones.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (
-        e.key === "Escape" &&
-        !installing &&
-        !deleting &&
-        !deletePrompt
-      ) {
-        deferOrCancel();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [installing, deleting, deletePrompt]);
+  // Escape parks the batch (without `onDefer` it cancels every session),
+  // except while installing, deleting or asking about the archive.
+  useEscapeLayer(() => {
+    if (!installing && !deleting && !deletePrompt) deferOrCancel();
+  });
 
   const cancelAll = async () => {
     for (const insp of inspections) {

@@ -13,6 +13,7 @@ import { useGsxOfferStore } from "../stores/useGsxOfferStore";
 import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import type { GsxProfile } from "../lib/types";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /** Palabras genéricas que NO sirven para casar el desarrollador del escenario
  *  con el perfil (aparecen en muchos nombres). */
@@ -80,6 +81,8 @@ export function GsxOfferModal() {
   const offer = useGsxOfferStore((s) => s.offer);
   const dismissToPending = useGsxOfferStore((s) => s.dismissToPending);
   const closeSelected = useGsxOfferStore((s) => s.closeSelected);
+  // Escape is the same as the X: the offer waits in the bell.
+  useEscapeLayer(() => dismissToPending(), !!offer);
 
   const openProfile = (link: string) => {
     void api.openLiveryBrowser(link);

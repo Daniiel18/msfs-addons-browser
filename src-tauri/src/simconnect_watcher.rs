@@ -4566,10 +4566,9 @@ mod windows_simconnect {
                                     // no es comparable con plan_ramp. El
                                     // scorer cae al match por reg+type+
                                     // freshness, que ya es robusto.
-                                    // (v4.17.0) confirm_mode=true: al apagado
-                                    // de motores NO se auto-linkea — se emite
-                                    // simbrief://confirm con los candidatos y
-                                    // el usuario decide en el modal.
+                                    // confirm_mode=true: at engine shutdown the
+                                    // pilot's own OFP for this origin is linked
+                                    // (see `populate_simbrief_async`).
                                     populate_simbrief_async(&pool_c, &app_c, id, lat_c, lon_c, None, true).await;
                                     let _ = app_c.emit("flightlog://changed", ());
                                     // (19/10) Tech Log propio: aplica el
@@ -5415,12 +5414,10 @@ mod windows_simconnect {
             }
         };
 
-        // (v4.17.0) Apagado de motores con cuenta SimBrief compartida:
-        // NUNCA auto-linkeamos. Construimos la lista de OFP candidatos —
-        // el mejor puntuado primero, luego el resto de OFPs recientes del
-        // caché local (simbrief_flights) — y la emitimos para que el
-        // usuario confirme en el modal (carrusel SÍ/NO). La doble
-        // validación por matrícula ocurre al confirmar (link_simbrief_ofp).
+        // Engine shutdown (shared SimBrief account): the candidate OFPs —
+        // best scored first, then the rest of the local cache — are narrowed
+        // to the pilot's own OFPs from this flight's origin, and the newest
+        // one is linked.
         if confirm_mode {
             let mut ordered: Vec<crate::simbrief::SimBriefFlight> = Vec::new();
             match scored {

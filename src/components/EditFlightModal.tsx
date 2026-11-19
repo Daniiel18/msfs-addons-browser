@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, Save, X } from "lucide-react";
 import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import { useUnits } from "../lib/units";
 import type { FlightLogEntry } from "../lib/types";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 interface Props {
   entry: FlightLogEntry;
@@ -76,14 +77,10 @@ export function EditFlightModal({ entry, onClose, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // ESC cierra.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !saving) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, saving]);
+  // Escape closes it, except while saving.
+  useEscapeLayer(() => {
+    if (!saving) onClose();
+  });
 
   const handleSave = async () => {
     setSaving(true);

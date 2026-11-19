@@ -5,6 +5,7 @@ import type { CrossLinkOffer } from "../lib/types";
 import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import { useToastStore } from "../stores/useToastStore";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (v6 #1) Modal post-instalación de CROSS-LINK 2020/2024.
@@ -26,6 +27,9 @@ export function CrossLinkModal({
   onClose: () => void;
 }) {
   const [linking, setLinking] = useState(false);
+  useEscapeLayer(() => {
+    if (!linking) onClose();
+  });
   const push = useToastStore((s) => s.push);
 
   const doLink = async () => {

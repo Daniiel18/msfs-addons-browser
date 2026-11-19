@@ -1,10 +1,10 @@
-import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ExternalLink, FolderOpen, X } from "lucide-react";
 import type { LandingClip } from "../lib/types";
 import { api, isTauri } from "../lib/tauri";
 import { t } from "../lib/i18n";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (8.4.x) Reproductor del video de aterrizaje dentro de SimFleet (desde el
@@ -20,11 +20,7 @@ export function ClipPlayerModal({
   title: string;
   onClose: () => void;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeLayer(() => onClose());
 
   let src: string | null = null;
   if (isTauri) {

@@ -8,6 +8,7 @@ import { getActiveLocale, t } from "../lib/i18n";
 import { cn } from "../lib/cn";
 import { useAppStore } from "../stores/useAppStore";
 import { AirlineLogo } from "./AirlineLogo";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (26/10) Etapa 8 — Ficha de un elemento de los paneles del Hangar: un tipo
@@ -59,12 +60,7 @@ export function HangarInsightModal({
     // `filterKey` resume `target.filter`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterKey]);
-  useEffect(() => {
-    if (!target) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [target, onClose]);
+  useEscapeLayer(() => onClose(), !!target);
 
   const go = (f: () => void) => {
     f();

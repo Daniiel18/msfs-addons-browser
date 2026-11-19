@@ -59,6 +59,7 @@ import { expandVendorQuery } from "../lib/vendorSynonyms";
 import { api } from "../lib/tauri";
 import { useToastStore } from "../stores/useToastStore";
 import { t } from "../lib/i18n";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (v4.25.0) **Link Map** — grafo dirigido de dependencias de addons.
@@ -981,6 +982,7 @@ function ManageLinksModal({
   onChanged: () => Promise<void>;
   onClose: () => void;
 }) {
+  useEscapeLayer(() => onClose());
   const pushToast = useToastStore((s) => s.push);
   const [source, setSource] = useState("");
   const [target, setTarget] = useState("");

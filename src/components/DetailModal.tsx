@@ -1,9 +1,10 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { X } from "lucide-react";
 import { t } from "../lib/i18n";
 import { cn } from "../lib/cn";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 export interface DetailTab {
   id: string;
@@ -32,16 +33,6 @@ interface Props {
 }
 
 /**
- * ¿`el` es la ventana de más arriba? Lo que se abre después queda detrás en el
- * documento, también lo que se abre dentro de otra ventana. Escape cierra sólo
- * esa, y los campos y visores de dentro pueden quedárselo antes.
- */
-export function isTopOverlay(el: Element | null): boolean {
-  const overlays = document.querySelectorAll(".fixed.inset-0:not(.pointer-events-none)");
-  return !!el && overlays[overlays.length - 1] === el;
-}
-
-/**
  * (03/11) Limpieza de vistas: el detalle que alargaba una pantalla se abre
  * aquí. Mismo tamaño siempre, con pestañas opcionales; en portal para que no
  * lo recorten los paneles de la pantalla.
@@ -60,18 +51,11 @@ export function DetailModal({
   onClose,
   children,
 }: Props) {
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isTopOverlay(root.current)) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Escape closes it when it is the top layer (`escapeLayers`).
+  useEscapeLayer(() => onClose());
 
   return createPortal(
     <motion.div
-      ref={root}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.12 }}

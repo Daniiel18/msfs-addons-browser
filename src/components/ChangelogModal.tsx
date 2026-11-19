@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ExternalLink, FileText, Loader2, X } from "lucide-react";
 import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 interface Props {
   /** URL de la página de detalle del addon (Simplaza/SceneryAddons).
@@ -64,13 +65,7 @@ export function ChangelogModal({
     };
   }, [pageUrl]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeLayer(() => onClose());
 
   return (
     <AnimatePresence>

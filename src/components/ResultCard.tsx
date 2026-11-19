@@ -24,6 +24,7 @@ import { isNewer } from "../lib/version";
 import { findInstalled } from "../lib/addonMatch";
 import { ChangelogModal } from "./ChangelogModal";
 import { t, getActiveLocale } from "../lib/i18n";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * Estado de instalación de un addon de búsqueda respecto a lo que
@@ -271,13 +272,7 @@ function InstallNotesModal({
   notes: string;
   onClose: () => void;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeLayer(() => onClose());
 
   // Portal a <body>: la tarjeta es un motion.article (transform) y un
   // `fixed` dentro quedaría atado a ella.
@@ -337,16 +332,10 @@ function DownloadMenu({
     const onDown = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
     document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
+    return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
+  useEscapeLayer(() => setOpen(false), open);
 
   const tooltipFor = (m: DownloadMethod) =>
     m.kind === "torrent" ? t("result.torrent_tooltip") : t("result.mirror_tooltip");

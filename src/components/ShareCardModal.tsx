@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, Download, Loader2, X } from "lucide-react";
 import { t } from "../lib/i18n";
@@ -9,6 +9,7 @@ import {
 } from "../lib/shareImage";
 import type { BuiltCard } from "../lib/shareCards";
 import { useToastStore } from "../stores/useToastStore";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 interface Props {
   title: string;
@@ -27,13 +28,7 @@ export function ShareCardModal({ title, card, onClose }: Props) {
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeLayer(() => onClose());
 
   const doCopy = async () => {
     setCopying(true);

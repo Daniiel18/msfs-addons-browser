@@ -7,6 +7,7 @@ import { AirlineLogo } from "./AirlineLogo";
 import { TechLogSummaryCard, useTechLogAircraft } from "./TechLogPanel";
 import { useTechLogStore } from "../stores/useTechLogStore";
 import { useAppStore } from "../stores/useAppStore";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 const MAINT_LEVELS = [0, 1, 2] as const;
 
@@ -32,6 +33,7 @@ export function MaintenanceModal({
   onClose: () => void;
   onChanged: () => void | Promise<void>;
 }) {
+  useEscapeLayer(() => onClose());
   const [fleet, setFleet] = useState<AircraftMaint[] | null>(null);
   const [policy, setPolicy] = useState<AirlinePolicy | null>(null);
   const [selected, setSelected] = useState<string | null>(initialReg ?? null);

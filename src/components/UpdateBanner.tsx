@@ -13,6 +13,7 @@ import {
 import { t } from "../lib/i18n";
 import type { UpdateInfo } from "../lib/types";
 import { api } from "../lib/tauri";
+import { useAutoUpdateChecks } from "../stores/useAppUpdateDialog";
 
 const DISMISSED_KEY = "msfs-addons-browser:updater:dismissed-version";
 
@@ -39,8 +40,10 @@ export function UpdateBanner() {
   } | null>(null);
   const [installError, setInstallError] = useState<string | null>(null);
   const unsubProgressRef = useRef<(() => void) | null>(null);
+  const autoChecks = useAutoUpdateChecks();
 
   useEffect(() => {
+    if (!autoChecks) return;
     let cancelled = false;
     // (v3.1.3 / v3.3.0) Polling cada 15 min + check inicial + check
     // en `window.focus`. El usuario reportó que con polling 1h el
@@ -75,7 +78,7 @@ export function UpdateBanner() {
       clearInterval(interval);
       window.removeEventListener("focus", onFocus);
     };
-  }, []);
+  }, [autoChecks]);
 
   // Cleanup del listener al desmontar.
   useEffect(() => {

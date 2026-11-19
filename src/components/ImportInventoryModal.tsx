@@ -13,6 +13,7 @@ import { api } from "../lib/tauri";
 import type { Addon, SourceDescriptor } from "../lib/types";
 import { useDownloadsStore } from "../stores/useDownloadsStore";
 import { t } from "../lib/i18n";
+import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
  * (v1.1.4) Modal para importar un inventario exportado y elegir
@@ -60,6 +61,7 @@ interface Props {
 
 export function ImportInventoryModal({ path, onClose }: Props) {
   const [items, setItems] = useState<ResolvedItem[]>([]);
+  useEscapeLayer(() => onClose());
   const [parseError, setParseError] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
