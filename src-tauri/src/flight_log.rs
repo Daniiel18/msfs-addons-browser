@@ -728,9 +728,9 @@ pub async fn touch_max_brake_temp(
     Ok(())
 }
 
-/// (v6.1 Layer 2) Actualiza `max_tire_wear_pct` con el máximo histórico del
-/// vuelo. Lo llama el watcher cuando el puente LVar reporta el desgaste de
-/// neumático real del addon (iniBuilds, etc.). Espejo de `touch_max_brake_temp`.
+/// Raises `max_tire_wear_pct` to a new maximum for the flight. Called by the
+/// watcher when the L-var reading (`sim_lvars`) reports a higher real tyre wear
+/// (iniBuilds A350). Mirror of `touch_max_brake_temp`.
 pub async fn touch_max_tire_wear(
     pool: &SqlitePool,
     id: i64,

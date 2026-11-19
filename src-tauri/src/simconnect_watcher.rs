@@ -783,17 +783,19 @@ mod windows_simconnect {
     const REQUEST_ID_FBW_PB: u32 = 7;
     /// (02/11) Etapa 5b — interruptores estándar del Cockpit propio.
     const DEFINE_ID_COCKPIT: u32 = 8;
+    const REQUEST_ID_COCKPIT: u32 = 8;
     /// L-vars read straight through SimConnect once a second: brake
     /// temperatures, the GSX gate subtitle and real tyre wear (`sim_lvars`).
     const DEFINE_ID_LVARS: u32 = 10;
     const REQUEST_ID_LVARS: u32 = 10;
-    const REQUEST_ID_COCKPIT: u32 = 8;
     /// Primer id de evento de cliente (Cockpit propio).
     const COCKPIT_EVENT_BASE: u32 = 9000;
     /// -1 = sin dato, 0 = suelto, 1 = puesto.
     static FBW_PARK_BRAKE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
     /// El avión cargado es un FlyByWire (por su título).
     static AIRCRAFT_IS_FBW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    /// The loaded aircraft is the iniBuilds A350 (it publishes real tyre wear).
+    static AIRCRAFT_IS_INI_A350: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
     /// Freno de parking a guardar en el track: el de la palanca del FBW si es
     /// un FBW y hay dato; si no, la simvar estándar.
@@ -2212,15 +2214,13 @@ mod windows_simconnect {
         // apagados → el flag seguía pegado).
         let mut flight_ended_at: Option<std::time::Instant> = None;
 
-        // (v4.0.0 P7.4b) Máxima temperatura de frenos (°C) vista en este
-        // vuelo vía el puente LVar de MobiFlight. Se persiste con
-        // `touch_max_brake_temp` cuando sube y hay un vuelo abierto.
+        // Highest brake temperature (°C) and tyre wear (%) seen in the open
+        // flight through the L-vars (`sim_lvars`); stored with
+        // `touch_max_brake_temp` / `touch_max_tire_wear` as they grow. They
+        // belong to `lvar_flight` and start again with each flight.
         let mut max_brake_temp_c: Option<f64> = None;
-
-        // (v6.1 Layer 2) Máximo desgaste de neumático (%) visto en este vuelo
-        // vía el puente LVar (iniBuilds, etc.). Se persiste con
-        // `touch_max_tire_wear` cuando sube y hay un vuelo abierto.
         let mut max_tire_wear_pct: Option<f64> = None;
+        let mut lvar_flight: Option<i64> = None;
 
         // (v3.5.0) Cache de meta strings de la aeronave — actualizado
         // cuando llega un dispatch de REQUEST_ID_AIRCRAFT_META.
@@ -2656,16 +2656,33 @@ mod windows_simconnect {
                         if in_replay_mode {
                             continue;
                         }
-                        let base = unsafe {
-                            let header_size = std::mem::size_of::<sc::SIMCONNECT_RECV_SIMOBJECT_DATA>();
-                            (p_data as *const u8).add(header_size - 4)
-                        };
-                        let values: Vec<f64> = (0..crate::sim_lvars::names().len())
+                        // Only a complete sample: a refused L-var would shift every later value.
+                        let n = crate::sim_lvars::names().len();
+                        let header_size = std::mem::size_of::<sc::SIMCONNECT_RECV_SIMOBJECT_DATA>();
+                        let evt = unsafe { &*(p_data as *const sc::SIMCONNECT_RECV_SIMOBJECT_DATA) };
+                        if evt.dwDefineCount as usize != n || (cb_data as usize) < header_size - 4 + n * 8 {
+                            continue;
+                        }
+                        let base = unsafe { (p_data as *const u8).add(header_size - 4) };
+                        let values: Vec<f64> = (0..n)
                             .map(|i| unsafe { std::ptr::read_unaligned(base.add(i * 8) as *const f64) })
                             .collect();
-                        let reading = crate::sim_lvars::read(&values);
+                        let mut reading = crate::sim_lvars::read(&values);
+                        // L-vars are global: an aircraft loaded earlier leaves its last
+                        // values behind, so each group counts only with its own aircraft.
+                        if !AIRCRAFT_IS_FBW.load(std::sync::atomic::Ordering::Relaxed) {
+                            reading.max_brake_temp_c = None;
+                        }
+                        if !AIRCRAFT_IS_INI_A350.load(std::sync::atomic::Ordering::Relaxed) {
+                            reading.max_tire_wear_pct = None;
+                        }
                         latest_gsx_subtitle = reading.gsx_subtitle;
                         let fid = current_flight_id.lock().ok().and_then(|g| *g);
+                        if fid != lvar_flight {
+                            lvar_flight = fid;
+                            max_brake_temp_c = None;
+                            max_tire_wear_pct = None;
+                        }
                         if let Some(t) = reading.max_brake_temp_c {
                             let grew = max_brake_temp_c.map_or(true, |m| t > m + 0.5);
                             if max_brake_temp_c.map_or(true, |m| t > m) {
@@ -2675,7 +2692,7 @@ mod windows_simconnect {
                                 let pool2 = pool.clone();
                                 tokio::runtime::Handle::current().spawn(async move {
                                     if let Err(e) = crate::flight_log::touch_max_brake_temp(&pool2, fid, t).await {
-                                        tracing::warn!(target: "lvar_bridge", "touch_max_brake_temp failed: {e:#}");
+                                        tracing::warn!(target: "lvars", "touch_max_brake_temp failed: {e:#}");
                                     }
                                 });
                             }
@@ -2689,7 +2706,7 @@ mod windows_simconnect {
                                 let pool2 = pool.clone();
                                 tokio::runtime::Handle::current().spawn(async move {
                                     if let Err(e) = crate::flight_log::touch_max_tire_wear(&pool2, fid, w).await {
-                                        tracing::warn!(target: "lvar_bridge", "touch_max_tire_wear failed: {e:#}");
+                                        tracing::warn!(target: "lvars", "touch_max_tire_wear failed: {e:#}");
                                     }
                                 });
                             }
@@ -2784,6 +2801,10 @@ mod windows_simconnect {
                             )
                             .to_uppercase();
                             let fbw = ["FBW", "A32NX", "A380X", "FLYBYWIRE"].iter().any(|k| t.contains(k));
+                            AIRCRAFT_IS_INI_A350.store(
+                                t.contains("A350") && (t.contains("INIBUILDS") || t.contains("INI ")),
+                                std::sync::atomic::Ordering::Relaxed,
+                            );
                             let was = AIRCRAFT_IS_FBW.swap(fbw, std::sync::atomic::Ordering::Relaxed);
                             if was != fbw {
                                 FBW_PARK_BRAKE.store(-1, std::sync::atomic::Ordering::Relaxed);

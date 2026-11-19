@@ -96,7 +96,7 @@ pub const SIMCONNECT_RECV_ID_FACILITY_DATA_END: DWORD = 30;
 pub const SIMCONNECT_DATA_REQUEST_FLAG_DEFAULT: DWORD = 0;
 pub const SIMCONNECT_DATA_REQUEST_FLAG_CHANGED: DWORD = 1;
 
-// ----- Client Data constants (v4.0.0 — puente LVar de MobiFlight) -----
+// ----- Client Data constants (used by the PMDG CDU and GSX client data areas) -----
 //
 // `SimConnect_AddToClientDataDefinition` acepta como `dwSizeOrType` o
 // bien un tamaño en bytes (positivo) o bien uno de los enum
@@ -106,10 +106,9 @@ pub const SIMCONNECT_CLIENTDATATYPE_FLOAT32: DWORD = (-5i32) as DWORD;
 /// Periodo de stream del Client Data (enum SIMCONNECT_CLIENT_DATA_PERIOD).
 /// SECOND = 4. Brake temps cambian lento, 1 Hz sobra.
 pub const SIMCONNECT_CLIENT_DATA_PERIOD_SECOND: DWORD = 4;
-/// ON_SET = 3 — entrega los datos cuando OTRO cliente ESCRIBE el área
-/// (vía SetClientData). Es el periodo correcto para leer datos que
-/// produce el módulo WASM de MobiFlight: `SECOND` no dispara para
-/// escrituras de otro cliente. (Confirmado en los clientes de referencia.)
+/// ON_SET = 3 — delivers the data when ANOTHER client WRITES the area (via
+/// SetClientData): the right period for data another module produces;
+/// `SECOND` does not fire for another client's writes.
 pub const SIMCONNECT_CLIENT_DATA_PERIOD_ON_SET: DWORD = 3;
 /// Flag por defecto en RequestClientData.
 pub const SIMCONNECT_CLIENT_DATA_REQUEST_FLAG_DEFAULT: DWORD = 0;
@@ -324,10 +323,9 @@ pub type FnMapClientDataNameToID = unsafe extern "system" fn(
     ClientDataID: DWORD,
 ) -> HRESULT;
 
-/// `SimConnect_CreateClientData` — crea (o referencia) el Client Data Area
-/// con el ID ya mapeado. Los clientes de referencia "raw" (vía la DLL,
-/// como nosotros) lo llaman para las 3 áreas de MobiFlight antes de
-/// definir/suscribir; sin esto el stream de LVars no llega.
+/// `SimConnect_CreateClientData` — creates (or references) the Client Data Area
+/// with the already mapped id. Raw clients (through the DLL, like this one)
+/// call it before defining or subscribing to an area.
 pub type FnCreateClientData = unsafe extern "system" fn(
     hSimConnect: HANDLE,
     ClientDataID: DWORD,
@@ -361,11 +359,8 @@ pub type FnRequestClientData = unsafe extern "system" fn(
     limit: DWORD,
 ) -> HRESULT;
 
-/// `SimConnect_SetClientData` — escribe bytes en un Client Data Area.
-/// (v4.0.0) Lo usamos para enviar comandos de texto al área
-/// `MobiFlight.Command` (p.ej. `MF.SimVars.Add.(L:...)`), el mecanismo
-/// con el que el módulo WASM de MobiFlight expone LVars sobre
-/// SimConnect. `pDataSet` apunta a un buffer de `cbUnitSize` bytes.
+/// `SimConnect_SetClientData` — writes bytes into a Client Data Area.
+/// `pDataSet` points to a buffer of `cbUnitSize` bytes.
 pub type FnSetClientData = unsafe extern "system" fn(
     hSimConnect: HANDLE,
     ClientDataID: DWORD,

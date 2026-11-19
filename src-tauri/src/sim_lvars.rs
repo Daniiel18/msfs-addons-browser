@@ -9,16 +9,15 @@
 
 use base64::Engine as _;
 
-/// Brake temperatures in °C: FlyByWire A32NX (four wheels) and the iFly 737
-/// MAX brake-temperature indication (an index or a light: values <= 1 are
-/// ignored, so a 0/1 light never counts). Fenix and iniBuilds publish no
-/// per-wheel temperature; their brake wear comes from the flight telemetry.
+/// Brake temperatures in °C of the FlyByWire A32NX (four wheels). The iFly 737
+/// MAX only publishes the brake-temperature indication (a 0–9.9 index, not °C),
+/// and Fenix and iniBuilds no per-wheel temperature: their brake wear comes
+/// from the flight telemetry.
 pub const BRAKE_TEMP: &[&str] = &[
     "L:A32NX_REPORTED_BRAKE_TEMPERATURE_1",
     "L:A32NX_REPORTED_BRAKE_TEMPERATURE_2",
     "L:A32NX_REPORTED_BRAKE_TEMPERATURE_3",
     "L:A32NX_REPORTED_BRAKE_TEMPERATURE_4",
-    "L:VC_GEAR_LIGHT_BRAKE_TEMP_VAL",
 ];
 
 /// GSX Pro (4.0 and later) writes its menu subtitle — the gate while the main
@@ -169,7 +168,7 @@ mod tests {
 
     #[test]
     fn brakes_and_tyres_keep_the_highest_valid_value() {
-        let r = read(&sample(&[120.0, 310.5, 1.0, 0.0, 1.0], &[], &[0.0, 42.5, 101.0, 12.0]));
+        let r = read(&sample(&[120.0, 310.5, 1.0, 0.0], &[], &[0.0, 42.5, 101.0, 12.0]));
         assert_eq!(r.max_brake_temp_c, Some(310.5));
         assert_eq!(r.max_tire_wear_pct, Some(42.5));
         // An aircraft without these L-vars reads zeros: nothing.

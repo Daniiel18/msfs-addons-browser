@@ -634,11 +634,9 @@ export interface FlightLogEntry {
    */
   bounced: boolean;
   /**
-   * (v4.0.0 P7.4b) Temperatura máxima de frenos (°C) durante el vuelo.
-   * Solo se puebla si el avión publica el LVar de brake temp (FBW
-   * A32NX, etc.) Y el usuario tiene el módulo WASM de MobiFlight
-   * instalado (puente LVar opcional). `null` en la gran mayoría de
-   * vuelos.
+   * Highest brake temperature (°C) during the flight, read from the
+   * aircraft's L-vars through SimConnect (FlyByWire A32NX). `null` for
+   * aircraft that do not publish it.
    */
   maxBrakeTempC: number | null;
   /** (v4.16.1 #5b) METAR real de salida/llegada (vida real) capturado del
