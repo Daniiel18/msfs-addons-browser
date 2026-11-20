@@ -44,21 +44,21 @@ import { clipForFlight, useLandingClipsStore } from "../stores/useLandingClipsSt
 import { cn } from "../lib/cn";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
-// (v4.24.2) Persistencia del colapso del sidebar de vuelos. El
-// FlightBook se DESMONTA al cambiar de pestaña (App.tsx lo renderiza
-// condicionalmente), así que un useState plano volvía al default y el
-// usuario perdía el estado que había elegido. Espejamos a localStorage
-// (lectura síncrona, mismo patrón que i18n/units) para que quede
-// exactamente como lo dejó hasta que él mismo lo cambie.
-// (v4.27.0) Misma idea para el vuelo seleccionado — al volver de
-// otra pestaña, el panel y el track del vuelo deben seguir visibles
-// hasta que el usuario lo deseleccione explícitamente.
+// (v4.24.2) Persisting the flight sidebar's collapsed state. The
+// FlightBook is UNMOUNTED when switching tabs (App.tsx renders it
+// conditionally), so a plain useState went back to the default and the
+// user lost the state they had chosen. We mirror it to localStorage
+// (synchronous read, same pattern as i18n/units) so it stays exactly
+// as they left it until they change it themselves.
+// (v4.27.0) Same idea for the selected flight: when coming back from
+// another tab, the flight's panel and track must stay visible
+// until the user explicitly deselects it.
 const SELECTED_FLIGHT_KEY = "simfleet.fb.selectedFlightId";
 
-/** (v6.2.35) Limpia el nombre del avión para mostrar: algunas liveries
- *  cuelan " AEROLÍNEA (MATRÍCULA)" en el título ("PMDG 737-800 DAL
- *  (N374DA)"). Quitamos ese sufijo para que quede sólo el avión. No toca
- *  los nombres limpios ("Airbus", "Boeing 737-800"). */
+/** (v6.2.35) Cleans up the aircraft name for display: some liveries
+ * sneak " AIRLINE (REGISTRATION)" into the title ("PMDG 737-800 DAL
+ * (N374DA)"). We strip that suffix so only the aircraft remains. It
+ * leaves clean names alone ("Airbus", "Boeing 737-800"). */
 export function cleanAircraftLabel(s: string | null | undefined): string {
   if (!s) return "";
   return s
@@ -79,34 +79,34 @@ function readSelectedFlightId(): number | null {
 }
 
 /**
- * Vista completa del FlightBook — bitácora de vuelos reales
- * capturados por SimConnect.
+ * Full FlightBook view: logbook of real flights
+ * captured via SimConnect.
  *
- * Tres niveles:
- *   1. **Resumen** arriba — totales y agregados.
- *   2. **Vuelo activo** (si lo hay) destacado con badge verde.
- *   3. **Tabla de historial** — un row por vuelo con todos los
- *      campos: ICAOs, gates, FPM, max speed, distancia, duración.
+ * Three levels:
+ *   1. **Summary** at the top: totals and aggregates.
+ *   2. **Active flight** (if any) highlighted with a green badge.
+ *   3. **History table**: one row per flight with all the
+ *      fields: ICAOs, gates, FPM, max speed, distance, duration.
  *
- * El watcher (`simconnect_watcher`) inserta una fila al detectar
- * despegue y la actualiza al detectar aterrizaje (con todas las
- * métricas calculadas en `handle_aircraft_data`).
+ * The watcher (`simconnect_watcher`) inserts a row when it detects
+ * takeoff and updates it when it detects landing (with all the
+ * metrics computed in `handle_aircraft_data`).
  */
 export function FlightBookView() {
   const entries = useFlightLogStore((s) => s.entries);
   const lastError = useFlightLogStore((s) => s.lastError);
   const reload = useFlightLogStore((s) => s.reload);
   const remove = useFlightLogStore((s) => s.remove);
-  // (v3.4.10) Status del watcher para mostrar PreflightCard cuando
-  // hay SimConnect conectado pero aún no hay vuelo abierto en DB
+  // (v3.4.10) Watcher status, used to show PreflightCard when
+  // SimConnect is connected but there is no open flight in the DB yet
   // (cold & dark spawn at gate).
   const status = useFlightLogStore((s) => s.status);
 
-  // Selección de vuelo para mostrar su track real en el mapa.
-  // null/undefined = modo globo (todos los vuelos a la vez).
-  // (v4.27.0) Inicializado desde localStorage y espejado en cada
-  // cambio: sobrevive a remounts (cambio de pestaña) y reinicios de
-  // la app, mismo patrón que el colapso del sidebar.
+  // Flight selection, to show its real track on the map.
+  // null/undefined = globe mode (all flights at once).
+  // (v4.27.0) Initialized from localStorage and mirrored on every
+  // change: it survives remounts (tab switches) and app restarts,
+  // same pattern as the sidebar collapse.
   const [selectedFlightId, setSelectedFlightIdState] = useState<number | null>(
     readSelectedFlightId,
   );
@@ -120,33 +120,33 @@ export function FlightBookView() {
       // localStorage no disponible — el estado en memoria sigue ok.
     }
   };
-  // (v3.2.0) Modal de confirmación de borrado — reemplaza window.confirm
-  // por una UI estética. `null` = oculto. Guardamos el entry completo
-  // para mostrar contexto (orig→dest + fecha) y el id para llamar
-  // remove() al confirmar.
+  // (v3.2.0) Delete confirmation modal: replaces window.confirm
+  // with a nicer UI. `null` = hidden. We keep the whole entry to
+  // show context (orig→dest + date) and the id to call
+  // remove() on confirm.
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
-  // (v3.5.0) Filtro de búsqueda del sidebar — matchea ICAO origen,
-  // destino, aerolínea, registration, ATC type. Vacío = todos.
+  // (v3.5.0) Sidebar search filter: matches origin ICAO,
+  // destination, airline, registration, ATC type. Empty = all.
   const [sidebarQuery, setSidebarQuery] = useState("");
-  // (Ajustes 19/10) La lista de vuelos ya no se puede ocultar (se quitó el
-  // botón "Ocultar lista de vuelos" a pedido del usuario).
-  // (v3.6.0 Phase H — Epic E) Estado de visibilidad del ChecklistWidget.
+  // (Settings 19/10) The flight list can no longer be hidden (the
+  // "Hide flight list" button was removed at the user's request).
+  // (v3.6.0 Phase H — Epic E) Visibility state of the ChecklistWidget.
   const [checklistOpen, setChecklistOpen] = useState(false);
-  // (v6 #3) Estado del modal de combate Live VS.
+  // (v6 #3) State of the Live VS duel modal.
   const [vsOpen, setVsOpen] = useState(false);
-  // (v3.6.1 fix I6) Colapso del SelectedFlightPanel. Cuando true,
-  // sólo se muestra el header con la ruta y el grade — el resto del
-  // mapa queda visible para que el usuario pueda ver la trayectoria
-  // del vuelo seleccionado.
+  // (v3.6.1 fix I6) Collapse of the SelectedFlightPanel. When true,
+  // only the header with the route and the grade is shown: the rest of
+  // the map stays visible so the user can see the selected
+  // flight's trajectory.
   const [panelCollapsed, setPanelCollapsed] = useState(false);
-  // (Rediseño F4) Filtro rápido por año sobre la lista (null = todos).
+  // (Redesign F4) Quick filter by year over the list (null = all).
   const [yearFilter, setYearFilter] = useState<number | null>(null);
   const [showShare, setShowShare] = useState(false);
   const [exportingWeb, setExportingWeb] = useState(false);
   const pushExportToast = useToastStore((s) => s.push);
 
-  // (v6.2.31 / R8) Exporta el FlightBook a un HTML autocontenido de
-  // solo lectura para compartir.
+  // (v6.2.31 / R8) Exports the FlightBook to a self-contained,
+  // read-only HTML file for sharing.
   const exportWeb = async () => {
     if (exportingWeb) return;
     setExportingWeb(true);
@@ -199,10 +199,11 @@ export function FlightBookView() {
     [entries, selectedFlightId],
   );
 
-  // (v6.2.13) ¿El vuelo seleccionado tiene un Crew VS guardado? El botón se
-  // habilita si hay CUALQUIER dato del duelo (tú o el rival) — ya no exige que
-  // Héctor estuviese conectado. El snapshot se busca tolerante a la fecha
-  // (día ±1) porque el canal en vivo y el histórico pueden diferir por un día.
+  // (v6.2.13) Does the selected flight have a saved Crew VS? The button is
+  // enabled if there is ANY duel data (yours or the rival's); it no longer
+  // requires Héctor to have been connected. The snapshot is looked up
+  // tolerant to the date (day ±1) because the live channel and the history
+  // can differ by one day.
   const vsSnapshotExists = useMemo(() => {
     const f = selectedFlight;
     if (!f?.originIcao || !f?.destinationIcao || !f?.startedAt) return false;
@@ -214,17 +215,17 @@ export function FlightBookView() {
     return snap != null && (snap.self != null || snap.rival != null);
   }, [selectedFlight]);
 
-  // Refresh al montar — el watcher emite eventos que actualizan
-  // automáticamente, pero el primer mount necesita un pull.
+  // Refresh on mount: the watcher emits events that update things
+  // automatically, but the first mount needs a pull.
   useEffect(() => {
     void reload();
   }, [reload]);
 
-  // (v6.2.35) La campanita puede pedir abrir DIRECTO el Crew VS de un
-  // vuelo (aviso "Crew VS listo"). Buscamos el vuelo que casa
-  // origen/destino con la fecha más cercana al duelo, lo seleccionamos y
-  // abrimos el modal de combate. Esperamos a que los vuelos estén
-  // cargados antes de consumir (y limpiar) la petición.
+  // (v6.2.35) The bell can ask to open a flight's Crew VS DIRECTLY
+  // (notice "Crew VS ready"). We look for the flight matching the
+  // origin/destination with the date closest to the duel, select it and
+  // open the duel modal. We wait until the flights are loaded
+  // before consuming (and clearing) the request.
   const crewVsRequest = useAppStore((s) => s.crewVsRequest);
   const clearCrewVsRequest = useAppStore((s) => s.clearCrewVsRequest);
   useEffect(() => {
@@ -248,10 +249,10 @@ export function FlightBookView() {
     clearCrewVsRequest();
   }, [crewVsRequest, entries, clearCrewVsRequest]);
 
-  // (19/10) Inicio pide enfocar un vuelo concreto (vuelos recientes /
-  // tarjeta "último vuelo"). Esperamos a que los vuelos estén cargados,
-  // quitamos lo que lo ocultaría en la lista (año, aerolínea, búsqueda),
-  // lo seleccionamos y lo traemos a la vista.
+  // (19/10) Home asks to focus a specific flight (recent flights /
+  // "last flight" card). We wait until the flights are loaded,
+  // remove whatever would hide it in the list (year, airline, search),
+  // select it and bring it into view.
   const flightFocusRequest = useAppStore((s) => s.flightFocusRequest);
   const clearFlightFocusRequest = useAppStore((s) => s.clearFlightFocusRequest);
   useEffect(() => {
@@ -271,7 +272,7 @@ export function FlightBookView() {
     }
     setSidebarQuery("");
     setSelectedFlightId(target.id);
-    // Dos frames: primero se re-renderiza la lista sin filtros.
+    // Two frames: first the list is re-rendered without filters.
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         document
@@ -282,18 +283,18 @@ export function FlightBookView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flightFocusRequest, entries, clearFlightFocusRequest]);
 
-  // Si el vuelo seleccionado desaparece (lo borraron, recarga falló),
-  // volvemos al modo globo en lugar de quedar con un id roto.
+  // If the selected flight disappears (it was deleted, reload failed),
+  // we go back to globe mode instead of being left with a broken id.
   useEffect(() => {
     if (selectedFlightId != null && !entries.find((e) => e.id === selectedFlightId)) {
       setSelectedFlightId(null);
     }
   }, [entries, selectedFlightId]);
 
-  // (v3.6.0 Phase H) Cierra el ChecklistWidget al volver al globo.
-  // (v4.0.0 — P3.2) También al cambiar a un vuelo VAS import: el
-  // botón Checklist se oculta para imports, así que el widget no
-  // debe quedar abierto del vuelo simconnect anterior.
+  // (v3.6.0 Phase H) Closes the ChecklistWidget when returning to the globe.
+  // (v4.0.0 — P3.2) Also when switching to a VAS import flight: the
+  // Checklist button is hidden for imports, so the widget must
+  // not stay open from the previous simconnect flight.
   useEffect(() => {
     if (!checklistOpen) return;
     const isSimflown = selectedFlight?.source === "simconnect";
@@ -302,23 +303,23 @@ export function FlightBookView() {
     }
   }, [selectedFlightId, selectedFlight?.source, checklistOpen]);
 
-  // (v3.6.0 Phase H — Epic D) Tag de aerolínea activa (del store).
-  // Lo declaramos ACÁ ARRIBA (antes que useEffects que lo consumen)
-  // para evitar TDZ errors.
+  // (v3.6.0 Phase H — Epic D) Active airline tag (from the store).
+  // We declare it UP HERE (before the useEffects that consume it)
+  // to avoid TDZ errors.
   const selectedAirline = useFlightLogStore((s) => s.selectedAirline);
-  // (19/10) Matrículas con TechLog (su veredicto sustituye al de SimFleet).
+  // (19/10) Registrations with TechLog (its verdict replaces SimFleet's).
   const techlogManaged = useTechLogStore((s) => s.isManaged);
   useTechLogStore((s) => s.managed);
 
-  // (v3.6.4 fix K2) Cuando el usuario cambia de tag de aerolínea,
-  // deseleccionar el vuelo actual. El usuario reportó: "el focus
-  // cuando filtro por tags no funciona, solo funciona si hago un
-  // cambio de pantallas". Causa: con un vuelo seleccionado el
-  // RoutesMapView está en detailMode (oculta TODAS las rutas y
-  // muestra sólo el track del seleccionado), así que el filter de
-  // aerolínea no tenía efecto visual. Al cambiar de pantalla, el
-  // vuelo se deselecciona y el map vuelve al modo overview donde
-  // el filter sí aplica. Ahora hacemos esa transición automática.
+  // (v3.6.4 fix K2) When the user changes the airline tag,
+  // deselect the current flight. The user reported: "focus
+  // when I filter by tags doesn't work, it only works if I switch
+  // screens". Cause: with a flight selected the
+  // RoutesMapView is in detailMode (hides ALL routes and
+  // shows only the selected flight's track), so the airline
+  // filter had no visual effect. When switching screens, the
+  // flight is deselected and the map goes back to overview mode, where
+  // the filter does apply. Now we make that transition automatic.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (selectedAirline) {
@@ -326,35 +327,35 @@ export function FlightBookView() {
     }
   }, [selectedAirline]);
 
-  // (v3.5.0 F3) `inFlight` solo cuenta cuando el watcher de SimConnect
-  // está REALMENTE conectado y reportando posición. Sin esto, un vuelo
-  // descargado del cloud con `endedAt = null` (estaba en curso en otra
-  // máquina al momento del sync) hacía aparecer un "FLYING NOW" fantasma.
-  // El backend ya cierra estos phantoms al boot/post-sync, pero esta
-  // guardia previene cualquier flash transitorio.
-  // (v6.2.2) El vuelo ACTIVO en vivo es el abierto (endedAt null) mientras el
-  // watcher esté conectado y reportando posición — ese sigue mostrándose como
-  // "FLYING NOW" incluso en el taxi tras aterrizar (no hay regresión).
+  // (v3.5.0 F3) `inFlight` only counts when the SimConnect watcher
+  // is REALLY connected and reporting position. Without this, a flight
+  // downloaded from the cloud with `endedAt = null` (it was in progress on
+  // another machine at sync time) made a phantom "FLYING NOW" appear.
+  // The backend already closes these phantoms at boot/post-sync, but this
+  // guard prevents any transient flash.
+  // (v6.2.2) The live ACTIVE flight is the open one (endedAt null) while the
+  // watcher is connected and reporting position; it keeps showing as
+  // "FLYING NOW" even while taxiing after landing (no regression).
   const liveOpenId =
     status?.simconnectConnected && status.currentLat != null
       ? (entries.find((e) => e.endedAt === null)?.id ?? null)
       : null;
   const inFlight =
     liveOpenId != null ? entries.find((e) => e.id === liveOpenId) : undefined;
-  // (v6.2.2) Un vuelo con `landingFpm` YA aterrizó: es "completado" aunque su
-  // `endedAt` siga null — pasa si el piloto sale sin apagar motores y no se
-  // dispara el cierre por ENGINE SHUTDOWN. El backend lo finaliza al cerrar la
-  // sesión del sim, pero esta guardia lo muestra YA (sin reiniciar) salvo que
-  // sea justamente el vuelo activo en vivo (taxi post-aterrizaje).
+  // (v6.2.2) A flight with `landingFpm` has ALREADY landed: it is "completed" even if its
+  // `endedAt` is still null. This happens when the pilot leaves without shutting down the engines and the
+  // ENGINE SHUTDOWN close is not triggered. The backend finalizes it when the
+  // sim session closes, but this guard shows it NOW (without restarting) unless
+  // it is precisely the live active flight (post-landing taxi).
   const completed = entries.filter(
     (e) => e.endedAt !== null || (e.landingFpm != null && e.id !== liveOpenId),
   );
 
-  // `selectedAirline` ya declarado arriba (antes del useEffect del fix K2).
+  // `selectedAirline` already declared above (before the fix K2 useEffect).
 
-  // (v3.6.0 Phase H — Epic D) Pool de vuelos para stats — si hay
-  // airline activa, usamos sólo esos; sino, todos los completados.
-  // Esto hace que el StatsWidget muestre KPIs específicos al filtro.
+  // (v3.6.0 Phase H — Epic D) Flight pool for stats: if there is an active
+  // airline we use only those flights; otherwise, all the completed ones.
+  // This makes the StatsWidget show KPIs specific to the filter.
   const statsPool = useMemo(() => {
     if (!selectedAirline) return completed;
     const selKey = canonicalAirlineKey(selectedAirline.icao, selectedAirline.name);
@@ -374,11 +375,11 @@ export function FlightBookView() {
       (acc, e) => acc + (e.distanceNm ?? 0),
       0,
     );
-    // (v2.2.0) FPM removido — la captura no era precisa.
-    // v1.0.0: totales para los nuevos stat-cards de Pasajeros / Carga / Fuel.
-    // Filtramos valores null antes de sumar — un vuelo viejo sin estos
-    // campos no tira el total a NaN ni contamina la cuenta "X vuelos
-    // con datos". Si NINGÚN vuelo reporta, mostramos "—" en el card.
+    // (v2.2.0) FPM removed: the capture was not accurate.
+    // v1.0.0: totals for the new Passengers / Cargo / Fuel stat-cards.
+    // We filter null values before summing: an old flight without these
+    // fields does not drag the total to NaN or pollute the "X flights
+    // with data" count. If NO flight reports it, we show "—" in the card.
     const passengersValid = statsPool
       .map((e) => e.passengers)
       .filter((v): v is number => v !== null);
@@ -392,11 +393,11 @@ export function FlightBookView() {
     const totalCargoKg = cargoValid.reduce((a, b) => a + b, 0);
     const totalFuelKg = fuelValid.reduce((a, b) => a + b, 0);
 
-    // (v3.5.0 F2 v4) Avg landing FPM — solo entre vuelos que CAPTURARON
-    // el VS al touchdown (sim-flown + VAS-ACARS). MSFS logbook imports
-    // no traen este dato → quedan filtrados naturalmente al filtrar
-    // landingFpm !== null. El usuario pidió que se muestre como avg
-    // en el resumen.
+    // (v3.5.0 F2 v4) Avg landing FPM: only among flights that CAPTURED
+    // the VS at touchdown (sim-flown + VAS-ACARS). MSFS logbook imports
+    // do not carry this data, so they are filtered out naturally by
+    // filtering landingFpm !== null. The user asked for it to be shown as
+    // an avg in the summary.
     const fpmValid = statsPool
       .map((e) => e.landingFpm)
       .filter((v): v is number => v !== null && v < 0);
@@ -423,11 +424,11 @@ export function FlightBookView() {
   // (v3.6.0 Phase H — Epic C/D) Sidebar list filtering — match against
   // ICAO orig/dest, airline, registration, aircraft type, **flight_number**,
   // **callsign**, **airline_icao**. Case-insensitive substring.
-  // ADEMÁS aplica el filtro de aerolínea seleccionada del store (chip
-  // arriba del mapa). Si selectedAirline está activo, sólo entran vuelos
-  // que matchean el icao o el name fallback. `selectedAirline` viene
-  // del declaration de arriba (compartido con statsPool).
-  // (Rediseño F4) Años presentes en la bitácora, del más reciente al más antiguo.
+  // ALSO applies the selected airline filter from the store (chip
+  // above the map). If selectedAirline is active, only flights that
+  // match the icao or the name fallback get in. `selectedAirline` comes
+  // from the declaration above (shared with statsPool).
+  // (Redesign F4) Years present in the logbook, from newest to oldest.
   const flightYears = useMemo(() => {
     const ys = new Set<number>();
     for (const e of completed) {
@@ -472,19 +473,19 @@ export function FlightBookView() {
     });
   }, [completed, sidebarQuery, selectedAirline, yearFilter]);
 
-  // (v3.5.0 → v4.19.0) Pieza central del overlay flotante. Con
-  // SimConnect conectado (preflight, vuelo activo, llegada) NO se
-  // muestra ningún card de estado — feedback usuario: ahí solo va el
-  // detalle de un vuelo viejo al clickearlo (el LiveFlightPanel del
-  // mapa ya cubre el vuelo en curso). El Overview de stats se mantiene
-  // únicamente cuando el sim no está conectado.
-  // (8.4.x) Lo en vivo vive en «En vuelo»: aquí el resumen se ve siempre.
+  // (v3.5.0 → v4.19.0) Centerpiece of the floating overlay. With
+  // SimConnect connected (preflight, active flight, arrival) NO
+  // status card is shown (user feedback: only the detail of an old
+  // flight goes there when clicked; the map's LiveFlightPanel already
+  // covers the flight in progress). The stats Overview is kept
+  // only when the sim is not connected.
+  // (8.4.x) Live data lives in «In flight»: here the summary is always shown.
   const overlayKind: "selected" | "stats" | "none" = selectedFlight
     ? "selected"
     : completed.length > 0
       ? "stats"
       : "none";
-  // (8.4.x) Vuelo en curso → barrita que lleva a «En vuelo».
+  // (8.4.x) Flight in progress → small bar that leads to «In flight».
   const liveNow = !!inFlight || (!!status?.simconnectConnected && status.currentLat != null);
   const liveFrom = status?.originIcao ?? status?.currentAirportIcao ?? inFlight?.originIcao ?? null;
   const liveTo = status?.destinationIcao ?? inFlight?.destinationIcao ?? null;
@@ -509,13 +510,13 @@ export function FlightBookView() {
               : t("fb.subtitle.list")}
           </p>
         </div>
-        {/* (v3.32.0) Tags de aerolíneas INLINE en el header, flex-1:
-            ocupan el hueco entre el título y el botón "Volver al globo" y
-            se EXPANDEN a todo el ancho libre cuando ese botón no está (sin
-            vuelo seleccionado). Antes vivían en una fila aparte que robaba
-            altura → subir el grid (sidebar+mapa) elimina el scroll de la
-            pantalla. Se autoocultan si no hay aerolíneas. min-w-0 deja que
-            su propio scroll horizontal (#15) funcione sin empujar el botón. */}
+        {/* (v3.32.0) Airline tags INLINE in the header, flex-1:
+   they take the gap between the title and the "Back to globe" button and
+   EXPAND to the full free width when that button is not there (no
+   flight selected). Before, they lived in a separate row that stole
+   height → moving the grid (sidebar+map) up removes the screen
+   scroll. They hide themselves if there are no airlines. min-w-0 lets
+   their own horizontal scroll (#15) work without pushing the button. */}
         <div className="min-w-0 flex-1">
           <AirlineTagFilter />
         </div>
@@ -555,7 +556,7 @@ export function FlightBookView() {
         </div>
       </header>
 
-      {/* (8.4.x) Vuelo en curso: se sigue en la pantalla «En vuelo». */}
+      {/* (8.4.x) Flight in progress: follow it on the «In flight» screen. */}
       {liveNow && (
         <button
           type="button"
@@ -600,22 +601,22 @@ export function FlightBookView() {
         </div>
       )}
 
-      {/* (v3.5.0 — redesign minimalista) **Mapa como hero + glass overlay**:
-          · Sidebar izquierda compacta (~300px): lista densificada con
-            filtro, click selecciona vuelo.
-          · Panel derecho: MAPA cubre toda la superficie (sin chrome).
-            Sobre él flota una card glass con backdrop-blur que muestra
-            el contenido relevante (vuelo seleccionado / activo /
-            preflight / stats agregados / nada).
-          Patrón visual a lo Flightradar24 / Polarsteps: el mapa es el
-          contexto permanente, los datos son overlays semitransparentes
-          que dejan ver el geografía detrás. */}
-      {/* (Rediseño F6) Columnas desde md (768px): con la ventana mínima
-          (960px) lista y mapa van lado a lado; antes se apilaban y el mapa
-          quedaba sin altura. */}
-      {/* (23/10) Lista de 300 → 240 px (filas de 2 líneas): el mapa gana ancho. */}
+      {/* (v3.5.0 — minimalist redesign) **Map as hero + glass overlay**:
+   · Compact left sidebar (~300px): dense list with
+   filter, click selects a flight.
+   · Right panel: the MAP covers the whole surface (no chrome).
+   A glass card with backdrop-blur floats over it and shows
+   the relevant content (selected flight / active /
+   preflight / aggregate stats / nothing).
+   Visual pattern à la Flightradar24 / Polarsteps: the map is the
+   permanent context, the data are semi-transparent overlays
+   that let the geography show through behind. */}
+      {/* (Redesign F6) Columns from md (768px): with the minimum window
+   (960px) list and map sit side by side; before they stacked and the map
+   ended up with no height. */}
+      {/* (23/10) List from 300 → 240 px (2-line rows): the map gains width. */}
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[240px_minmax(0,1fr)]">
-        {/* SIDEBAR — lista compacta de vuelos con filtro sticky arriba. */}
+        {/* SIDEBAR: compact flight list with a sticky filter on top. */}
         <aside className="flex min-h-0 flex-col rounded-2xl border border-sf-border bg-sf-surface">
           <div className="sticky top-0 z-10 flex items-center gap-2 rounded-t-2xl border-b border-sf-border bg-sf-surface/80 px-3 py-2 backdrop-blur">
             <Search className="h-3.5 w-3.5 shrink-0 text-sf-muted" />
@@ -629,7 +630,7 @@ export function FlightBookView() {
               {filteredCompleted.length}
             </span>
           </div>
-          {/* (Rediseño F4) Pestañas por año (sólo si hay vuelos de 2+ años). */}
+          {/* (Redesign F4) Year tabs (only if there are flights from 2+ years). */}
           {flightYears.length > 1 && (
             <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-sf-border px-2 py-1.5">
               <YearTab
@@ -682,22 +683,22 @@ export function FlightBookView() {
           </div>
         </aside>
 
-        {/* COLUMNA DERECHA — apila vertical (v3.6.3 reorganización):
-              · AirlineTagFilter chips (siempre, FUERA del mapa).
-              · DetailActionsBar (sólo cuando hay vuelo seleccionado).
-              · Map canvas con glass overlays. */}
+        {/* RIGHT COLUMN: stacks vertically (v3.6.3 reorganization):
+   · AirlineTagFilter chips (always, OUTSIDE the map).
+   · DetailActionsBar (only when a flight is selected).
+   · Map canvas with glass overlays. */}
         <div className="flex min-h-0 flex-col gap-2">
-          {/* (v3.26.0 P7.10) Veredicto de daños/forzado del vuelo.
-              (19/10) Aviones con TechLog: manda el veredicto de TechLog. */}
-          {/* (03/11) Veredicto y pestañas en una sola fila, sobre el mapa. */}
+          {/* (v3.26.0 P7.10) Flight damage/stress verdict.
+   (19/10) Aircraft with TechLog: the TechLog verdict rules. */}
+          {/* (03/11) Verdict and tabs in a single row, above the map. */}
           {selectedFlightId != null && (
             <div className="flex shrink-0 items-start gap-2">
               <div className="min-w-0 flex-1">
                 {selectedFlight && techlogManaged(selectedFlight.aircraftRegistration) ? (
                   <TechLogFlightCard flight={selectedFlight} compact />
                 ) : selectedFlight ? (
-                  // (19/10) Etapa 3B: Tech Log de SimFleet; los vuelos anteriores
-                  // al sistema siguen con el veredicto viejo.
+                  // (19/10) Stage 3B: SimFleet's Tech Log; flights from before
+                  // the system keep the old verdict.
                   <TechLogFlightCard
                     flight={selectedFlight}
                     own
@@ -708,10 +709,10 @@ export function FlightBookView() {
                   <DamageBadge flightId={selectedFlightId} />
                 )}
               </div>
-              {/* (v3.6.3 fix J5) Tabs (Checklist / Weather / NOTAMs) SOLO
-                  con vuelo seleccionado. Antes siempre se renderizaban —
-                  el usuario no podía hacer nada útil con ellos sin un
-                  vuelo activo. */}
+              {/* (v3.6.3 fix J5) Tabs (Checklist / Weather / NOTAMs) ONLY
+   with a selected flight. Before they were always rendered:
+   the user couldn't do anything useful with them without an
+   active flight. */}
               <DetailActionsBar
                 selectedFlightId={selectedFlightId}
                 selectedFlightSource={selectedFlight?.source ?? null}
@@ -725,7 +726,7 @@ export function FlightBookView() {
           )}
           <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-sf-border bg-sf-bg/40">
             <div className="absolute inset-0">
-              {/* (8.4.x) Sin lo en vivo: está en la pantalla «En vuelo». */}
+              {/* (8.4.x) Without live data: it is on the «In flight» screen. */}
               <RoutesMapView
                 height="100%"
                 selectedFlightId={selectedFlightId}
@@ -733,9 +734,9 @@ export function FlightBookView() {
               />
             </div>
 
-            {/* (v3.6.0 Phase H — Epic E) ChecklistWidget — glass
-                overlay con score breakdown del vuelo seleccionado.
-                Se abre con el botón Checklist en DetailActionsBar. */}
+            {/* (v3.6.0 Phase H — Epic E) ChecklistWidget: glass
+   overlay with the score breakdown of the selected flight.
+   Opened with the Checklist button in DetailActionsBar. */}
             {checklistOpen && selectedFlightId != null && (
               <ChecklistWidget
                 flightId={selectedFlightId}
@@ -746,8 +747,8 @@ export function FlightBookView() {
             )}
 
 
-            {/* (v6 #3) Modal de combate Live VS — comparativa Daniel vs
-                Héctor (avión, aerolínea, matrícula, foto, FPM en vivo). */}
+            {/* (v6 #3) Live VS duel modal: Daniel vs
+   Héctor comparison (aircraft, airline, registration, photo, live FPM). */}
             {vsOpen && selectedFlightId != null && (
               <VsCombatModal
                 entry={selectedFlight}
@@ -755,12 +756,12 @@ export function FlightBookView() {
               />
             )}
 
-            {/* GLASS OVERLAY — card de detalle flotando sobre el mapa.
-                · "selected": altura completa + scroll interno (el
-                  contenido es largo: route + times + load + aircraft).
-                · "active" / "preflight" / "stats": altura intrínseca
-                  (sin scroll, contenido compacto). Framer `layout`
-                  anima la transición de tamaño al volver al globo. */}
+            {/* GLASS OVERLAY: detail card floating over the map.
+   · "selected": full height + inner scroll (the
+   content is long: route + times + load + aircraft).
+   · "active" / "preflight" / "stats": intrinsic height
+   (no scroll, compact content). Framer `layout`
+   animates the size transition when returning to the globe. */}
             <AnimatePresence>
               {overlayKind !== "none" && (
                 <motion.div
@@ -804,12 +805,12 @@ export function FlightBookView() {
 
       </div>
 
-      {/* (v3.2.0) Modal de confirmación de borrado. Estético en vez
-          del feo `window.confirm`. */}
+      {/* (v3.2.0) Delete confirmation modal. Nicer than the
+   ugly `window.confirm`. */}
       {confirmDeleteId != null && (() => {
         const target = entries.find((e) => e.id === confirmDeleteId);
         if (!target) {
-          // Edge case: entry desapareció (refresh paralelo).
+          // Edge case: the entry disappeared (parallel refresh).
           setConfirmDeleteId(null);
           return null;
         }
@@ -828,7 +829,7 @@ export function FlightBookView() {
   );
 }
 
-/** (Rediseño F4) Pestaña del filtro por año de la lista de vuelos. */
+/** (Redesign F4) Year filter tab of the flight list. */
 function YearTab({
   active,
   onClick,
@@ -851,10 +852,10 @@ function YearTab({
   );
 }
 
-/** (v3.2.0) Modal estético de confirmación al borrar un vuelo del
- *  FlightBook. Reemplaza el `window.confirm` nativo (UI del SO) por
- *  un overlay con AnimatePresence + Tailwind, manteniendo el theme
- *  de la app. Botones rojos (Eliminar) y neutro (Cancelar). */
+/** (v3.2.0) Nice confirmation modal when deleting a flight from the
+ * FlightBook. It replaces the native `window.confirm` (OS UI) with
+ * an overlay using AnimatePresence + Tailwind, keeping the app's
+ * theme. Red (Delete) and neutral (Cancel) buttons. */
 function DeleteFlightModal({
   entry,
   onConfirm,
@@ -921,30 +922,30 @@ function DeleteFlightModal({
 }
 
 /**
- * Panel de detalle del vuelo seleccionado. Reemplaza al StatGrid
- * agregado cuando el usuario clica un vuelo concreto — los stats
- * agregados (totales de todos los vuelos) son irrelevantes cuando
- * estás mirando UN vuelo específico, así que aquí ponemos sus
- * propias métricas: duración block-to-block, distancia, max alt,
- * max GS, landing FPM coloreado.
+ * Detail panel of the selected flight. It replaces the aggregate
+ * StatGrid when the user clicks a specific flight: the aggregate
+ * stats (totals across all flights) are irrelevant when
+ * you are looking at ONE specific flight, so here we put its
+ * own metrics: block-to-block duration, distance, max alt,
+ * max GS, color-coded landing FPM.
  */
-/** (v3.3.0) Panel de detalle del vuelo seleccionado — rediseño
- *  completo con bloques organizados estilo "aviation log" moderno.
+/** (v3.3.0) Detail panel of the selected flight, fully
+ * redesigned with organized blocks in a modern "aviation log" style.
  *
- *  Estructura:
- *    · Header sticky: ruta XL + aerolínea/aeronave + acciones.
- *    · Bloque 1 — Route: orig, dest, alterno (si hay), distance, gates.
- *    · Bloque 2 — Times: OUT, IN, Block. (OFF/ON pendiente de captura
- *      en el watcher; mostramos lo que tenemos honestamente.)
- *    · Bloque 3 — Load (SimBrief): passengers, cargo, fuel.
- *    · Bloque 4 — Aircraft: type, registration (placeholder),
- *      airline (placeholder).
+ * Structure:
+ *   · Sticky header: XL route + airline/aircraft + actions.
+ *   · Block 1 — Route: orig, dest, alternate (if any), distance, gates.
+ *   · Block 2 — Times: OUT, IN, Block. (OFF/ON still pending capture
+ *     in the watcher; we show what we have, honestly.)
+ *   · Block 3 — Load (SimBrief): passengers, cargo, fuel.
+ *   · Block 4 — Aircraft: type, registration (placeholder),
+ *     airline (placeholder).
  *
- *  Cada bloque es una card independiente con borde redondeado, shadow
- *  sutil y padding generoso. AnimatePresence + motion.div para
- *  microanimaciones al cambiar de vuelo seleccionado. */
+ * Each block is an independent card with rounded border, subtle
+ * shadow and generous padding. AnimatePresence + motion.div for
+ * micro-animations when the selected flight changes. */
 
-/** "Ciudad, País" a partir del AirportBrief (omite lo que falte). */
+/** "City, Country" from the AirportBrief (omits whatever is missing). */
 function airportSubtitle(a?: AirportBrief): string | null {
   if (!a) return null;
   const parts: string[] = [];
@@ -954,8 +955,8 @@ function airportSubtitle(a?: AirportBrief): string | null {
   return parts.length ? parts.join(", ") : null;
 }
 
-/** (v4.11.0) ICAO en negrita + nombre de aeropuerto y "ciudad, país"
- *  debajo. Usado en las filas Origin/Destination del bloque ROUTE. */
+/** (v4.11.0) ICAO in bold + airport name and "city, country"
+ * below. Used in the Origin/Destination rows of the ROUTE block. */
 function AirportCell({
   icao,
   airport,
@@ -993,24 +994,24 @@ function SelectedFlightPanel({
   entry: FlightLogEntry;
   collapsed: boolean;
   onToggleCollapse: () => void;
-  /** (Rediseño F4) false en la columna acoplada: ahí no se colapsa. */
+  /** (Redesign F4) false in the docked column: it does not collapse there. */
   collapsible?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const reload = useFlightLogStore((s) => s.reload);
   // (v3.28.0 P7.11) Formateadores de unidades reactivos.
   const u = useUnits();
-  // (8.4.x) Video del aterrizaje de este vuelo (si se grabó).
+  // (8.4.x) Video of this flight's landing (if it was recorded).
   const startClips = useLandingClipsStore((s) => s.start);
   const clips = useLandingClipsStore((s) => s.clips);
   useEffect(() => startClips(), [startClips]);
   const clip = useMemo(() => clipForFlight(clips, entry), [clips, entry]);
   const [playing, setPlaying] = useState(false);
-  // (03/11) El detalle completo, en un modal.
+  // (03/11) The full detail, in a modal.
   const [full, setFull] = useState(false);
   useEffect(() => setFull(false), [entry.id]);
 
-  // (v4.11.0) Resuelve nombre/ciudad/país de origen y destino por ICAO.
+  // (v4.11.0) Resolves origin and destination name/city/country by ICAO.
   const [airports, setAirports] = useState<Record<string, AirportBrief>>({});
   useEffect(() => {
     const icaos = [entry.originIcao, entry.destinationIcao].filter(
@@ -1035,8 +1036,8 @@ function SelectedFlightPanel({
     };
   }, [entry.originIcao, entry.destinationIcao]);
 
-  // (03/11) Lo esencial sobre el mapa. El FPM, como en el detalle: sólo vuelos
-  // en vivo, siempre negativo y con la escala de color de aviación.
+  // (03/11) The essentials over the map. FPM, as in the detail: only live
+  // flights, always negative and with the aviation color scale.
   const fpm = entry.source === "simconnect" && entry.landingFpm !== null ? -Math.abs(entry.landingFpm) : null;
   const facts: { label: string; value: string; tone?: string }[] = [
     { label: t("fb.route.distance"), value: u.fmt.distance(entry.distanceNm) },
@@ -1063,7 +1064,7 @@ function SelectedFlightPanel({
     { label: t("fb.short.gates"), value: `${gateOnly(entry.departureGate)} → ${gateOnly(entry.arrivalGate)}` },
   ];
 
-  // (v3.3.0) Re-renderiza con animación al cambiar de vuelo.
+  // (v3.3.0) Re-renders with animation when the flight changes.
   return (
     <AnimatePresence mode="wait">
       <motion.div
@@ -1074,7 +1075,7 @@ function SelectedFlightPanel({
         transition={{ duration: 0.2 }}
         className="space-y-3"
       >
-        {/* HEADER — Card prominente con ruta y aerolínea. */}
+        {/* HEADER: prominent card with route and airline. */}
         <div className="rounded-xl border border-brand-500/30 bg-gradient-to-br from-brand-500/[0.12] to-brand-500/[0.03] p-3">
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <div className="inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold uppercase tracking-wide text-brand-300">
@@ -1082,9 +1083,9 @@ function SelectedFlightPanel({
               {t("fb.selected_flight")}
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              {/* (v3.6.1 fix I6 → v3.6.4 fix K5) Botón colapsar/expandir
-                  con iconos lucide claros (Maximize2/Minimize2). El
-                  usuario reportó que el punto "▴/▾" se veía confuso. */}
+              {/* (v3.6.1 fix I6 → v3.6.4 fix K5) Collapse/expand button
+   with clear lucide icons (Maximize2/Minimize2). The
+   user reported that the "▴/▾" dot looked confusing. */}
               {collapsible && (
               <button
                 onClick={onToggleCollapse}
@@ -1124,9 +1125,9 @@ function SelectedFlightPanel({
             />
           )}
 
-          {/* (v4.8.0) LOGO + NOMBRE de aerolínea — identidad institucional
-              del vuelo, justo encima de la ruta. Fallback elegante al
-              código si el CDN no tiene el logo. */}
+          {/* (v4.8.0) Airline LOGO + NAME: the flight's institutional
+   identity, right above the route. Graceful fallback to the
+   code if the CDN has no logo. */}
           {(entry.airlineIcao || entry.aircraftAirline) && (
             <div className="mb-1.5 flex items-center gap-2">
               <AirlineLogo
@@ -1141,9 +1142,9 @@ function SelectedFlightPanel({
               )}
             </div>
           )}
-          {/* (v3.4.0) ROUTE BIG — text-4xl font-black, mono,
-              tracking-tight. Es el elemento más prominente del panel,
-              lo PRIMERO que el usuario ve al abrir un vuelo. */}
+          {/* (v3.4.0) ROUTE BIG: text-4xl font-black, mono,
+   tracking-tight. It is the most prominent element of the panel,
+   the FIRST thing the user sees when opening a flight. */}
           <div className="flex items-baseline gap-3 font-mono">
             <span className="text-3xl font-black tracking-tight text-sf-text">
               {entry.originIcao ?? "?"}
@@ -1175,8 +1176,8 @@ function SelectedFlightPanel({
           </div>
         </div>
 
-        {/* (03/11) Limpieza de vistas: sobre el mapa, lo esencial; el resto
-            se abre aparte y el mapa queda a la vista. */}
+        {/* (03/11) View cleanup: the essentials over the map; the rest
+   opens separately and the map stays in view. */}
         {collapsed ? null : (
           <>
             <div className="grid grid-cols-3 gap-1.5">
@@ -1277,7 +1278,7 @@ function SelectedFlightPanel({
                   </DetailBlock>
                 </div>
 
-                {/* Métricas de rendimiento: peak, touchdown, frenos */}
+                {/* Performance metrics: peak, touchdown, brakes */}
                 {entry.source !== "simconnect" ? (
                   <div className="flex items-center gap-2 rounded-xl border border-sky-400/20 bg-gradient-to-b from-sky-500/[0.06] to-transparent px-4 py-2.5 text-[11px]">
                     <span className="inline-flex items-center gap-1.5 font-medium text-sky-200">
@@ -1367,9 +1368,9 @@ function SelectedFlightPanel({
   );
 }
 
-/** (v3.3.0) Card de bloque para el detalle del vuelo. Borde
- *  redondeado, shadow sutil, padding generoso. Header con icono +
- *  título en uppercase tracking. Children son las rows. */
+/** (v3.3.0) Block card for the flight detail. Rounded
+ *  border, subtle shadow, generous padding. Header with icon +
+ *  title in uppercase tracking. Children are the rows. */
 function DetailBlock({
   title,
   icon,
@@ -1402,8 +1403,8 @@ function DetailBlock({
   );
 }
 
-/** (v3.3.0) Row de un bloque — label izquierda en slate-500, value
- *  derecha en slate-100. Padding vertical generoso para legibilidad. */
+/** (v3.3.0) Block row: left label in slate-500, right value
+ *  in slate-100. Generous vertical padding for readability. */
 function BlockRow({
   label,
   value,
@@ -1439,27 +1440,27 @@ function formatTime(iso: string): string {
   }
 }
 
-// (v4.18.1) `ActiveFlightCard` ("FLYING NOW") eliminado — el
-// LiveFlightPanel del RoutesMapView muestra el vuelo activo con más
-// detalle; el overlay queda para el detalle del vuelo seleccionado.
+// (v4.18.1) `ActiveFlightCard` ("FLYING NOW") removed: the
+// RoutesMapView's LiveFlightPanel shows the active flight in more
+// detail; the overlay is left for the selected flight's detail.
 
 // (v3.3.0) `Metric` legacy component eliminado — DetailBlock +
 // BlockRow lo reemplazan completamente.
 
-// (v4.19.0) `PreflightCard` ("ON GROUND · PRE-FLIGHT") eliminado —
-// feedback usuario: el overlay del mapa solo muestra el detalle del
-// vuelo seleccionado; el estado en vivo lo cubre el LiveFlightPanel.
+// (v4.19.0) `PreflightCard` ("ON GROUND · PRE-FLIGHT") removed:
+// user feedback: the map overlay only shows the selected
+// flight's detail; the live state is covered by the LiveFlightPanel.
 
-/** (v3.5.0 F4) Widget compacto del resumen — antes ocupaba todo el
- *  mapa con 7 StatCards en grid 2-col. Ahora es una pila vertical
- *  densa de filas: ícono + label inline + valor a la derecha. Ocupa
- *  ~3× menos espacio.
+/** (v3.5.0 F4) Compact summary widget: before it took up the whole
+ *  map with 7 StatCards in a 2-col grid. Now it is a dense vertical
+ *  stack of rows: icon + inline label + value on the right. It takes
+ *  ~3× less space.
  *
- *  El FPM promedio usa **color coding** según calidad del aterrizaje
- *  (literatura aviation: verde mariposa, slate firme, rojo duro) —
- *  el mismo coding que el detail panel de cada vuelo, así el usuario
- *  ve el promedio coloreado en el resumen sin tener que abrir vuelos
- *  individuales.
+ *  The average FPM uses **color coding** by landing quality
+ *  (aviation convention: green for butter, slate for firm, red for hard):
+ *  the same coding as each flight's detail panel, so the user
+ *  sees the colored average in the summary without having to open
+ *  individual flights.
  */
 function StatsWidget({
   stats,
@@ -1576,11 +1577,11 @@ function CompactRow({
   );
 }
 
-/** (v3.5.0) Timeline visual entre OUT (block-out) e IN (block-in).
- *  Renderiza una barra horizontal con los times anclados a sus
- *  extremos: pista de fondo + tracker activo desde el inicio hasta
- *  el fin (o hasta "ahora" si el vuelo sigue abierto). Style: minimal
- *  + monoespaciado para los números.
+/** (v3.5.0) Visual timeline between OUT (block-out) and IN (block-in).
+ *  Renders a horizontal bar with the times anchored at its
+ *  ends: background track + active tracker from the start to
+ *  the end (or to "now" if the flight is still open). Style: minimal
+ *  + monospaced for the numbers.
  */
 function FlightTimeline({
   outIso,
@@ -1595,9 +1596,9 @@ function FlightTimeline({
 }) {
   const outTime = formatTime(outIso);
   const inTime = inIso ? formatTime(inIso) : "—";
-  // Progress sólo significativo cuando el vuelo está cerrado.
-  // Para vuelos abiertos rendereamos el tracker al 100% como visual
-  // hint de "está en curso" — pero también podríamos animarlo.
+  // Progress is only meaningful when the flight is closed.
+  // For open flights we render the tracker at 100% as a visual
+  // hint of "in progress", though we could also animate it.
   const closed = inIso !== null;
   return (
     <div className="space-y-2 py-1">
@@ -1628,18 +1629,18 @@ function FlightTimeline({
   );
 }
 
-/** (v3.5.0) Cache PERSISTENTE de fotos de planespotters indexada por
- *  matrícula. Dos niveles:
- *    · Memoria (`memCache`): Map para hits inmediatos sin parse JSON.
- *    · localStorage (`STORAGE_KEY`): persiste entre sesiones para que
- *      al re-entrar al FlightBook las fotos aparezcan sin "cargando".
- *  TTL: 30 días — suficiente para evitar refetches frecuentes pero
- *  permitir renovación si la API de planespotters cambia URLs.
- *  Valor `null` = se intentó y no había foto / falló (no reintenta
- *  hasta que expire la entrada).
+/** (v3.5.0) PERSISTENT cache of planespotters photos indexed by
+ *  registration. Two levels:
+ *    · Memory (`memCache`): Map for immediate hits without JSON parsing.
+ *    · localStorage (`STORAGE_KEY`): persists across sessions so that
+ *      when re-entering the FlightBook the photos appear without "loading".
+ *  TTL: 30 days: enough to avoid frequent refetches but
+ *  allows renewal if the planespotters API changes URLs.
+ *  Value `null` = we tried and there was no photo / it failed (no retry
+ *  until the entry expires).
  */
 const PLANESPOTTERS_STORAGE_KEY = "simfleet:planespotters-cache:v1";
-const PLANESPOTTERS_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 días
+const PLANESPOTTERS_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
 type PlanespottersEntry = { url: string | null; ts: number };
 
@@ -1648,7 +1649,7 @@ const memCache = new Map<
   PlanespottersEntry & { inflight?: Promise<string | null> }
 >();
 
-/** Lee toda la persisted store al cargar el módulo (una sola vez). */
+/** Reads the whole persisted store when the module loads (only once). */
 function loadPersistedCache(): Record<string, PlanespottersEntry> {
   try {
     const raw = localStorage.getItem(PLANESPOTTERS_STORAGE_KEY);
@@ -1660,8 +1661,8 @@ function loadPersistedCache(): Record<string, PlanespottersEntry> {
   }
 }
 
-/** Guarda toda la persisted store (debounce-less; el set es pequeño
- *  y las escrituras son infrecuentes — una por matrícula nueva). */
+/** Saves the whole persisted store (no debounce; the set is small
+ *  and writes are infrequent: one per new registration). */
 function persistCache(store: Record<string, PlanespottersEntry>): void {
   try {
     localStorage.setItem(PLANESPOTTERS_STORAGE_KEY, JSON.stringify(store));
@@ -1670,9 +1671,9 @@ function persistCache(store: Record<string, PlanespottersEntry>): void {
   }
 }
 
-// Hidratamos el mem cache desde localStorage al cargar el módulo.
-// Esto significa que cuando un componente AircraftThumb monta por
-// primera vez en la sesión, ya tiene los hits previos en memoria.
+// We hydrate the mem cache from localStorage when the module loads.
+// This means that when an AircraftThumb component mounts for the
+// first time in the session, it already has the previous hits in memory.
 (() => {
   const persisted = loadPersistedCache();
   const now = Date.now();
@@ -1683,14 +1684,14 @@ function persistCache(store: Record<string, PlanespottersEntry>): void {
   }
 })();
 
-/** Resuelve la URL de la foto thumbnail desde la API pública de
- *  planespotters.net. Endpoint:
+/** Resolves the thumbnail photo URL from the public
+ *  planespotters.net API. Endpoint:
  *    GET https://api.planespotters.net/pub/photos/reg/{reg}
- *  Devuelve `{ photos: [{ thumbnail_large: { src } }, ...] }`. */
+ *  Returns `{ photos: [{ thumbnail_large: { src } }, ...] }`. */
 async function fetchPlanespottersPhoto(reg: string): Promise<string | null> {
   const cached = memCache.get(reg);
   if (cached) {
-    // Si la entrada está fresca (dentro del TTL), úsala sin refetch.
+    // If the entry is fresh (within the TTL), use it without refetching.
     if (Date.now() - cached.ts < PLANESPOTTERS_TTL_MS) {
       if (cached.inflight) return cached.inflight;
       return cached.url;
@@ -1698,10 +1699,10 @@ async function fetchPlanespottersPhoto(reg: string): Promise<string | null> {
   }
   const inflight = (async () => {
     try {
-      // (v6.2.3) Se pide desde Rust: planespotters ahora EXIGE un User-Agent
-      // con contacto, que el `fetch()` del webview no puede fijar (header
-      // prohibido) — por eso dejó de salir CUALQUIER foto. El backend manda el
-      // UA correcto y devuelve sólo la URL; el <img> la carga normal.
+      // (v6.2.3) Requested from Rust: planespotters now REQUIRES a User-Agent
+      // with contact info, which the webview's `fetch()` cannot set (forbidden
+      // header), which is why ANY photo stopped showing up. The backend sends the
+      // right UA and returns only the URL; the <img> loads it normally.
       const { api } = await import("../lib/tauri");
       return await api.aircraftPhoto(reg);
     } catch {
@@ -1712,7 +1713,7 @@ async function fetchPlanespottersPhoto(reg: string): Promise<string | null> {
   const url = await inflight;
   const entry: PlanespottersEntry = { url, ts: Date.now() };
   memCache.set(reg, entry);
-  // Persistimos toda la mem cache (sin promises) — el set es pequeño.
+  // We persist the whole mem cache (without promises); the set is small.
   const toStore: Record<string, PlanespottersEntry> = {};
   for (const [r, e] of memCache.entries()) {
     if (!e.inflight) toStore[r] = { url: e.url, ts: e.ts };
@@ -1721,9 +1722,9 @@ async function fetchPlanespottersPhoto(reg: string): Promise<string | null> {
   return url;
 }
 
-/** Hook React que devuelve la URL de la foto cuando la registration
- *  existe y la API responde. Si la entrada está en cache (memoria o
- *  localStorage), devuelve el valor inmediatamente sin parpadeo. */
+/** React hook that returns the photo URL when the registration
+ *  exists and the API responds. If the entry is in the cache (memory or
+ *  localStorage), it returns the value immediately with no flicker. */
 export function useAircraftPhoto(registration: string | null): string | null {
   const initial = (() => {
     if (!registration) return null;
@@ -1746,8 +1747,8 @@ export function useAircraftPhoto(registration: string | null): string | null {
       setUrl(null);
       return;
     }
-    // Cache hit — usa el valor sincrónicamente para evitar parpadeo
-    // (silueta → foto). Si ya está fresco, no refetch.
+    // Cache hit: use the value synchronously to avoid flicker
+    // (silhouette → photo). If it is already fresh, no refetch.
     const cached = memCache.get(reg);
     if (cached && !cached.inflight && Date.now() - cached.ts < PLANESPOTTERS_TTL_MS) {
       setUrl(cached.url);
@@ -1764,12 +1765,12 @@ export function useAircraftPhoto(registration: string | null): string | null {
   return url;
 }
 
-/** (v3.5.0) Aircraft thumbnail. Si la matrícula trae una foto desde
- *  planespotters.net, la muestra; si no, cae a una silueta SVG
- *  derivada del ATC type/title con color determinístico por airline.
- *  La transición silueta → foto es instantánea (sin spinner) para
- *  no parpadear: la silueta se queda como placeholder permanente
- *  cuando no hay foto disponible. */
+/** (v3.5.0) Aircraft thumbnail. If the registration has a photo from
+ *  planespotters.net, it shows it; otherwise it falls back to an SVG silhouette
+ *  derived from the ATC type/title with a deterministic color per airline.
+ *  The silhouette → photo transition is instant (no spinner) to
+ *  avoid flicker: the silhouette stays as a permanent placeholder
+ *  when no photo is available. */
 function AircraftThumb({
   type,
   title,
@@ -1783,9 +1784,9 @@ function AircraftThumb({
 }) {
   const photoUrl = useAircraftPhoto(registration);
   const haystack = `${type ?? ""} ${title ?? ""}`.toLowerCase();
-  // Color del avión deriva del airline para sensación de "livery".
+  // The aircraft color derives from the airline for a "livery" feel.
   const liveryColor = colorFromString(airline ?? type ?? "default");
-  // Familia: usamos las siluetas más comunes en MSFS.
+  // Family: we use the most common silhouettes in MSFS.
   let family: "narrow" | "wide" | "regional" | "turboprop" = "narrow";
   if (/(74[478]|777|78[0-9]|a3[345]0|a380|md-?11)/i.test(haystack)) {
     family = "wide";
@@ -1812,20 +1813,20 @@ function AircraftThumb({
           referrerPolicy="no-referrer"
           className="h-full w-full object-cover"
           onError={(ev) => {
-            // Si la imagen falla (404 / hot-link), la ocultamos y la
-            // silueta queda visible debajo.
+            // If the image fails (404 / hot-link), we hide it and the
+            // silhouette stays visible underneath.
             (ev.currentTarget as HTMLImageElement).style.display = "none";
           }}
         />
       ) : (
         <AircraftSilhouette family={family} fill={liveryColor} size="large" />
       )}
-      {/* Sutil overlay para textura — sólo cuando NO hay foto, para
-          no oscurecer la foto real. */}
+      {/* Subtle overlay for texture, only when there is NO photo, so as
+   not to darken the real photo. */}
       {!photoUrl && (
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/60 to-transparent" />
       )}
-      {/* Crédito sutil de planespotters cuando se muestra una foto real. */}
+      {/* Subtle planespotters credit when a real photo is shown. */}
       {photoUrl && (
         <span className="pointer-events-none absolute bottom-1 right-1.5 rounded bg-sf-bg/60 px-1 py-0.5 text-[8px] font-medium uppercase tracking-wider text-sf-text backdrop-blur-sm">
           planespotters.net
@@ -1840,10 +1841,10 @@ function AircraftThumb({
   );
 }
 
-/** SVG silhouette mínimo por familia. Stroke + fill controlados por
- *  la prop `fill` (color derivado del airline en `AircraftThumb`).
- *  `size` controla el tamaño del SVG dentro del contenedor — "large"
- *  para el banner full-width, default para usos compactos. */
+/** Minimal SVG silhouette per family. Stroke + fill controlled by
+ *  the `fill` prop (color derived from the airline in `AircraftThumb`).
+ *  `size` controls the SVG's size inside the container: "large"
+ *  for the full-width banner, default for compact uses. */
 function AircraftSilhouette({
   family,
   fill,
@@ -1868,7 +1869,7 @@ function AircraftSilhouette({
     );
   }
   if (family === "regional") {
-    // Regional jet: cuerpo más esbelto, T-tail sugerido.
+    // Regional jet: slimmer body, T-tail hinted.
     return (
       <svg viewBox="0 0 64 64" className={common} aria-hidden>
         <g fill={fill} stroke={fill} strokeWidth="0.5">
@@ -1878,7 +1879,7 @@ function AircraftSilhouette({
     );
   }
   if (family === "turboprop") {
-    // Turboprop: alas más altas + nariz de hélice (círculo).
+    // Turboprop: higher wings + propeller nose (circle).
     return (
       <svg viewBox="0 0 64 64" className={common} aria-hidden>
         <g fill={fill} stroke={fill} strokeWidth="0.5">
@@ -1898,9 +1899,9 @@ function AircraftSilhouette({
   );
 }
 
-/** Deriva un color HSL determinístico desde un string (nombre de
- *  aerolínea / type). Idéntica entrada → idéntico color, así cada
- *  airline mantiene su livery consistente entre vuelos. */
+/** Derives a deterministic HSL color from a string (airline
+ *  name / type). Same input → same color, so each
+ *  airline keeps its livery consistent across flights. */
 function colorFromString(s: string): string {
   let hash = 0;
   for (let i = 0; i < s.length; i++) {
@@ -1910,16 +1911,16 @@ function colorFromString(s: string): string {
   return `hsl(${hue} 65% 60%)`;
 }
 
-/** (v3.5.0) Tabs deshabilitadas que viven sobre la card de detalle.
- *  Secciones: Checklist (procedures), Weather (METAR / TAF + Windy),
+/** (v3.5.0) Disabled tabs that live on top of the detail card.
+ *  Sections: Checklist (procedures), Weather (METAR / TAF + Windy),
  *  NOTAMs (SimBrief OFP).
- *  Hoy renderizan opacas + cursor not-allowed; cada una muestra un dot
- *  de color para identificar visualmente la categoría. Cuando se
- *  implementen, se quitará el `disabled` y se conectará el handler.
+ *  Today they render opaque + cursor not-allowed; each one shows a colored
+ *  dot to visually identify the category. When they are
+ *  implemented, `disabled` will be removed and the handler hooked up.
  *
- *  (v3.6.0 Phase H — Epic E) **Checklist** YA ESTÁ habilitada cuando
- *  hay un vuelo seleccionado. El click abre el ChecklistWidget como
- *  glass overlay sobre el mapa.
+ *  (v3.6.0 Phase H — Epic E) **Checklist** IS ALREADY enabled when
+ *  a flight is selected. Clicking it opens the ChecklistWidget as a
+ *  glass overlay over the map.
  */
 function DetailActionsBar({
   selectedFlightId,
@@ -1939,15 +1940,15 @@ function DetailActionsBar({
   vsHasSnapshot: boolean;
 }) {
   const checklistDisabled = selectedFlightId == null;
-  // (v4.0.0 — P3 + P3.2) Tabs gated por source del vuelo:
-  //   · **Checklist** — solo vuelos hechos en SimFleet (`simconnect`).
-  //     Para VAS imports el rubric depende de simvars que no existen
-  //     en el .bin (lights, pitch, etc.) → el score sería engañoso.
-  //   · **Weather** — solo vuelos `simconnect`. Imports no tienen
-  //     historical wind/clouds y las APIs gratuitas no permiten
-  //     query histórica.
-  //   · **NOTAMs** sigue visible para cualquier vuelo seleccionado
-  //     (el modal resuelve si el OFP de SimBrief matchea).
+  // (v4.0.0 — P3 + P3.2) Tabs gated by the flight's source:
+  //   · **Checklist**: only flights made in SimFleet (`simconnect`).
+  //     For VAS imports the rubric depends on simvars that don't exist
+  //     in the .bin (lights, pitch, etc.), so the score would be misleading.
+  //   · **Weather**: only `simconnect` flights. Imports have no
+  //     historical wind/clouds and the free APIs don't allow
+  //     historical queries.
+  //   · **NOTAMs** stays visible for any selected flight
+  //     (the modal works out whether the SimBrief OFP matches).
   const isSimflownFlight = selectedFlightSource === "simconnect";
   const allTabs = [
     {
@@ -1960,9 +1961,9 @@ function DetailActionsBar({
       active: checklistOpen,
     },
     {
-      // (v6.2.11) Crew VS — HISTÓRICO por vuelo. Habilitado SÓLO si ese vuelo
-      // tiene un duelo guardado (Héctor también lo voló). Muestra el duelo de
-      // ESE vuelo, no el en vivo.
+      // (v6.2.11) Crew VS: HISTORICAL per flight. Enabled ONLY if that flight
+      // has a saved duel (Héctor flew it too). It shows THAT flight's duel,
+      // not the live one.
       key: "vs" as const,
       icon: <Swords className="h-3.5 w-3.5" />,
       label: t("vs.tab"),
@@ -1971,8 +1972,8 @@ function DetailActionsBar({
       onClick: onToggleVs,
       active: vsOpen,
     },
-    // (v4.23.0) Tab de NOTAMs eliminada — pedido del usuario ("esto no
-    // me interesa ya"). NotamsModal borrado junto con sus i18n keys.
+    // (v4.23.0) NOTAMs tab removed at the user's request ("I'm not
+    // interested in this anymore"). NotamsModal deleted along with its i18n keys.
   ];
   const tabs = allTabs.filter((t) => {
     if (t.key === "checklist" && !isSimflownFlight) return false;
@@ -2041,12 +2042,12 @@ function CompactFlightRow({
   const duration =
     entry.flightTimeS !== null ? formatHM(entry.flightTimeS) : "—";
   const aircraft = cleanAircraftLabel(entry.aircraftAtcType ?? entry.aircraftTitle);
-  // (v4.0.0 — P3.3 + P3.4) Vuelo importado (VAS-ACARS u otro): se
-  // muestra un badge "Imported" y se **oculta** el grade del score.
-  // El rubric depende de simvars que el .bin no expone (lights,
-  // pitch, gear, flaps, etc.) — la mayoría de reglas saldrían
-  // "skipped" y el grade resultante es engañoso. El usuario decidió
-  // dejar esos vuelos sin score visible en el sidebar.
+  // (v4.0.0 — P3.3 + P3.4) Imported flight (VAS-ACARS or other): an
+  // "Imported" badge is shown and the score grade is **hidden**.
+  // The rubric depends on simvars the .bin does not expose (lights,
+  // pitch, gear, flaps, etc.), so most rules would come out
+  // "skipped" and the resulting grade is misleading. The user decided
+  // to leave those flights without a visible score in the sidebar.
   const isImported = entry.source !== "simconnect";
   const showScore = !!entry.scoreGrade && !isImported;
   return (
@@ -2067,8 +2068,8 @@ function CompactFlightRow({
       )}
       <div className="flex items-center justify-between gap-2 font-mono">
         <span className="flex min-w-0 items-center gap-1.5">
-          {/* (v4.8.0) Logo de aerolínea mini — identidad visual rápida
-              en el feed. Fallback a chip de código si no hay logo. */}
+          {/* (v4.8.0) Mini airline logo: quick visual identity
+   in the feed. Falls back to a code chip if there is no logo. */}
           <AirlineLogo
             icao={entry.airlineIcao}
             name={entry.aircraftAirline}
@@ -2094,13 +2095,13 @@ function CompactFlightRow({
           {duration}
         </span>
       </div>
-      {/* (v3.6.0 Phase H — Epic C → v3.6.1 fix I1) **Callsign** preferido
-          sobre flight_number. El usuario reportó: "DAL1803 / JBU8774 /
-          AAL9833" (3-letter ICAO + número) es el formato que usa para
-          identificar vuelos, no el IATA "DL3880". Fallback a
-          flight_number si no hay callsign capturado.
-          (23/10) Callsign, avión, fecha y nota en UNA línea (antes eran dos):
-          la lista es más angosta y caben más vuelos. */}
+      {/* (v3.6.0 Phase H — Epic C → v3.6.1 fix I1) **Callsign** preferred
+   over flight_number. The user reported: "DAL1803 / JBU8774 /
+   AAL9833" (3-letter ICAO + number) is the format they use to
+   identify flights, not the IATA "DL3880". Falls back to
+   flight_number if no callsign was captured.
+   (23/10) Callsign, aircraft, date and note on ONE line (before they were two):
+   the list is narrower and more flights fit. */}
       <div className="mt-0.5 flex items-center justify-between gap-1.5 text-[10px] text-sf-muted">
         <span className="min-w-0 truncate">
           {(entry.callsign || entry.flightNumber) && (
@@ -2153,16 +2154,16 @@ function CompactFlightRow({
   );
 }
 
-/** Acorta el formato del gate fallback. Devuelve el string original
- *  cuando ya viene en un formato corto ("Stand · ...") o cuando no
- *  matchea ningún patrón conocido. */
-/** Sólo el número de puerta: la tarjeta corta ya dice «Puertas». */
+/** Shortens the fallback gate format. Returns the original string
+ *  when it already comes in a short format ("Stand · ...") or when it
+ *  matches no known pattern. */
+/** Only the gate number: the short card already says «Gates». */
 function gateOnly(gate: string | null): string {
   return gate ? shortGate(gate).replace(/^gate\s*/i, "") : "—";
 }
 
 function shortGate(gate: string): string {
-  // Nuevo formato: "Stand · 320° 280m de EBBR" — ya es corto.
+  // New format: "Stand · 320° 280m de EBBR": already short.
   if (gate.startsWith("Stand")) return gate;
   // Formato legacy: "Position: 50.9012, 4.4844"
   const m = gate.match(/^Position:\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
@@ -2200,10 +2201,10 @@ function formatHM(seconds: number): string {
 function formatDate(iso: string): string {
   try {
     const d = new Date(iso);
-    // (v3.4.0) Locale resuelto del módulo i18n — refleja la
-    // preferencia persistida del usuario (ES/EN). Antes hardcodeaba
-    // "es-ES" y los abreviados de mes salían en español aún si el
-    // usuario tenía la app en EN.
+    // (v3.4.0) Locale resolved from the i18n module: it reflects the
+    // user's persisted preference (ES/EN). Before, it hardcoded
+    // "es-ES" and the month abbreviations came out in Spanish even if the
+    // user had the app in EN.
     const intl = intlLocale();
     return d.toLocaleString(intl, {
       day: "2-digit",
@@ -2216,27 +2217,27 @@ function formatDate(iso: string): string {
   }
 }
 
-/** (v3.6.0 Phase H — Epic D) Tira horizontal de chips de aerolíneas
- *  flotando sobre el mapa. Cada chip representa una airline con vuelos
- *  en el historial. Click toggle = activa/desactiva el filtro. Cuando
- *  hay un chip activo, el sidebar + el mapa + las KPIs se recalculan
- *  para esa aerolínea.
+/** (v3.6.0 Phase H — Epic D) Horizontal strip of airline chips
+ *  floating over the map. Each chip represents an airline with flights
+ *  in the history. Click toggle = enables/disables the filter. When
+ *  a chip is active, the sidebar + the map + the KPIs are recalculated
+ *  for that airline.
  *
- *  Layout: row scrollable horizontal, max-width contenido para no
- *  invadir el centro del mapa. Posición absolute con el suficiente
- *  z-index para no interferir con los controles del MapLibre.
+ *  Layout: horizontal scrollable row, contained max-width so it doesn't
+ *  invade the center of the map. Absolute position with enough
+ *  z-index not to interfere with the MapLibre controls.
  */
 function AirlineTagFilter() {
   const airlines = useFlightLogStore((s) => s.airlines);
   const selected = useFlightLogStore((s) => s.selectedAirline);
   const setSelected = useFlightLogStore((s) => s.setSelectedAirline);
-  // (v3.6.3 fix J4) Auto-ocultar tags con flight_count = 0 (puede
-  // pasar si el listado se desactualiza).
-  // (v6.2.36) MERGE de logos duplicados: el backend puede emitir varios
-  // tags para la misma aerolínea (variantes de espacios/mayúsculas, o
-  // icao vs aircraft_airline sucio como "DAL (N374DA)"). Los colapsamos
-  // por clave canónica, SUMANDO vuelos, y nos quedamos con la variante de
-  // más vuelos como representante (la que tiene icao gana el desempate).
+  // (v3.6.3 fix J4) Auto-hide tags with flight_count = 0 (it can
+  // happen if the list gets out of date).
+  // (v6.2.36) MERGE of duplicate logos: the backend may emit several
+  // tags for the same airline (space/case variants, or
+  // icao vs a dirty aircraft_airline such as "DAL (N374DA)"). We collapse them
+  // by canonical key, SUMMING flights, and keep the variant with the
+  // most flights as the representative (the one with an icao wins ties).
   const visible = useMemo(() => {
     const byKey = new Map<string, AirlineTag>();
     for (const a of airlines) {
@@ -2248,14 +2249,14 @@ function AirlineTagFilter() {
         byKey.set(key, { ...a });
       } else {
         const merged: AirlineTag = {
-          // Representante = el de más vuelos; a igualdad, el que tenga icao.
+          // Representative = the one with the most flights; on a tie, the one with an icao.
           icao: prev.icao ?? a.icao,
           name:
             (a.flightCount > prev.flightCount ? a.name : prev.name) ||
             prev.name,
           flightCount: prev.flightCount + a.flightCount,
         };
-        // Si la nueva variante tiene más vuelos, hereda su icao/name.
+        // If the new variant has more flights, it inherits its icao/name.
         if (a.flightCount > prev.flightCount) {
           merged.icao = a.icao ?? prev.icao;
           merged.name = a.name;
@@ -2263,11 +2264,11 @@ function AirlineTagFilter() {
         byKey.set(key, merged);
       }
     }
-    // (v6.2.66) SEGUNDO merge por NOMBRE VISIBLE resuelto — colapsa variantes
-    // que la clave canónica no unió (p.ej. un icao sin IATA vs el nombre
-    // completo, o "DAL" vs "Delta Air Lines"). Resolvemos el nombre real con
-    // `icaoToName` para que ambas caras de la misma aerolínea caigan juntas y
-    // se sume su conteo (fin del chip duplicado).
+    // (v6.2.66) SECOND merge by resolved VISIBLE NAME: collapses variants
+    // that the canonical key did not join (e.g. an icao without IATA vs the full
+    // name, or "DAL" vs "Delta Air Lines"). We resolve the real name with
+    // `icaoToName` so both faces of the same airline land together and
+    // their count is summed (end of the duplicate chip).
     const byName = new Map<string, AirlineTag>();
     for (const a of byKey.values()) {
       const display = (icaoToName(a.icao) ?? a.name ?? "")
@@ -2291,10 +2292,10 @@ function AirlineTagFilter() {
   if (visible.length === 0) return null;
   return (
     <div
-      // (v3.31.0 #15) Scroll horizontal usable: la rueda VERTICAL del
-      // mouse se traduce a desplazamiento horizontal (los trackpads y el
-      // touch ya hacen swipe lateral con overflow-x-auto). Antes no había
-      // forma de ver los tags que se salían por la derecha con un mouse.
+      // (v3.31.0 #15) Usable horizontal scroll: the mouse's VERTICAL
+      // wheel is translated into horizontal scrolling (trackpads and
+      // touch already swipe sideways with overflow-x-auto). Before there was no
+      // way to see the tags that overflowed on the right with a mouse.
       onWheel={(e) => {
         if (e.deltaY !== 0) {
           e.currentTarget.scrollLeft += e.deltaY;
@@ -2303,9 +2304,9 @@ function AirlineTagFilter() {
       style={{ scrollbarWidth: "none" }}
       className="flex w-full items-center gap-2 overflow-x-auto rounded-2xl border border-sf-border/50 bg-slate-950/70 px-2.5 py-2 shadow-lg ring-1 ring-sf-border/50 backdrop-blur-md [scrollbar-width:thin]"
     >
-      {/* (v4.21.0) Chips rediseñados: cada uno con borde + fondo propio
-          (antes texto plano), contador en mini-pill, glow suave en el
-          activo y transición de hover — armonía visual pedida. */}
+      {/* (v4.21.0) Redesigned chips: each one with its own border + background
+   (before plain text), counter in a mini-pill, soft glow on the
+   active one and a hover transition: visual harmony as requested. */}
       <button
         onClick={() => setSelected(null)}
         className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition-all duration-150 ${
@@ -2339,7 +2340,7 @@ function AirlineTagFilter() {
                 : "border-sf-border/60 bg-sf-surface text-sf-text/90 hover:border-slate-500/60 hover:bg-sf-raised hover:text-sf-text"
             }`}
           >
-            {/* (v4.8.0) Mini logo de aerolínea en el chip de filtro. */}
+            {/* (v4.8.0) Mini airline logo in the filter chip. */}
             <AirlineLogo icao={a.icao} name={a.name} size={15} />
             <span className="font-mono font-semibold tracking-wide">
               {a.icao ?? a.name.slice(0, 3).toUpperCase()}
@@ -2360,22 +2361,22 @@ function AirlineTagFilter() {
   );
 }
 
-/** (v3.6.0 Phase H — Epic E) Widget de Checklist (score breakdown).
- *  Se abre como glass overlay sobre el mapa cuando el usuario clickea
- *  el botón Checklist en la DetailActionsBar.
+/** (v3.6.0 Phase H — Epic E) Checklist widget (score breakdown).
+ *  It opens as a glass overlay over the map when the user clicks
+ *  the Checklist button in the DetailActionsBar.
  *
  *  Two modes:
- *    · `expanded = false` → compact, 360x520, esquina superior derecha.
- *    · `expanded = true`  → fullsize, casi todo el mapa, scrollable.
+ *    · `expanded = false` → compact, 360x520, top-right corner.
+ *    · `expanded = true`  → fullsize, almost the whole map, scrollable.
  *
- *  Carga el report via `api.scoreGetReport(flightId)` que devuelve el
- *  persistido si existe, o lo computa al vuelo. Cada phase se muestra
- *  con su total "X/Y", expandible al clickearla para ver las reglas
- *  individuales (passed/failed) + evidencia.
+ *  Loads the report via `api.scoreGetReport(flightId)`, which returns the
+ *  persisted one if it exists, or computes it on the fly. Each phase is shown
+ *  with its "X/Y" total, expandable on click to see the individual
+ *  rules (passed/failed) + evidence.
  */
-/** (v4.1.0) Orden cronológico canónico de las fases para el checklist.
- *  Espeja `scoring::rubric::phase_order` del backend. `general` (límites
- *  de todo el vuelo) va al final; desconocidas al fondo. */
+/** (v4.1.0) Canonical chronological order of the phases for the checklist.
+ *  Mirrors `scoring::rubric::phase_order` in the backend. `general` (limits
+ *  for the whole flight) goes last; unknown ones at the bottom. */
 const PHASE_ORDER: Record<string, number> = {
   pre_departure: 0,
   preflight: 0,
@@ -2409,7 +2410,7 @@ function ChecklistWidget({
   onClose,
 }: {
   flightId: number;
-  /** (21/10) Para mostrar la nota del Tech Log del vuelo dentro del puntaje. */
+  /** (21/10) To show the flight's Tech Log note inside the score. */
   flight?: FlightLogEntry | null;
   techlogManaged?: boolean;
   onClose: () => void;
@@ -2445,11 +2446,11 @@ function ChecklistWidget({
     };
   }, [flightId]);
 
-  // (v4.17.0) Refresco EN VIVO: cuando el scoring del backend termina
-  // (`score:done`, emitido al finalizar el vuelo o tras re-score), si el
-  // report es de ESTE vuelo lo aplicamos directo del payload — sin tener
-  // que cerrar/reabrir el widget ni cambiar de pantalla (bug reportado:
-  // "la evaluation no aparece hasta que no cambio de pantalla").
+  // (v4.17.0) LIVE refresh: when the backend scoring finishes
+  // (`score:done`, emitted when the flight ends or after a re-score), if the
+  // report belongs to THIS flight we apply it straight from the payload, without
+  // having to close/reopen the widget or switch screens (reported bug:
+  // "the evaluation doesn't show up until I switch screens").
   useEffect(() => {
     let unsub: (() => void) | null = null;
     let cancelled = false;
@@ -2474,10 +2475,10 @@ function ChecklistWidget({
     };
   }, [flightId]);
 
-  // (v4.1.0) Agrupa por fase, cuenta cumplidos/aplicables (los "na" no
-  // cuentan), y ORDENA cronológicamente. Antes el render preservaba el
-  // orden de `items`, que al venir persistido era alfabético → "approach"
-  // arriba y "taxi" abajo. Ahora siempre va pre-departure → … → arrived.
+  // (v4.1.0) Groups by phase, counts passed/applicable (the "na" ones don't
+  // count), and SORTS chronologically. Before, the render preserved the
+  // order of `items`, which came persisted in alphabetical order → "approach"
+  // on top and "taxi" at the bottom. Now it always goes pre-departure → … → arrived.
   const byPhase = useMemo(() => {
     if (!report) return [];
     type Group = {
@@ -2562,7 +2563,7 @@ function ChecklistWidget({
             {t("fb.checklist.empty")}
           </div>
         )}
-        {/* (21/10) Nota y eventos del Tech Log del vuelo (TechLog o SimFleet). */}
+        {/* (21/10) The flight's Tech Log note and events (TechLog or SimFleet). */}
         {flight && (
           <div className="mb-2">
             <TechLogFlightCard flight={flight} own={!techlogManaged} fallback={null} />
@@ -2609,9 +2610,9 @@ function ChecklistWidget({
               {isOpen && (
                 <ul className="space-y-1 border-t border-sf-border/70 px-3 py-2">
                   {group.items.map((it) => {
-                    // (v4.1.0) Checklist puro: ✓ cumplido / ✗ no cumplido
-                    // / — no aplica (datos ausentes, o no aplica a este
-                    // tipo de avión). Los "—" NO penalizan el % de la fase.
+                    // (v4.1.0) Pure checklist: ✓ passed / ✗ not passed
+                    // / — not applicable (missing data, or not applicable to this
+                    // aircraft type). The "—" do NOT penalize the phase's %.
                     const ruleLabel = ruleLabelText(it.ruleId, it.label);
                     const why = evidenceText(it);
                     const icon =
@@ -2649,7 +2650,7 @@ function ChecklistWidget({
                           }`}
                         >
                           {ruleLabel}
-                          {/* (21/10) Por qué: lo medido (✗) o el motivo (—). */}
+                          {/* (21/10) Why: what was measured (✗) or the reason (—). */}
                           {why && (
                             <span className="block text-[9px] text-sf-muted">{why}</span>
                           )}
@@ -2667,19 +2668,19 @@ function ChecklistWidget({
   );
 }
 
-/** Mapea el phase id estable a un label traducido (sin diccionario por
- *  cada uno — usamos un fallback i18n con clave dinámica). */
+/** Maps the stable phase id to a translated label (no dictionary for
+ *  each one; we use an i18n fallback with a dynamic key). */
 function phaseLabelText(phase: string): string {
   const key = `fb.checklist.phase.${phase}`;
   const translated = t(key);
   if (translated === key) {
-    // No traducción → fallback humano del ID.
+    // No translation → human-readable fallback of the ID.
     return phase.replace(/_/g, " ");
   }
   return translated;
 }
 
-/** (21/10) Evidencia técnica que no aporta al piloto. */
+/** (21/10) Technical evidence that is of no use to the pilot. */
 const HIDDEN_EVIDENCE = new Set([
   "samples",
   "samples_considered",
@@ -2688,11 +2689,11 @@ const HIDDEN_EVIDENCE = new Set([
   "app",
   "limit_kt",
 ]);
-/** (21/10) Contadores que sólo dicen algo cuando no son 0. */
+/** (21/10) Counters that only say something when they are not 0. */
 const COUNT_EVIDENCE = new Set(["gear_up", "flaps_not_landing", "sink_over_1100_fpm", "bank_over_15", "warnings", "cautions"]);
 
-/** (21/10) Por qué de un ítem: en los ✗, los valores medidos ("IAS máx.: 305");
- *  en los — (sin datos), el motivo si se conoce. */
+/** (21/10) Why an item: for ✗, the measured values ("Max IAS: 305");
+ *  for — (no data), the reason if known. */
 function evidenceText(it: import("../lib/types").ScoreItem): string | null {
   const ev = it.evidence as Record<string, unknown> | null;
   if (!ev || typeof ev !== "object") return null;
@@ -2719,11 +2720,11 @@ function evidenceText(it: import("../lib/types").ScoreItem): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-/** (v3.7.0 Phase O) Mapea el rule_id estable a un label traducido.
- *  Si no hay traducción para el id, usamos el `fallback` (el label
- *  EN que viene del backend en `ScoreItem.label`). Esto permite que
- *  reglas viejas pre-v3.7 sigan mostrando algo razonable hasta que
- *  el flight se re-evalúe con el rubric nuevo. */
+/** (v3.7.0 Phase O) Maps the stable rule_id to a translated label.
+ *  If there is no translation for the id, we use the `fallback` (the EN
+ *  label that comes from the backend in `ScoreItem.label`). This lets
+ *  old pre-v3.7 rules keep showing something reasonable until
+ *  the flight is re-evaluated with the new rubric. */
 function ruleLabelText(ruleId: string, fallback: string): string {
   const key = `fb.rule.${ruleId}`;
   const translated = t(key);

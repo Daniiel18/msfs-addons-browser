@@ -1,6 +1,6 @@
-//! Lo que toca Windows: procesos de Adrenalin, la gráfica y su driver (WMI),
-//! los micrófonos (Core Audio), Steam, la carpeta Documentos, las copias de
-//! seguridad y la tarea programada del script.
+//! What Windows is responsible for: Adrenalin processes, the graphics card and its driver (WMI),
+//! microphones (Core Audio), Steam, the Documents folder, backups
+//! and the script's scheduled task.
 
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use super::{Mode, Paths, Sim};
 pub const ADRENALIN_PROCS: [&str; 4] = ["RadeonSoftware.exe", "AMDRSSrcExt.exe", "AMDRSServ.exe", "amdow.exe"];
 const SERVICE: &str = "AMDRSServ.exe";
 pub const MSFS_PROCS: [&str; 2] = ["FlightSimulator2024.exe", "FlightSimulator.exe"];
-/// Tarea programada que instalaba el script (la sustituye SimFleet).
+/// Scheduled task that the script installed (SimFleet replaces it).
 pub const OLD_TASK: &str = "Arreglo Adrenalin MSFS";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -50,15 +50,15 @@ pub fn any_running(names: &[&str]) -> bool {
     named(&processes(false), names).next().is_some()
 }
 
-/// Ruta del ejecutable de un proceso abierto con ese nombre.
+/// Path of the executable of an open process with that name.
 pub fn running_exe(name: &str) -> Option<PathBuf> {
     named(&processes(true), &[name]).find_map(|p| p.exe.clone())
 }
 
-/// Tarea de SimFleet que SOLO cierra los procesos de Adrenalin. AMD protege su
-/// servicio (AMDRSServ) y solo deja cerrarlo con permisos de administrador; la
-/// tarea se crea una vez (Windows pide permiso) y luego SimFleet la lanza sin
-/// avisos. No tiene disparadores: solo corre cuando SimFleet la pide.
+/// SimFleet task that ONLY closes the Adrenalin processes. AMD protects its
+/// service (AMDRSServ) and only allows closing it with administrator permissions; the
+/// task is created once (Windows asks for permission) and then SimFleet launches it without
+/// prompts. It has no triggers: it only runs when SimFleet asks for it.
 pub const CLOSE_TASK: &str = r"\SimFleet\Cerrar AMD Adrenalin";
 
 pub fn close_task_exists() -> bool {
@@ -68,13 +68,13 @@ pub fn close_task_exists() -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stop {
     Closed,
-    /// Falta la tarea con permiso: no se cerró nada.
+    /// The task with permission is missing: nothing was closed.
     NoPermission,
     Failed,
 }
 
-/// Stop-Adrenalin: cierra sus procesos con la tarea de SimFleet (se vuelven a
-/// abrir solos a veces: hasta 6 intentos).
+/// Stop-Adrenalin: closes its processes with SimFleet's task (they sometimes
+/// reopen on their own: up to 6 attempts).
 pub fn stop_adrenalin() -> Stop {
     if !any_running(&ADRENALIN_PROCS) {
         return Stop::Closed;
@@ -100,10 +100,10 @@ fn explorer_open(exe: &Path) {
     let _ = Command::new("explorer.exe").arg(exe).spawn();
 }
 
-/// Start-Adrenalin: como al iniciar Windows. La tarea StartCN de AMD ejecuta
-/// `cncmd.exe startwithdelay` como usuario normal; un usuario no puede lanzar
-/// esa tarea, pero sí el mismo comando. Si falta, la tarea y, como último
-/// recurso, el programa con el Explorador.
+/// Start-Adrenalin: as at Windows startup. AMD's StartCN task runs
+/// `cncmd.exe startwithdelay` as a normal user; a user cannot launch
+/// that task, but can run the same command. If it is missing, the task and, as a last
+/// resort, the program via Explorer.
 pub fn start_adrenalin(radeon_exe: &Path) -> bool {
     let cncmd = radeon_exe.with_file_name("cncmd.exe");
     let how = if cncmd.is_file()
@@ -133,10 +133,10 @@ fn modified(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
-/// Wait-AdrenalinCargado (hasta su primer ciclo): al arrancar, Adrenalin guarda
-/// su biblioteca casi enseguida y luego escribe sus estadísticas cada 60 s; el
-/// único cambio tardío visto llegó tras la primera de esas escrituras. Espera
-/// a ese ciclo y a 3 s sin cambios (como mucho 2 minutos).
+/// Wait-AdrenalinCargado (until its first cycle): at startup, Adrenalin saves
+/// its library almost immediately and then writes its statistics every 60 s; the
+/// only late change seen came after the first of those writes. It waits
+/// for that cycle and for 3 s without changes (2 minutes at most).
 pub fn wait_loaded(paths: &Paths, launched: SystemTime) -> Duration {
     let gmdb = paths.cn.join("gmdb.blb");
     let rgstats = paths.cn.join("RGStats.db");
@@ -172,11 +172,11 @@ pub fn wait_loaded(paths: &Paths, launched: SystemTime) -> Duration {
 
 // ---------------------------------------------------------------- COM
 
-/// Ejecuta `f` en un hilo propio con COM (MTA) iniciado.
+/// Runs `f` on its own thread with COM (MTA) initialized.
 fn with_com<T: Send + 'static>(f: impl FnOnce() -> anyhow::Result<T> + Send + 'static) -> anyhow::Result<T> {
     use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
     std::thread::spawn(move || {
-        // SAFETY: hilo nuevo; se empareja con CoUninitialize.
+        // SAFETY: new thread; paired with CoUninitialize.
         let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
         let r = f();
         if com {
@@ -193,7 +193,7 @@ fn take_pwstr(p: windows::core::PWSTR) -> String {
     if p.is_null() {
         return String::new();
     }
-    // SAFETY: cadena reservada por COM; se libera aquí.
+    // SAFETY: string allocated by COM; released here.
     unsafe {
         let s = p.to_string().unwrap_or_default();
         CoTaskMemFree(Some(p.0 as *const _));
@@ -201,8 +201,8 @@ fn take_pwstr(p: windows::core::PWSTR) -> String {
     }
 }
 
-/// Gráficas AMD y versión de su driver ("Nombre|versión", ordenadas), como
-/// `Win32_VideoController`: solo las presentes (la integrada apagada no sale).
+/// AMD graphics cards and their driver version ("Name|version", sorted), like
+/// `Win32_VideoController`: only the present ones (the disabled integrated one does not show up).
 pub fn amd_drivers() -> Result<Vec<String>, String> {
     with_com(|| unsafe { wmi_drivers() }).map_err(|e| format!("{e:#}"))
 }
@@ -262,8 +262,8 @@ pub struct Mic {
     pub default: bool,
 }
 
-/// Micrófonos activos en Windows, con el nombre que muestra Windows (el que
-/// usa Adrenalin en su lista).
+/// Active microphones in Windows, with the name Windows shows (the one
+/// Adrenalin uses in its list).
 pub fn capture_devices() -> anyhow::Result<Vec<Mic>> {
     with_com(|| unsafe { core_audio_mics() })
 }
@@ -297,10 +297,10 @@ unsafe fn core_audio_mics() -> anyhow::Result<Vec<Mic>> {
 
 // ---------------------------------------------------------------- Carpetas
 
-/// Documentos del usuario (aunque esté redirigida a OneDrive).
+/// The user's Documents (even if redirected to OneDrive).
 pub fn documents() -> Option<PathBuf> {
     use windows::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
-    // SAFETY: la cadena la reserva el Shell y la libera `take_pwstr`.
+    // SAFETY: the string is allocated by the Shell and released by `take_pwstr`.
     let p = unsafe { SHGetKnownFolderPath(&FOLDERID_Documents, KF_FLAG_DEFAULT, None) }.ok()?;
     let s = take_pwstr(p);
     (!s.is_empty()).then(|| PathBuf::from(s))
@@ -337,8 +337,8 @@ fn steam_libraries() -> Vec<PathBuf> {
     libs
 }
 
-/// Steam guarda sus rutas en minúsculas; Adrenalin y el driver usan las
-/// mayúsculas reales del disco.
+/// Steam stores its paths in lowercase; Adrenalin and the driver use the
+/// real uppercase letters from the disk.
 pub fn real_case(path: &Path) -> PathBuf {
     use std::path::Component;
     let mut out = PathBuf::new();
@@ -362,8 +362,8 @@ pub fn real_case(path: &Path) -> PathBuf {
     out
 }
 
-/// Simuladores de Steam soportados: el fallo aparece porque los addons que
-/// MSFS lanza heredan su SteamAppId.
+/// Supported Steam simulators: the failure appears because the addons that
+/// MSFS launches inherit its SteamAppId.
 pub fn find_sims() -> Vec<Sim> {
     let libs = steam_libraries();
     let re = regex::Regex::new(r#""installdir"\s+"([^"]+)""#).unwrap();
@@ -376,7 +376,7 @@ pub fn find_sims() -> Vec<Sim> {
                 let candidate = lib.join("steamapps").join("common").join(dir).join(exe);
                 candidate.is_file().then_some(candidate)
             });
-            // Respaldo: el simulador abierto ahora mismo, si está en una biblioteca de Steam.
+            // Fallback: the simulator open right now, if it is in a Steam library.
             let path = from_steam.or_else(|| {
                 running_exe(exe).filter(|p| p.to_string_lossy().to_lowercase().contains(r"\steamapps\common\"))
             })?;
@@ -387,8 +387,8 @@ pub fn find_sims() -> Vec<Sim> {
 
 // ---------------------------------------------------------------- Copias
 
-/// Copia de seguridad antes de corregir (fuera de `%LOCALAPPDATA%\AMD`: una
-/// instalación limpia de Adrenalin vacía esa carpeta). Se guardan las 10 últimas.
+/// Backup before fixing (outside `%LOCALAPPDATA%\AMD`: a clean
+/// Adrenalin install empties that folder). The last 10 are kept.
 pub fn backup(paths: &Paths) -> anyhow::Result<PathBuf> {
     let copies = paths.fix_dir.join("copias");
     let dest = copies.join(format!("backup-{}", chrono::Local::now().format("%Y%m%d-%H%M%S")));
@@ -424,19 +424,19 @@ pub fn backup(paths: &Paths) -> anyhow::Result<PathBuf> {
 
 // ---------------------------------------------------------------- Tarea del script
 
-/// La tarea programada del script sigue instalada.
+/// The script's scheduled task is still installed.
 pub fn old_task_exists() -> bool {
     run_hidden("schtasks.exe", &["/Query", "/TN", OLD_TASK]) == Some(0)
 }
 
-/// Quita la tarea del script. Se instaló con permisos de administrador, así
-/// que Windows pide permiso. `Ok(false)` = sigue (el usuario dijo que no).
+/// Removes the script's task. It was installed with administrator permissions, so
+/// Windows asks for permission. `Ok(false)` = it remains (the user said no).
 pub fn remove_old_task() -> anyhow::Result<bool> {
     elevated_schtasks(format!("/Delete /TN \"{OLD_TASK}\" /F"))?;
     Ok(!old_task_exists())
 }
 
-/// SID del usuario actual ("S-1-5-21-…").
+/// SID of the current user ("S-1-5-21-…").
 fn user_sid() -> anyhow::Result<String> {
     let out = Command::new("whoami.exe").args(["/user", "/fo", "csv", "/nh"]).creation_flags(CREATE_NO_WINDOW).output()?;
     let text = String::from_utf8_lossy(&out.stdout);
@@ -451,8 +451,8 @@ fn xml_escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-/// La tarea que solo cierra Adrenalin: como el usuario, con sus permisos más
-/// altos, sin disparadores, y el usuario puede lanzarla (lectura y ejecución).
+/// The task that only closes Adrenalin: as the user, with their highest
+/// privileges, no triggers, and the user can launch it (read and execute).
 fn close_task_xml(sid: &str) -> String {
     let system = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| r"C:\Windows".into());
     let taskkill = system.join(r"System32\taskkill.exe");
@@ -498,8 +498,8 @@ fn close_task_xml(sid: &str) -> String {
     )
 }
 
-/// Crea la tarea que solo cierra Adrenalin (Windows pide permiso una vez).
-/// `Ok(false)` = no se creó (el usuario dijo que no).
+/// Creates the task that only closes Adrenalin (Windows asks for permission once).
+/// `Ok(false)` = it was not created (the user said no).
 pub fn grant_close_task() -> anyhow::Result<bool> {
     let xml = close_task_xml(&user_sid()?);
     let file = std::env::temp_dir().join(format!("simfleet-tarea-{}.xml", uuid::Uuid::new_v4()));
@@ -512,14 +512,14 @@ pub fn grant_close_task() -> anyhow::Result<bool> {
     Ok(close_task_exists())
 }
 
-/// Quita la tarea que cierra Adrenalin (Windows pide permiso). `Ok(true)` = ya no está.
+/// Removes the task that closes Adrenalin (Windows asks for permission). `Ok(true)` = it is gone.
 pub fn revoke_close_task() -> anyhow::Result<bool> {
     elevated_schtasks(format!("/Delete /TN \"{CLOSE_TASK}\" /F"))?;
     Ok(!close_task_exists())
 }
 
-/// `schtasks` como administrador (Windows pide permiso). Si el usuario dice
-/// que no, no es un error: quien llama comprueba el resultado.
+/// `schtasks` as administrator (Windows asks for permission). If the user says
+/// no, it is not an error: the caller checks the result.
 fn elevated_schtasks(params: String) -> anyhow::Result<()> {
     std::thread::spawn(move || unsafe { elevated_schtasks_inner(&params) }).join().map_err(|_| anyhow!("hilo"))?
 }
@@ -554,7 +554,7 @@ unsafe fn elevated_schtasks_inner(params: &str) -> anyhow::Result<()> {
         CoUninitialize();
     }
     match r {
-        // 1223 = el usuario dijo que no al permiso de Windows.
+        // 1223 = the user said no to the Windows permission prompt.
         Err(e) if e.code().0 as u32 & 0xFFFF == 1223 => Ok(()),
         Err(e) => Err(anyhow!("{}", e.message())),
         Ok(()) => Ok(()),

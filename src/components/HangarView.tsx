@@ -78,13 +78,13 @@ import { useEscapeLayer } from "../lib/escapeLayers";
 import { useUnits } from "../lib/units";
 
 /**
- * (v6 #2a) Vista "Hangar & Fleet Analytics" — rediseño maestro/detalle.
+ * (v6 #2a) "Hangar & Fleet Analytics" view — master/detail redesign.
  *
- * Cabecera: título + KPIs globales (millas, aterrizajes, FPM medio) + perfil
- * del piloto con nivel/XP. Izquierda: la flota (top 10) con buscador y
- * selección. Derecha: detalle del avión seleccionado — banner, pestañas,
- * salud del tren (derivada del FPM) y tendencia FPM de los últimos 10
- * aterrizajes (recharts), más la tira "Best Landings".
+ * Header: title + global KPIs (miles, landings, average FPM) + pilot
+ * profile with level/XP. Left: the fleet (top 10) with search and
+ * selection. Right: detail of the selected aircraft — banner, tabs,
+ * gear health (derived from FPM) and FPM trend of the last 10
+ * landings (recharts), plus the "Best Landings" strip.
  */
 
 const GRADE_COLOR: Record<string, string> = {
@@ -93,8 +93,8 @@ const GRADE_COLOR: Record<string, string> = {
   hard: "#f43f5e",
 };
 
-/** (v6.1 #27) ¿El clip pertenece a este avión? Por matrícula si la hay; si no,
- *  por modelo. */
+/** (v6.1 #27) Does the clip belong to this aircraft? By registration if there is one; otherwise,
+ *  by model. */
 function clipMatchesAircraft(c: LandingClip, ac: HangarAircraft): boolean {
   const reg = ac.registration?.trim().toUpperCase();
   if (reg && c.registration) {
@@ -105,7 +105,7 @@ function clipMatchesAircraft(c: LandingClip, ac: HangarAircraft): boolean {
   return false;
 }
 
-/** (16/11) Miniaturas de los clips (la imagen que da Windows), una vez por sesión. */
+/** (16/11) Clip thumbnails (the image Windows provides), once per session. */
 const thumbCache = new Map<string, string | null>();
 
 function useClipThumb(id: string): string | null | undefined {
@@ -140,7 +140,7 @@ export function HangarView() {
   const [error, setError] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(0); // (v6.1) paginación de la flota (10/pág)
+  const [page, setPage] = useState(0); // (v6.1) fleet pagination (10/page)
 
   const reloadClips = () => {
     api
@@ -160,8 +160,8 @@ export function HangarView() {
         if (cancelled) return;
         setData(d);
         setClips(c);
-        // (v6.1 #29) NO auto-seleccionamos: por defecto se muestra el
-        // resumen de flota (destinos/aerolíneas/tipos/regiones).
+        // (v6.1 #29) We do NOT auto-select: by default the fleet
+        // summary is shown (destinations/airlines/types/regions).
       })
       .catch((e) => {
         if (!cancelled) setError(String(e));
@@ -174,7 +174,7 @@ export function HangarView() {
     };
   }, []);
 
-  // (v6.1 #33) Buscando → filtra TODA la flota; si no, 10 por página.
+  // (v6.1 #33) Searching → filters the WHOLE fleet; otherwise, 10 per page.
   const PER_PAGE = 10;
   const searching = search.trim() !== "";
   const pageCount = data ? Math.max(1, Math.ceil(data.aircraft.length / PER_PAGE)) : 1;
@@ -190,25 +190,25 @@ export function HangarView() {
     }
     return data.aircraft.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
   }, [data, search, page]);
-  // Al buscar, reseteamos a la primera página al limpiar la búsqueda.
+  // When searching, we reset to the first page when the search is cleared.
   useEffect(() => {
     if (searching) setPage(0);
   }, [searching]);
 
-  // (v6.1 #29) null = vista de resumen de flota (sin avión seleccionado).
+  // (v6.1 #29) null = fleet summary view (no aircraft selected).
   const selected = data?.aircraft.find((a) => a.key === selectedKey) ?? null;
-  // (19/10) Preflight / avisos piden abrir el mantenimiento de una matrícula.
+  // (19/10) Preflight / notices ask to open a registration's maintenance.
   const hangarFocusRequest = useAppStore((s) => s.hangarFocusRequest);
   const [tabRequest, setTabRequest] = useState<MaintTabRequest | null>(null);
   useEffect(() => {
     if (!hangarFocusRequest || !data) return;
     const want = normalizeTechLogReg(hangarFocusRequest);
     const ac = data.aircraft.find((a) => a.registration && normalizeTechLogReg(a.registration) === want);
-    // (01/11) Etapa 5a: sub-pestaña (y vuelo de TechLog) pedida.
+    // (01/11) Stage 5a: requested sub-tab (and TechLog flight).
     const target = useAppStore.getState().hangarFocusTarget;
     useAppStore.getState().clearHangarFocusRequest();
     if (!ac) return;
-    // (21/10) Que se vea resaltado en la lista: su página, sin búsqueda.
+    // So it shows highlighted in the list: its page, without a search.
     setSearch("");
     setPage(Math.floor(data.aircraft.indexOf(ac) / PER_PAGE));
     setSelectedKey(ac.key);
@@ -273,7 +273,7 @@ export function HangarView() {
 
       {/* ── Cuerpo maestro/detalle ─────────────────────────────── */}
       <div className="mt-3 grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-3 md:grid-cols-[280px_minmax(0,1fr)] lg:grid-cols-[300px_minmax(0,1fr)]">
-        {/* Flota: la lista se desplaza dentro de su panel. */}
+        {/* Fleet: the list scrolls inside its panel. */}
         <section className="flex min-h-0 flex-col rounded-2xl border border-sf-border bg-sf-surface p-3">
           <h2 className="mb-2 flex items-center gap-1.5 px-1 text-sm font-semibold text-sf-text">
             {t("hangar.fleet")}
@@ -297,7 +297,7 @@ export function HangarView() {
                 rank={searching ? 0 : page * PER_PAGE + i + 1}
                 ac={ac}
                 active={ac.key === selected?.key}
-                // (v6.1) Re-click sobre el avión activo → cierra y vuelve al resumen.
+                // (v6.1) Re-click on the active aircraft → closes and returns to the summary.
                 onClick={() =>
                   setSelectedKey((k) => (k === ac.key ? null : ac.key))
                 }
@@ -310,7 +310,7 @@ export function HangarView() {
             )}
           </div>
 
-          {/* (v6.1) Paginación de la flota (cuando hay más de 10 y no se busca) */}
+          {/* (v6.1) Fleet pagination (when there are more than 10 and no search is active) */}
           {!searching && pageCount > 1 && (
             <div className="mt-3 flex items-center justify-between border-t border-sf-border pt-2.5">
               <button
@@ -336,7 +336,7 @@ export function HangarView() {
           )}
         </section>
 
-        {/* Detalle del avión, o resumen de flota si no hay selección. */}
+        {/* Aircraft detail, or fleet summary if there is no selection. */}
         {selected ? (
           <AircraftDetail
             ac={selected}
@@ -350,7 +350,7 @@ export function HangarView() {
             clips={clips}
             onReloadClips={reloadClips}
             onSelectAircraft={(key) => {
-              // (26/10) Desde una ficha: su página de la flota, sin búsqueda.
+              // (26/10) From a card: its page in the fleet, without a search.
               const i = data.aircraft.findIndex((a) => a.key === key);
               if (i < 0) return;
               setSearch("");
@@ -391,7 +391,7 @@ function HeaderKpi({
   );
 }
 
-// ── (v6.1 #29) Resumen de flota — vista por defecto sin avión seleccionado ──
+// ── (v6.1 #29) Fleet summary — default view with no aircraft selected ──
 
 function FleetOverview({
   data,
@@ -402,14 +402,14 @@ function FleetOverview({
   data: HangarAnalytics;
   clips: LandingClip[];
   onReloadClips: () => void;
-  /** (26/10) Abre la ficha de un avión (desde la ficha de un panel). */
+  /** (26/10) Opens an aircraft's card (from a panel's card). */
   onSelectAircraft: (key: string) => void;
 }) {
-  // (26/10) Etapa 8: tocar un tipo, una aerolínea, un destino o un país abre
-  // su ficha (cifras, desglose y últimos vuelos).
+  // (26/10) Stage 8: tapping a type, an airline, a destination or a country opens
+  // its card (figures, breakdown and latest flights).
   const [insight, setInsight] = useState<InsightTarget | null>(null);
-  // (v6.1 #27) Top 10 de los mejores aterrizajes de TODA la flota: clips reales
-  // ordenados por FPM más fino; si no hay clips, los sintéticos del backend.
+  // (v6.1 #27) Top 10 best landings of the WHOLE fleet: real clips
+  // sorted by smoothest FPM; if there are no clips, the backend's synthetic ones.
   const topClips = useMemo(
     () =>
       [...clips]
@@ -417,10 +417,10 @@ function FleetOverview({
         .slice(0, 10),
     [clips],
   );
-  // Regiones más voladas: derivadas de TODOS los vuelos (store) por destino,
-  // agrupando el ICAO por su zona OACI (mismo criterio que los badges).
+  // Most flown regions: derived from ALL flights (store) by destination,
+  // grouping the ICAO by its ICAO zone (same criterion as the badges).
   const entries = useFlightLogStore((s) => s.entries);
-  // (26/10) Con los destinos de cada país (para su ficha) y su continente.
+  // (26/10) With each country's destinations (for its card) and its continent.
   const topRegions = useMemo(() => {
     const byLabel = new Map<string, { count: number; icaos: Set<string>; code: string; continent: string }>();
     for (const e of entries) {
@@ -537,7 +537,7 @@ function FleetOverview({
         onSelectAircraft={onSelectAircraft}
       />
 
-      {/* (v6.1 #27) Top 10 mejores aterrizajes de toda la flota. */}
+      {/* (v6.1 #27) Top 10 best landings of the whole fleet. */}
       <BestLandings recorded={topClips} synthetic={data.bestLandings} onReload={onReloadClips} />
     </section>
   );
@@ -576,12 +576,12 @@ function CardShell({
   );
 }
 
-/** Logo de aerolínea (avs.io) desde ICAO/nombre, o null si no hay IATA. */
+/** Airline logo (avs.io) from ICAO/name, or null if there is no IATA. */
 function airlineLogoUrl(code: string | null, name: string): string | null {
   const iata = resolveIata((code ?? "").toUpperCase(), name);
   return iata ? `https://pics.avs.io/al_square/120/120/${iata}.png` : null;
 }
-/** Bandera del país (flagcdn) desde el ICAO del aeropuerto, o null. */
+/** Country flag (flagcdn) from the airport's ICAO, or null. */
 function flagUrl(icao: string): string | null {
   const code = airportRegion(icao).code;
   const iso = code === "USA" ? "us" : /^[A-Z]{2}$/.test(code) ? code.toLowerCase() : null;
@@ -589,9 +589,9 @@ function flagUrl(icao: string): string | null {
 }
 
 /**
- * (v6.1) Celda del treemap: CUADRADA (las 4 esquinas del dashboard las redondea
- * el contenedor). Logo/bandera GRANDE y CENTRADO, escalado al tamaño de la
- * celda (responsive), con el nombre debajo, también centrado.
+ * (v6.1) Treemap cell: SQUARE (the dashboard's 4 corners are rounded
+ * by the container). LARGE, CENTERED logo/flag, scaled to the size of the
+ * cell (responsive), with the name below, also centered.
  */
 type TreeItem = { name: string; code: string | null; ikey: string | null };
 
@@ -605,7 +605,7 @@ function TreeLabel(props: {
   const cx = x + width / 2;
   const cy = y + height / 2;
   const hasImg = !!img && width > 44 && height > 44;
-  // Imagen responsive: hasta ~52% del lado menor de la celda.
+  // Responsive image: up to ~52% of the cell's shorter side.
   const isz = hasImg ? Math.min(width, height) * 0.52 : 0;
   const fontSize = Math.max(10, Math.min(14, Math.min(width, height) * 0.13));
   const maxChars = Math.max(3, Math.floor((width - 10) / (fontSize * 0.6)));
@@ -618,7 +618,7 @@ function TreeLabel(props: {
       style={clickable ? { cursor: "pointer" } : undefined}
       className={clickable ? "transition-opacity hover:opacity-85" : undefined}
     >
-      {/* Cuadrada: el "gap" entre celdas lo da el stroke; sin rx. */}
+      {/* Square: the "gap" between cells is given by the stroke; no rx. */}
       <rect x={x} y={y} width={width} height={height} fill={c} stroke="#141416" strokeWidth={2.5} />
       {hasImg && (
         <image
@@ -668,7 +668,7 @@ function TreemapCard({
   icon: React.ReactNode;
   title: string;
   data: Array<{ name: string; size: number; code?: string | null; ikey?: string | null }>;
-  /** Si se pasa, cada celda es clicable y dispara esto con su item. */
+  /** If passed, each cell is clickable and fires this with its item. */
   onSelect?: (item: TreeItem) => void;
 }) {
   const total = data.reduce((s, d) => s + d.size, 0);
@@ -693,7 +693,7 @@ function TreemapCard({
 
 type RegionDatum = { label: string; count: number; airports: number; share: number; continent: string };
 
-/** (26/10) Etiqueta del radar: el país, clicable. */
+/** (26/10) Radar label: the country, clickable. */
 function RadarTick(props: {
   x?: number;
   y?: number;
@@ -740,10 +740,10 @@ function RadarCard({
   icon: React.ReactNode;
   title: string;
   data: RegionDatum[];
-  /** (26/10) Tocar un país (etiqueta o punto) abre su ficha. */
+  /** (26/10) Tapping a country (label or dot) opens its card. */
   onSelect: (label: string) => void;
 }) {
-  // El radar necesita 3 ejes; con 1 o 2 países, una lista con barras.
+  // The radar needs 3 axes; with 1 or 2 countries, a list with bars.
   const max = Math.max(1, ...data.map((d) => d.count));
   return (
     <CardShell icon={icon} title={title} empty={data.length === 0}>
@@ -839,7 +839,7 @@ function FleetRow({
         </div>
       </div>
       {ac.flights === 0 ? (
-        // (21/10) Avión que sólo existe en Fenix/PMDG TechLog (sin vuelos aquí).
+        // (21/10) Aircraft that only exists in Fenix/PMDG TechLog (no flights here).
         <span className="shrink-0 rounded-full bg-sf-raised px-2 py-0.5 text-[10px] font-medium text-sf-muted ring-1 ring-sf-border">
           {t("hangar.techlog_only")}
         </span>
@@ -857,7 +857,7 @@ function FleetRow({
   );
 }
 
-/** (19/10) Petición de abrir Mantenimiento; (01/11) con su sub-pestaña. */
+/** (19/10) Request to open Maintenance; (01/11) with its sub-tab. */
 type MaintTabRequest = { tab: "maintenance"; n: number; target?: HangarFocusTarget | null };
 
 const TABS = [
@@ -885,12 +885,12 @@ function AircraftDetail({
   useEffect(() => {
     if (tabRequest) setTab(tabRequest.tab);
   }, [tabRequest]);
-  // (v6.1 #26) Foto del avión (planespotters por matrícula) de fondo del banner.
+  // (v6.1 #26) Aircraft photo (planespotters by registration) as the banner background.
   const photo = useAircraftPhoto(ac.registration ?? null);
-  // (v6.1) Servicios REALES cobrados (maintenance_log, los mismos que
-  // Finanzas): Historial y Documentos. (20/10) Etapa 4: el mantenimiento
-  // inventado (deriveMaintenance) y los componentes del sistema viejo ya no
-  // se usan aquí: todo sale del Tech Log (Fenix/PMDG TechLog o el de SimFleet).
+  // (v6.1) REAL services charged (maintenance_log, the same ones as
+  // Finanzas): History and Documents. (20/10) Stage 4: the invented
+  // maintenance (deriveMaintenance) and the old system's components are no longer
+  // used here: everything comes from the Tech Log (Fenix/PMDG TechLog or SimFleet's).
   const tlEpoch = useTechLogStore((s) => s.epoch);
   const [realHistory, setRealHistory] = useState<MaintRecord[]>([]);
   useEffect(() => {
@@ -908,13 +908,13 @@ function AircraftDetail({
     };
   }, [ac.registration, tlEpoch]);
   const [reportOpen, setReportOpen] = useState(false);
-  // (19/10) Etapa 2: si este avión tiene Fenix/PMDG TechLog, TechLog manda
-  // (resumen, pestaña Mantenimiento y chip del banner salen de TechLog).
+  // (19/10) Stage 2: if this aircraft has Fenix/PMDG TechLog, TechLog rules
+  // (summary, Maintenance tab and banner chip come from TechLog).
   const tlManaged = useTechLogStore((s) => s.isManaged(ac.registration));
-  // (19/10) Etapa 3: el resto de aviones usa el Tech Log de SimFleet.
+  // (19/10) Stage 3: the rest of the aircraft use SimFleet's Tech Log.
   const techlog = useTechLogAircraft(ac.registration, tlManaged, ac.model);
   const tl = techlog.data;
-  // (20/10) Estado general = vida media de las piezas; color según despacho.
+  // (20/10) Overall state = average life of the parts; color according to dispatch.
   const health = tl ? tl.condition.avgRemainingPct : null;
   const healthBar = !tl
     ? "bg-slate-500"
@@ -924,8 +924,8 @@ function AircraftDetail({
         ? "bg-amber-400"
         : "bg-emerald-400";
   const model = ac.model ? cleanAtcType(ac.model) ?? ac.model : null;
-  // (v8.3 · 24/10) Ubicación con traslados: en curso → "En traslado a X ·
-  // llega en 4:32" (cuenta atrás); ya llegado → su destino.
+  // (v8.3 · 24/10) Location with transfers: in progress → "In transit to X ·
+  // arrives in 4:32" (countdown); already arrived → its destination.
   const [, setArrived] = useState(0);
   const ferryEnroute =
     !!ac.ferryToIcao && !!ac.ferryArrivesAt && Date.parse(ac.ferryArrivesAt) > Date.now();
@@ -952,8 +952,8 @@ function AircraftDetail({
             <ChevronDown className="h-3 w-3" />
           </button>
         </div>
-        {/* (v6.1 #26) Foto real del avión de fondo (si hay matrícula con
-            foto en planespotters); overlay oscuro para legibilidad. */}
+        {/* (v6.1 #26) Real aircraft photo as the background (if there is a registration with a
+            photo on planespotters); dark overlay for legibility. */}
         {photo && (
           <>
             <img
@@ -1004,7 +1004,7 @@ function AircraftDetail({
         </div>
       </div>
 
-      {/* (Rediseño F4) KPIs del avión bajo la foto + estado general. */}
+      {/* (Redesign F4) Aircraft KPIs under the photo + overall state. */}
       <div className="grid shrink-0 grid-cols-2 gap-px border-b border-sf-border/70 bg-sf-border/50 sm:grid-cols-4">
         <AcKpi label={t("hangar.kpi.flights")} value={ac.flights.toLocaleString("en-US")} />
         <AcKpi label={t("hangar.kpi.miles")} value={u.fmt.distance(ac.totalNm)} />
@@ -1075,8 +1075,8 @@ function AircraftDetail({
         {tab === "performance" && <PerformanceTab ac={ac} tl={tl} />}
         {tab === "maintenance" &&
           (tl ? (
-            // (01/11) Etapa 5a: sub-pestañas como el riel de TechLog;
-            // (02/11) 5b: también con el Tech Log propio.
+            // (01/11) Stage 5a: sub-tabs like TechLog's rail;
+            // (02/11) 5b: also with the own Tech Log.
             <TechLogTabs
               data={tl}
               onReload={() => void techlog.reload()}
@@ -1099,7 +1099,7 @@ function AircraftDetail({
   );
 }
 
-// ── (v6.1 #31 #32) Pestañas: Performance / Maintenance / Flights / Documents ─
+// ── (v6.1 #31 #32) Tabs: Performance / Maintenance / Flights / Documents ─
 
 function hours(s: number): string {
   return `${Math.round(s / 3600).toLocaleString("en-US")} h`;
@@ -1107,7 +1107,7 @@ function hours(s: number): string {
 function money(n: number): string {
   return `$${Math.round(n).toLocaleString("en-US")}`;
 }
-/** (Rediseño F4) Celda de la fila de KPIs bajo la foto del avión. */
+/** (Redesign F4) Cell of the KPI row under the aircraft photo. */
 function AcKpi({ label, value }: { label: string; value: string }) {
   return (
     <div className="bg-sf-surface px-4 py-1.5">
@@ -1150,7 +1150,7 @@ function PerformanceTab({ ac, tl }: { ac: HangarAircraft; tl: TechLogAircraft | 
   );
 }
 
-/** (20/10) Mientras llega (o si falla) el Tech Log del avión: sin datos inventados. */
+/** (20/10) While the aircraft's Tech Log arrives (or if it fails): no invented data. */
 function TechLogPending({ loading }: { loading: boolean }) {
   return (
     <div className="flex min-h-[8rem] items-center justify-center gap-2 rounded-xl border border-sf-border bg-sf-bg/40 p-4 text-xs text-sf-muted">
@@ -1250,7 +1250,7 @@ function FlightDetail({ flight, engineHealth }: { flight: FlightLogEntry; engine
   }));
   return (
     <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-2">
-      {/* Métricas + gráfico EGT */}
+      {/* Metrics + EGT chart */}
       <div>
         <div className="grid grid-cols-3 gap-2">
           <StatTile label={t("hangar.fd.cruise_alt")} value={u.fmt.altitude(tel.cruiseAltFt)} />
@@ -1288,7 +1288,7 @@ function FlightDetail({ flight, engineHealth }: { flight: FlightLogEntry; engine
         </div>
       </div>
 
-      {/* Dibujo de los motores con zonas de calor */}
+      {/* Drawing of the engines with heat zones */}
       <div>
         <h4 className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-sf-text/90">
           <Flame className="h-3.5 w-3.5 text-orange-400" />
@@ -1302,11 +1302,11 @@ function FlightDetail({ flight, engineHealth }: { flight: FlightLogEntry; engine
 }
 
 /**
- * (v6.1) Turbofan de alto bypass en CUTAWAY, ligeramente inclinado (cielo→
- * tierra) bajo el ala SEMITRANSPARENTE. Se ven los componentes (fan, compresor,
- * cámara de combustión, turbina, tobera) y la ZONA CALIENTE (cámara+turbina)
- * marcada en rojo/naranja. El tamaño del fan y el nombre del motor cambian con
- * el tipo de avión. Para turbohélices dibuja la hélice.
+ * (v6.1) High-bypass turbofan in CUTAWAY, slightly tilted (sky→
+ * ground) under the SEMI-TRANSPARENT wing. The components (fan, compressor,
+ * combustion chamber, turbine, nozzle) are visible and the HOT ZONE (chamber+turbine)
+ * is marked in red/orange. The fan size and the engine name change with
+ * the aircraft type. For turboprops it draws the propeller.
  */
 function EngineDiagram({ tel }: { tel: FlightTelemetry }) {
   const heat = tel.heat / 100;
@@ -1335,13 +1335,13 @@ function EngineDiagram({ tel }: { tel: FlightTelemetry }) {
         </radialGradient>
       </defs>
 
-      {/* Ala semitransparente (en ángulo) + pilón */}
+      {/* Semi-transparent wing (angled) + pylon */}
       <path d="M24 34 L356 16 L362 50 L40 80 Z" fill="#a1a1a6" fillOpacity="0.16" stroke="#a1a1a6" strokeOpacity="0.45" strokeWidth="1" />
       <path d={`M150 66 L182 66 L176 ${cy - fanR * 0.95} L156 ${cy - fanR * 0.95} Z`} fill="#7a7a80" stroke="#3a3a3c" strokeWidth="1" />
 
       {turboprop ? (
         <g>
-          {/* Hélice */}
+          {/* Propeller */}
           <g stroke="#2c2c2e" strokeWidth="1.5" fill="#3a3a3c">
             {Array.from({ length: 5 }, (_, i) => {
               const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
@@ -1349,13 +1349,13 @@ function EngineDiagram({ tel }: { tel: FlightTelemetry }) {
             })}
           </g>
           <circle cx="70" cy={cy} r="10" fill="url(#engMetal)" stroke="#2c2c2e" strokeWidth="1.5" />
-          {/* Góndola del turbohélice */}
+          {/* Turboprop nacelle */}
           <path d={`M86 ${cy - 22} L300 ${cy - 16} Q316 ${cy - 14} 316 ${cy} Q316 ${cy + 14} 300 ${cy + 16} L86 ${cy + 22} Z`} fill="url(#engMetal)" stroke="#2c2c2e" strokeWidth="1.5" />
           <rect x="250" y={cy - 9} width="56" height="18" rx="9" fill="url(#engHot)" />
         </g>
       ) : (
         <g>
-          {/* Góndola translúcida (vemos el interior) */}
+          {/* Translucent nacelle (we see the inside) */}
           <path
             d={`M60 ${cy - fanR * 1.12}
                 Q56 ${cy} 60 ${cy + fanR * 1.12}
@@ -1376,7 +1376,7 @@ function EngineDiagram({ tel }: { tel: FlightTelemetry }) {
             return <line key={i} x1="66" y1={yy} x2="78" y2={yy - 3} stroke="#c4c4c8" strokeWidth="1" opacity="0.8" />;
           })}
 
-          {/* Núcleo: cárter + ejes */}
+          {/* Core: casing + shafts */}
           <path d={`M100 ${cy - coreR} L255 ${cy - coreR * 0.78} L288 ${cy - coreR * 0.5} L288 ${cy + coreR * 0.5} L255 ${cy + coreR * 0.78} L100 ${cy + coreR} Z`} fill="url(#engCore)" stroke="#2c2c2e" strokeWidth="1" />
           {/* Compresor (etapas decrecientes) */}
           {Array.from({ length: 7 }, (_, i) => {
@@ -1384,7 +1384,7 @@ function EngineDiagram({ tel }: { tel: FlightTelemetry }) {
             const h = coreR * (0.95 - i * 0.07);
             return <line key={i} x1={x} y1={cy - h} x2={x} y2={cy + h} stroke="#e0e0e4" strokeWidth="1.6" opacity="0.85" />;
           })}
-          {/* Cámara de combustión (caliente) */}
+          {/* Combustion chamber (hot) */}
           <rect x="186" y={cy - coreR * 0.82} width="26" height={coreR * 1.64} rx="5" fill="url(#engHot)" stroke={hotColor} strokeWidth="1" />
           {/* Turbina (etapas calientes) */}
           {Array.from({ length: 4 }, (_, i) => {
@@ -1392,7 +1392,7 @@ function EngineDiagram({ tel }: { tel: FlightTelemetry }) {
             const h = coreR * (0.6 + i * 0.06);
             return <line key={i} x1={x} y1={cy - h} x2={x} y2={cy + h} stroke={hotColor} strokeWidth="2.4" opacity="0.95" />;
           })}
-          {/* Glow de la zona caliente */}
+          {/* Glow of the hot zone */}
           <ellipse cx="206" cy={cy} rx="58" ry={coreR * 1.5} fill="url(#engHot)" opacity="0.55" />
           {/* Cono de salida + tobera */}
           <path d={`M288 ${cy - coreR * 0.5} L320 ${cy} L288 ${cy + coreR * 0.5} Z`} fill="url(#engCore)" stroke="#2c2c2e" strokeWidth="1" />
@@ -1415,7 +1415,7 @@ function EngineDiagram({ tel }: { tel: FlightTelemetry }) {
   );
 }
 
-/** Talleres de mantenimiento (para dar nombre/identidad a los servicios). */
+/** Maintenance shops (to give the services a name/identity). */
 const MAINT_SHOPS = [
   { code: "CAC", name: "Continental AeroCare", color: "#ef4444" },
   { code: "JTS", name: "Jet Technic Services", color: "#0ea5e9" },
@@ -1423,7 +1423,7 @@ const MAINT_SHOPS = [
   { code: "GLT", name: "Global Line Technics", color: "#a855f7" },
   { code: "SKM", name: "SkyMech Industries", color: "#f59e0b" },
 ];
-/** Taller estable a partir de una semilla (mismo servicio → mismo taller). */
+/** Stable shop from a seed (same service → same shop). */
 function maintShopFor(seed: string) {
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
@@ -1436,10 +1436,10 @@ function HistoryTab({ realHistory }: { realHistory: MaintRecord[] }) {
   }
   return (
     <div className="space-y-2">
-      {/* (v6.1) Servicios REALES — mismo estilo de taller que los reportes
-          (sin "done in finance"); el taller se asigna de forma estable. */}
+      {/* (v6.1) REAL services — same shop style as the reports
+          (without "done in finance"); the shop is assigned stably. */}
       {realHistory.map((r, i) => {
-        // (8.4.x) Reembolso: lo cobró GSX en la misma escala (no es un taller).
+        // (8.4.x) Refund: GSX charged it on the same scale (it is not a shop).
         if (isRefundComponent(r.component)) {
           return (
             <div key={`real-${i}`} className="flex items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3">
@@ -1484,17 +1484,17 @@ function HistoryTab({ realHistory }: { realHistory: MaintRecord[] }) {
   );
 }
 
-/** Un cierre diario = todos los servicios reales de un mismo día. */
+/** A daily close = all the real services of a single day. */
 interface DailyClose {
   day: string; // YYYY-MM-DD
   records: MaintRecord[];
   total: number;
 }
 
-/** Construye un reporte (estilo Continental AeroCare) a partir de TODOS los
- *  servicios reales de un día — si hubo más de uno, salen como líneas/piezas. */
+/** Builds a report (Continental AeroCare style) from ALL the
+ *  real services of a day — if there was more than one, they come out as lines/parts. */
 function buildDailyReport(d: DailyClose, tl: TechLogAircraft | null): MaintenanceReport {
-  // (20/10) Horas, ciclos y próximo check reales del Tech Log.
+  // (20/10) Real hours, cycles and next check from the Tech Log.
   const nextCheckH = tl?.checks
     .map((c) => c.hoursLeft)
     .filter((h): h is number => h != null && h > 0)
@@ -1528,7 +1528,7 @@ function buildDailyReport(d: DailyClose, tl: TechLogAircraft | null): Maintenanc
 
 function DocumentsTab({ ac, tl, realHistory }: { ac: HangarAircraft; tl: TechLogAircraft | null; realHistory: MaintRecord[] }) {
   const [report, setReport] = useState<MaintenanceReport | null>(null);
-  // (v6.1) Agrupa los servicios reales por DÍA → un solo reporte/PDF por día.
+  // (v6.1) Groups the real services by DAY → a single report/PDF per day.
   const dailyCloses = useMemo<DailyClose[]>(() => {
     const byDay = new Map<string, MaintRecord[]>();
     for (const r of realHistory) {
@@ -1544,7 +1544,7 @@ function DocumentsTab({ ac, tl, realHistory }: { ac: HangarAircraft; tl: TechLog
   return (
     <div>
       <p className="mb-3 text-[11px] text-sf-muted">{t("hangar.docs.hint")}</p>
-      {/* (v6.1) Cierre DIARIO: un PDF por día con todos los servicios hechos. */}
+      {/* (v6.1) DAILY close: one PDF per day with all the services done. */}
       {dailyCloses.length > 0 && (
         <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {dailyCloses.map((d) => (
@@ -1584,7 +1584,7 @@ function DocumentsTab({ ac, tl, realHistory }: { ac: HangarAircraft; tl: TechLog
   );
 }
 
-/** Reporte de mantenimiento imprimible (→ PDF con el diálogo del sistema). */
+/** Printable maintenance report (→ PDF with the system dialog). */
 function ReportModal({ ac, report, hoursTotal, onClose }: {
   ac: HangarAircraft; report: MaintenanceReport; hoursTotal: number; onClose: () => void;
 }) {
@@ -1628,7 +1628,7 @@ function ReportModal({ ac, report, hoursTotal, onClose }: {
           </div>
         </div>
 
-        {/* Datos del avión */}
+        {/* Aircraft data */}
         <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-1 text-sm sm:grid-cols-4">
           <Field2 k={t("hangar.docs.reg")} v={ac.registration ?? "—"} />
           <Field2 k={t("hangar.docs.model")} v={model} />
@@ -1715,10 +1715,10 @@ function Row({ k, v }: { k: string; v: string }) {
   );
 }
 
-// ── (v6.1) Reporte completo del avión (PDF imprimible) + mapa 2D de rutas ─────
+// ── (v6.1) Full aircraft report (printable PDF) + 2D route map ─────
 
-/** Mapa 2D (equirectangular) con las rutas de la matrícula. Ajusta el encuadre
- *  al bounding-box de los vuelos. Para imprimir en el reporte. */
+/** 2D map (equirectangular) with the registration's routes. It fits the framing
+ *  to the bounding box of the flights. To print in the report. */
 function FlightMapSvg({ flights }: { flights: FlightLogEntry[] }) {
   const pts = flights.flatMap((f) => {
     const a: Array<[number, number]> = [];
@@ -1748,8 +1748,8 @@ function FlightMapSvg({ flights }: { flights: FlightLogEntry[] }) {
       airports.set(f.destinationIcao, [f.destinationLat, f.destinationLon]);
   }
 
-  // (v6.1) Continentes de fondo (ne_110m_land) proyectados en equirectangular y
-  // recortados al encuadre. Da un mapa real detrás de las rutas (app + PDF).
+  // (v6.1) Background continents (ne_110m_land) projected equirectangularly and
+  // clipped to the framing. It gives a real map behind the routes (app + PDF).
   const landPaths: string[] = [];
   for (const ft of (worldLand as { features: Array<{ geometry: { type: string; coordinates: number[][][] | number[][][][] } }> }).features) {
     const g = ft.geometry;
@@ -2094,7 +2094,7 @@ function Legend({ color, label, n }: { color: string; label: string; n: number }
   );
 }
 
-/** Best Landings que caben en una fila. */
+/** Best Landings that fit in one row. */
 const LANDINGS_ROW = 6;
 
 function BestLandings({
@@ -2108,7 +2108,7 @@ function BestLandings({
 }) {
   const hasClips = recorded.length > 0;
   const total = hasClips ? recorded.length : synthetic.length;
-  // (03/11) Limpieza de vistas: una fila; el resto, en un modal.
+  // (03/11) View cleanup: one row; the rest, in a modal.
   const [all, setAll] = useState(false);
 
   return (
@@ -2176,14 +2176,14 @@ function BestLandings({
   );
 }
 
-/** Tarjeta de un clip REAL grabado (play / favorito / borrar). */
+/** Card of a REAL recorded clip (play / favorite / delete). */
 function ClipCard({ clip, onReload }: { clip: LandingClip; onReload: () => void }) {
   const u = useUnits();
   const push = useToastStore((s) => s.push);
   const grade = clip.grade ?? "";
   const color = GRADE_COLOR[grade] ?? "#38bdf8";
 
-  // (16/11) Se ve dentro de SimFleet; el reproductor ofrece abrirlo en el de Windows.
+  // (16/11) It plays inside SimFleet; the player offers to open it in Windows'.
   const [playing, setPlaying] = useState(false);
   const play = () => setPlaying(true);
   const toggleFav = async () => {
@@ -2233,8 +2233,8 @@ function ClipCard({ clip, onReload }: { clip: LandingClip; onReload: () => void 
         onClick={play}
         className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-gradient-to-br from-sf-raised via-sf-surface to-sf-bg"
       >
-        {/* (16/11) Miniatura: la imagen que da Windows (el <video> no pintaba
-            ningún fotograma). Mientras llega, o sin ella, el ICAO. */}
+        {/* (16/11) Thumbnail: the image Windows provides (the <video> painted
+            no frame). While it arrives, or without it, the ICAO. */}
         {thumb ? (
           <img src={thumb} alt="" className="absolute inset-0 h-full w-full object-cover" />
         ) : (
@@ -2357,7 +2357,7 @@ function fmtDate(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "—";
-  // (16/11) En el idioma de la app, no en el de Windows («16 nov 2026», no «Nov 16, 2026»).
+  // (16/11) In the app's language, not Windows' («16 Nov 2026», not «Nov 16, 2026»).
   return d.toLocaleDateString(intlLocale(), {
     year: "numeric",
     month: "short",

@@ -3,18 +3,18 @@ import type { SimBriefFlight } from "../lib/types";
 import { api } from "../lib/tauri";
 
 /**
- * Estado SimBrief: pilotId configurado + historial de vuelos
- * persistido en SQLite + flags de carga.
+ * SimBrief state: configured pilotId + flight history
+ * persisted in SQLite + loading flags.
  *
- * El bootstrap se llama una vez al montar `App`. Si hay pilotId
- * configurado, también dispara un refresh en background para que
- * el último OFP esté disponible al instante.
+ * The bootstrap is called once on mounting `App`. If a pilotId
+ * is configured, it also fires a background refresh so that
+ * the latest OFP is available instantly.
  */
 interface SimBriefState {
   pilotId: string | null;
   flights: SimBriefFlight[];
-  /** (19/10) Todos los OFP de la cuenta compartida — SOLO para el plan del
-   *  rival en Crew VS. El resto de la app usa `flights` (sólo los míos). */
+  /** (19/10) All the OFPs of the shared account — ONLY for the
+   *  rival's plan in Crew VS. The rest of the app uses `flights` (only mine). */
   allFlights: SimBriefFlight[];
   refreshing: boolean;
   lastError: string | null;
@@ -24,7 +24,7 @@ interface SimBriefState {
   refresh: () => Promise<void>;
   reload: () => Promise<void>;
   remove: (ofpId: string) => Promise<void>;
-  /** (19/10) "No es mío": lo excluye para siempre y recarga la lista. */
+  /** (19/10) "Not mine": excludes it forever and reloads the list. */
   excludeOfp: (ofpId: string) => Promise<void>;
 }
 
@@ -44,7 +44,7 @@ export const useSimBriefStore = create<SimBriefState>((set, get) => ({
       ]);
       set({ pilotId, flights, allFlights });
       if (pilotId) {
-        // Background — no bloquea bootstrap si la API está caída.
+        // Background — doesn't block bootstrap if the API is down.
         get().refresh().catch((e) => console.warn("simbrief refresh bg:", e));
       }
     } catch (e) {

@@ -1,14 +1,14 @@
 /**
- * (19/10) Logo de SimFleet — monograma "S": la S dibujada como una ruta de
- * vuelo en el teal de la interfaz, con su origen y el avión al final.
- * Mismo dibujo que el icono de la app (`src-tauri/icons/source-icon.svg`).
+ * (19/10) SimFleet logo — "S" monogram: the S drawn as a flight
+ * route in the interface's teal, with its origin and the aircraft at the end.
+ * Same drawing as the app icon (`src-tauri/icons/source-icon.svg`).
  */
 export function BrandMark({
   className,
   title,
 }: {
   className?: string;
-  /** Texto accesible; sin él el logo es decorativo. */
+  /** Accessible text; without it the logo is decorative. */
   title?: string;
 }) {
   return (

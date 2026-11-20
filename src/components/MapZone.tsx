@@ -16,13 +16,13 @@ interface Box {
   y1: number;
 }
 
-/** Menos que esto es un clic, no un rectángulo. */
+/** Less than this is a click, not a rectangle. */
 const MIN_BOX_PX = 8;
 
 /**
- * (06/11) Dibuja un rectángulo sobre el mapa. Se pregunta al mapa por lo que ha
- * pintado dentro: en pantalla el antimeridiano no existe, y los escenarios del
- * simulador están en otra capa, así que nunca entran.
+ * (06/11) Draws a rectangle on the map. The map is asked for what it has
+ * drawn inside: on screen the antimeridian does not exist, and the simulator's
+ * sceneries are on another layer, so they never get in.
  */
 export function MapZoneOverlay({
   map,
@@ -88,7 +88,7 @@ export function MapZoneOverlay({
   );
 }
 
-/** (06/11) Lo que hay dentro de la zona, antes de tocar nada. */
+/** (06/11) What is inside the zone, before touching anything. */
 export function MapZoneModal({ packages, onClose }: { packages: CommunityPackage[]; onClose: () => void }) {
   const keep = useDispatchStore((s) => s.keep);
   const [busy, setBusy] = useState(false);

@@ -6,14 +6,14 @@ export type GsxStatus = "none" | "ok" | "orphan" | "duplicate" | "other_scenery"
 export interface GsxStatusInfo {
   status: GsxStatus;
   profiles: GsxLocalProfile[];
-  /** Con `other_scenery`, el desarrollador que nombra el perfil. */
+  /** With `other_scenery`, the developer the profile names. */
   otherDev?: string;
 }
 
 /**
- * (05/11) Estado del perfil GSX de un aeropuerto. «De otro escenario» solo sale
- * si el nombre del perfil cita a otro desarrollador del catálogo: un nombre sin
- * pista, como `cyeg-ee7mjp.ini`, no dice nada y cuenta como correcto.
+ * (05/11) State of an airport's GSX profile. «From another scenery» only shows
+ * if the profile name cites another developer from the catalog: a name with no
+ * hint, like `cyeg-ee7mjp.ini`, says nothing and counts as correct.
  */
 export function gsxStatusFor(
   icao: string,

@@ -1,14 +1,14 @@
-//! (8.4.0) Recorte del clip de aterrizaje a [toque − 30 s, toque + 10 s].
+//! (8.4.0) Landing clip trimming to [touch − 30 s, touch + 10 s].
 //!
-//! La captura graba en disco toda la aproximación (desde que se arma) y al
-//! guardar nos quedamos sólo con ese tramo. Copiar las muestras tal cual no
-//! sirve: el encoder H.264 por hardware de Windows emite UN solo keyframe al
-//! principio (medido en un clip real: 1 IDR y 9 421 frames P en 314 s), así
-//! que el vídeo sólo se puede decodificar desde el segundo 0. Por eso el
-//! tramo se recodifica con el `MediaTranscoder` de Windows (el mismo stack
-//! que graba, por hardware y al mismo bitrate): corta al fotograma exacto y
-//! tarda ~10 s para una aproximación de 5 min (decodifica desde el inicio a
-//! ~30× tiempo real y codifica sólo los 40 s del clip).
+//! The capture records the whole approach to disk (from when it is armed) and on
+//! saving we keep only that stretch. Copying the samples as is doesn't
+//! work: Windows' hardware H.264 encoder emits ONE single keyframe at the
+//! start (measured in a real clip: 1 IDR and 9,421 P frames in 314 s), so
+//! the video can only be decoded from second 0. That is why the
+//! stretch is re-encoded with Windows' `MediaTranscoder` (the same stack
+//! that records, by hardware and at the same bitrate): it cuts at the exact frame and
+//! takes ~10 s for a 5 min approach (decodes from the start at
+//! ~30× real time and encodes only the clip's 40 s).
 #![cfg(windows)]
 
 use std::path::Path;
@@ -20,21 +20,21 @@ use windows::Media::MediaProperties::{MediaEncodingProfile, VideoEncodingQuality
 use windows::Media::Transcoding::MediaTranscoder;
 use windows::Storage::StorageFile;
 
-/// Unidades de `TimeSpan` (100 ns) por segundo.
+/// `TimeSpan` units (100 ns) per second.
 const TICKS: f64 = 10_000_000.0;
-/// Por debajo de esto no merece la pena recortar (ni recodificar).
+/// Below this it isn't worth trimming (or re-encoding).
 const SLACK_S: f64 = 0.5;
 
-/// Qué hay que cortar de una grabación de `total_s` para quedarse con
-/// [`from_s`, `to_s`]: `(inicio, fin)` en segundos, `None` en cada extremo
-/// que no hace falta tocar. `None` del todo = la grabación ya es el tramo.
+/// What has to be cut from a `total_s` recording to keep
+/// [`from_s`, `to_s`]: `(start, end)` in seconds, `None` at each end
+/// that doesn't need touching. `None` overall = the recording already is the stretch.
 fn cut(from_s: f64, to_s: f64, total_s: f64) -> Option<(Option<f64>, Option<f64>)> {
     let start = (from_s > SLACK_S && from_s < total_s).then_some(from_s);
     let stop = (to_s < total_s - SLACK_S && to_s > from_s.max(0.0)).then_some(to_s);
     (start.is_some() || stop.is_some()).then_some((start, stop))
 }
 
-/// `StorageFile` de una ruta local (WinRT no acepta el prefijo `\\?\`).
+/// `StorageFile` of a local path (WinRT doesn't accept the `\\?\` prefix).
 pub(crate) fn storage_file(path: &Path) -> anyhow::Result<StorageFile> {
     let abs = std::fs::canonicalize(path).with_context(|| format!("{}", path.display()))?;
     let s = abs.to_string_lossy();
@@ -47,14 +47,14 @@ pub(crate) fn storage_file(path: &Path) -> anyhow::Result<StorageFile> {
         .map_err(|e| anyhow!("{}: {e}", path.display()))
 }
 
-/// Duración del vídeo según Windows (propiedades del archivo).
+/// Video duration according to Windows (file properties).
 fn duration_s(file: &StorageFile) -> anyhow::Result<f64> {
     let props = file.Properties()?.GetVideoPropertiesAsync()?.get()?;
     Ok(props.Duration()?.Duration as f64 / TICKS)
 }
 
-/// Perfil de salida = el de la grabación (H.264 + AAC, mismas dimensiones,
-/// fps y bitrate), para que el clip recortado se vea igual que el original.
+/// Output profile = the recording's (H.264 + AAC, same dimensions,
+/// fps and bitrate), so the trimmed clip looks the same as the original.
 fn profile_like(src: &StorageFile) -> anyhow::Result<MediaEncodingProfile> {
     let source = MediaEncodingProfile::CreateFromFileAsync(src)?.get()?;
     let profile = MediaEncodingProfile::CreateMp4(VideoEncodingQuality::HD1080p)?;
@@ -73,15 +73,15 @@ fn profile_like(src: &StorageFile) -> anyhow::Result<MediaEncodingProfile> {
                 a.SetBitrate(sa.Bitrate()?)?;
             }
         }
-        // Grabación sin audio (dispositivo no compatible): clip sin audio.
+        // Recording without audio (incompatible device): clip without audio.
         Err(_) => profile.SetAudio(None)?,
     }
     Ok(profile)
 }
 
-/// Escribe en `dst` el tramo [`from_s`, `to_s`] (segundos desde el inicio de
-/// `src`). Devuelve la duración del clip, o `None` si la grabación ya era el
-/// tramo pedido (no se escribe nada: basta con mover `src`). Bloqueante.
+/// Writes to `dst` the stretch [`from_s`, `to_s`] (seconds from the start of
+/// `src`). Returns the clip's duration, or `None` if the recording already was
+/// the requested stretch (nothing is written: moving `src` is enough). Blocking.
 pub fn trim(src: &Path, dst: &Path, from_s: f64, to_s: f64) -> anyhow::Result<Option<f64>> {
     let source = storage_file(src)?;
     let total = duration_s(&source).context("duración de la grabación")?;
@@ -94,7 +94,7 @@ pub fn trim(src: &Path, dst: &Path, from_s: f64, to_s: f64) -> anyhow::Result<Op
     let target = storage_file(dst)?;
     let tr = MediaTranscoder::new()?;
     tr.SetHardwareAccelerationEnabled(true)?;
-    // Ojo: `TrimStopTime` es la POSICIÓN final (no "cuánto quitar del final").
+    // Careful: `TrimStopTime` is the END POSITION (not "how much to remove from the end").
     if let Some(s) = start {
         tr.SetTrimStartTime(TimeSpan { Duration: (s * TICKS) as i64 })?;
     }
@@ -117,19 +117,19 @@ mod tests {
 
     #[test]
     fn cut_only_what_is_outside_the_window() {
-        // Aproximación de 5 min: toque a los 302 s → [272, 312] de 314.
+        // 5 min approach: touch at 302 s → [272, 312] of 314.
         assert_eq!(cut(272.0, 312.0, 314.0), Some((Some(272.0), Some(312.0))));
-        // Armado tarde (toque a los 20 s): no hay 30 s previos → sólo el final.
+        // Armed late (touch at 20 s): there are no 30 s before → only the end.
         assert_eq!(cut(-10.0, 30.0, 33.0), Some((None, Some(30.0))));
-        // El final ya está dentro del margen: sólo el inicio.
+        // The end is already within the margin: only the start.
         assert_eq!(cut(100.0, 140.0, 140.2), Some((Some(100.0), None)));
-        // La grabación ya es el tramo: nada que hacer.
+        // The recording already is the stretch: nothing to do.
         assert_eq!(cut(0.2, 40.0, 40.1), None);
-        // Ventana fuera de la grabación (reloj raro): nada que cortar.
+        // Window outside the recording (odd clock): nothing to cut.
         assert_eq!(cut(500.0, 540.0, 300.0), None);
     }
 
-    /// Recorte manual de un clip real (sólo lo LEE; escribe en `CLIP_OUT`):
+    /// Manual trim of a real clip (it only READS it; writes to `CLIP_OUT`):
     /// `CLIP=<mp4> CLIP_OUT=<mp4> CLIP_FROM=272 CLIP_TO=312 cargo test --lib
     /// clip_trim_probe -- --ignored --nocapture`.
     #[test]

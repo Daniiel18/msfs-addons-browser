@@ -1,91 +1,91 @@
-//! GSX INI parser — lee los nombres y coordenadas de los parkings
-//! desde los archivos de customization de GSX que viven en el disco.
+//! GSX INI parser — reads the names and coordinates of the parkings
+//! from the GSX customization files that live on disk.
 //!
-//! ## Por qué este approach
+//! ## Why this approach
 //!
-//! Después de 6 hotfixes peleando con SimConnect Facility Data + GSX
-//! Client Data Areas (la DLL de MSFS 2020 rechaza fields claves +
-//! los CDA names públicos no son los reales), confirmamos
-//! empíricamente que el camino estable es leer los INIs en disco
-//! que GSX escribe por aeropuerto en:
+//! After 6 hotfixes fighting SimConnect Facility Data + GSX
+//! Client Data Areas (the MSFS 2020 DLL rejects key fields +
+//! the public CDA names are not the real ones), we confirmed
+//! empirically that the stable path is reading the INIs on disk
+//! that GSX writes per airport in:
 //!
 //!   `%APPDATA%\Virtuali\GSX\MSFS\<icao>-<scenery>-...-GSXVDGS.ini`
 //!
-//! ## Schema descubierto por survey empírico
+//! ## Schema discovered by empirical survey
 //!
-//! Cada section `[<header>]` define un parking. Headers vistos en
-//! INIs reales del usuario (sample 8 aeropuertos: KATL, EDDF, EDDM,
+//! Each `[<header>]` section defines a parking. Headers seen in
+//! the user's real INIs (sample of 8 airports: KATL, EDDF, EDDM,
 //! CYUL, EGLL, EHAM, CYYZ, FMMI):
 //!
 //!   - `[gate <letter> <num>[suffix]]`  → "A10", "D1A"
-//!   - `[gate <num>]`         (sin letra) → "Gate 12"
-//!   - `[gate <letter> <num>_mars_]` → "<letter><num>" (sufijo MARS interno
-//!                                     de GSX — Multiple Aircraft Ramp
-//!                                     System; ignoramos el `_mars_`)
+//!   - `[gate <num>]`         (no letter) → "Gate 12"
+//!   - `[gate <letter> <num>_mars_]` → "<letter><num>" (GSX's internal MARS
+//!                                     suffix — Multiple Aircraft Ramp
+//!                                     System; we ignore the `_mars_`)
 //!   - `[gate <num>_mars_]`   → "Gate <num>"
-//!   - `[gate]` / `[gate ]`   → descartado (placeholder vacío)
+//!   - `[gate]` / `[gate ]`   → discarded (empty placeholder)
 //!   - `[<cardinal> parking <num>]`  → "NE Parking 7"
 //!   - `[parking <num>]`      → "Parking 12"
-//!   - `[parking]` / `[parking ]` → descartado
+//!   - `[parking]` / `[parking ]` → discarded
 //!   - `[ramp <num>]`         → "Ramp 5"
 //!   - `[stand <num>]`        → "Stand 3"
 //!   - `[cargo <num>]`        → "Cargo 1"
 //!   - `[dock <num>]`         → "Dock 2"
 //!   - `[mil <num>]`          → "Military 4"
 //!   - `[pad <num>]`          → "Pad 1"        (helipads)
-//!   - `[pad]` / `[pad ]`     → descartado
-//!   - `[none <num>]`         → descartado (placeholder GSX)
-//!   - `[general]`            → descartado (header del archivo)
+//!   - `[pad]` / `[pad ]`     → discarded
+//!   - `[none <num>]`         → discarded (GSX placeholder)
+//!   - `[general]`            → discarded (file header)
 //!
-//! ## Fields de posición — priority chain
+//! ## Position fields — priority chain
 //!
-//! Cada section puede tener varios fields con coordenadas. Survey
-//! mostró que en TODOS los INIs el más confiable + más común es
-//! `parkingsystem_stopposition` (la coord exacta donde el Safedock
-//! detiene al avión — es la posición real del avión cuando está
-//! parado en el gate). Fallback chain en orden decreciente de
-//! precisión:
+//! Each section can have several fields with coordinates. The survey
+//! showed that in ALL the INIs the most reliable + most common is
+//! `parkingsystem_stopposition` (the exact coord where the Safedock
+//! stops the aircraft — it is the aircraft's real position when
+//! parked at the gate). Fallback chain in decreasing order of
+//! precision:
 //!
-//!   1. `parkingsystem_stopposition` — coord exacta de parking
-//!   2. `this_parking_pos`           — centro del parking
-//!   3. `parkingsystem_objectposition` — donde está el Safedock visual
-//!   4. `pushback_pos`               — donde se ubica el truck (offset ~10m)
+//!   1. `parkingsystem_stopposition` — exact parking coord
+//!   2. `this_parking_pos`           — parking center
+//!   3. `parkingsystem_objectposition` — where the visual Safedock is
+//!   4. `pushback_pos`               — where the truck sits (offset ~10m)
 //!
-//! Si la section no tiene ninguno de estos, la descartamos.
+//! If the section has none of these, we discard it.
 //!
-//! ## No depende de
+//! ## Does not depend on
 //!
-//!   · SimConnect Facility Data API (buggy en MSFS 2020 DLL)
-//!   · GSX Client Data Areas (nombres no públicos)
-//!   · WASM modules / GSX SDK private
-//!   · MSFS estar corriendo
+//!   · SimConnect Facility Data API (buggy in the MSFS 2020 DLL)
+//!   · GSX Client Data Areas (non-public names)
+//!   · WASM modules / private GSX SDK
+//!   · MSFS running
 //!
-//! Solo lectura de archivos local + math. Cero fragilidad.
+//! Only local file reading + math. Zero fragility.
 
 use std::path::{Path, PathBuf};
 
-/// Un parking listado en el INI de un aeropuerto.
+/// A parking listed in an airport's INI.
 #[derive(Debug, Clone)]
 pub struct GsxParking {
     /// Nombre legible — "A10", "D1A", "NE Parking 7", "Ramp 5".
     pub name: String,
     pub lat: f64,
     pub lon: f64,
-    /// Qué field del INI nos dio la coord, para diagnóstico.
+    /// Which INI field gave us the coord, for diagnostics.
     pub source_field: &'static str,
-    /// (19/10) Tipo de posición según el header del INI ("gate",
+    /// (19/10) Position type according to the INI header ("gate",
     /// "parking", "ramp", "cargo", "military", "pad", "other"). "pad"
-    /// cubre helipuertos y pads de deshielo (GSX los nombra igual). El
-    /// Scenery map lo usa para colorear los pines.
+    /// covers helipads and de-icing pads (GSX names them the same). The
+    /// Scenery map uses it to color the pins.
     pub kind: &'static str,
-    /// (26/10) Códigos de `airlinecodes` tal cual (ICAO "DAL", IATA "WS" y
-    /// también agentes de handling como "SWISSPORT"); el frontend decide
-    /// cuáles son aerolíneas. Vacío = el gate sirve a cualquiera.
+    /// (26/10) `airlinecodes` codes as they are (ICAO "DAL", IATA "WS" and
+    /// also handling agents like "SWISSPORT"); the frontend decides
+    /// which ones are airlines. Empty = the gate serves anyone.
     pub airlines: Vec<String>,
 }
 
 /// (26/10) `airlinecodes = DAL,EDV RPA;SKW` → ["DAL", "EDV", "RPA", "SKW"]
-/// (en mayúsculas, sin repetidos y en su orden).
+/// (uppercase, no repeats and in their order).
 pub fn parse_airline_codes(value: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for code in value.split(|c: char| c == ',' || c == ';' || c.is_whitespace()) {
@@ -97,8 +97,8 @@ pub fn parse_airline_codes(value: &str) -> Vec<String> {
     out
 }
 
-/// (19/10) Clasifica un header de section del INI (`gate a 10`,
-/// `ne parking 7`, `cargo 1`…) en un tipo de posición.
+/// (19/10) Classifies an INI section header (`gate a 10`,
+/// `ne parking 7`, `cargo 1`…) into a position type.
 pub fn parking_kind(section: &str) -> &'static str {
     let s = section.trim().to_lowercase();
     let first = s.split_whitespace().next().unwrap_or("");
@@ -114,8 +114,8 @@ pub fn parking_kind(section: &str) -> &'static str {
     }
 }
 
-/// Localiza la carpeta de customizations de GSX. Sólo Windows —
-/// `%APPDATA%\Virtuali\GSX\MSFS`. En otros OS devuelve None.
+/// Locates GSX's customizations folder. Windows only —
+/// `%APPDATA%\Virtuali\GSX\MSFS`. On other OSes it returns None.
 pub fn find_gsx_dir() -> Option<PathBuf> {
     let appdata = std::env::var_os("APPDATA")?;
     let path = PathBuf::from(appdata)
@@ -129,11 +129,11 @@ pub fn find_gsx_dir() -> Option<PathBuf> {
     }
 }
 
-/// Busca el INI más adecuado para un ICAO dado. Los archivos siguen
-/// el patrón `<icao_lower>-<scenery>-...-GSXVDGS.ini` (con variaciones
-/// de separador). Si hay varios candidatos (custom + default +
-/// variants), elegimos el **más reciente** asumiendo que es el que
-/// el usuario configuró últimamente.
+/// Looks for the most suitable INI for a given ICAO. The files follow
+/// the pattern `<icao_lower>-<scenery>-...-GSXVDGS.ini` (with separator
+/// variations). If there are several candidates (custom + default +
+/// variants), we pick the **most recent** assuming it is the one
+/// the user configured most recently.
 pub fn find_ini_for_airport(gsx_dir: &Path, icao: &str) -> Option<PathBuf> {
     let icao_lower = icao.to_lowercase();
     let entries = std::fs::read_dir(gsx_dir).ok()?;
@@ -162,9 +162,9 @@ pub fn find_ini_for_airport(gsx_dir: &Path, icao: &str) -> Option<PathBuf> {
     })
 }
 
-/// Lee dos floats desde una línea tipo `key = LAT LON [HEADING] [...]`.
-/// El valor puede tener 2-4 números separados por espacio; sólo nos
-/// importan los primeros dos. Sanitiza rangos lat/lon válidos.
+/// Reads two floats from a line like `key = LAT LON [HEADING] [...]`.
+/// The value may have 2-4 numbers separated by spaces; only the first two
+/// matter to us. Sanitizes valid lat/lon ranges.
 fn parse_pos_value(value: &str) -> Option<(f64, f64)> {
     let parts: Vec<&str> = value.split_whitespace().collect();
     if parts.len() < 2 {
@@ -178,20 +178,20 @@ fn parse_pos_value(value: &str) -> Option<(f64, f64)> {
     Some((lat, lon))
 }
 
-/// Acumulador de fields de posición candidatos para una section,
-/// con priority chain. Solo retorna el field más preciso disponible.
+/// Accumulator of candidate position fields for a section,
+/// with a priority chain. It only returns the most precise field available.
 #[derive(Default)]
 struct PositionCandidates {
     stop_position: Option<(f64, f64)>,
     this_parking_pos: Option<(f64, f64)>,
     object_position: Option<(f64, f64)>,
     pushback_pos: Option<(f64, f64)>,
-    /// (26/10) No es una posición: los `airlinecodes` de la misma section.
+    /// (26/10) Not a position: the `airlinecodes` of the same section.
     airlines: Vec<String>,
 }
 
 impl PositionCandidates {
-    /// Devuelve la mejor coord disponible + qué field la dio.
+    /// Returns the best available coord + which field gave it.
     fn pick(self) -> Option<((f64, f64), &'static str)> {
         self.stop_position
             .map(|p| (p, "stop_position"))
@@ -201,8 +201,8 @@ impl PositionCandidates {
     }
 }
 
-/// Parsea un INI de GSX y devuelve todos los parkings con
-/// posición conocida.
+/// Parses a GSX INI and returns all the parkings with a
+/// known position.
 pub fn parse_ini(path: &Path) -> Vec<GsxParking> {
     let content = match std::fs::read_to_string(path) {
         Ok(c) => c,
@@ -240,7 +240,7 @@ pub fn parse_ini(path: &Path) -> Vec<GsxParking> {
                     });
                 }
             } else {
-                // Section no es un parking real — descartar pos
+                // Section is not a real parking — discard pos
                 *pos = PositionCandidates::default();
             }
         }
@@ -256,9 +256,9 @@ pub fn parse_ini(path: &Path) -> Vec<GsxParking> {
             current_section = Some(line[1..line.len() - 1].to_string());
             continue;
         }
-        // Parsear los 4 fields que nos interesan. Strict prefix match
-        // con '=' o whitespace después para no confundir
-        // parkingsystem_stopposition con parkingsystem_objectposition.
+        // Parse the 4 fields we care about. Strict prefix match
+        // with '=' or whitespace after it so as not to confuse
+        // parkingsystem_stopposition with parkingsystem_objectposition.
         let (field_key, value) = match line.find('=') {
             Some(eq) => (line[..eq].trim(), line[eq + 1..].trim()),
             None => continue,
@@ -299,17 +299,17 @@ pub fn parse_ini(path: &Path) -> Vec<GsxParking> {
     parkings
 }
 
-/// Convierte el section header bruto (lowercase) en el nombre
-/// legible que el usuario reconoce. Cobertura empírica del survey
-/// sobre 8 INIs distintos:
+/// Converts the raw (lowercase) section header into the
+/// readable name the user recognizes. Empirical coverage from a survey
+/// of 8 different INIs:
 ///
 ///   "gate a 10"            → "A10"
 ///   "gate d 1a"            → "D1A"
 ///   "gate t 5"             → "T5"
-///   "gate a 12_mars_"      → "A12"      (sufijo _mars_ ignorado)
+///   "gate a 12_mars_"      → "A12"      (_mars_ suffix ignored)
 ///   "gate 5_mars_"         → "Gate 5"
-///   "gate 12"              → "Gate 12"  (sin letra)
-///   "gate"                 → None       (placeholder vacío)
+///   "gate 12"              → "Gate 12"  (no letter)
+///   "gate"                 → None       (empty placeholder)
 ///   "ramp 5"               → "Ramp 5"
 ///   "stand 3"              → "Stand 3"
 ///   "cargo 1"              → "Cargo 1"
@@ -331,16 +331,16 @@ fn format_section_header_to_name(section: &str) -> Option<String> {
     }
     let parts: Vec<&str> = s.split_whitespace().collect();
 
-    // Helper para limpiar el sufijo _mars_ (Multiple Aircraft Ramp
-    // System) que GSX usa como flag interno. El name visible al user
-    // es el mismo, sin el sufijo.
+    // Helper to clean the _mars_ suffix (Multiple Aircraft Ramp
+    // System) that GSX uses as an internal flag. The name visible to the user
+    // is the same, without the suffix.
     fn strip_mars(s: &str) -> &str {
         s.trim_end_matches("_mars_")
             .trim_end_matches("_mars")
     }
 
     let formatted = match parts.as_slice() {
-        // Placeholders vacíos
+        // Empty placeholders
         ["gate"] | ["parking"] | ["pad"] | ["ramp"] | ["stand"] => return None,
 
         // "gate <letter> <num+suffix>" → "A10" / "D1A" / "A12" (de mars)
@@ -375,10 +375,10 @@ fn format_section_header_to_name(section: &str) -> Option<String> {
             format!("{} Parking {}", card.to_uppercase(), strip_mars(num))
         }
 
-        // "parking <num>" genérico
+        // Generic "parking <num>"
         ["parking", num] => format!("Parking {}", strip_mars(num)),
 
-        // Fallback: capitalizamos la primera letra de cada palabra
+        // Fallback: we capitalize the first letter of each word
         _ => {
             let mut result = String::with_capacity(s.len());
             for (i, part) in parts.iter().enumerate() {
@@ -404,17 +404,17 @@ fn format_section_header_to_name(section: &str) -> Option<String> {
     Some(formatted)
 }
 
-/// Busca el parking más cercano a `(lat, lon)` dentro del INI del
-/// aeropuerto `icao`. Devuelve `None` si:
+/// Looks for the parking closest to `(lat, lon)` inside the INI of
+/// airport `icao`. Returns `None` if:
 ///
-///   · No hay carpeta `%APPDATA%\Virtuali\GSX\MSFS` (GSX no instalado).
-///   · No hay INI para ese ICAO.
-///   · Todos los parkings están a > 75m del player (probablemente en
-///     taxiway / runway, no en parking).
+///   · There is no `%APPDATA%\Virtuali\GSX\MSFS` folder (GSX not installed).
+///   · There is no INI for that ICAO.
+///   · All the parkings are > 75m from the player (probably on a
+///     taxiway / runway, not at a parking).
 ///
-/// El threshold de 75m es ajustado vs el v3.4.8 que era 200m: GSX
-/// gates son de ~25-30m de radio, así que cualquier cosa más allá
-/// de 75m del centro del parking ya no es "estoy en este gate".
+/// The 75m threshold is tightened vs v3.4.8's 200m: GSX
+/// gates have a ~25-30m radius, so anything beyond
+/// 75m from the parking's center is no longer "I'm at this gate".
 pub fn find_nearest_parking(icao: &str, lat: f64, lon: f64) -> Option<GsxParking> {
     let gsx_dir = find_gsx_dir()?;
     let ini_path = find_ini_for_airport(&gsx_dir, icao)?;
@@ -430,9 +430,9 @@ pub fn find_nearest_parking(icao: &str, lat: f64, lon: f64) -> Option<GsxParking
     }
 
     let mut best: Option<(f64, GsxParking)> = None;
-    // (fix) 1° de longitud vale 111.32·cos(lat) km, no 111.32 constante. Sin la
-    // corrección, la componente E-O pesaba de más (×1.4 a 45°, ×2 a 60°) →
-    // elegía el gate equivocado y el umbral de 75 m salía inflado.
+    // (fix) 1° of longitude is worth 111.32·cos(lat) km, not a constant 111.32. Without the
+    // correction, the E-W component weighed too much (×1.4 at 45°, ×2 at 60°) →
+    // it picked the wrong gate and the 75 m threshold came out inflated.
     let cos_lat = lat.to_radians().cos();
     for p in parkings {
         let dlat = p.lat - lat;
@@ -532,14 +532,14 @@ mod tests {
 
     #[test]
     fn header_format_gate_without_letter() {
-        // [gate 12] (sin letra, muy común — 436 ocurrencias en survey)
+        // [gate 12] (no letter, very common — 436 occurrences in the survey)
         assert_eq!(format_section_header_to_name("gate 12"), Some("Gate 12".to_string()));
         assert_eq!(format_section_header_to_name("gate 99"), Some("Gate 99".to_string()));
     }
 
     #[test]
     fn header_format_mars_suffix() {
-        // _mars_ se ignora — el name visible es el mismo
+        // _mars_ is ignored — the visible name is the same
         assert_eq!(format_section_header_to_name("gate a 12_mars_"), Some("A12".to_string()));
         assert_eq!(format_section_header_to_name("gate b 5_mars"), Some("B5".to_string()));
         assert_eq!(format_section_header_to_name("gate 5_mars_"), Some("Gate 5".to_string()));
@@ -574,7 +574,7 @@ mod tests {
 
     #[test]
     fn position_priority_chain() {
-        // stop_position gana sobre los demás
+        // stop_position wins over the others
         let mut pc = PositionCandidates::default();
         pc.this_parking_pos = Some((10.0, 20.0));
         pc.stop_position = Some((30.0, 40.0));
@@ -593,11 +593,11 @@ mod tests {
         pc.pushback_pos = Some((50.0, 60.0));
         assert_eq!(pc.pick(), Some(((10.0, 20.0), "object_position")));
 
-        // sin nada, None
+        // with nothing, None
         let pc = PositionCandidates::default();
         assert_eq!(pc.pick(), None);
 
-        // solo pushback_pos (caso E26 del usuario)
+        // only pushback_pos (the user's E26 case)
         let mut pc = PositionCandidates::default();
         pc.pushback_pos = Some((33.6412681488914, -84.4259597340044));
         assert_eq!(

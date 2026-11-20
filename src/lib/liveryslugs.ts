@@ -1,44 +1,44 @@
 import type { CommunityPackage } from "./types";
 
 /**
- * (v7.2.5) Resolución de la página de liveries de flightsim.to para CUALQUIER
- * avión — siempre devuelve una URL útil.
+ * (v7.2.5) Resolution of flightsim.to's liveries page for ANY
+ * aircraft: it always returns a useful URL.
  *
- * DOS niveles:
- *  1. Página dedicada `https://flightsim.to/liveries/<slug>` para los aviones
- *     conocidos (tabla RESOLVERS de slugs VERIFICADOS contra las páginas
- *     reales). El <slug> es el nombre de marketing del desarrollador + modelo y
- *     flightsim.to es inconsistente (pmdg-boeing-777f PERO pmdg-777-200lr;
- *     Headwind A330-900 = airbus-a330-900 SIN prefijo de marca), por eso se
- *     hardcodean verificados.
- *  2. FALLBACK que funciona para cualquier avión, incluidos los NUEVOS que
- *     agregues: la BÚSQUEDA real de flightsim.to
- *       https://flightsim.to/search?q=<término>&cat=liveries
- *     (el parámetro es `q`, NO `search`; `cat=liveries` acota a la categoría
- *     Liveries; los resultados los pinta el JS del sitio → funciona dentro del
- *     WebView Chromium). La búsqueda es tipo AND por tokens, así que el término
- *     debe ser CORTO y limpio (marca + familia de modelo, sin sufijos de
- *     variante ni ruido de versión) — "Headwind A330-900" da 0 pero "Headwind"
- *     da cientos.
+ * TWO levels:
+ *  1. Dedicated page `https://flightsim.to/liveries/<slug>` for known
+ *     aircraft (RESOLVERS table of slugs VERIFIED against the real
+ *     pages). The <slug> is the developer's marketing name + model and
+ *     flightsim.to is inconsistent (pmdg-boeing-777f BUT pmdg-777-200lr;
+ *     Headwind A330-900 = airbus-a330-900 WITHOUT a brand prefix), which is why
+ *     they are hardcoded and verified.
+ *  2. FALLBACK that works for any aircraft, including NEW ones
+ *     you add: flightsim.to's real SEARCH
+ *       https://flightsim.to/search?q=<term>&cat=liveries
+ *     (the parameter is `q`, NOT `search`; `cat=liveries` narrows to the
+ *     Liveries category; the results are painted by the site's JS → it works inside the
+ *     Chromium WebView). The search is AND-type by tokens, so the term
+ *     must be SHORT and clean (brand + model family, without variant suffixes
+ *     or version noise): "Headwind A330-900" gives 0 but "Headwind"
+ *     gives hundreds.
  *
- * Reglas de matching por SUBCADENA sobre el heno (creator+título+carpeta en
- * minúsculas) — NO `\b`, porque los códigos vienen pegados ("737max8", "77w").
- * Para EXTENDER: agrega un resolver a RESOLVERS. Los no cubiertos caen al
- * fallback de búsqueda automáticamente.
+ * Matching rules by SUBSTRING over the haystack (creator+title+folder in
+ * lowercase), NOT `\b`, because the codes come stuck together ("737max8", "77w").
+ * To EXTEND: add a resolver to RESOLVERS. Uncovered ones fall back to the
+ * search fallback automatically.
  */
 
 const BASE = "https://flightsim.to";
 const LIVERIES = `${BASE}/liveries`;
 
-/** (v7.4.2) Un destino de liveries: nombre visible + slug de flightsim.to. */
+/** (v7.4.2) A liveries destination: visible name + flightsim.to slug. */
 export interface LiveryTarget {
   label: string;
   url: string;
 }
 
-/** Un resolver devuelve el slug dedicado, o VARIOS cuando el paquete trae
- *  más de un modelo (p.ej. "Fenix Airbus A319 & A321" = un solo paquete
- *  `fnx-aircraft-319-321` con los dos aviones dentro). */
+/** A resolver returns the dedicated slug, or SEVERAL when the package carries
+ *  more than one model (e.g. "Fenix Airbus A319 & A321" = a single package
+ *  `fnx-aircraft-319-321` with both aircraft inside). */
 type Resolver = (h: string) => string | { label: string; slug: string }[] | null;
 
 const RESOLVERS: { label: string; resolve: Resolver }[] = [
@@ -66,8 +66,8 @@ const RESOLVERS: { label: string; resolve: Resolver }[] = [
     label: "Fenix A319 / A320 / A321",
     resolve: (h) => {
       if (!h.includes("fenix") && !h.includes("fnx")) return null;
-      // (v7.4.2) El paquete "A319 & A321" trae LOS DOS modelos: antes se
-      // elegía uno solo y el otro quedaba sin página de liveries.
+      // (v7.4.2) The "A319 & A321" package carries BOTH models: before only
+      // one was chosen and the other was left without a liveries page.
       const models = ["319", "320", "321"].filter((m) => h.includes(m));
       if (models.length > 1) {
         return models.map((m) => ({ label: `Fenix A${m}`, slug: `fenix-simulations-a${m}` }));
@@ -91,7 +91,7 @@ const RESOLVERS: { label: string; resolve: Resolver }[] = [
       if (h.includes("dc-6") || h.includes("dc6")) return "pmdg-dc-6";
       // Familia 777
       if (h.includes("77f") || h.includes("777f")) return "pmdg-boeing-777f";
-      if (h.includes("77l") || h.includes("200lr")) return "pmdg-777-200lr"; // ¡sin "boeing"!
+      if (h.includes("77l") || h.includes("200lr")) return "pmdg-777-200lr"; // no "boeing"!
       if (h.includes("772") || h.includes("200er")) return "pmdg-boeing-777-200er";
       if (h.includes("77w") || h.includes("300er") || h.includes("777"))
         return "pmdg-boeing-777-300er";
@@ -119,7 +119,7 @@ const RESOLVERS: { label: string; resolve: Resolver }[] = [
     label: "Headwind A330-900 (A339X)",
     resolve: (h) => {
       if (!h.includes("headwind")) return null;
-      // La página de flightsim.to es `airbus-a330-900` (sin prefijo de marca).
+      // flightsim.to's page is `airbus-a330-900` (no brand prefix).
       return "airbus-a330-900";
     },
   },
@@ -143,7 +143,7 @@ const RESOLVERS: { label: string; resolve: Resolver }[] = [
     label: "Aerosoft CRJ (550 · 700 · 900/1000)",
     resolve: (h) => {
       if (!h.includes("aerosoft") || !h.includes("crj")) return null;
-      // OJO: el slug combinado 550-700 NO existe (404); están separados.
+      // NOTE: the combined slug 550-700 does NOT exist (404); they are separate.
       if (h.includes("550")) return "aerosoft-crj-550";
       if (h.includes("700")) return "aerosoft-crj-700";
       return "aerosoft-crj-900-1000";
@@ -178,14 +178,14 @@ const RESOLVERS: { label: string; resolve: Resolver }[] = [
   },
 ];
 
-/** Heno de búsqueda: creator + título + carpeta, en minúsculas. */
+/** Search haystack: creator + title + folder, in lowercase. */
 function haystack(pkg: CommunityPackage): string {
   return `${pkg.creator ?? ""} ${pkg.title ?? ""} ${pkg.folderName ?? ""}`
     .toLowerCase()
     .trim();
 }
 
-/** Slug(s) de flightsim.to del paquete, o `null` si no hay página dedicada. */
+/** flightsim.to slug(s) of the package, or `null` if there is no dedicated page. */
 function resolveSlugs(pkg: CommunityPackage): { label: string; slug: string }[] | null {
   const h = haystack(pkg);
   for (const r of RESOLVERS) {
@@ -197,16 +197,16 @@ function resolveSlugs(pkg: CommunityPackage): { label: string; slug: string }[] 
   return null;
 }
 
-/** Slug de flightsim.to o `null` si no hay página dedicada conocida. (Con
- *  varios modelos, el primero — usa `liveryTargetsFor` para tenerlos todos.) */
+/** flightsim.to slug or `null` if there is no known dedicated page. (With
+ *  several models, the first one; use `liveryTargetsFor` to get them all.) */
 export function liverySlugFor(pkg: CommunityPackage): string | null {
   return resolveSlugs(pkg)?.[0]?.slug ?? null;
 }
 
 /**
- * (v7.4.2) Todos los destinos de liveries del paquete: uno por modelo cuando el
- * paquete fusiona varios aviones (la UI muestra un menú), o uno solo (página
- * dedicada o la búsqueda de flightsim.to como fallback).
+ * (v7.4.2) All the package's liveries destinations: one per model when the
+ * package merges several aircraft (the UI shows a menu), or just one (dedicated
+ * page or flightsim.to's search as a fallback).
  */
 export function liveryTargetsFor(pkg: CommunityPackage): LiveryTarget[] {
   const slugs = resolveSlugs(pkg);
@@ -215,15 +215,15 @@ export function liveryTargetsFor(pkg: CommunityPackage): LiveryTarget[] {
 }
 
 /**
- * Término de búsqueda LIMPIO y CORTO para el fallback. La búsqueda de
- * flightsim.to es AND por tokens, así que:
- *  · quitamos ruido: paréntesis "(branch HEAD)"/"(Early Access)", versiones,
- *    marcadores de build;
- *  · recortamos el sufijo de variante tras un guion ("747-8"→"747",
- *    "A330-900"→"A330") que dispara 0 resultados;
- *  · componemos marca (1ª palabra del creator) + modelo, sin duplicar, máx 3
- *    tokens. Así "Headwind Simulations / A339X (branch HEAD)" → "Headwind A339X",
- *    y un avión nuevo cualquiera cae en "<marca> <modelo>" con resultados reales.
+ * CLEAN and SHORT search term for the fallback. flightsim.to's search is
+ * AND by tokens, so:
+ *  · we remove noise: parentheses "(branch HEAD)"/"(Early Access)", versions,
+ *    build markers;
+ *  · we trim the variant suffix after a dash ("747-8"→"747",
+ *    "A330-900"→"A330") that triggers 0 results;
+ *  · we compose brand (1st word of the creator) + model, without duplicating, max 3
+ *    tokens. So "Headwind Simulations / A339X (branch HEAD)" → "Headwind A339X",
+ *    and any new aircraft falls into "<brand> <model>" with real results.
  */
 export function liverySearchTermFor(pkg: CommunityPackage): string {
   const creator = (pkg.creator ?? "").trim();
@@ -238,21 +238,21 @@ export function liverySearchTermFor(pkg: CommunityPackage): string {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const raw of `${brand} ${cleanedTitle}`.split(/\s+/)) {
-    // Recorta el sufijo de variante tras un guion: "747-8" → "747".
+    // Trims the variant suffix after a dash: "747-8" → "747".
     const tok = raw.split(/[-–—]/)[0];
     const key = tok.toLowerCase().replace(/[^a-z0-9]/g, "");
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push(tok);
-    if (out.length >= 3) break; // corto (la búsqueda es AND)
+    if (out.length >= 3) break; // short (the search is AND)
   }
   return (out.join(" ") || cleanedTitle || brand || (pkg.title ?? "")).trim();
 }
 
 /**
- * URL de flightsim.to para ver las liveries de este avión. SIEMPRE devuelve
- * algo útil: la página dedicada si la conocemos, o la búsqueda real acotada a
- * Liveries para cualquier otro avión (incluidos los que agregues después).
+ * flightsim.to URL to see this aircraft's liveries. It ALWAYS returns
+ * something useful: the dedicated page if we know it, or the real search narrowed to
+ * Liveries for any other aircraft (including those you add later).
  */
 export function liveryUrlFor(pkg: CommunityPackage): string {
   const slug = liverySlugFor(pkg);

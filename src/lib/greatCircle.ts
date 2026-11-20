@@ -1,21 +1,21 @@
 /**
- * Genera un polyline de N segmentos que aproxima el arco del círculo
- * máximo entre dos puntos de la Tierra. Usar esto en MapLibre hace
- * que las líneas SimBrief/SimConnect se vean curvadas como en una
- * proyección de globo terráqueo (en vez de líneas rectas Mercator
- * que son visualmente "más cortas" pero geográficamente erróneas).
+ * Generates a polyline of N segments that approximates the great-circle
+ * arc between two points on the Earth. Using this in MapLibre makes
+ * the SimBrief/SimConnect lines look curved as in a globe
+ * projection (instead of straight Mercator lines
+ * that are visually "shorter" but geographically wrong).
  *
- * Algoritmo: SLERP (spherical linear interpolation) sobre los vectores
- * unitarios cartesianos de cada extremo. Para cada fracción `t` de la
- * distancia angular `δ`, calculamos el punto intermedio en la esfera
- * y lo proyectamos de vuelta a (lon, lat).
+ * Algorithm: SLERP (spherical linear interpolation) over the unit Cartesian
+ * vectors of each endpoint. For each fraction `t` of the
+ * angular distance `δ`, we compute the intermediate point on the sphere
+ * and project it back to (lon, lat).
  *
- * Antimeridiano: si la línea cruza el meridiano de cambio de fecha
- * (Pacífico, ej. NRT → LAX), el resultado oscila entre +180 y -180
- * y MapLibre lo dibuja "saltando" por el mapa. Para evitarlo,
- * detectamos saltos > 180° entre puntos consecutivos y dividimos el
- * polyline en MultiLineString. La función devuelve `[][]` — una
- * lista de polylines, cada una continua en longitud.
+ * Antimeridian: if the line crosses the date-change meridian
+ * (Pacific, e.g. NRT → LAX), the result oscillates between +180 and -180
+ * and MapLibre draws it "jumping" across the map. To avoid it,
+ * we detect jumps > 180° between consecutive points and split the
+ * polyline into a MultiLineString. The function returns `[][]` — a
+ * list of polylines, each continuous in longitude.
  */
 export function greatCircleLine(
   lon1: number,
@@ -36,7 +36,7 @@ export function greatCircleLine(
     Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
   const δ = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
-  // Punto único — no hay arco que dibujar.
+  // Single point — there is no arc to draw.
   if (δ === 0 || !isFinite(δ)) {
     return [[[lon1, lat1], [lon2, lat2]]];
   }
@@ -54,7 +54,7 @@ export function greatCircleLine(
     points.push([(lon * 180) / Math.PI, (lat * 180) / Math.PI]);
   }
 
-  // Detectar saltos > 180° y partir el polyline ahí.
+  // Detect jumps > 180° and split the polyline there.
   const segments_out: [number, number][][] = [];
   let current: [number, number][] = [points[0]];
   for (let i = 1; i < points.length; i++) {

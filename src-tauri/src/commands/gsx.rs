@@ -4,13 +4,13 @@ use crate::db::repo;
 use crate::gsx::{self, GsxClient, GsxProfile};
 use crate::AppState;
 
-/// Fuente para la fila de baseline en `update_check_cache`.
+/// Source for the baseline row in `update_check_cache`.
 const GSX_SOURCE: &str = "gsx";
 
-/// Devuelve los perfiles GSX Pro disponibles para un ICAO (vacío si no
-/// hay coincidencias). El comando es idempotente y respeta el caché de
-/// 24h en SQLite — una segunda llamada con el mismo ICAO no toca la
-/// red. ICAOs vacíos o blancos se cortocircuitan a `[]`.
+/// Returns the GSX Pro profiles available for an ICAO (empty if there
+/// are no matches). The command is idempotent and respects the 24h cache
+/// in SQLite — a second call with the same ICAO does not touch the
+/// network. Empty or blank ICAOs short-circuit to `[]`.
 #[tauri::command]
 pub async fn gsx_lookup(
     icao: String,
@@ -25,17 +25,17 @@ pub async fn gsx_lookup(
         .map_err(|e| e.to_string())
 }
 
-/// Lista los ICAOs que tienen al menos un perfil GSX instalado
-/// localmente en `%APPDATA%\Virtuali\GSX\MSFS`. Se usa para
-/// mostrar un check en cada card de escenario cuando hay perfil
-/// instalado.
+/// Lists the ICAOs that have at least one GSX profile installed
+/// locally in `%APPDATA%\Virtuali\GSX\MSFS`. Used to
+/// show a check on each scenery card when a profile is
+/// installed.
 ///
-/// Estrategia de detección:
-///   1. **Nombre del archivo**: la mayoría siguen `ICAO-devname.ini`.
-///   2. **`afcad_path` dentro del .ini**: si el nombre no empieza
-///      por 4 letras + guión, abrimos el .ini y buscamos un
-///      `MHTG.bgl` (cualquier ICAO seguido de `.bgl`).
-/// (19/10) Una posición (gate/parking) del perfil GSX de un aeropuerto.
+/// Detection strategy:
+///   1. **File name**: most follow `ICAO-devname.ini`.
+///   2. **`afcad_path` inside the .ini**: if the name does not start
+///      with 4 letters + hyphen, we open the .ini and look for a
+///      `MHTG.bgl` (any ICAO followed by `.bgl`).
+/// (19/10) A position (gate/parking) of an airport's GSX profile.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GsxParkingDto {
@@ -43,32 +43,32 @@ pub struct GsxParkingDto {
     pub lat: f64,
     pub lon: f64,
     pub kind: &'static str,
-    /// (26/10) `airlinecodes` del perfil (vacío = cualquier aerolínea).
+    /// (26/10) The profile's `airlinecodes` (empty = any airline).
     pub airlines: Vec<String>,
 }
 
-/// (19/10) Gates y parkings del perfil GSX instalado de un aeropuerto.
+/// (19/10) Gates and parkings of an airport's installed GSX profile.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GsxAirportParkings {
     pub icao: String,
-    /// Nombre del INI de GSX del que salen (el más reciente de ese ICAO).
+    /// Name of the GSX INI they come from (the most recent one for that ICAO).
     pub file_name: String,
     pub parkings: Vec<GsxParkingDto>,
 }
 
-/// (19/10) Scenery map: gates y parkings que tiene el perfil GSX
-/// instalado para `icao` (`%APPDATA%\Virtuali\GSX\MSFS`), con su
-/// coordenada exacta. `None` si GSX no está o no hay perfil para él.
-/// Las sub-posiciones MARS repiten nombre: nos quedamos con la primera.
+/// (19/10) Scenery map: gates and parkings that the GSX profile
+/// installed for `icao` (`%APPDATA%\Virtuali\GSX\MSFS`) has, with its
+/// exact coordinate. `None` if GSX is not there or there is no profile for it.
+/// MARS sub-positions repeat the name: we keep the first one.
 #[tauri::command]
 pub async fn gsx_airport_parkings(icao: String) -> Result<Option<GsxAirportParkings>, String> {
     tokio::task::spawn_blocking(move || {
         let icao = icao.trim().to_uppercase();
         let dir = crate::gsx_parking::find_gsx_dir()?;
         let path = crate::gsx_parking::find_ini_for_airport(&dir, &icao)?;
-        // (26/10) De las repetidas sólo cuenta la posición de la primera,
-        // pero sus aerolíneas se suman.
+        // (26/10) For repeated ones only the first one's position counts,
+        // but their airlines are added together.
         let mut index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
         let mut parkings: Vec<GsxParkingDto> = Vec::new();
         for p in crate::gsx_parking::parse_ini(&path) {
@@ -156,20 +156,20 @@ pub async fn gsx_list_installed_icaos() -> Result<Vec<String>, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// (05/11) Un perfil GSX del disco.
+/// (05/11) A GSX profile from disk.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GsxLocalProfile {
     pub icao: String,
     pub file: String,
     pub path: String,
-    /// Autor del perfil (`creator` de `[general]`).
+    /// Profile author (`creator` from `[general]`).
     pub creator: Option<String>,
-    /// Desarrollador de escenario que nombra el archivo, según el catálogo.
+    /// Scenery developer that names the file, according to the catalog.
     pub scenery_dev: Option<String>,
 }
 
-/// El autor que declara el `.ini`.
+/// The author the `.ini` declares.
 fn profile_creator(content: &str) -> Option<String> {
     content
         .lines()
@@ -181,8 +181,8 @@ fn profile_creator(content: &str) -> Option<String> {
         })
 }
 
-/// Nombre de un desarrollador para buscarlo en un archivo: «Flightbeam Studios»
-/// aparece como `flightbeam`.
+/// Name of a developer to look for in a file: «Flightbeam Studios»
+/// appears as `flightbeam`.
 fn dev_key(dev: &str) -> String {
     let key = crate::updates::canon_dev(dev);
     for suffix in ["studios", "studio", "simulations", "simulation", "designs", "design"] {
@@ -195,8 +195,8 @@ fn dev_key(dev: &str) -> String {
     key
 }
 
-/// El desarrollador de `devs` que nombra el archivo, si alguno lo hace. El ICAO
-/// del principio no cuenta. El nombre más largo gana.
+/// The developer from `devs` that names the file, if any does. The leading
+/// ICAO does not count. The longest name wins.
 fn named_dev(file_stem: &str, icao: &str, devs: &[String]) -> Option<String> {
     let name = file_stem
         .get(..icao.len())
@@ -211,7 +211,7 @@ fn named_dev(file_stem: &str, icao: &str, devs: &[String]) -> Option<String> {
         .map(|(_, dev)| dev.clone())
 }
 
-/// (05/11) Perfiles del disco, con su autor y el escenario que nombran.
+/// (05/11) Profiles on disk, with their author and the scenery they name.
 #[tauri::command]
 pub async fn gsx_local_profiles(state: tauri::State<'_, AppState>) -> Result<Vec<GsxLocalProfile>, String> {
     let devs: Vec<(String, String)> = sqlx::query_as(
@@ -256,8 +256,8 @@ pub async fn gsx_local_profiles(state: tauri::State<'_, AppState>) -> Result<Vec
     .map_err(|e| e.to_string())?
 }
 
-/// (v6.2.44) Aviso de update de un perfil GSX instalado. El badge del
-/// mapa pasa a ámbar y el pre-vuelo lo indica, con link para re-descargar.
+/// (v6.2.44) Update notice for an installed GSX profile. The map
+/// badge turns amber and the pre-flight flags it, with a link to re-download.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GsxProfileUpdate {
@@ -265,15 +265,15 @@ pub struct GsxProfileUpdate {
     pub has_update: bool,
     pub latest_version: Option<String>,
     pub link: String,
-    /// (26/10) Título e imagen del perfil en flightsim.to (de la cuenta),
-    /// para su tarjeta en el modal de actualizaciones.
+    /// (26/10) Title and image of the profile on flightsim.to (from the account),
+    /// for its card in the updates modal.
     pub title: Option<String>,
     pub thumbnail: Option<String>,
 }
 
-/// ICAOs instalados con el mtime (epoch secs) del .ini MÁS RECIENTE de
-/// cada uno — la "fecha de descarga" local que comparamos con la fecha
-/// de actualización publicada en flightsim.to.
+/// Installed ICAOs with the mtime (epoch secs) of the MOST RECENT .ini of
+/// each one — the local "download date" that we compare with the update
+/// date published on flightsim.to.
 fn installed_profiles_mtimes() -> Vec<(String, String, i64)> {
     let Some(folder) = gsx_profiles_folder() else {
         return Vec::new();
@@ -281,8 +281,8 @@ fn installed_profiles_mtimes() -> Vec<(String, String, i64)> {
     if !folder.is_dir() {
         return Vec::new();
     }
-    // icao → (stem del .ini más nuevo, mtime). Guardamos el stem para poder
-    // matchear el perfil ESPECÍFICO (vendor) en el catálogo, no el top match.
+    // icao → (stem of the newest .ini, mtime). We store the stem so we can
+    // match the SPECIFIC profile (vendor) in the catalog, not the top match.
     let mut map: std::collections::HashMap<String, (String, i64)> =
         std::collections::HashMap::new();
     let Ok(dir) = std::fs::read_dir(&folder) else {
@@ -323,10 +323,10 @@ fn installed_profiles_mtimes() -> Vec<(String, String, i64)> {
         .collect()
 }
 
-/// (v6.2.58) Resuelve el perfil de catálogo ESPECÍFICO para un ICAO+stem
-/// instalado: extrae tokens distintivos del filename (el vendor, p.ej.
-/// "flytampa" de `eham-flytampa`) y busca el perfil cuyo título los contiene.
-/// Si no hay match de vendor, cae al primero del catálogo.
+/// (v6.2.58) Resolves the SPECIFIC catalog profile for an installed
+/// ICAO+stem: extracts distinctive tokens from the filename (the vendor, e.g.
+/// "flytampa" from `eham-flytampa`) and looks for the profile whose title contains them.
+/// If there is no vendor match, falls back to the first one in the catalog.
 async fn resolve_specific_profile(
     gsx: &GsxClient,
     db: &sqlx::SqlitePool,
@@ -362,13 +362,13 @@ async fn resolve_specific_profile(
         .or_else(|| profiles.into_iter().next())
 }
 
-/// (v6.2.58) Revisa si hay updates para los perfiles GSX instalados usando
-/// una **línea base** (no la fecha del .ini local, que daba falsos positivos
-/// como el de EHAM). La primera vez que vemos un perfil instalado guardamos el
-/// `updatedAt` actual del catálogo como baseline y NO marcamos nada; sólo
-/// marcamos update cuando el catálogo AVANZA más allá de ese baseline —
-/// entonces sí hubo una versión nueva de verdad. El baseline se limpia con
-/// `gsx_ack_update` al pulsar el badge.
+/// (v6.2.58) Checks whether there are updates for the installed GSX profiles using
+/// a **baseline** (not the local .ini date, which gave false positives
+/// such as the EHAM one). The first time we see an installed profile we store the
+/// catalog's current `updatedAt` as the baseline and flag NOTHING; we only
+/// flag an update when the catalog ADVANCES past that baseline —
+/// then there really was a new version. The baseline is cleared with
+/// `gsx_ack_update` when the badge is pressed.
 #[tauri::command]
 pub async fn gsx_check_profile_updates(
     state: tauri::State<'_, AppState>,
@@ -376,10 +376,10 @@ pub async fn gsx_check_profile_updates(
     let installed = tokio::task::spawn_blocking(installed_profiles_mtimes)
         .await
         .map_err(|e| e.to_string())?;
-    // (26/10) Con sesión en flightsim.to manda la cuenta ("My Downloads": lo
-    // que descargaste y tiene versión nueva), sin red y al instante. La línea
-    // base de abajo sólo sembraba la PRIMERA vez que veía un perfil, así que
-    // nunca marcaba los que ya traían versiones nuevas.
+    // (26/10) With a flightsim.to session, the account drives it ("My Downloads": what
+    // you downloaded and has a new version), with no network and instantly. The baseline
+    // below only seeded the FIRST time it saw a profile, so it
+    // never flagged those that already had newer versions.
     if let Some(acct) = crate::fsto_account::logged_in(&state.db).await {
         let items = crate::fsto_account::active_items(&state.db, &acct).await;
         let pairs: Vec<(String, String)> = installed.iter().map(|(i, s, _)| (i.clone(), s.clone())).collect();
@@ -402,11 +402,11 @@ pub async fn gsx_check_profile_updates(
         else {
             continue;
         };
-        // Señal comparable = `updatedAt` del catálogo en epoch. Sin fecha no se
-        // puede comparar de forma fiable → no marcamos.
+        // Comparable signal = the catalog's `updatedAt` as epoch. Without a date it
+        // cannot be compared reliably → we do not flag.
         let cur = prof.updated_at.as_deref().and_then(parse_iso_secs);
-        // Baseline persistido en `update_check_cache` (last_known_version = el
-        // epoch que vimos la primera vez).
+        // Baseline persisted in `update_check_cache` (last_known_version = the
+        // epoch we saw the first time).
         let baseline = repo::get_update_check_cache(&state.db, &icao, GSX_SOURCE)
             .await
             .ok()
@@ -414,9 +414,9 @@ pub async fn gsx_check_profile_updates(
             .and_then(|r| r.last_known_version)
             .and_then(|s| s.parse::<i64>().ok());
         let has_update = match (baseline, cur) {
-            // Ya teníamos baseline → update genuino si el catálogo avanzó.
+            // We already had a baseline → genuine update if the catalog advanced.
             (Some(base), Some(cur)) => cur > base,
-            // Primera vez que vemos este perfil → sembrar baseline, sin marcar.
+            // First time we see this profile → seed baseline, do not flag.
             (None, Some(cur)) => {
                 let id_s = prof.id.to_string();
                 let _ = repo::set_update_check_cache(
@@ -443,10 +443,10 @@ pub async fn gsx_check_profile_updates(
     Ok(out)
 }
 
-/// (v6.2.58) "Ya lo estoy manejando": avanza el baseline del perfil GSX al
-/// `updatedAt` actual del catálogo, de modo que el badge ámbar se limpie tras
-/// pulsarlo (el clic abre flightsim.to para re-descargar). Si luego sale una
-/// versión aún más nueva, volverá a marcarse.
+/// (v6.2.58) "I'm already handling it": advances the GSX profile's baseline to the
+/// catalog's current `updatedAt`, so the amber badge clears after
+/// pressing it (the click opens flightsim.to to re-download). If an even newer
+/// version comes out later, it will be flagged again.
 #[tauri::command]
 pub async fn gsx_ack_update(
     icao: String,
@@ -456,7 +456,7 @@ pub async fn gsx_ack_update(
     if icao_up.is_empty() {
         return Ok(());
     }
-    // Necesitamos el stem del .ini instalado para resolver el perfil específico.
+    // We need the installed .ini's stem to resolve the specific profile.
     let installed = tokio::task::spawn_blocking(installed_profiles_mtimes)
         .await
         .map_err(|e| e.to_string())?;
@@ -465,8 +465,8 @@ pub async fn gsx_ack_update(
         .find(|(ic, _, _)| ic.eq_ignore_ascii_case(&icao_up))
         .map(|(_, stem, _)| stem)
         .unwrap_or_default();
-    // (26/10) Si lo marcó la cuenta de flightsim.to: ignorado ahí también
-    // (hasta la próxima versión).
+    // (26/10) If it was flagged by the flightsim.to account: ignored there too
+    // (until the next version).
     if let Some(acct) = crate::fsto_account::logged_in(&state.db).await {
         let ids: Vec<i64> = crate::fsto_account::gsx_matches(&acct.items, &[(icao_up.clone(), stem.clone())])
             .into_iter()
@@ -500,38 +500,38 @@ fn parse_iso_secs(s: &str) -> Option<i64> {
         .map(|dt| dt.timestamp())
 }
 
-/// (v2.0.0) Resultado de instalar perfil(es) GSX desde un archivo.
-/// Si la fuente era un solo .ini/.py, `installed_files.len() == 1`
-/// y `archive_kind = "single"`. Si era .zip/.rar, refleja cuántos
-/// `.ini`/`.py` válidos se extrajeron + copiaron.
+/// (v2.0.0) Result of installing GSX profile(s) from a file.
+/// If the source was a single .ini/.py, `installed_files.len() == 1`
+/// and `archive_kind = "single"`. If it was .zip/.rar, it reflects how many
+/// valid `.ini`/`.py` were extracted + copied.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GsxInstallReport {
     pub archive_kind: String,
     pub installed_files: Vec<String>,
-    /// Lista de archivos del archivo que se IGNORARON (no eran .ini/.py).
+    /// List of files in the archive that were IGNORED (not .ini/.py).
     pub skipped_files: Vec<String>,
 }
 
-/// Instala perfil(es) GSX desde un archivo. Acepta:
-///   · `.ini`/`.py` sueltos — se copian tal cual (1 perfil).
-///   · `.zip` — extrae a temp, escanea recursivo y copia cada .ini/.py.
-///   · `.rar` — idem usando `unrar`.
+/// Installs GSX profile(s) from a file. Accepts:
+///   · loose `.ini`/`.py` — copied as is (1 profile).
+///   · `.zip` — extracts to temp, scans recursively and copies each .ini/.py.
+///   · `.rar` — same using `unrar`.
 ///
-/// Reglas:
-///   · El nombre original del archivo se conserva en destino — GSX
-///     no es estricto con la extensión, sólo necesita que el ICAO
-///     esté en el filename o en `afcad_path` del .ini.
+/// Rules:
+///   · The original file name is kept at the destination — GSX
+///     is not strict about the extension, it only needs the ICAO
+///     to be in the filename or in the .ini's `afcad_path`.
 ///   · A file already in the folder is replaced (an intended reinstall);
 ///     the old one is kept first in `<data>/backups/gsx-profiles`.
-///   · Se ignoran subdirectorios al copiar — todos los .ini/.py van
-///     directamente al folder raíz `Virtuali\GSX\MSFS\`. GSX no usa
+///   · Subdirectories are ignored when copying — all .ini/.py go
+///     directly to the root folder `Virtuali\GSX\MSFS\`. GSX does not use
 ///     subfolders.
 ///
-/// Razón de empezar a soportar .zip/.rar (v2.0.0): el usuario reportó
-/// "no soporta .rar cuando son perfiles de gsx comprimidos". Antes
-/// fallaba con "sólo .ini y .py son válidos" — ahora explota el
-/// archivo y copia lo que encuentre.
+/// Reason for starting to support .zip/.rar (v2.0.0): the user reported
+/// "it doesn't support .rar when the gsx profiles are compressed". It used to
+/// fail with "only .ini and .py are valid" — now it unpacks the
+/// archive and copies what it finds.
 #[tauri::command]
 pub async fn gsx_install_profile(
     source_path: String,
@@ -573,9 +573,9 @@ pub async fn gsx_install_profile(
     .map_err(|e| e.to_string())?
 }
 
-/// Extrae un .zip a un tempdir y copia todos los .ini/.py encontrados
-/// (incluso en subfolders) al destino. Devuelve el reporte con la
-/// lista de archivos instalados y los que ignoró.
+/// Extracts a .zip to a tempdir and copies all the .ini/.py found
+/// (even in subfolders) to the destination. Returns the report with the
+/// list of installed files and the ones it ignored.
 fn install_from_zip(src: &Path, dest_folder: &Path) -> Result<GsxInstallReport, String> {
     let file = std::fs::File::open(src).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
@@ -586,12 +586,12 @@ fn install_from_zip(src: &Path, dest_folder: &Path) -> Result<GsxInstallReport, 
     collect_and_copy_profiles(temp.path(), dest_folder, "zip")
 }
 
-/// Idem para .rar usando el crate `unrar`. La librería se hace cargo
-/// de volúmenes múltiples (`foo.part1.rar` + `foo.part2.rar`).
+/// Same for .rar using the `unrar` crate. The library takes care
+/// of multi-volume archives (`foo.part1.rar` + `foo.part2.rar`).
 fn install_from_rar(src: &Path, dest_folder: &Path) -> Result<GsxInstallReport, String> {
     let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
-    // `unrar::Archive` extrae todo al directorio actual; cambiamos
-    // a `temp.path()` via `process()` que acepta destination path.
+    // `unrar::Archive` extracts everything to the current directory; we switch
+    // to `temp.path()` via `process()`, which accepts a destination path.
     let archive = unrar::Archive::new(src)
         .open_for_processing()
         .map_err(|e| crate::tr!("gsx.rarOpenError", e = e))?;
@@ -620,11 +620,11 @@ fn install_from_rar(src: &Path, dest_folder: &Path) -> Result<GsxInstallReport, 
     collect_and_copy_profiles(temp.path(), dest_folder, "rar")
 }
 
-/// Walks recursive sobre `extracted_root` buscando .ini/.py y los
-/// copia a `dest_folder` con su filename original. Subdirs se ignoran
-/// (sólo nos interesa el filename final). Si un archivo aparece varias
-/// veces con el mismo nombre en distintas subcarpetas, el último gana
-/// (no es común en profile packs reales).
+/// Recursive walk over `extracted_root` looking for .ini/.py and copies them
+/// to `dest_folder` with their original filename. Subdirs are ignored
+/// (we only care about the final filename). If a file appears several
+/// times with the same name in different subfolders, the last one wins
+/// (not common in real profile packs).
 fn collect_and_copy_profiles(
     extracted_root: &Path,
     dest_folder: &Path,
@@ -672,13 +672,13 @@ fn collect_and_copy_profiles(
     })
 }
 
-/// (v1.1.4) Lee un archivo de texto plano y lo devuelve como string.
-/// Usado por el modal "Importar inventario" para leer los CSV/TXT/JSON
-/// que el usuario seleccionó con el file picker — sin la dep de
-/// tauri-plugin-fs (que añadiría +500KB al bundle por sólo esto).
+/// (v1.1.4) Reads a plain text file and returns it as a string.
+/// Used by the "Import inventory" modal to read the CSV/TXT/JSON
+/// that the user selected with the file picker — without the dependency on
+/// tauri-plugin-fs (which would add +500KB to the bundle for just this).
 ///
-/// Cap de seguridad: 10MB. Un export normal tiene <100KB. Cualquier
-/// archivo mayor probablemente no es un export válido.
+/// Safety cap: 10MB. A normal export is <100KB. Any larger
+/// file is probably not a valid export.
 #[tauri::command]
 pub async fn read_text_file(path: String) -> Result<String, String> {
     tokio::task::spawn_blocking(move || {
@@ -696,15 +696,15 @@ pub async fn read_text_file(path: String) -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// `%APPDATA%\Virtuali\GSX\MSFS` resuelto en runtime. Devuelve None
-/// si `APPDATA` no existe (no debería pasar en Windows real).
+/// `%APPDATA%\Virtuali\GSX\MSFS` resolved at runtime. Returns None
+/// if `APPDATA` does not exist (should not happen on real Windows).
 fn gsx_profiles_folder() -> Option<PathBuf> {
     let appdata = std::env::var_os("APPDATA")?;
     Some(PathBuf::from(appdata).join("Virtuali").join("GSX").join("MSFS"))
 }
 
-/// `MHTG-pdqiuo` → `Some("MHTG")`. Acepta 4 letras ASCII seguidas
-/// de un separador no-alfanumérico (`-`, `_`, ` `, `.`).
+/// `MHTG-pdqiuo` → `Some("MHTG")`. Accepts 4 ASCII letters followed
+/// by a non-alphanumeric separator (`-`, `_`, ` `, `.`).
 fn leading_icao_from_filename(stem: &str) -> Option<String> {
     let bytes = stem.as_bytes();
     if bytes.len() < 5 {
@@ -719,8 +719,8 @@ fn leading_icao_from_filename(stem: &str) -> Option<String> {
     Some(stem[..4].to_ascii_uppercase())
 }
 
-/// Busca un `afcad_path = ...XXXX.bgl` dentro del contenido del .ini
-/// y extrae XXXX. Fallback cuando el filename no expone el ICAO.
+/// Looks for an `afcad_path = ...XXXX.bgl` in the .ini contents
+/// and extracts XXXX. Fallback when the filename does not expose the ICAO.
 fn icao_from_afcad_path(content: &str) -> Option<String> {
     let lower = content.to_ascii_lowercase();
     let key = "afcad_path";
@@ -730,8 +730,8 @@ fn icao_from_afcad_path(content: &str) -> Option<String> {
         .map(|n| idx + n)
         .unwrap_or(content.len());
     let line = &content[idx..line_end];
-    // Busca cualquier secuencia "XXXX.bgl" (4 letras + .bgl) — el ICAO
-    // típicamente aparece como nombre del BGL del AFCAD.
+    // Looks for any "XXXX.bgl" sequence (4 letters + .bgl) — the ICAO
+    // typically appears as the AFCAD's BGL name.
     let upper = line.to_ascii_uppercase();
     let bytes = upper.as_bytes();
     if bytes.len() < 8 {

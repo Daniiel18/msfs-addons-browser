@@ -8,19 +8,19 @@ import { isTauri } from "../lib/tauri";
 import { useFstoEmbedStore } from "./FlightsimEmbed";
 
 /**
- * Renderizador global de toasts. Pinta una columna en la esquina
- * inferior derecha. Cada toast entra deslizándose desde la derecha
- * y sale fundiéndose. `framer-motion` se encarga del enter/exit
- * automáticamente — sólo enchufamos el array del store.
+ * Global toast renderer. Draws a column in the bottom-right
+ * corner. Each toast slides in from the right
+ * and fades out. `framer-motion` handles the enter/exit
+ * automatically; we just plug in the store's array.
  */
 export function Toaster() {
   const toasts = useToastStore((s) => s.toasts);
   const dismiss = useToastStore((s) => s.dismiss);
 
-  // (23/10) flightsim.to es un webview NATIVO encima de la app: tapa estos
-  // toasts HTML (p. ej. "descarga iniciada"). Mientras se ve, cada toast nuevo
-  // sale también en la ventana de avisos de SimFleet, que queda encima, anclada
-  // a la esquina de la app. El toast HTML sigue ahí para cuando se oculte.
+  // (23/10) flightsim.to is a NATIVE webview on top of the app: it covers these HTML
+  // toasts (e.g. "download started"). While it is visible, each new toast
+  // also appears in SimFleet's notice window, which stays on top, anchored
+  // to the app's corner. The HTML toast stays there for when it is hidden.
   const forwarded = useRef(new Set<string>());
   useEffect(() => {
     if (!isTauri) return;
@@ -65,8 +65,8 @@ function ToastItem({ toast, onClose }: { toast: Toast; onClose: () => void }) {
       className={`pointer-events-auto flex items-start gap-3 overflow-hidden rounded-xl border bg-sf-surface p-3 shadow-xl shadow-black/30 ring-1 ${palette.ring}`}
     >
       <motion.div
-        // Pulso sutil en el icono cuando entra. Da sensación de
-        // "feedback" inmediato sin ser ruidoso.
+        // Subtle pulse on the icon when it enters. Gives a feeling of
+        // immediate "feedback" without being noisy.
         initial={{ scale: 0.6 }}
         animate={{ scale: 1 }}
         transition={{ type: "spring", stiffness: 500, damping: 18 }}

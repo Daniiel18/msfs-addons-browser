@@ -350,12 +350,12 @@ impl TorrentEngine {
                 ..Default::default()
             }),
         );
-        // (v7) La resolución de metadata del magnet (DENTRO de `add_torrent`) se
-        // cuelga PARA SIEMPRE si ningún peer sirve el info-dict (DHT sigue dando
-        // candidatos y el stream nunca termina) y NO observa el `cancel` token.
-        // Como el permit del slot de torrents se sostiene durante toda la llamada,
-        // un cuelgue dejaría los torrents muertos hasta reiniciar. La acotamos con
-        // cancel + timeout para que el permit SIEMPRE se libere.
+        // (v7) Resolving the magnet's metadata (INSIDE `add_torrent`) hangs
+        // FOREVER if no peer serves the info-dict (DHT keeps giving
+        // candidates and the stream never ends) and it does NOT observe the `cancel` token.
+        // Since the torrent slot's permit is held for the whole call,
+        // a hang would leave torrents dead until restart. We bound it with
+        // cancel + timeout so the permit is ALWAYS released.
         let add_response = tokio::select! {
             biased;
             _ = cancel.cancelled() => {
@@ -513,30 +513,30 @@ impl TorrentEngine {
     }
 }
 
-/// Recolecta todos los archivos comprimidos bajo `root` y elige cuál
-/// entregar al instalador.
+/// Collects all the compressed files under `root` and chooses which one to
+/// hand to the installer.
 ///
-/// La regla antigua ("el más grande") funcionaba con torrents de un solo
-/// .zip, pero se rompe con RAR multi-volumen: en un set
-/// `foo.part1.rar` (2 GB) + `foo.part2.rar` (1 GB) el más grande es
-/// `part1`, lo cual da la casualidad de ser correcto — pero en
-/// `foo.part01.rar` + `foo.part02.rar` del mismo tamaño el orden de
-/// iteración del FS decide, y si cae en `part02` el extractor no puede
-/// empezar porque los motores RAR quieren el primer volumen.
+/// The old rule ("the largest") worked with single-.zip torrents,
+/// but breaks with multi-volume RAR: in a set
+/// `foo.part1.rar` (2 GB) + `foo.part2.rar` (1 GB) the largest is
+/// `part1`, which happens to be correct — but with
+/// `foo.part01.rar` + `foo.part02.rar` of the same size the FS iteration
+/// order decides, and if it lands on `part02` the extractor cannot
+/// start because RAR engines want the first volume.
 ///
-/// Reglas de selección (en orden):
-///   1. Si hay ZIP, devolver el ZIP más grande (los .zip de la escena
-///      MSFS son de un solo archivo — la ambigüedad no aplica).
-///   2. Si hay 7z, preferir `foo.7z.001`; si no, el `foo.7z` más grande.
-///   3. Si hay RAR, preferir el primer volumen:
-///      · `foo.part1.rar` / `foo.part01.rar` / `foo.part001.rar` (nuevo estilo)
-///      · o un `.rar` sin infijo `.partN.` (viejo estilo: `foo.rar` es
-///        el primero, luego `foo.r00`, `foo.r01`…)
-///      · fallback al más grande si no reconocemos el patrón.
+/// Selection rules (in order):
+///   1. If there is a ZIP, return the largest ZIP (MSFS scene .zip files
+///      are single-file — the ambiguity does not apply).
+///   2. If there is a 7z, prefer `foo.7z.001`; otherwise, the largest `foo.7z`.
+///   3. If there is a RAR, prefer the first volume:
+///      · `foo.part1.rar` / `foo.part01.rar` / `foo.part001.rar` (new style)
+///      · or a `.rar` without a `.partN.` infix (old style: `foo.rar` is
+///        the first, then `foo.r00`, `foo.r01`…)
+///      · fall back to the largest if we do not recognize the pattern.
 fn find_primary_archive(root: &Path) -> Option<PathBuf> {
-    // Recolectar todos los archivos con extensión comprimida; luego
-    // aplicar las reglas encima del conjunto — más simple de razonar
-    // que un "best-so-far" con tres heurísticas mezcladas.
+    // Collect all the files with a compressed extension; then
+    // apply the rules on top of the set — simpler to reason about
+    // than a "best-so-far" with three mixed heuristics.
     let mut archives: Vec<(PathBuf, u64)> = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -553,10 +553,10 @@ fn find_primary_archive(root: &Path) -> Option<PathBuf> {
                 .and_then(|s| s.to_str())
                 .map(|s| s.to_ascii_lowercase())
                 .unwrap_or_default();
-            // (fix) Aceptar también volúmenes multiparte 7z (.7z.001/.002…): su
-            // extensión literal es "001", NO está en ARCHIVE_EXTS, así que antes
-            // nunca entraban a `archives` y las reglas de 7z multivolumen de más
-            // abajo eran código muerto → el torrent terminaba en Error.
+            // (fix) Also accept multipart 7z volumes (.7z.001/.002…): their
+            // literal extension is "001", it is NOT in ARCHIVE_EXTS, so before
+            // they never made it into `archives` and the multi-volume 7z rules further
+            // down were dead code → the torrent ended in Error.
             if !ARCHIVE_EXTS.contains(&ext_l.as_str()) && !is_sevenz_volume(&path) {
                 continue;
             }
@@ -568,7 +568,7 @@ fn find_primary_archive(root: &Path) -> Option<PathBuf> {
         return None;
     }
 
-    // Clasificar por extensión para poder aplicar reglas específicas.
+    // Classify by extension so specific rules can be applied.
     let ext_of = |p: &Path| {
         p.extension()
             .and_then(|s| s.to_str())
@@ -576,7 +576,7 @@ fn find_primary_archive(root: &Path) -> Option<PathBuf> {
             .unwrap_or_default()
     };
 
-    // Regla 1: ZIP — el más grande gana.
+    // Rule 1: ZIP — the largest wins.
     let zips: Vec<_> = archives
         .iter()
         .filter(|(p, _)| ext_of(p) == "zip")
@@ -588,7 +588,7 @@ fn find_primary_archive(root: &Path) -> Option<PathBuf> {
             .map(|(p, _)| p.clone());
     }
 
-    // Regla 2: 7z — preferir `.7z.001` si existe, si no el `.7z` más grande.
+    // Rule 2: 7z — prefer `.7z.001` if it exists, otherwise the largest `.7z`.
     let sevens: Vec<_> = archives
         .iter()
         .filter(|(p, _)| ext_of(p) == "7z" || is_sevenz_volume(p))
@@ -603,13 +603,13 @@ fn find_primary_archive(root: &Path) -> Option<PathBuf> {
             .map(|(p, _)| p.clone());
     }
 
-    // Regla 3: RAR — el primer volumen es el correcto.
+    // Rule 3: RAR — the first volume is the right one.
     let rars: Vec<_> = archives
         .iter()
         .filter(|(p, _)| ext_of(p) == "rar" || is_old_style_rar_volume(p))
         .collect();
     if !rars.is_empty() {
-        // 3a: partN.rar con N == 1 (contando ceros a la izquierda).
+        // 3a: partN.rar with N == 1 (counting leading zeros).
         if let Some((first, _)) = rars
             .iter()
             .find(|(p, _)| is_new_style_rar_first_volume(p))
@@ -622,27 +622,27 @@ fn find_primary_archive(root: &Path) -> Option<PathBuf> {
         }) {
             return Some(plain.clone());
         }
-        // 3c: último recurso — el más grande.
+        // 3c: last resort — the largest.
         return rars
             .iter()
             .max_by_key(|(_, s)| *s)
             .map(|(p, _)| p.clone());
     }
 
-    // No debería alcanzarse (archives no vacío implica alguna regla arriba),
-    // pero por seguridad devolvemos el más grande.
+    // It should not be reached (non-empty archives implies some rule above),
+    // but for safety we return the largest.
     archives.into_iter().max_by_key(|(_, s)| *s).map(|(p, _)| p)
 }
 
-/// `true` si el nombre es del tipo `foo.part1.rar`, `foo.part01.rar`,
-/// `foo.part001.rar`, etc. — es decir, el primer volumen del set
-/// multi-parte al estilo nuevo de WinRAR.
+/// `true` if the name is of the form `foo.part1.rar`, `foo.part01.rar`,
+/// `foo.part001.rar`, etc. — that is, the first volume of a multi-part
+/// set in WinRAR's new style.
 fn is_new_style_rar_first_volume(path: &Path) -> bool {
     let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
         return false;
     };
-    // `stem` aún termina en `.partN` porque `file_stem()` sólo recorta
-    // la extensión final.
+    // `stem` still ends in `.partN` because `file_stem()` only trims
+    // the final extension.
     let Some(part_idx) = stem.to_ascii_lowercase().rfind(".part") else {
         return false;
     };
@@ -653,10 +653,10 @@ fn is_new_style_rar_first_volume(path: &Path) -> bool {
     digits.parse::<u32>().map(|n| n == 1).unwrap_or(false)
 }
 
-/// `true` si el nombre contiene el infijo `.partN.` (cualquier N) — o
-/// sea, pertenece a un set multi-parte estilo nuevo. Usado para
-/// distinguir el "primer volumen viejo estilo" (plain `.rar` SIN
-/// `.partN.`) del primer volumen nuevo estilo.
+/// `true` if the name contains the `.partN.` infix (any N) — that
+/// is, it belongs to a new-style multi-part set. Used to
+/// tell the "old-style first volume" (plain `.rar` WITHOUT
+/// `.partN.`) from the new-style first volume.
 fn has_part_infix(path: &Path) -> bool {
     let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
         return false;
@@ -668,7 +668,7 @@ fn has_part_infix(path: &Path) -> bool {
     !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit())
 }
 
-/// Un volumen viejo estilo es `foo.r00`, `foo.r01`, etc.
+/// An old-style volume is `foo.r00`, `foo.r01`, etc.
 fn is_old_style_rar_volume(path: &Path) -> bool {
     let Some(ext) = path.extension().and_then(|s| s.to_str()) else {
         return false;
@@ -679,14 +679,14 @@ fn is_old_style_rar_volume(path: &Path) -> bool {
         && ext[1..].chars().all(|c| c.is_ascii_digit())
 }
 
-/// `true` si el archivo es un volumen .7z multi-parte (.7z.001, .7z.002…).
+/// `true` if the file is a multi-part .7z volume (.7z.001, .7z.002…).
 fn is_sevenz_volume(path: &Path) -> bool {
     let Some(ext) = path.extension().and_then(|s| s.to_str()) else {
         return false;
     };
-    // Para `foo.7z.001`, `extension()` devuelve `"001"` y `file_stem()`
-    // devuelve `"foo.7z"` — así que el indicio es: extensión 100%
-    // dígitos + stem termina en `.7z`.
+    // For `foo.7z.001`, `extension()` returns `"001"` and `file_stem()`
+    // returns `"foo.7z"` — so the clue is: extension 100%
+    // digits + stem ends in `.7z`.
     if !(ext.len() >= 2 && ext.chars().all(|c| c.is_ascii_digit())) {
         return false;
     }
@@ -696,7 +696,7 @@ fn is_sevenz_volume(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// `true` si es el primer volumen multi-parte: `.7z.001`.
+/// `true` if it is the first multi-part volume: `.7z.001`.
 fn is_sevenz_first_volume(path: &Path) -> bool {
     if !is_sevenz_volume(path) {
         return false;

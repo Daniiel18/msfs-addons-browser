@@ -1,6 +1,6 @@
-// (v6.2.56) Sonido de "toque de pista" (variante B: toque + reversa),
-// sintetizado con Web Audio API — sin archivos ni copyright. Se reproduce
-// cuando SimFleet detecta una descarga del navegador embebido de flightsim.to.
+// (v6.2.56) "Runway touch" sound (variant B: touch + reverse),
+// synthesized with the Web Audio API — no files or copyright. It plays
+// when SimFleet detects a download from the embedded flightsim.to browser.
 
 let ctx: AudioContext | null = null;
 
@@ -21,7 +21,7 @@ function noiseBuf(c: AudioContext, dur: number): AudioBuffer {
   return b;
 }
 
-/** Chirrido resonante de las llantas (con vibrato + barrido de frecuencia). */
+/** Resonant tire squeal (with vibrato + frequency sweep). */
 function squeal(
   c: AudioContext,
   t: number,
@@ -60,7 +60,7 @@ function squeal(
   src.stop(t + dur);
 }
 
-/** Rodaje: ruido con paso-bajo que entra suave. */
+/** Rolling: low-pass noise that fades in smoothly. */
 function rumble(c: AudioContext, t: number, o: { dur?: number; gain?: number; cut?: number } = {}) {
   const dur = o.dur ?? 1.3,
     gain = o.gain ?? 0.2,
@@ -82,7 +82,7 @@ function rumble(c: AudioContext, t: number, o: { dur?: number; gain?: number; cu
   src.stop(t + dur);
 }
 
-/** Golpe de contacto (seno grave con caída rápida). */
+/** Contact thump (low sine with a fast decay). */
 function thump(c: AudioContext, t: number, o: { f?: number; dur?: number; gain?: number } = {}) {
   const f = o.f ?? 72,
     dur = o.dur ?? 0.2,
@@ -100,7 +100,7 @@ function thump(c: AudioContext, t: number, o: { f?: number; dur?: number; gain?:
   osc.stop(t + dur);
 }
 
-/** Rugido de reversa (ruido paso-banda que sube y baja). */
+/** Reverse thrust roar (band-pass noise that rises and falls). */
 function reverse(c: AudioContext, t: number, o: { dur?: number; gain?: number } = {}) {
   const dur = o.dur ?? 1.5,
     gain = o.gain ?? 0.24;
@@ -122,7 +122,7 @@ function reverse(c: AudioContext, t: number, o: { dur?: number; gain?: number } 
   src.stop(t + dur);
 }
 
-/** Reproduce el sonido de aterrizaje (variante B: toque + reversa). */
+/** Plays the landing sound (variant B: touch + reverse). */
 export function playLandingSound() {
   try {
     const c = ac();

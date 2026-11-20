@@ -1,12 +1,12 @@
-//! (v8.3) aerohub.st — catálogo de addons (MSFS 2024/2020 y X-Plane).
+//! (v8.3) aerohub.st: addon catalog (MSFS 2024/2020 and X-Plane).
 //!
-//! HTML servido por nginx, sin Cloudflare: listado `/browse?p=N` (24 por
-//! página, `rel="next"` en el paginador), búsqueda `/browse?q=…` y ficha
-//! `/addon/<slug>` con los botones de descarga (`.detail__actions`) y las notas
-//! de instalación (`.detail__notes-text`). Las descargas viven en VaultDrop y
-//! ModsFire; el resto de enlaces de la ficha (Telegram, otra ficha de aerohub,
-//! flightsim.to…) no son descargas y se omiten. X-Plane se oculta: SimFleet es
-//! sólo MSFS.
+//! HTML served by nginx, no Cloudflare: listing `/browse?p=N` (24 per
+//! page, `rel="next"` in the paginator), search `/browse?q=…` and entry
+//! `/addon/<slug>` with the download buttons (`.detail__actions`) and the install
+//! notes (`.detail__notes-text`). Downloads live on VaultDrop and
+//! ModsFire; the rest of the entry's links (Telegram, another aerohub entry,
+//! flightsim.to…) are not downloads and are omitted. X-Plane is hidden: SimFleet is
+//! MSFS only.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -22,23 +22,23 @@ use super::{stable_id, Addon, BrowsePage, DownloadKind, DownloadMethod, Source, 
 
 const BASE: &str = "https://aerohub.st";
 
-/// Fichas pedidas en paralelo (una por addon de la página, para sus enlaces).
-/// aerohub limita las ráfagas: con 6 a la vez respondía 503 a parte de ellas.
+/// Entries requested in parallel (one per addon on the page, for their links).
+/// aerohub limits bursts: with 6 at a time it answered 503 to some of them.
 const DETAIL_CONCURRENCY: usize = 3;
 
-/// Intentos por petición cuando el sitio responde 503/429 (límite de ráfaga).
+/// Attempts per request when the site answers 503/429 (burst limit).
 const FETCH_ATTEMPTS: u32 = 4;
 
-/// Una ficha ya leída se reutiliza este tiempo (volver de página, buscar…).
+/// An already-read entry is reused for this long (going back a page, searching…).
 const DETAIL_TTL: Duration = Duration::from_secs(30 * 60);
 
-/// Páginas de resultados (24 cada una) que recorre una búsqueda.
+/// Result pages (24 each) that a search walks through.
 const SEARCH_MAX_PAGES: usize = 3;
 
-/// (26/10) Tipos de addon que filtra la web (`/browse?kind=`).
+/// (26/10) Addon types the site filters by (`/browse?kind=`).
 const KINDS: &[&str] = &["plane", "helicopter", "scenery", "utility"];
 
-/// `kind` si es uno de los de la web; si no, sin filtro.
+/// `kind` if it is one of the site's; otherwise, no filter.
 fn valid_kind(kind: &str) -> Option<&'static str> {
     KINDS.iter().copied().find(|k| k.eq_ignore_ascii_case(kind.trim()))
 }
@@ -53,8 +53,8 @@ impl AerohubSource {
         Self { client, details: Mutex::new(HashMap::new()) }
     }
 
-    /// GET con reintentos: el nginx de aerohub contesta 503 (o 429) cuando
-    /// llegan varias peticiones juntas; esperar un poco basta.
+    /// GET with retries: aerohub's nginx answers 503 (or 429) when
+    /// several requests arrive together; waiting a bit is enough.
     async fn fetch_html(&self, url: &str) -> Result<String, SourceError> {
         let mut attempt = 0;
         loop {
@@ -90,8 +90,8 @@ impl AerohubSource {
         }
     }
 
-    /// Completa cada tarjeta con su ficha (enlaces + notas), conservando el
-    /// orden del sitio.
+    /// Completes each card with its entry (links + notes), keeping the
+    /// site's order.
     async fn with_details(&self, tiles: Vec<Tile>) -> Vec<Addon> {
         stream::iter(tiles.into_iter().map(|t| async move {
             let d = self.detail(&t.page_url).await;
@@ -125,8 +125,8 @@ impl Source for AerohubSource {
         self.browse_in(page, valid_kind(kind)).await
     }
 
-    /// (25/10) Para las updates basta la tarjeta (trae la versión): una
-    /// petición por página en vez de 24 fichas.
+    /// (25/10) For updates the card is enough (it carries the version): one
+    /// request per page instead of 24 entries.
     async fn listing(&self, page: usize) -> Result<BrowsePage, SourceError> {
         let html = self.fetch_html(&browse_url(page, None)).await?;
         let (tiles, has_more) = parse_tiles(&html);
@@ -140,7 +140,7 @@ impl Source for AerohubSource {
 }
 
 impl AerohubSource {
-    /// (26/10) Búsqueda, opcionalmente filtrada por tipo.
+    /// (26/10) Search, optionally filtered by type.
     async fn search_in(&self, query: &str, kind: Option<&str>) -> Result<Vec<Addon>, SourceError> {
         let q = query.trim();
         if q.is_empty() {
@@ -169,7 +169,7 @@ impl AerohubSource {
         Ok(addons)
     }
 
-    /// (26/10) Una página del catálogo, opcionalmente filtrada por tipo.
+    /// (26/10) A catalog page, optionally filtered by type.
     async fn browse_in(&self, page: usize, kind: Option<&str>) -> Result<BrowsePage, SourceError> {
         let url = browse_url(page, kind);
         tracing::info!("aerohub: browsing {}", url);
@@ -210,7 +210,7 @@ struct Tile {
     image_url: Option<String>,
 }
 
-/// Lo que aporta la ficha del addon.
+/// What the addon's entry provides.
 #[derive(Default, Clone)]
 struct Detail {
     methods: Vec<DownloadMethod>,
@@ -218,7 +218,7 @@ struct Detail {
     added_at: Option<String>,
 }
 
-/// ¿El addon es del sim activo? `msfs-20-24` vale para ambos; X-Plane nunca.
+/// Is the addon for the active sim? `msfs-20-24` is valid for both; X-Plane never.
 fn sim_matches(sim: &str) -> bool {
     match sim {
         "msfs-20-24" => true,
@@ -228,7 +228,7 @@ fn sim_matches(sim: &str) -> bool {
     }
 }
 
-/// Misma etiqueta que usan las demás fuentes (la lee el ruteo 2020/2024).
+/// Same label the other sources use (the 2020/2024 routing reads it).
 fn sim_label(sim: &str) -> &'static str {
     match sim {
         "msfs2024" => "MSFS 2024",
@@ -247,7 +247,7 @@ fn first_text(el: &ElementRef<'_>, s: &Selector) -> Option<String> {
         .find(|t| !t.is_empty())
 }
 
-/// Tarjetas de una página del listado + si hay página siguiente.
+/// Cards of a listing page + whether there is a next page.
 fn parse_tiles(html: &str) -> (Vec<Tile>, bool) {
     let doc = Html::parse_document(html);
     let tile_sel = sel("a.tile[href^='/addon/']");
@@ -296,7 +296,7 @@ fn parse_tiles(html: &str) -> (Vec<Tile>, bool) {
     (tiles, has_more)
 }
 
-/// Enlaces de descarga, notas y fecha de alta de la ficha.
+/// Download links, notes and added date of the entry.
 fn parse_detail(html: &str) -> Detail {
     let doc = Html::parse_document(html);
     let span_sel = sel("span");
@@ -320,7 +320,7 @@ fn parse_detail(html: &str) -> Detail {
     Detail { methods: build_methods(links), notes, added_at }
 }
 
-/// Recorta cada línea y deja como mucho una línea en blanco seguida.
+/// Trims each line and leaves at most one blank line in a row.
 fn clean_notes(raw: &str) -> String {
     let mut out: Vec<&str> = Vec::new();
     for line in raw.lines().map(str::trim) {
@@ -335,8 +335,8 @@ fn clean_notes(raw: &str) -> String {
     out.join("\n")
 }
 
-/// "Added Oct 21, 2026 for MSFS 2024" → "2026-10-21T12:00:00Z". Mediodía UTC
-/// para que el día no cambie al mostrarlo en la zona horaria local.
+/// "Added Oct 21, 2026 for MSFS 2024" → "2026-10-21T12:00:00Z". UTC noon
+/// so the day does not change when displayed in the local time zone.
 fn parse_added_date(meta: &str) -> Option<String> {
     static RE: Lazy<Regex> = Lazy::new(|| {
         Regex::new(r"(?i)\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2}),\s*(\d{4})")
@@ -351,7 +351,7 @@ fn parse_added_date(meta: &str) -> Option<String> {
     Some(format!("{}-{month:02}-{day:02}T12:00:00Z", &c[3]))
 }
 
-/// Host de descarga soportado por el navegador de descargas de SimFleet.
+/// Download host supported by SimFleet's download browser.
 fn download_host(url: &str) -> Option<&'static str> {
     let u = url::Url::parse(url).ok()?;
     let host = u.host_str()?.to_ascii_lowercase();
@@ -362,7 +362,7 @@ fn download_host(url: &str) -> Option<&'static str> {
     }
 }
 
-/// "Part 1" / "Liveries Part 2" → (prefijo, número).
+/// "Part 1" / "Liveries Part 2" → (prefix, number).
 static PART_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^(.*?)\s*\bpart\s*(\d+)\s*$").unwrap());
 
 fn part_of(label: &str) -> Option<(String, u32)> {
@@ -370,11 +370,11 @@ fn part_of(label: &str) -> Option<(String, u32)> {
     Some((c[1].trim().to_string(), c[2].parse().ok()?))
 }
 
-/// Convierte los botones de la ficha en métodos de descarga:
-///   · sólo VaultDrop y ModsFire (el resto no son descargas);
-///   · los botones "Part 1", "Part 2"… de un mismo prefijo se unen en UN método
-///     multi-parte (`parts`), que el navegador baja en orden y une;
-///   · la variante del sim activo ("Download for 2024", "2024"…) va primero.
+/// Converts the entry's buttons into download methods:
+///   · only VaultDrop and ModsFire (the rest are not downloads);
+///   · the "Part 1", "Part 2"… buttons with the same prefix are joined into ONE
+///     multi-part method (`parts`), which the browser downloads in order and joins;
+///   · the active sim's variant ("Download for 2024", "2024"…) goes first.
 fn build_methods(links: Vec<(String, String)>) -> Vec<DownloadMethod> {
     let links: Vec<(String, String, &'static str)> = links
         .into_iter()
@@ -431,7 +431,7 @@ fn build_methods(links: Vec<(String, String)>) -> Vec<DownloadMethod> {
     out
 }
 
-/// 0 = variante del sim activo, 1 = neutra, 2 = la del otro sim.
+/// 0 = active sim's variant, 1 = neutral, 2 = the other sim's.
 fn sim_rank(name: &str, is_2024: bool) -> u8 {
     let l = name.to_ascii_lowercase();
     let (mine, other) = if is_2024 { ("2024", "2020") } else { ("2020", "2024") };
@@ -443,7 +443,7 @@ fn sim_rank(name: &str, is_2024: bool) -> u8 {
 }
 
 fn to_addon(t: Tile, d: Detail) -> Addon {
-    // El ICAO sólo tiene sentido en escenarios ("PMDG" no es un aeropuerto).
+    // The ICAO only makes sense in sceneries ("PMDG" is not an airport).
     let icao = if t.kind.as_deref() == Some("Scenery") {
         crate::parser::parse(&t.name).icao
     } else {
@@ -470,7 +470,7 @@ fn to_addon(t: Tile, d: Detail) -> Addon {
 mod tests {
     use super::*;
 
-    /// (26/10) Filtros por tipo de la web: sólo los que existen.
+    /// (26/10) The site's type filters: only the ones that exist.
     #[test]
     fn browse_urls_carry_the_kind_filter() {
         assert_eq!(browse_url(1, None), "https://aerohub.st/browse");

@@ -1,25 +1,25 @@
-//! (16/11) Arreglo de AMD Adrenalin para MSFS, dentro de SimFleet. Hace lo
-//! mismo que `Arreglar-Adrenalin-MSFS.ps1` (versión 4) en modo automático, sin
-//! ejecutar el script ni su tarea programada:
+//! (16/11) AMD Adrenalin fix for MSFS, inside SimFleet. It does the
+//! same as `Arreglar-Adrenalin-MSFS.ps1` (version 4) in automatic mode, without
+//! running the script or its scheduled task:
 //!
-//!   · Micrófono de las grabaciones (`HKCU\Software\AMD\DVR`): el que tiene
-//!     Windows, grabar micrófono, sin pista aparte y el atajo fuera de
-//!     Ctrl+Shift+M (el silencio de Discord).
-//!   · MSFS de Steam ligado a su ejecutable real en la biblioteca
-//!     (`gmdb.blb`) y en las estadísticas (`RGStats.db`).
-//!   · Ajustes gráficos guardados (`Documentos\Arreglo-Adrenalin\perfil-<id>`,
-//!     la misma carpeta del script): si Adrenalin los pierde, se restauran.
+//!   · Microphone of the recordings (`HKCU\Software\AMD\DVR`): the one Windows
+//!     has, record microphone, no separate track and the shortcut moved off
+//!     Ctrl+Shift+M (Discord's mute).
+//!   · Steam's MSFS bound to its real executable in the library
+//!     (`gmdb.blb`) and in the statistics (`RGStats.db`).
+//!   · Saved graphics settings (`Documentos\Arreglo-Adrenalin\perfil-<id>`,
+//!     the same folder as the script): if Adrenalin loses them, they are restored.
 //!
-//! Primero revisa sin tocar nada; solo si hay algo que cambiar cierra
-//! Adrenalin, hace una copia de seguridad, corrige, lo vuelve a abrir y
-//! comprueba que no deshizo nada (una segunda pasada si hace falta). Corre al
-//! abrir SimFleet (2 min después) y cada hora; nunca con MSFS abierto. Cada
-//! revisión queda en `adrenalin_runs`. No avisa cuando corrige; avisa una vez
-//! cuando lleva 7 días sin tener que corregir nada (ya se puede apagar).
+//! It first checks without touching anything; only if there is something to change does it close
+//! Adrenalin, make a backup, fix, reopen it and
+//! verify that it did not undo anything (a second pass if needed). It runs when
+//! SimFleet opens (2 min later) and every hour; never with MSFS open. Each
+//! check is recorded in `adrenalin_runs`. It does not notify when it fixes; it notifies once
+//! when it has gone 7 days without having to fix anything (it can be turned off now).
 //!
-//! Entorno de pruebas: con `SIMFLEET_ADRENALIN_ROOT` trabaja sobre copias en
-//! esa carpeta (sin cerrar Adrenalin ni tocar el registro); sin ella, solo
-//! revisa los archivos reales. `SIMFLEET_ADRENALIN_REAL` deja corregir de verdad.
+//! Test environment: with `SIMFLEET_ADRENALIN_ROOT` it works on copies in
+//! that folder (without closing Adrenalin or touching the registry); without it, it only
+//! checks the real files. `SIMFLEET_ADRENALIN_REAL` allows fixing for real.
 #![cfg(windows)]
 
 pub mod json_text;
@@ -57,18 +57,18 @@ pub struct Sim {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Mode {
-    /// Los archivos y el registro de verdad.
+    /// The real files and registry.
     Real,
-    /// Pruebas sobre copias: no cierra Adrenalin ni toca el registro.
+    /// Tests on copies: it does not close Adrenalin or touch the registry.
     Sandbox,
-    /// Pruebas sin copias: solo revisa, nunca cambia nada.
+    /// Tests without copies: only checks, never changes anything.
     ReadOnly,
 }
 
 pub struct Paths {
-    /// `%LOCALAPPDATA%\AMD\CN`: biblioteca, configuración y estadísticas.
+    /// `%LOCALAPPDATA%\AMD\CN`: library, configuration and statistics.
     pub cn: PathBuf,
-    /// `%LOCALAPPDATA%\ATI\ACE\APL\User.blb`: lo que aplica el driver.
+    /// `%LOCALAPPDATA%\ATI\ACE\APL\User.blb`: what the driver applies.
     pub user_blb: PathBuf,
     /// `Documentos\Arreglo-Adrenalin`: ajustes guardados y copias.
     pub fix_dir: PathBuf,
@@ -105,7 +105,7 @@ impl Paths {
     }
 }
 
-/// Lo que se revisa en cada pasada.
+/// What is checked on each pass.
 struct Ctx {
     mic: Option<String>,
     sims: Vec<Sim>,
@@ -135,7 +135,7 @@ fn prepare(paths: &Paths, rep: &mut Report) -> Ctx {
     Ctx { mic, sims, drivers: system::amd_drivers() }
 }
 
-/// Invoke-Arreglo: revisa (y con `apply`, corrige) todo.
+/// Invoke-Arreglo: checks (and with `apply`, fixes) everything.
 fn pass(paths: &Paths, ctx: &Ctx, apply: bool) -> Report {
     let mut rep = Report::default();
     if let Some(m) = &ctx.mic {
@@ -156,10 +156,10 @@ fn pass(paths: &Paths, ctx: &Ctx, apply: bool) -> Report {
 pub enum Outcome {
     /// Todo estaba bien.
     Clean,
-    /// Se corrigió algo y se mantiene.
+    /// Something was fixed and it holds.
     Changed,
     Failed,
-    /// Pruebas sin copias: había algo que cambiar, pero no se toca.
+    /// Tests without copies: there was something to change, but it is not touched.
     Pending,
 }
 
@@ -225,10 +225,10 @@ fn now_iso() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
-/// Invoke-CorreccionCompleta: con Adrenalin cerrado corrige, lo reabre y,
-/// cuando termina de cargar, comprueba que no deshizo nada. Si deshizo algo
-/// (lo hace al reaplicar un perfil cuyas opciones de biblioteca cambiaron),
-/// repite una vez: en esa segunda pasada la biblioteca ya está bien.
+/// Invoke-CorreccionCompleta: with Adrenalin closed it fixes, reopens it and,
+/// when it finishes loading, verifies that it did not undo anything. If it undid something
+/// (it does so when re-applying a profile whose library options changed),
+/// it repeats once: on that second pass the library is already right.
 fn correct(paths: &Paths, ctx: &Ctx, rep: &mut Report) -> Outcome {
     let real = paths.mode == Mode::Real;
     rep.step("adr.step.correct", &[]);
@@ -281,8 +281,8 @@ fn correct(paths: &Paths, ctx: &Ctx, rep: &mut Report) -> Outcome {
     Outcome::Failed
 }
 
-/// Cierra Adrenalin. Sin el permiso no cierra nada (queda pendiente); si no
-/// logra cerrarlo todo, vuelve a abrir lo que cerró.
+/// Closes Adrenalin. Without the permission it closes nothing (stays pending); if it
+/// cannot close everything, it reopens what it closed.
 fn stop(paths: &Paths, rep: &mut Report) -> bool {
     match system::stop_adrenalin() {
         system::Stop::Closed => true,
@@ -298,8 +298,8 @@ fn stop(paths: &Paths, rep: &mut Report) -> bool {
     }
 }
 
-/// Una revisión completa (bloqueante: puede tardar un par de minutos si
-/// corrige). `Err` = no se revisó.
+/// A full check (blocking: it can take a couple of minutes if it
+/// fixes). `Err` = it was not checked.
 pub fn run_blocking(paths: &Paths, trigger: Trigger) -> Result<Run, Skip> {
     if paths.mode != Mode::Sandbox && system::any_running(&system::MSFS_PROCS) {
         return Err(Skip::MsfsOpen);
@@ -340,11 +340,11 @@ pub fn run_blocking(paths: &Paths, trigger: Trigger) -> Result<Run, Skip> {
 const SETTING: &str = "adrenalin_fix";
 const IDLE_NOTICE: &str = "adrenalin_idle_notice";
 const PERMISSION_NOTICE: &str = "adrenalin_permission_notice";
-/// Días sin tener que corregir nada para avisar de que ya se puede apagar.
+/// Days without having to fix anything before notifying that it can now be turned off.
 pub const IDLE_DAYS: i64 = 7;
 const KEEP_RUNS: i64 = 2000;
 
-/// Encendido salvo que el usuario lo apague.
+/// On unless the user turns it off.
 pub async fn enabled(pool: &SqlitePool) -> bool {
     crate::settings_kv::get(pool, SETTING).await.is_none_or(|v| v != "0")
 }
@@ -416,9 +416,9 @@ pub async fn runs(pool: &SqlitePool, limit: i64) -> anyhow::Result<Vec<RunView>>
         .collect())
 }
 
-/// Días seguidos sin tener que corregir nada (desde el último cambio o, si
-/// nunca cambió nada, desde la primera revisión). `None` si la última
-/// revisión no salió limpia o aún no hay ninguna.
+/// Consecutive days without having to fix anything (since the last change or, if
+/// nothing ever changed, since the first check). `None` if the last
+/// check was not clean or there is none yet.
 async fn quiet_since(pool: &SqlitePool) -> Option<(String, i64)> {
     let last: Option<String> = sqlx::query_scalar("SELECT outcome FROM adrenalin_runs ORDER BY id DESC LIMIT 1")
         .fetch_optional(pool)
@@ -441,8 +441,8 @@ async fn quiet_since(pool: &SqlitePool) -> Option<(String, i64)> {
     Some((since, days))
 }
 
-/// Aviso único cuando lleva 7 días sin tener que corregir nada. Vuelve a
-/// poder avisar si después corrige algo y pasan otros 7 días.
+/// One-time notice when it has gone 7 days without having to fix anything. It can
+/// notify again if it later fixes something and another 7 days pass.
 async fn maybe_idle_notice(app: &AppHandle, pool: &SqlitePool) {
     let Some((since, days)) = quiet_since(pool).await else { return };
     if days < IDLE_DAYS {
@@ -461,8 +461,8 @@ async fn maybe_idle_notice(app: &AppHandle, pool: &SqlitePool) {
     let _ = crate::settings_kv::set(pool, IDLE_NOTICE, &now_iso()).await;
 }
 
-/// Aviso único (no se repite nunca) cuando hay algo que corregir y falta el
-/// permiso para cerrar Adrenalin (p. ej. en un PC donde nadie lo ha dado).
+/// One-time notice (never repeats) when there is something to fix and the
+/// permission to close Adrenalin is missing (e.g. on a PC where nobody has granted it).
 async fn permission_notice_once(app: &AppHandle, pool: &SqlitePool) {
     if crate::settings_kv::get(pool, PERMISSION_NOTICE).await.is_some() {
         return;
@@ -497,12 +497,12 @@ pub struct Status {
     pub running: bool,
     pub mode: Mode,
     pub old_task: bool,
-    /// Existe la tarea de SimFleet que cierra Adrenalin (permiso para corregir).
+    /// The SimFleet task that closes Adrenalin exists (permission to fix).
     pub can_fix: bool,
-    /// Última vez que no se revisó y por qué.
+    /// Last time it was not checked and why.
     pub skipped_at: Option<String>,
     pub skipped: Option<String>,
-    /// Días seguidos sin tener que corregir nada (si la última salió limpia).
+    /// Consecutive days without having to fix anything (if the last one was clean).
     pub quiet_days: Option<i64>,
     pub idle_days: i64,
     pub fix_dir: Option<String>,
@@ -548,8 +548,8 @@ pub async fn status(pool: &SqlitePool) -> Status {
     }
 }
 
-/// Revisa ahora (y corrige si hace falta) y lo apunta en el registro.
-/// `Err` = no se revisó (y por qué).
+/// Checks now (and fixes if needed) and records it in the log.
+/// `Err` = it was not checked (and why).
 pub async fn run_and_log(app: &AppHandle, pool: &SqlitePool, trigger: Trigger) -> Result<RunView, String> {
     let skip = |s: Skip| {
         *LAST_SKIP.lock().unwrap_or_else(|e| e.into_inner()) = Some((now_iso(), s));
@@ -597,7 +597,7 @@ pub async fn run_and_log(app: &AppHandle, pool: &SqlitePool, trigger: Trigger) -
     }))
 }
 
-/// Guarda los ajustes gráficos de MSFS que tiene ahora Adrenalin.
+/// Saves the MSFS graphics settings that Adrenalin currently has.
 pub fn save_profiles_blocking() -> (bool, Vec<Line>) {
     let mut rep = Report::default();
     let Some(paths) = Paths::resolve() else {
@@ -624,9 +624,9 @@ pub fn save_profiles_blocking() -> (bool, Vec<Line>) {
     (ok, rep.lines)
 }
 
-/// Al abrir SimFleet (2 min después) y cada hora, si está encendido. Mientras
-/// siga la tarea programada del script, no se revisa solo (harían lo mismo a
-/// la vez).
+/// When SimFleet opens (2 min later) and every hour, if enabled. While
+/// the script's scheduled task remains, it does not check on its own (they would do the same
+/// at once).
 pub fn spawn(app: AppHandle, pool: SqlitePool) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(120)).await;
@@ -634,7 +634,7 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
         loop {
             let due = last.is_none_or(|t| t.elapsed().unwrap_or_default() >= Duration::from_secs(3600));
             if due && enabled(&pool).await {
-                // Con copias de prueba no chocan: solo cuenta con los archivos reales.
+                // With test copies they do not clash: it only counts on the real files.
                 let old_task = tokio::task::spawn_blocking(|| {
                     Paths::resolve().is_some_and(|p| p.mode != Mode::Sandbox && p.installed()) && system::old_task_exists()
                 })
@@ -660,8 +660,8 @@ mod tests {
     use super::*;
     use crate::adrenalin::library::tests::{gmdb, sim};
 
-    /// La revisión completa sobre copias: corrige, comprueba y la segunda vez
-    /// ya no hay nada que hacer.
+    /// The full check on copies: fixes, verifies and the second time
+    /// there is nothing left to do.
     #[test]
     fn sandbox_run_fixes_and_then_is_clean() {
         let dir = tempfile::tempdir().unwrap();
@@ -681,7 +681,7 @@ mod tests {
         rep.absorb(review);
         assert_eq!(correct(&paths, &ctx, &mut rep), Outcome::Changed, "{:#?}", rep.lines);
         assert!(rep.changed);
-        // Copia de seguridad antes de tocar nada.
+        // Backup before touching anything.
         let copies: Vec<_> = std::fs::read_dir(paths.fix_dir.join("copias")).unwrap().flatten().collect();
         assert_eq!(copies.len(), 1);
         assert!(copies[0].path().join("gmdb.blb").is_file());

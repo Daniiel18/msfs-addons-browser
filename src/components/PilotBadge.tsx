@@ -11,10 +11,10 @@ import {
 import { AchievementsModal } from "./AchievementsModal";
 
 /**
- * (v6.1 #30) Insignia del piloto — vive en el header GLOBAL (a la derecha del
- * botón Downloads) para que el nivel/avatar salga en TODAS las pantallas, no
- * solo en el Hangar. Despliega un menú con foto editable + nivel/XP. El avatar
- * persiste local + nube (solo la foto, vía Supabase — ver avatarStore).
+ * (v6.1 #30) Pilot badge — lives in the GLOBAL header (to the right of the
+ * Downloads button) so the level/avatar shows on ALL screens, not
+ * just in the Hangar. Opens a menu with an editable photo + level/XP. The avatar
+ * persists locally + in the cloud (only the photo, via Supabase — see avatarStore).
  */
 export function PilotBadge() {
   const [profile, setProfile] = useState<PilotProfile | null>(null);
@@ -29,14 +29,14 @@ export function PilotBadge() {
 
 function PilotMenu({ profile }: { profile: PilotProfile }) {
   const [open, setOpen] = useState(false);
-  // (v7) Panel de Logros abierto desde el perfil.
+  // (v7) Achievements panel opened from the profile.
   const [achOpen, setAchOpen] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // (v6.1 #30) Avatar local + nube: carga inicial + suscripción a cambios
-  // (p.ej. la foto bajó desde otra PC vía Supabase).
+  // (v6.1 #30) Local + cloud avatar: initial load + subscription to changes
+  // (e.g. the photo came down from another PC via Supabase).
   useEffect(() => {
     loadAvatar(profile.identity).then(setAvatar).catch(() => {});
     return subscribeAvatar(profile.identity, setAvatar);
@@ -60,7 +60,7 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
     reader.onload = () => {
       const url = String(reader.result);
       setAvatar(url);
-      // Persiste local + sube a la nube (solo la foto).
+      // Persists locally + uploads to the cloud (only the photo).
       void saveAvatar(profile.identity, url);
     };
     reader.readAsDataURL(file);
@@ -166,7 +166,7 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
             </div>
           </div>
 
-          {/* (v7) Acceso a los Logros — el sitio natural: el perfil del piloto. */}
+          {/* (v7) Access to Achievements — the natural place: the pilot's profile. */}
           <button
             onClick={() => {
               setOpen(false);

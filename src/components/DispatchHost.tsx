@@ -40,7 +40,7 @@ import { usePreflightStore } from "../stores/usePreflightStore";
 import { DetailModal } from "./DetailModal";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
-/** (03/11) Etapa 7 — revisión antes de cambiar addons, conjuntos y restaurar. */
+/** (03/11) Stage 7 — review before changing addons, sets and restoring. */
 export function DispatchHost() {
   const review = useDispatchStore((s) => s.review);
   const setsOpen = useDispatchStore((s) => s.setsOpen);
@@ -58,7 +58,7 @@ export function DispatchHost() {
 
 const isKept = (keep: string[], folder: string) => keep.some((f) => f.toLowerCase() === folder.toLowerCase());
 
-/** Debe coincidir con `MAX_STOPS` de `dispatch.rs`. */
+/** Must match `MAX_STOPS` in `dispatch.rs`. */
 const MAX_TRIP_STOPS = 20;
 
 const KIND_ORDER = ["airport", "aircraft", "livery", "other"] as const;
@@ -76,7 +76,7 @@ function fmtDate(sqlite: string): string {
   return d.toLocaleString(getActiveLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-/** Botón «Nunca apagar» de un addon. */
+/** «Never turn off» button of an addon. */
 function KeepButton({ folder, keep }: { folder: string; keep: string[] }) {
   const kept = isKept(keep, folder);
   return (
@@ -159,14 +159,14 @@ const STATUS_CHIP: Record<NeedRow["status"], string> = {
   other: "border-amber-500/40 text-amber-300",
 };
 
-/** Lleva a la búsqueda de flightsim.to, que queda detrás de los modales. */
+/** Leads to the flightsim.to search, which stays behind the modals. */
 function searchLivery(registration: string) {
   useDispatchStore.getState().closeReview();
   usePreflightStore.getState().setOpen(false);
   openInFlightsimTab(liverySearchUrl(registration));
 }
 
-/** (05/11) Varios escenarios encendidos en un aeropuerto de la ruta. */
+/** (05/11) Several sceneries turned on at an airport on the route. */
 function ClashChoice({ row }: { row: NeedRow }) {
   const code = row.code as string;
   const choose = useDispatchStore.getState().setSceneryChoice;
@@ -735,7 +735,7 @@ function SetsModal() {
   );
 }
 
-/** (04/11) Etapa 9 — viaje de varias paradas: códigos y tipo de avión. */
+/** (04/11) Stage 9 — multi-stop trip: codes and aircraft type. */
 function TripModal({ ofpAircraft }: { ofpAircraft: string | null }) {
   const trip = useDispatchStore((s) => s.trip);
   const packages = useCommunityStore((s) => s.packages);
@@ -849,7 +849,7 @@ function TripModal({ ofpAircraft }: { ofpAircraft: string | null }) {
   );
 }
 
-/** Aviso al cerrar MSFS con addons apagados. */
+/** Notice when closing MSFS with addons turned off. */
 function RestorePrompt() {
   const open = useDispatchStore((s) => s.restorePrompt);
   const pending = useDispatchStore((s) => s.pendingRestore);

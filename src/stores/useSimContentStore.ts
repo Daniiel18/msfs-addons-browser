@@ -2,8 +2,8 @@ import { create } from "zustand";
 import { api } from "../lib/tauri";
 import type { SimAirport } from "../lib/types";
 
-/** (05/11) Aeropuertos que trae el propio simulador. Que uno no esté aquí no
- *  prueba que no exista: es lo que se ve en sus carpetas. */
+/** (05/11) Airports that the simulator itself brings. That one is not here does not
+ *  prove it does not exist: it is what is seen in their folders. */
 interface SimContentState {
   airports: SimAirport[];
   icaos: Set<string>;

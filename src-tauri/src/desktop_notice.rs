@@ -1,15 +1,15 @@
-//! (23/10) Avisos de escritorio con el diseño de SimFleet.
+//! (23/10) Desktop notices with SimFleet's design.
 //!
-//! Antes eran notificaciones de Windows (plugin de notificaciones): con el
-//! diseño de Windows y, en el entorno de pruebas, firmadas por "PowerShell".
-//! Ahora son una ventana propia ("notify") en la esquina inferior derecha del
-//! monitor principal: transparente, siempre encima (también del sim en
-//! pantalla completa sin bordes), fuera de la barra de tareas y SIN robar el
-//! foco. Hasta 3 avisos apilados; cada uno se va solo a los 7 s.
+//! They used to be Windows notifications (notification plugin): with
+//! Windows' design and, in the test environment, signed by "PowerShell".
+//! Now they are a window of their own ("notify") in the bottom right corner of the
+//! primary monitor: transparent, always on top (also over the sim in
+//! borderless fullscreen), out of the taskbar and WITHOUT stealing
+//! focus. Up to 3 stacked notices; each one goes away by itself after 7 s.
 //!
-//! La ventana no usa IPC (no tiene capability propia): el backend le pasa la
-//! lista con `eval` y los clics llegan como navegaciones a
-//! `https://sfnotice.local/{open|close}/{id}`, que se interceptan y cancelan.
+//! The window uses no IPC (it has no capability of its own): the backend passes it the
+//! list with `eval` and clicks arrive as navigations to
+//! `https://sfnotice.local/{open|close}/{id}`, which are intercepted and cancelled.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -20,7 +20,7 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const LABEL: &str = "notify";
 const NAV_HOST: &str = "sfnotice.local";
-/// Medidas lógicas: deben coincidir con `DesktopNotices.tsx`.
+/// Logical measurements: they must match `DesktopNotices.tsx`.
 const WIDTH: f64 = 360.0;
 const CARD_H: f64 = 76.0;
 const GAP: f64 = 8.0;
@@ -41,7 +41,7 @@ pub struct Notice {
 
 static NOTICES: Mutex<Vec<Notice>> = Mutex::new(Vec::new());
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-/// El último aviso pidió ir en la esquina de la ventana de SimFleet.
+/// The last notice asked to go in the corner of SimFleet's window.
 static ANCHOR_APP: AtomicBool = AtomicBool::new(false);
 /// The user's "Desktop notices" setting (`pref_desktop_notices`, on by
 /// default): off, nothing shows over the desktop or the sim.
@@ -52,8 +52,8 @@ pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
 }
 
-/// Muestra un aviso. Nunca falla: si la ventana no se puede crear, se loguea.
-/// `in_app`: en la esquina de la ventana de SimFleet (si está a la vista).
+/// Shows a notice. It never fails: if the window cannot be created, it is logged.
+/// `in_app`: in the corner of SimFleet's window (if it is in view).
 pub fn show(app: &AppHandle, title: String, body: Option<String>, kind: Option<String>, in_app: bool) {
     // In-app notices stand in for the app's own toasts while flightsim.to
     // covers them, so they show whatever the setting says.
@@ -99,13 +99,13 @@ fn snapshot() -> Vec<Notice> {
     NOTICES.lock().map(|l| l.clone()).unwrap_or_default()
 }
 
-/// Le pasa la lista actual a la página (si ya cargó, la pinta al instante).
+/// Passes the current list to the page (if it already loaded, it paints it instantly).
 fn push_list(win: &tauri::WebviewWindow) {
     let json = serde_json::to_string(&snapshot()).unwrap_or_else(|_| "[]".into());
     let _ = win.eval(format!("window.__sfNotices && window.__sfNotices({json})"));
 }
 
-/// Clic en un aviso: "open" trae SimFleet al frente; ambos lo cierran.
+/// Click on a notice: "open" brings SimFleet to the front; both close it.
 fn on_click(app: &AppHandle, url: &tauri::Url) {
     let mut parts = url.path().trim_matches('/').split('/');
     let action = parts.next().unwrap_or_default();
@@ -123,10 +123,10 @@ fn on_click(app: &AppHandle, url: &tauri::Url) {
     }
 }
 
-/// Crea la ventana (una sola vez). NO desde el hilo principal: en Windows
-/// crear un WebView2 ahí puede bloquearse (wry#583); `show` llega siempre
-/// desde un comando async o una tarea, y los clics sólo ocurren con la
-/// ventana ya creada.
+/// Creates the window (only once). NOT from the main thread: on Windows
+/// creating a WebView2 there can block (wry#583); `show` always arrives
+/// from an async command or a task, and clicks only happen with the
+/// window already created.
 fn window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     static BUILD: Mutex<()> = Mutex::new(());
     let _guard = BUILD.lock().ok()?;
@@ -144,8 +144,8 @@ fn window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
         .skip_taskbar(true)
         .focused(false)
         .visible(false)
-        // Mismas opciones de entorno WebView2 que `main`/`osd` (tauri.conf.json):
-        // si no coinciden, WebView2 se niega a crearla (0x8007139F).
+        // Same WebView2 environment options as `main`/`osd` (tauri.conf.json):
+        // if they do not match, WebView2 refuses to create it (0x8007139F).
         .browser_extensions_enabled(true)
         .inner_size(WIDTH, PAD * 2.0 + CARD_H)
         .on_navigation(move |url| {
@@ -155,7 +155,7 @@ fn window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
             }
             true
         })
-        // La página acaba de cargar: pintarle lo que haya ahora.
+        // The page just loaded: paint whatever there is now.
         .on_page_load(|w, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                 push_list(&w);
@@ -175,8 +175,8 @@ fn render(app: &AppHandle) {
     let count = snapshot().len();
     if count == 0 {
         if let Some(w) = app.get_webview_window(LABEL) {
-            // Vaciar también la página: si no, al volver a mostrarse
-            // asomaría un instante el último aviso.
+            // Also empty the page: otherwise, when shown again
+            // the last notice would peek out for an instant.
             push_list(&w);
             let _ = app.run_on_main_thread(move || hide_window(&w));
         }
@@ -184,18 +184,18 @@ fn render(app: &AppHandle) {
     }
     let Some(win) = window(app) else { return };
     push_list(&win);
-    // Posición y Win32 (mostrar sin activar) en el hilo principal.
+    // Position and Win32 (show without activating) on the main thread.
     let _ = app.run_on_main_thread(move || place_and_show(&win, count));
 }
 
-/// Esquina inferior derecha del área de trabajo del monitor principal
-/// (encima de la barra de tareas), con la altura justa para `count` avisos:
-/// el resto de la pantalla no queda tapado por una ventana invisible.
+/// Bottom right corner of the primary monitor's work area
+/// (above the taskbar), with just the height for `count` notices:
+/// the rest of the screen is not covered by an invisible window.
 fn place_and_show(win: &tauri::WebviewWindow, count: usize) {
     let n = count as f64;
     let h = PAD * 2.0 + n * CARD_H + (n - 1.0).max(0.0) * GAP;
-    // Rectángulo donde va (físico): la ventana de SimFleet si se pidió y está a
-    // la vista; si no, el área de trabajo del monitor principal.
+    // Rectangle where it goes (physical): SimFleet's window if requested and in
+    // view; otherwise, the primary monitor's work area.
     let app_rect = ANCHOR_APP
         .load(Ordering::Relaxed)
         .then(|| win.app_handle().get_window("main"))
@@ -222,8 +222,8 @@ fn place_and_show(win: &tauri::WebviewWindow, count: usize) {
     show_no_activate(win);
 }
 
-/// Muestra la ventana encima de todo SIN activarla: quien esté en el sim no
-/// pierde el foco. `WS_EX_NOACTIVATE` además evita que un clic la active.
+/// Shows the window on top of everything WITHOUT activating it: whoever is in the sim
+/// does not lose focus. `WS_EX_NOACTIVATE` also prevents a click from activating it.
 #[cfg(windows)]
 fn show_no_activate(win: &tauri::WebviewWindow) {
     use windows::Win32::Foundation::HWND;
@@ -237,7 +237,7 @@ fn show_no_activate(win: &tauri::WebviewWindow) {
         return;
     };
     let hwnd = HWND(raw.0);
-    // SAFETY: HWND de una ventana viva; corre en el hilo de UI.
+    // SAFETY: HWND of a live window; runs on the UI thread.
     unsafe {
         let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let want = ex | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize;
@@ -257,14 +257,14 @@ fn show_no_activate(win: &tauri::WebviewWindow) {
     }
 }
 
-/// Oculta con Win32: la ventana se mostró con `ShowWindow` (sin activar) y
-/// Tauri la sigue creyendo oculta, así que su `hide()` no haría nada.
+/// Hides with Win32: the window was shown with `ShowWindow` (without activating) and
+/// Tauri still believes it is hidden, so its `hide()` would do nothing.
 #[cfg(windows)]
 fn hide_window(win: &tauri::WebviewWindow) {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
     match win.hwnd() {
-        // SAFETY: HWND de una ventana viva; corre en el hilo de UI.
+        // SAFETY: HWND of a live window; runs on the UI thread.
         Ok(raw) => unsafe {
             let _ = ShowWindow(HWND(raw.0), SW_HIDE);
         },

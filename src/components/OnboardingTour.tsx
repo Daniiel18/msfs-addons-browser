@@ -8,45 +8,45 @@ import { t } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * Tour de bienvenida guiado — recorre las 5 pantallas principales de
- * la app + la configuración esencial, **cambiando de pantalla solo**
- * a medida que avanza (el usuario no tiene que navegar a mano).
+ * Guided welcome tour — walks through the app's 5 main screens
+ * + the essential configuration, **switching screens by itself**
+ * as it advances (the user does not have to navigate by hand).
  *
- * Se dispara automáticamente la primera vez que la app arranca y
- * `pref_onboarding_completed` no está en `true`. El usuario puede
- * saltarlo en cualquier paso, o relanzarlo desde Settings → Tour.
+ * It fires automatically the first time the app starts and
+ * `pref_onboarding_completed` is not `true`. The user can
+ * skip it at any step, or relaunch it from Settings → Tour.
  *
- * Implementación:
- *   · Cada step puede declarar:
- *       - `setView`      → la vista principal que la app debe mostrar
- *                          (el tour la activa vía el store antes de medir).
- *       - `openSettings` → muestra/sale de la pantalla de Ajustes.
- *       - `target`       → `data-tour-id="..."` a destacar con spotlight.
- *     Si un step no tiene `target`, el tooltip va centrado (pasos de
- *     bienvenida / cierre).
- *   · Tras cambiar de vista/abrir modal, el DOM tarda un tick (+ la
- *     transición de framer-motion). Por eso buscamos el target con
- *     reintentos (120/300/600/1000ms) hasta encontrarlo.
- *   · Spotlight = un div transparente sobre el target con un
- *     `box-shadow` gigante que oscurece todo lo demás. Sin clip-path.
+ * Implementation:
+ *   · Each step can declare:
+ *       - `setView`      → the main view the app must show
+ *                          (the tour activates it via the store before measuring).
+ *       - `openSettings` → shows/leaves the Settings screen.
+ *       - `target`       → `data-tour-id="..."` to highlight with a spotlight.
+ *     If a step has no `target`, the tooltip is centered (welcome /
+ *     closing steps).
+ *   · After switching view/opening a modal, the DOM takes a tick (+ the
+ *     framer-motion transition). That is why we look for the target with
+ *     retries (120/300/600/1000ms) until it is found.
+ *   · Spotlight = a transparent div over the target with a giant
+ *     `box-shadow` that darkens everything else. No clip-path.
  *
- * Sin librería externa — `framer-motion` + posicionamiento relativo
- * al viewport bastan. Bundle limpio.
+ * No external library — `framer-motion` + viewport-relative
+ * positioning are enough. Clean bundle.
  */
 
 type TourView = "dashboard" | "search" | "map" | "addons" | "flightbook";
 
 interface TourStep {
-  /** Vista principal a mostrar antes de medir el target. */
+  /** Main view to show before measuring the target. */
   setView?: TourView;
-  /** Abre (true) / cierra (false/undefined) el modal de Configuración. */
+  /** Opens (true) / closes (false/undefined) the Settings modal. */
   openSettings?: boolean;
-  /** (Rediseño F6) Grupo de Ajustes que debe estar abierto para que el
-   *  target exista (desde v6.2.19 Ajustes sólo pinta las secciones del
-   *  grupo activo; sin esto los pasos Carpetas/Drive no encontraban nada). */
+  /** (Redesign F6) Settings group that must be open for the
+   *  target to exist (since v6.2.19 Settings only draws the sections of the
+   *  active group; without this the Folders/Drive steps found nothing). */
   settingsGroup?: "general" | "flight" | "data" | "storage";
-  /** Selector del elemento a destacar (`[data-tour-id="X"]`). Opcional:
-   *  sin él, el tooltip va centrado. */
+  /** Selector of the element to highlight (`[data-tour-id="X"]`). Optional:
+   *  without it, the tooltip is centered. */
   target?: string;
   title: string;
   body: string;
@@ -61,7 +61,7 @@ function buildSteps(): TourStep[] {
       title: t("tour.welcome.title"),
       body: t("tour.welcome.body"),
     },
-    // 1..5 — Las 5 pantallas principales: el tour navega a cada una.
+    // 1..5 — The 5 main screens: the tour navigates to each one.
     {
       setView: "dashboard",
       target: "[data-tour-id='nav-dashboard']",
@@ -83,8 +83,8 @@ function buildSteps(): TourStep[] {
       body: t("tour.map.body"),
       placement: "right",
     },
-    // (v5.0.0) Optimizador de FPS — vive en la card del aeropuerto del
-    // Map; se explica centrado porque la card solo aparece al seleccionar.
+    // (v5.0.0) FPS Optimizer — lives in the airport card of the
+    // Map; it is explained centered because the card only appears on selection.
     {
       setView: "map",
       title: t("tour.perf.title"),
@@ -97,7 +97,7 @@ function buildSteps(): TourStep[] {
       body: t("tour.addons.body"),
       placement: "right",
     },
-    // (v5.0.0) Link Map + auto-organizar + aeropuertos por región.
+    // (v5.0.0) Link Map + auto-organize + airports by region.
     {
       setView: "addons",
       target: "[data-tour-id='addons-view-switch']",
@@ -105,7 +105,7 @@ function buildSteps(): TourStep[] {
       body: t("tour.linkmap.body"),
       placement: "bottom",
     },
-    // (v5.0.0) Enable/Disable All + Refresh (que regenera los perf configs).
+    // (v5.0.0) Enable/Disable All + Refresh (which regenerates the perf configs).
     {
       setView: "addons",
       target: "[data-tour-id='addons-batch']",
@@ -127,7 +127,7 @@ function buildSteps(): TourStep[] {
       body: t("tour.notifications.body"),
       placement: "bottom",
     },
-    // 7 — Ajustes en el menú lateral (aún sin abrir el modal).
+    // 7 — Settings in the side menu (modal not opened yet).
     {
       openSettings: false,
       target: "[data-tour-id='header-settings']",
@@ -135,7 +135,7 @@ function buildSteps(): TourStep[] {
       body: t("tour.settings.body"),
       placement: "right",
     },
-    // 8..10 — Dentro de Configuración: secciones esenciales.
+    // 8..10 — Inside Settings: essential sections.
     {
       openSettings: true,
       settingsGroup: "general",
@@ -171,7 +171,7 @@ function buildSteps(): TourStep[] {
 
 interface Props {
   onClose: () => void;
-  /** Controla la apertura del modal de Configuración desde el tour. */
+  /** Controls the opening of the Settings modal from the tour. */
   onSettingsOpenChange: (open: boolean) => void;
 }
 
@@ -184,8 +184,8 @@ export function OnboardingTour({ onClose, onSettingsOpenChange }: Props) {
   const STEPS = useMemo(() => buildSteps(), []);
   const step = STEPS[stepIdx];
 
-  // Aplica los efectos de navegación del step (cambiar vista / abrir
-  // modal) y mide el target con reintentos para tolerar transiciones.
+  // Applies the step's navigation effects (switch view / open
+  // modal) and measures the target with retries to tolerate transitions.
   useLayoutEffect(() => {
     if (step.setView) {
       useAppStore.getState().setView(step.setView);
@@ -212,8 +212,8 @@ export function OnboardingTour({ onClose, onSettingsOpenChange }: Props) {
       setRect(el.getBoundingClientRect());
     };
     find();
-    // El cambio de vista + la transición del modal (~180ms) hacen que
-    // el target no exista en el primer paint. Reintentamos.
+    // The view switch + the modal transition (~180ms) mean
+    // the target does not exist on the first paint. We retry.
     [120, 300, 600, 1000].forEach((d) =>
       timers.push(window.setTimeout(find, d)),
     );
@@ -249,8 +249,8 @@ export function OnboardingTour({ onClose, onSettingsOpenChange }: Props) {
   const prev = () => setStepIdx((i) => Math.max(0, i - 1));
 
   const finish = () => {
-    // Cerramos el modal de settings si quedó abierto y persistimos que
-    // el usuario ya pasó el tour (saltado o completado).
+    // We close the settings modal if it was left open and persist that
+    // the user has already gone through the tour (skipped or completed).
     onSettingsOpenChange(false);
     void setOnboardingCompleted(true).catch(() => {});
     if (typeof window !== "undefined") {
@@ -275,9 +275,9 @@ export function OnboardingTour({ onClose, onSettingsOpenChange }: Props) {
         transition={{ duration: 0.18 }}
         className="fixed inset-0 z-[100] pointer-events-none"
       >
-        {/* Backdrop con spotlight — el box-shadow del highlighter
-            oscurece todo menos el rect del target. Si no hay target
-            (bienvenida/cierre), oscurecemos toda la pantalla. */}
+        {/* Backdrop with spotlight — the highlighter's box-shadow
+            darkens everything except the target's rect. If there is no target
+            (welcome/closing), we darken the whole screen. */}
         {rect ? (
           <div
             className="pointer-events-auto absolute"
@@ -288,7 +288,7 @@ export function OnboardingTour({ onClose, onSettingsOpenChange }: Props) {
               height: rect.height + 12,
               boxShadow: "0 0 0 9999px rgba(8, 8, 10, 0.78)",
               borderRadius: 12,
-              // (Rediseño F5) Acento turquesa del sistema (antes verde).
+              // (Redesign F5) The system's turquoise accent (before, green).
               border: "2px solid rgb(var(--sf-accent))",
               transition: "all 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
             }}
@@ -385,15 +385,15 @@ export function OnboardingTour({ onClose, onSettingsOpenChange }: Props) {
 }
 
 /**
- * Calcula la posición del tooltip relativa al rect del target.
- * Por defecto va debajo; se ajusta automáticamente si el espacio
- * inferior es insuficiente. Mantiene el tooltip dentro del viewport.
+ * Computes the tooltip position relative to the target's rect.
+ * By default it goes below; it adjusts automatically if the
+ * space below is insufficient. Keeps the tooltip inside the viewport.
  */
 function computeTooltipPosition(
   rect: DOMRect | null,
   placement: "bottom" | "top" | "left" | "right",
 ): { top: number; left: number } {
-  // Sin target → centro de pantalla.
+  // No target → screen center.
   if (!rect) {
     return {
       top: window.innerHeight / 2 - 100,
@@ -408,9 +408,9 @@ function computeTooltipPosition(
   let left: number;
 
   if (placement === "right") {
-    // A la derecha del target (usado dentro del modal de settings, que
-    // está centrado — hay espacio a la derecha). Fallback a izquierda
-    // si no cabe.
+    // To the right of the target (used inside the settings modal, which
+    // is centered — there is space on the right). Falls back to the left
+    // if it does not fit.
     top = rect.top;
     left = rect.right + GAP;
     if (left + TOOLTIP_W > window.innerWidth - 12) {

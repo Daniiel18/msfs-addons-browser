@@ -15,8 +15,8 @@ import { t } from "../lib/i18n";
 import type { GsxProfile } from "../lib/types";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
-/** Palabras genéricas que NO sirven para casar el desarrollador del escenario
- *  con el perfil (aparecen en muchos nombres). */
+/** Generic words that are NOT useful to match the scenery's developer
+ *  with the profile (they appear in many names). */
 const GENERIC = new Set([
   "design",
   "group",
@@ -46,13 +46,13 @@ const GENERIC = new Set([
 
 const normAlnum = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-/** ¿El perfil GSX es del mismo desarrollador que el escenario instalado?
- *  Casamos por varias vías para cubrir nombres reales:
- *   · nombre completo normalizado ("MK-STUDIOS" → "mkstudios") dentro del título
- *     ("[MKStudios] Rome Fiumicino…") — y su stem sin la "s" final ("mkstudio",
- *     que cubre "MK Studio");
- *   · sigla de iniciales ≥3 ("Sin Design Group" → "sdg", que aparece como "SDG");
- *   · palabras propias distintivas (≥4, no genéricas), p.ej. "FlyTampa". */
+/** Is the GSX profile from the same developer as the installed scenery?
+ *  We match through several routes to cover real names:
+ *   · full normalized name ("MK-STUDIOS" → "mkstudios") inside the title
+ *     ("[MKStudios] Rome Fiumicino…"), and its stem without the final "s" ("mkstudio",
+ *     which covers "MK Studio");
+ *   · acronym of initials ≥3 ("Sin Design Group" → "sdg", which appears as "SDG");
+ *   · own distinctive words (≥4, non-generic), e.g. "FlyTampa". */
 function isCompatible(profileTitle: string, creator: string | null): boolean {
   if (!creator) return false;
   const title = normAlnum(profileTitle);
@@ -70,12 +70,12 @@ function isCompatible(profileTitle: string, creator: string | null): boolean {
 }
 
 /**
- * (v6.2.66) Modal de perfiles GSX al instalar un escenario de aeropuerto.
- * Siempre se muestra: si hay perfiles, los pinta en un GRID de tarjetas (nombre,
- * imagen, descargas, estrellas) marcando el MÁS POPULAR (más descargas) y el
- * COMPATIBLE (su título casa con el desarrollador del escenario). Clic en una
- * tarjeta → abre esa página en el embebido. Si NO hay perfiles, muestra un
- * mensaje indicando el aeropuerto.
+ * (v6.2.66) GSX profiles modal when installing an airport scenery.
+ * It is always shown: if there are profiles, it draws them in a GRID of cards (name,
+ * image, downloads, stars) marking the MOST POPULAR (most downloads) and the
+ * COMPATIBLE one (its title matches the scenery's developer). Click on a
+ * card → opens that page in the embedded browser. If there are NO profiles, it shows a
+ * message naming the airport.
  */
 export function GsxOfferModal() {
   const offer = useGsxOfferStore((s) => s.offer);
@@ -86,15 +86,15 @@ export function GsxOfferModal() {
 
   const openProfile = (link: string) => {
     void api.openLiveryBrowser(link);
-    closeSelected(); // seleccionó un perfil → NO deja aviso en la campana
+    closeSelected(); // selected a profile → does NOT leave a notice in the bell
   };
 
   const profiles = offer?.profiles ?? [];
   const maxDl = Math.max(0, ...profiles.map((p) => p.downloads ?? 0));
   const decorate = (p: GsxProfile) => ({
     p,
-    // "Más popular" sólo tiene sentido comparando: nunca lo marcamos si hay un
-    // único perfil para el aeropuerto.
+    // "Most popular" only makes sense when comparing: we never mark it if there is a
+    // single profile for the airport.
     popular: profiles.length >= 2 && maxDl > 0 && (p.downloads ?? 0) === maxDl,
     compatible: isCompatible(p.title, offer?.sceneryCreator ?? null),
   });
@@ -181,8 +181,8 @@ export function GsxOfferModal() {
                           }}
                         />
                       )}
-                      {/* Etiquetas superpuestas: Más popular (ámbar + llama) y
-                          Compatible (esmeralda). Pueden salir ambas. */}
+                      {/* Overlaid labels: Most popular (amber + flame) and
+   Compatible (emerald). Both can show up. */}
                       <div className="absolute left-2 top-2 flex flex-wrap gap-1">
                         {popular && (
                           <span className="inline-flex items-center gap-1 rounded bg-amber-500 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-950 shadow">

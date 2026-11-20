@@ -6,16 +6,16 @@ import { t } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * (v5.1.0) Modal de elección de versión de MSFS al primer arranque.
- * Bloqueante: el usuario elige 2020 o 2024 y la app aplica el filtro del
- * catálogo de SceneryAddons + la carpeta Community de esa versión. Sólo
- * aparece cuando `settings.simVersion` está vacío.
+ * (v5.1.0) MSFS version choice modal at first launch.
+ * Blocking: the user picks 2020 or 2024 and the app applies the
+ * SceneryAddons catalog filter + that version's Community folder. It only
+ * appears when `settings.simVersion` is empty.
  *
- * (v5.2.3) `onChosen` opcional: cuando se renderiza DURANTE el splash
- * (antes del scan de Community), el bootstrap pasa este callback para
- * continuar el arranque sin recargar — la versión ya queda fijada en el
- * backend (atómico) ANTES de escanear. Sin `onChosen` (uso legacy fuera
- * del splash) recarga la app para reaplicar todo.
+ * (v5.2.3) Optional `onChosen`: when rendered DURING the splash
+ * (before the Community scan), the bootstrap passes this callback to
+ * continue startup without reloading — the version is already fixed in the
+ * backend (atomically) BEFORE scanning. Without `onChosen` (legacy use outside the
+ * splash) it reloads the app to reapply everything.
  */
 export function SimVersionModal({ onChosen }: { onChosen?: () => void } = {}) {
   const setSimVersion = useSettingsStore((s) => s.setSimVersion);
@@ -29,11 +29,11 @@ export function SimVersionModal({ onChosen }: { onChosen?: () => void } = {}) {
     try {
       await setSimVersion(v);
       if (onChosen) {
-        // Splash: el atómico del backend ya está fijado; seguimos el
-        // bootstrap (scan + catálogo) con la versión correcta.
+        // Splash: the backend's atomic is already set; we continue the
+        // bootstrap (scan + catalog) with the correct version.
         onChosen();
       } else {
-        // Recarga para reaplicar Community + filtro del catálogo.
+        // Reload to reapply Community + the catalog filter.
         window.location.reload();
       }
     } catch {

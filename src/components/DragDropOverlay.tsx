@@ -26,28 +26,28 @@ import {
 } from "../lib/downloadJobs";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
-/** (v8.3) Nombre del addon + notas de una descarga del catálogo. */
+/** (v8.3) Addon name + notes of a catalog download. */
 type DownloadMeta = { displayName?: string; notes: string | null };
 
 /**
- * (v2.2.0) Overlay de Drag & Drop universal con modal multi-archivo.
+ * (v2.2.0) Universal Drag & Drop overlay with a multi-file modal.
  *
- * Flujo:
- *   1. Usuario suelta N archivos.
- *   2. La app inspecciona TODOS en paralelo (extrae cada .zip/.rar
- *      a su tempdir, clasifica los items).
- *   3. Si SOLO hay items en 1 archivo → no abre modal, instala directo.
- *   4. Si hay items en >1 archivos → abre 1 modal con paginación
- *      interna ("Archivo 1 de 3 ← →"). El usuario navega + selecciona.
- *   5. Al "Instalar" → commitea todas las sesiones secuencialmente.
- *   6. Cleanup automático de tempdirs al final.
+ * Flow:
+ *   1. The user drops N files.
+ *   2. The app inspects ALL of them in parallel (extracts each .zip/.rar
+ *      to its tempdir, classifies the items).
+ *   3. If there are items in ONLY 1 file → it does not open the modal, it installs directly.
+ *   4. If there are items in >1 files → it opens 1 modal with internal
+ *      pagination ("File 1 of 3 ← →"). The user navigates + selects.
+ *   5. On "Install" → it commits all the sessions sequentially.
+ *   6. Automatic cleanup of tempdirs at the end.
  *
- * Cambio respecto a v2.1.x: ya no procesamos un archivo a la vez con
- * un modal por archivo. Recolectamos las inspecciones primero y
- * mostramos UN solo modal paginado.
+ * Change from v2.1.x: we no longer process one file at a time with
+ * one modal per file. We collect the inspections first and
+ * show ONE single paginated modal.
  */
-/** (v6.2.57) Sonido de "toque de pista" + traer la app al frente. Se llama
- *  cuando la instalación/modal de una descarga del embebido está LISTA. */
+/** (v6.2.57) "Runway touchdown" sound + bring the app to the front. It is called
+ *  when the installation/modal of an embedded-browser download is READY. */
 async function notifyDownloadReady() {
   playLandingSound();
   try {
@@ -60,8 +60,8 @@ async function notifyDownloadReady() {
   }
 }
 
-/** (v6.2.74) Ruteo 2020/2024 de una descarga del embebido según la
- *  compatibilidad que reporta flightsim.to (msfs2020/msfs2024). */
+/** (v6.2.74) 2020/2024 routing of an embedded-browser download according to the
+ *  compatibility reported by flightsim.to (msfs2020/msfs2024). */
 export type DropRouting = {
   communityPath: string | null;
   note: { level: "info" | "warn"; text: string } | null;
@@ -79,8 +79,8 @@ async function computeRoutingFor(insp: DropInspection): Promise<DropRouting> {
     if (!meta) return none;
     const only2020 = meta.msfs2020 === true && meta.msfs2024 !== true;
     const only2024 = meta.msfs2024 === true && meta.msfs2020 !== true;
-    // Compatible con ambos, o sin flags → comportamiento normal (versión actual
-    // + oferta de cross-link como hoy).
+    // Compatible with both, or without flags → normal behavior (current version
+    // + cross-link offer as today).
     if (!only2020 && !only2024) return none;
     if (only2020) {
       if (targets.folder2020) {
@@ -118,16 +118,16 @@ async function computeRoutingFor(insp: DropInspection): Promise<DropRouting> {
 
 export function DragDropOverlay() {
   const [hovering, setHovering] = useState(false);
-  // (Ajustes 19/10) El lote que muestra el modal viene de la COLA de
-  // instalación: un lote nuevo ya no reemplaza al abierto (se encola) y un
-  // clic fuera lo aparca en Notificaciones en vez de cancelarlo.
+  // (Settings 19/10) The batch the modal shows comes from the installation
+  // QUEUE: a new batch no longer replaces the open one (it is queued) and a
+  // click outside parks it in Notifications instead of cancelling it.
   const activeBatch = useInstallQueueStore((s) => s.active);
   const activeInspections = activeBatch?.inspections ?? null;
   const [results, setResults] = useState<DropFlowResult[]>([]);
-  // (v4.23.0) Confirmación de borrado del archivo origen para el
-  // FAST-PATH (archivos de 1 solo item, p.ej. liveries): antes ese
-  // camino instalaba directo y nunca preguntaba si borrar el archivo —
-  // el modal solo salía con GSX/escenarios multi-item (bug reportado).
+  // (v4.23.0) Confirmation to delete the source file for the
+  // FAST-PATH (single-item files, e.g. liveries): before, that
+  // path installed directly and never asked whether to delete the file —
+  // the modal only appeared with GSX/multi-item sceneries (reported bug).
   const [fastDelete, setFastDelete] = useState<{
     archives: string[];
   } | null>(null);
@@ -136,25 +136,25 @@ export function DragDropOverlay() {
   useEscapeLayer(() => {
     if (!fastDeleting) setFastDelete(null);
   }, !!fastDelete);
-  // (v5.2.0) Path de un archivo cifrado esperando contraseña. `wrong` =
-  // el último intento falló por clave incorrecta.
+  // (v5.2.0) Path of an encrypted file waiting for a password. `wrong` =
+  // the last attempt failed due to a wrong key.
   const [pwPrompt, setPwPrompt] = useState<{ path: string; wrong: boolean } | null>(
     null,
   );
-  // (v5.2.1) Acumulador de archivos origen ya instalados, pendientes de
-  // ofrecer su borrado. Se vuelca (flushDeletePrompt) solo cuando NO
-  // quedan contraseñas pendientes — así el prompt de borrado no aparece
-  // a medias ni se solapa con el de contraseña en un drop masivo con
-  // varios cifrados.
+  // (v5.2.1) Accumulator of already-installed source files, pending
+  // being offered for deletion. It is flushed (flushDeletePrompt) only when NO
+  // passwords are pending — so the delete prompt does not appear
+  // half-way or overlap with the password one in a mass drop with
+  // several encrypted ones.
   const deleteAccumRef = useRef<string[]>([]);
-  // (v8.3) Nombre/notas de la descarga por ruta del archivo — sobreviven al
-  // reintento con contraseña (que vuelve a llamar processDropBatch).
+  // (v8.3) Name/notes of the download by file path — they survive the
+  // retry with a password (which calls processDropBatch again).
   const metaByPathRef = useRef(new Map<string, DownloadMeta>());
 
-  // (v8.3) Avisos UNIFICADOS: cada archivo se cuenta con los avisos normales
-  // (los de "Descarga iniciada"), no con un panel propio. "Extrayendo…" queda
-  // fijo mientras dura; al terminar se cambia por "Instalado" o el error. Los
-  // estados con su propia ventana (modal, contraseña, pendiente) no avisan.
+  // (v8.3) UNIFIED notices: each file is reported with the normal notices
+  // (the "Download started" ones), not with a panel of its own. "Extracting…" stays
+  // pinned while it lasts; when done it changes to "Installed" or the error. States
+  // with their own window (modal, password, pending) do not notify.
   const extractingToastRef = useRef(new Map<string, string>());
   const lastStateRef = useRef(new Map<string, DropFlowResult["state"]>());
   useEffect(() => {
@@ -177,7 +177,7 @@ export function DragDropOverlay() {
         extractingToastRef.current.set(r.path, id);
       } else if (r.state === "installed") {
         const errors = r.report.errors;
-        // Descarga interna que no instaló nada: ya lo cuenta el aviso de su job.
+        // Internal download that installed nothing: its job's notice already reports it.
         const nothing = installedSummary(r.report) === t("drop.installed.nothing");
         if (errors.length === 0 || !nothing || !isInternalDownload(r.path)) {
           toast.push({
@@ -195,7 +195,7 @@ export function DragDropOverlay() {
         done.push(r.path);
       }
     }
-    // Filas que ya no están (guardadas en carpeta, etc.): sin aviso colgado.
+    // Rows that are no longer there (saved to a folder, etc.): no dangling notice.
     for (const [p, id] of extractingToastRef.current) {
       if (!seen.has(p)) {
         toast.dismiss(id);
@@ -205,7 +205,7 @@ export function DragDropOverlay() {
     for (const p of lastStateRef.current.keys()) {
       if (!seen.has(p)) lastStateRef.current.delete(p);
     }
-    // Ya avisadas: fuera de la lista (no hay panel que las muestre).
+    // Already notified: out of the list (there is no panel to show them).
     if (done.length > 0) {
       setResults((prev) => prev.filter((r) => !done.includes(r.path)));
     }
@@ -229,27 +229,27 @@ export function DragDropOverlay() {
         if (paths.length === 0) return;
         await processDropBatch(paths);
       }),
-      // (v6.2.49) Descarga interceptada del navegador embebido de liveries →
-      // la tratamos EXACTAMENTE como un archivo soltado (inspect → modal →
-      // install). Así el livery descargado con la cuenta del usuario se instala
-      // con el mismo pipeline (nested-zip, detección de variante, etc.).
+      // (v6.2.49) Download intercepted from the embedded livery browser →
+      // we treat it EXACTLY like a dropped file (inspect → modal →
+      // install). This way the livery downloaded with the user's account is installed
+      // with the same pipeline (nested-zip, variant detection, etc.).
       listen<{ path?: string; job?: string | null } | string>("livery-download://finished", async (event) => {
         const payload = event.payload;
         const path = typeof payload === "string" ? payload : payload?.path;
         if (!path) return;
-        // (v8.3) Job del panel de Descargas → ahí se ve el procesado.
+        // (v8.3) Downloads panel job → processing is visible there.
         const job = typeof payload === "string" ? null : payload?.job;
         if (job) rememberJobKey(path, job);
-        // (v6.2.57) El sonido + traer-al-frente ya NO van aquí (al empezar a
-        // procesar), sino cuando el MODAL está LISTO — se dispara dentro de
-        // processDropBatch justo antes de mostrarlo / instalar.
+        // (v6.2.57) The sound + bring-to-front NO longer go here (when starting
+        // to process), but when the MODAL is READY — it fires inside
+        // processDropBatch right before showing it / installing.
         await processDropBatch([path]);
       }),
-      // (v7) Descarga capturada del navegador de HOSTERS (modsfire, mixdrop,
-      // get.php de sceneryaddons). Mismo pipeline que las liveries: inspect →
-      // modal/instalación → auto-borrado del temporal (`simfleet-mirror-dl`).
-      // El payload trae {path, window}: instalamos y LUEGO cerramos la ventana
-      // del hoster (cuando el modal ya está listo, no antes).
+      // (v7) Download captured from the HOSTERS browser (modsfire, mixdrop,
+      // sceneryaddons' get.php). Same pipeline as liveries: inspect →
+      // modal/installation → auto-delete of the temp file (`simfleet-mirror-dl`).
+      // The payload brings {path, window}: we install and THEN close the hoster's
+      // window (when the modal is already ready, not before).
       listen<
         { path?: string; window?: string; password?: string | null } | string
       >(
@@ -258,12 +258,12 @@ export function DragDropOverlay() {
           const payload = event.payload;
           const path = typeof payload === "string" ? payload : payload?.path;
           const win = typeof payload === "string" ? undefined : payload?.window;
-          // (v7) La clave la manda el backend (Skybound la lee de la ficha) →
-          // la pasamos a la extracción para que NO pida contraseña.
+          // (v7) The key is sent by the backend (Skybound reads it from the entry) →
+          // we pass it to the extraction so it does NOT ask for a password.
           const password =
             typeof payload === "string" ? undefined : payload?.password ?? undefined;
           if (!path) return;
-          // (v8.3) La ventana es `hoster-dl-<job>` → nombre del addon y notas.
+          // (v8.3) The window is `hoster-dl-<job>` → addon name and notes.
           const meta = win ? downloadMetaForWindow(win) : undefined;
           if (meta) metaByPathRef.current.set(path, meta);
           if (win) rememberJobKey(path, win);
@@ -273,16 +273,16 @@ export function DragDropOverlay() {
               const w = await WebviewWindow.getByLabel(win);
               await w?.close();
             } catch {
-              /* la ventana ya no existe / cierre manual */
+              /* the window no longer exists / manual close */
             }
           }
         },
       ),
-      // (v7) La descarga ARRANCÓ en el navegador embebido (liveries de
-      // flightsim.to, mirrors, modsfire, rapidgator…) → toast de SimFleet para
-      // que el usuario sepa que sí inició (antes no había feedback ninguno).
-      // (v8.3) La ventana de descarga se oculta al empezar: el progreso sigue en
-      // el panel de Descargas (clic en el aviso para abrirlo).
+      // (v7) The download STARTED in the embedded browser (flightsim.to
+      // liveries, mirrors, modsfire, rapidgator…) → SimFleet toast so
+      // the user knows it did start (before there was no feedback at all).
+      // (v8.3) The download window is hidden when it starts: progress continues in
+      // the Downloads panel (click the notice to open it).
       listen<string>("embedded-download://started", () => {
         useToastStore.getState().push({
           kind: "success",
@@ -299,8 +299,8 @@ export function DragDropOverlay() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // (v8.3) "Listo" + aviso de Windows si SimFleet no está al frente: antes, si
-  // te ibas a otra cosa, no te enterabas de que ya se había procesado.
+  // (v8.3) "Ready" + a Windows notice if SimFleet is not in front: before, if
+  // you went off to something else, you did not find out it had already been processed.
   const announceReady = (insps: DropInspection[]) => {
     for (const insp of insps) jobStatus(insp.archivePath, "ready");
     const names = insps.map(
@@ -312,12 +312,12 @@ export function DragDropOverlay() {
   };
 
   const processDropBatch = async (paths: string[], password?: string) => {
-    // (04/11) Esperando: un archivo roto falla en un milisegundo y su «falló»
-    // llegaba antes que este aviso, que lo tapaba: se quedaba en «Procesando».
+    // (04/11) Waiting: a broken file fails in a millisecond and its «failed»
+    // arrived before this notice, which covered it: it stayed on «Processing».
     await Promise.all(paths.map((p) => jobStatus(p, "processing")));
-    // (v5.2.0) Upsert por path: en el reintento con contraseña, el path
-    // ya existe en la lista — lo volvemos a "inspecting" en vez de
-    // duplicarlo. Soporta archivos Y carpetas (el backend resuelve).
+    // (v5.2.0) Upsert by path: on the retry with a password, the path
+    // already exists in the list — we set it back to "inspecting" instead of
+    // duplicating it. It supports files AND folders (the backend resolves).
     setResults((prev) => {
       const next = [...prev];
       for (const p of paths) {
@@ -340,10 +340,10 @@ export function DragDropOverlay() {
       }),
     );
 
-    // (v5.2.1) Archivos que (todavía) requieren contraseña. En un drop
-    // masivo puede haber varios — los recogemos TODOS para reintentarlos
-    // juntos con la misma clave (los de un mismo paquete suelen
-    // compartirla) en vez de dejar los demás colgados.
+    // (v5.2.1) Files that (still) require a password. In a mass
+    // drop there may be several — we collect ALL of them to retry them
+    // together with the same key (those of one package usually
+    // share it) instead of leaving the others hanging.
     const pwPendingList = inspections.filter(
       (i) =>
         !!i.error &&
@@ -392,7 +392,7 @@ export function DragDropOverlay() {
     let validInspections = inspections
       .map((i) => i.inspection)
       .filter((i): i is DropInspection => !!i && i.items.length > 0);
-    // (v8.3) Nombre del addon y notas de las descargas del catálogo.
+    // (v8.3) Addon name and notes of the catalog downloads.
     for (const insp of validInspections) {
       const meta = metaByPathRef.current.get(insp.archivePath);
       if (meta) {
@@ -401,8 +401,8 @@ export function DragDropOverlay() {
       }
     }
 
-    // (v6.2.57) ¿El lote viene del navegador embebido? Sólo entonces sonamos +
-    // traemos la app al frente — y JUSTO cuando el modal/instalación está listo.
+    // (v6.2.57) Does the batch come from the embedded browser? Only then do we play a sound +
+    // bring the app to the front — and RIGHT when the modal/installation is ready.
     const fromEmbedded = validInspections.some((i) =>
       isEmbeddedDownload(i.archivePath),
     );
@@ -413,10 +413,10 @@ export function DragDropOverlay() {
       void notifyDownloadReady();
     };
 
-    // (v8.3) Nada va a MSFS (instalador, app, navdata…) → directo al diálogo
-    // de carpeta, sin modal: se guarda ahí, se abre el Explorador y se avisa
-    // (con las notas si las hay). Si cierra el diálogo o falla, pasa al modal
-    // de siempre (y de ahí a Notificaciones) para no perder la descarga.
+    // (v8.3) Nothing goes to MSFS (installer, app, navdata…) → straight to the folder
+    // dialog, without a modal: it is saved there, Explorer is opened and a notice is given
+    // (with the notes if any). If they close the dialog or it fails, it goes to the usual
+    // modal (and from there to Notifications) so as not to lose the download.
     const directExternal = validInspections.filter(
       (i) => i.items.length === 1 && i.items[0].kind === "external_content",
     );
@@ -435,8 +435,8 @@ export function DragDropOverlay() {
             await api.deleteDroppedArchive(insp.archivePath).catch(() => {});
           }
           metaByPathRef.current.delete(insp.archivePath);
-          // (v8.3) Sin fila en "Resultados": parecía "instalado" y no se
-          // instaló nada. El aviso de "Guardado" ya lo cuenta.
+          // (v8.3) No row in "Results": it looked "installed" and nothing
+          // was installed. The "Saved" notice already reports it.
           setResults((prev) => prev.filter((r) => r.path !== insp.archivePath));
         } catch (e) {
           useToastStore.getState().push({
@@ -449,9 +449,9 @@ export function DragDropOverlay() {
       validInspections = validInspections.filter((i) => !handled.has(i.sessionId));
     }
 
-    // (v6.2.74) Ruteo 2020/2024: por cada descarga del embebido decidimos en qué
-    // Community va según su compatibilidad. Si hay desajuste de versión (o falta
-    // la versión requerida), forzamos el modal para AVISAR.
+    // (v6.2.74) 2020/2024 routing: for each embedded-browser download we decide which
+    // Community it goes to according to its compatibility. If there is a version mismatch (or the
+    // required version is missing), we force the modal to WARN.
     const routingMap = new Map<string, DropRouting>();
     for (const insp of validInspections) {
       routingMap.set(insp.sessionId, await computeRoutingFor(insp));
@@ -465,12 +465,12 @@ export function DragDropOverlay() {
       );
 
     if (validInspections.length > 0 && allSingle && !anyForceModal && !fromEmbedded) {
-      // FAST-PATH: todo de 1 item (liveries, aviones sueltos…). Commit
-      // directo, marca instalado YA y acumula los archivos para ofrecer
-      // su borrado al final (cuando no quede ninguna clave pendiente).
-      // (v7) Las descargas del navegador embebido SIEMPRE pasan por el modal
-      // (aunque sean 1 item) — el usuario pidió ver qué se instala antes de
-      // instalarlo, incluso para escenarios/addons de un solo paquete.
+      // FAST-PATH: everything with 1 item (liveries, loose aircraft…). Direct
+      // commit, marks installed NOW and accumulates the files to offer
+      // their deletion at the end (when no key is pending).
+      // (v7) Embedded-browser downloads ALWAYS go through the modal
+      // (even if 1 item) — the user asked to see what gets installed before
+      // installing it, even for single-package sceneries/addons.
       const reports: DropCommitReport[] = [];
       const committed: string[] = [];
       for (const insp of validInspections) {
@@ -486,13 +486,13 @@ export function DragDropOverlay() {
             r.installedPackages.length > 0 ||
             (r.installedConfigs?.length ?? 0) > 0 ||
             (r.installedLiveries?.length ?? 0) > 0;
-          // (v6.2.56) Descarga del navegador embebido (carpeta temporal
-          // `simfleet-livery-dl`): la BORRAMOS sola tras instalar, sin
-          // preguntar (el usuario no sabe ni le importa dónde quedó).
+          // (v6.2.56) Embedded-browser download (temporary folder
+          // `simfleet-livery-dl`): we DELETE it automatically after installing, without
+          // asking (the user neither knows nor cares where it ended up).
           if (isEmbeddedDownload(insp.archivePath) && installedSomething) {
             await api.deleteDroppedArchive(insp.archivePath).catch(() => {});
           } else if (!insp.isFolder && installedSomething) {
-            // Archivo que TÚ arrastraste → sí ofrecemos borrar (confirm).
+            // File that YOU dragged → we do offer to delete (confirm).
             committed.push(insp.archivePath);
           }
         } catch (e) {
@@ -503,13 +503,13 @@ export function DragDropOverlay() {
           });
         }
       }
-      // (v6.2.57) Instalación lista (fast-path) → sonido + app al frente.
+      // (v6.2.57) Installation ready (fast-path) → sound + app to the front.
       notifyReadyOnce();
       await onDoneBatch(validInspections, reports);
       deleteAccumRef.current.push(...committed);
     } else if (validInspections.length > 0) {
-      // Multi-item → modal de selección paginado. Sonamos + traemos al frente
-      // AHORA que el modal está listo (no al empezar a procesar).
+      // Multi-item → paginated selection modal. We play a sound + bring to the front
+      // NOW that the modal is ready (not when starting to process).
       notifyReadyOnce();
       announceReady(validInspections.filter((i) => !directExternal.includes(i)));
       useInstallQueueStore.getState().enqueue({
@@ -520,11 +520,11 @@ export function DragDropOverlay() {
       });
     }
 
-    // (v5.2.1) Resolución de contraseñas: si aún quedan archivos
-    // cifrados, pedimos UNA clave (se reintentarán todos juntos). Si no
-    // queda ninguna, recién ahí volcamos el prompt de borrado de los
-    // archivos origen — así no aparece a medias ni se solapa con el de
-    // contraseña.
+    // (v5.2.1) Password resolution: if encrypted files remain,
+    // we ask for ONE key (they will all be retried together). If none
+    // remains, only then do we flush the delete prompt for the
+    // source files — so it does not appear half-way or overlap with the
+    // password one.
     if (pwPendingList.length > 0) {
       setPwPrompt({
         path: pwPendingList[0].path,
@@ -535,8 +535,8 @@ export function DragDropOverlay() {
     }
   };
 
-  /** (v5.2.1) Vuelca los archivos acumulados al prompt de borrado, si
-   *  hay alguno. Se llama cuando ya no quedan contraseñas pendientes. */
+  /** (v5.2.1) Flushes the accumulated files into the delete prompt, if
+   *  there are any. It is called when no passwords are pending anymore. */
   const flushDeletePrompt = () => {
     const archives = Array.from(new Set(deleteAccumRef.current));
     deleteAccumRef.current = [];
@@ -560,12 +560,12 @@ export function DragDropOverlay() {
         (r.installedConfigs?.length ?? 0) > 0 || (r.installedLiveries?.length ?? 0) > 0)) {
         await jobStatus(insp.archivePath, "installed", r.errors?.[0], r.installedPackages);
       } else if (r?.errors?.length) {
-        // (04/11) No se instaló nada (MSFS abierto, disco lleno…): el job lo
-        // cuenta en vez de quedarse esperando.
+        // (04/11) Nothing was installed (MSFS open, disk full…): the job
+        // reports it instead of staying in waiting.
         await discardInternalDownload(insp.archivePath, "failed", r.errors[0]);
       }
     }
-    // Actualiza el result toaster por archivo.
+    // Updates the result toaster per file.
     setResults((prev) =>
       prev.map((r) => {
         if (r.state !== "awaiting_modal" && r.state !== "pending") return r;
@@ -584,9 +584,9 @@ export function DragDropOverlay() {
 
   const onModalClose = () => {
     if (!activeInspections) return;
-    // (v8.3) Cancelar la instalación de una descarga INTERNA borra su archivo
-    // temporal ya (antes quedaba hasta la purga del siguiente arranque) y deja
-    // su job "cancelado". Lo arrastrado por el usuario no se toca.
+    // (v8.3) Cancelling the installation of an INTERNAL download deletes its temporary
+    // file right away (before it stayed until the next startup's purge) and leaves
+    // its job "cancelled". What the user dragged is not touched.
     for (const insp of activeInspections) {
       void discardInternalDownload(insp.archivePath, "cancelled");
     }
@@ -601,8 +601,8 @@ export function DragDropOverlay() {
     useInstallQueueStore.getState().finishActive();
   };
 
-  // (Ajustes 19/10) Clic fuera / Escape / X → la instalación queda PENDIENTE
-  // en Notificaciones (Instalar / Cancelar) en vez de perderse.
+  // (Settings 19/10) Click outside / Escape / X → the installation stays PENDING
+  // in Notifications (Install / Cancel) instead of being lost.
   const onModalDefer = () => {
     if (!activeInspections) return;
     setResults((prev) =>
@@ -647,10 +647,10 @@ export function DragDropOverlay() {
 
       {activeBatch && activeInspections && (
         <DropSelectModal
-          /* (v7) key por-lote: si el set de inspecciones cambia (encoge), el
-             modal se REMONTA fresco reseteando pageIdx y re-inicializando las
-             selecciones — si no, un pageIdx viejo apuntaría a un índice que ya
-             no existe y `inspections[pageIdx].sessionId` reventaría (TypeError). */
+          /* (v7) per-batch key: if the set of inspections changes (shrinks), the
+             modal REMOUNTS fresh, resetting pageIdx and re-initializing the
+             selections — otherwise, a stale pageIdx would point to an index that no longer
+             exists and `inspections[pageIdx].sessionId` would blow up (TypeError). */
           key={activeBatch.id}
           inspections={activeInspections}
           routing={activeBatch.routing}
@@ -668,11 +668,11 @@ export function DragDropOverlay() {
         />
       )}
 
-      {/* (v8.3) "Guardado" con las notas de instalación del contenido externo. */}
+      {/* (v8.3) "Saved" with the external content's installation notes. */}
       <ExternalSavedDialog />
 
-      {/* (v4.23.0) Confirmación de borrado del archivo origen para el
-          fast-path (liveries y cualquier drop de 1 item). */}
+      {/* (v4.23.0) Confirmation to delete the source file for the
+          fast-path (liveries and any 1-item drop). */}
       {fastDelete && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm">
           <div className="w-full max-w-md overflow-hidden rounded-2xl border border-sf-border/80 bg-sf-bg shadow-2xl ring-1 ring-sf-border/70">
@@ -687,8 +687,8 @@ export function DragDropOverlay() {
                   }
                   setFastDeleting(false);
                 }
-                // (v5.2.1) Los paquetes ya se marcaron "instalado" vía
-                // onDoneBatch al hacer commit; aquí solo cerramos.
+                // (v5.2.1) The packages were already marked "installed" via
+                // onDoneBatch on commit; here we only close.
                 setFastDelete(null);
               }}
             />
@@ -696,7 +696,7 @@ export function DragDropOverlay() {
         </div>
       )}
 
-      {/* (v5.2.0) Prompt de contraseña para archivos cifrados. */}
+      {/* (v5.2.0) Password prompt for encrypted files. */}
       {pwPrompt && (
         <PasswordModal
           fileName={pwPrompt.path.split(/[\\/]/).pop() ?? pwPrompt.path}
@@ -704,9 +704,9 @@ export function DragDropOverlay() {
           onSubmit={(pw) => {
             const fallback = pwPrompt.path;
             setPwPrompt(null);
-            // (v5.2.1) Reintentar TODOS los archivos que esperan
-            // contraseña con esta clave — los de un mismo paquete suelen
-            // compartirla. Los que sigan fallando volverán a pedir clave.
+            // (v5.2.1) Retry ALL the files waiting for a
+            // password with this key — those of one package usually
+            // share it. Those that keep failing will ask for a key again.
             const awaiting = results
               .filter((r) => r.state === "awaiting_password")
               .map((r) => r.path);
@@ -714,10 +714,10 @@ export function DragDropOverlay() {
           }}
           onCancel={() => {
             setPwPrompt(null);
-            // (v5.2.1) Cancelar = abortar la entrada de claves: marca
-            // como cancelados TODOS los que esperaban contraseña (no solo
-            // este) para que la app no quede "procesando" indefinidamente,
-            // y ofrece borrar los que sí se instalaron.
+            // (v5.2.1) Cancel = abort key entry: marks
+            // ALL those that were waiting for a password as cancelled (not just
+            // this one) so the app does not stay "processing" indefinitely,
+            // and offers to delete those that did install.
             for (const r of results) {
               if (r.state === "awaiting_password") {
                 void discardInternalDownload(r.path, "cancelled");
@@ -739,8 +739,8 @@ export function DragDropOverlay() {
   );
 }
 
-/** (v5.2.0) Modal para introducir la contraseña de un archivo cifrado
- *  (.rar/.7z/.zip). Reintenta la inspección con la clave. */
+/** (v5.2.0) Modal to enter the password of an encrypted file
+ *  (.rar/.7z/.zip). It retries the inspection with the key. */
 function PasswordModal({
   fileName,
   wrong,
@@ -825,7 +825,7 @@ type DropFlowResult =
   | { path: string; state: "pending" }
   | { path: string; state: "error"; error: string };
 
-/** (v8.3) Texto del aviso "Instalado": qué se instaló de un archivo. */
+/** (v8.3) Text of the "Installed" notice: what was installed from a file. */
 function installedSummary(report: DropCommitReport): string {
   const parts: string[] = [];
   if (report.installedGsx.length > 0) {

@@ -13,36 +13,36 @@ import type {
 } from "./types";
 
 /**
- * (v6.2.26 / R3) Lógica pura del chequeo pre-vuelo "¿Listo para volar?".
+ * (v6.2.26 / R3) Pure logic of the "Ready to fly?" pre-flight check.
  *
- * Cruza el próximo vuelo (último OFP de SimBrief, o el origen/destino en
- * vivo del sim) con lo que el usuario tiene instalado y al día:
- *   · escenario de salida/llegada instalado, activo y sin update pendiente
- *   · AIRAC vigente
- *   · MSFS abierto
+ * It cross-checks the next flight (latest SimBrief OFP, or the sim's live
+ * origin/destination) with what the user has installed and up to date:
+ *   · departure/arrival scenery installed, enabled and with no pending update
+ *   · current AIRAC
+ *   · MSFS open
  *
- * Devuelve una lista de checks tipados; el componente resuelve i18n y
- * las acciones (activar paquete, buscar escenario, actualizar AIRAC…).
- * Mantener esto separado del render lo hace testeable y evita duplicar
- * la heurística ICAO↔paquete.
+ * It returns a list of typed checks; the component resolves i18n and
+ * the actions (enable package, search scenery, update AIRAC…).
+ * Keeping this separate from the render makes it testable and avoids duplicating
+ * the ICAO↔package heuristic.
  */
 
 export type CheckStatus = "ok" | "warn" | "info";
 
-/** Acción sugerida por un check con problema. La ejecuta el modal. */
+/** Action suggested by a check with a problem. The modal runs it. */
 export type PreflightAction =
   | { kind: "search"; icao: string }
-  // (03/11) Etapa 8: buscar en flightsim.to la livery que falta.
+  // (03/11) Stage 8: search flightsim.to for the missing livery.
   | { kind: "livery-search"; registration: string }
   | { kind: "enable"; folderName: string }
   | { kind: "gsx"; icao: string }
   | { kind: "gsx-update"; icao: string; link: string }
   | { kind: "airac" }
   | { kind: "hangar"; registration: string; sub?: "status" | "cockpit" | "cabin" | "flights" }
-  // (v8.3 · Etapa 6.1) Traslado del avión al origen del plan.
+  // (v8.3 · Stage 6.1) Transfer of the aircraft to the plan's origin.
   | { kind: "ferry"; registration: string; toIcao: string; model: string | null; cost: string; duration: string }
   | { kind: "ferry-cancel"; id: number; toIcao: string }
-  // (6.2d) Reservar el avión real que vuela ahora / cancelar la reserva.
+  // (6.2d) Reserve the real aircraft flying now / cancel the reservation.
   | { kind: "reserve"; registration: string }
   | { kind: "reserve-cancel"; id: number };
 
@@ -54,13 +54,13 @@ export interface PreflightCheck {
   detailKey?: string;
   detailArgs?: Record<string, string>;
   action?: PreflightAction;
-  /** Etiqueta i18n del botón de acción, si hay acción. */
+  /** i18n label of the action button, if there is an action. */
   actionKey?: string;
-  /** ICAO al que aplica el bypass "usar escenario por defecto" (sólo en
-   *  checks de escenario faltante/desactivado/update). Cuando está, el
-   *  modal ofrece un check para omitir este punto. */
+  /** ICAO the "use default scenery" bypass applies to (only in
+   *  missing/disabled/update scenery checks). When present, the
+   *  modal offers a check to skip this item. */
   bypassIcao?: string;
-  /** (24/10) Hora (ISO) de una cuenta atrás tras el título (traslado en curso). */
+  /** (24/10) Time (ISO) of a countdown after the title (transfer in progress). */
   countdownTo?: string;
 }
 
@@ -70,36 +70,36 @@ export interface PreflightRoute {
   destinationIcao: string;
   destinationName: string | null;
   aircraftIcao: string | null;
-  /** true si la ruta viene del OFP de SimBrief; false si del sim en vivo. */
+  /** true if the route comes from the SimBrief OFP; false if from the live sim. */
   fromPlan: boolean;
 }
 
 export interface PreflightInput {
-  /** OFP más reciente de SimBrief (o null). */
+  /** Most recent SimBrief OFP (or null). */
   plan: SimBriefFlight | null;
   /** Estado en vivo del sim/watcher (o null). */
   status: FlightStatus | null;
   packages: CommunityPackage[];
   airac: AiracUpdateInfo | null;
   updates: AvailableUpdate[];
-  /** ICAOs con perfil GSX instalado. Si está vacío, se asume que el
-   *  usuario no usa GSX y se OMITEN los checks de GSX. */
+  /** ICAOs with an installed GSX profile. If empty, it is assumed that the
+   *  user does not use GSX and the GSX checks are SKIPPED. */
   gsxInstalledIcaos?: Set<string>;
-  /** (v6.2.44) Perfiles GSX instalados CON update disponible (ICAO
-   *  upper → info con el link del perfil en flightsim.to). */
+  /** (v6.2.44) Installed GSX profiles WITH an update available (upper
+   *  ICAO → info with the profile link on flightsim.to). */
   gsxUpdates?: Map<string, GsxProfileUpdate>;
-  /** ICAOs marcados como "usaré el escenario por defecto" — sus checks
-   *  de escenario se dan por resueltos (bypass). */
+  /** ICAOs marked as "I'll use the default scenery": their scenery checks
+   *  are considered resolved (bypass). */
   bypass?: Set<string>;
-  /** (19/10) Despacho del avión del plan (TechLog o Tech Log de SimFleet). */
+  /** (19/10) Dispatch of the plan's aircraft (TechLog or SimFleet's Tech Log). */
   maintenance?: PreflightMaintenance | null;
-  /** (v8.3) Dónde está el avión del plan y cuánto costaría trasladarlo. */
+  /** (v8.3) Where the plan's aircraft is and how much it would cost to move it. */
   fleet?: PreflightFleet | null;
-  /** (03/11) La livery con la matrícula del OFP. */
+  /** (03/11) The livery with the OFP's registration. */
   livery?: NeedRow | null;
-  /** (05/11) Aeropuertos con más de un escenario encendido. */
+  /** (05/11) Airports with more than one scenery turned on. */
   duplicates?: Map<string, CommunityPackage[]>;
-  /** (05/11) Aeropuertos que trae detallados el propio simulador. */
+  /** (05/11) Airports that the simulator itself brings detailed. */
   simAirports?: Set<string>;
   /** (05/11) Perfiles GSX del disco. */
   gsxProfiles?: GsxLocalProfile[];
@@ -109,8 +109,8 @@ export interface PreflightFleet {
   registration: string;
   model: string | null;
   location: AircraftLocation;
-  /** Traslado desde donde está hasta `origin` (null si no hace falta o no
-   *  se pudo calcular). */
+  /** Transfer from where it is to `origin` (null if not needed or it
+   *  could not be computed). */
   quote: FerryQuote | null;
   origin: string | null;
 }
@@ -123,7 +123,7 @@ export function fmtFerryDuration(minutes: number): string {
   return h > 0 ? `${h} h ${String(rest).padStart(2, "0")} min` : `${rest} min`;
 }
 
-/** "$13,120" (USD sin decimales, como Finanzas). */
+/** "$13,120" (USD with no decimals, like Finances). */
 export function fmtFerryCost(usd: number): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -150,11 +150,11 @@ export interface PreflightMaintenance {
   seats?: { total: number; blocked: string[] } | null;
 }
 
-/** (v6.2.37 B3) ¿Es `iso` del "día" del vuelo? Robusto ante zonas
- *  horarias / medianoche: acepta si es el MISMO día local O si cae en
- *  las últimas 12 h (y no más de 6 h en el futuro). Un OFP de hace días
- *  queda fuera; uno de "hoy" generado justo antes/después de medianoche
- *  no se pierde por la TZ. */
+/** (v6.2.37 B3) Is `iso` from the flight's "day"? Robust against time
+ *  zones / midnight: accepts if it is the SAME local day OR falls within
+ *  the last 12 h (and no more than 6 h in the future). An OFP from days ago
+ *  is out; one from "today" generated just before/after midnight
+ *  is not lost to the TZ. */
 function isRecentPlan(iso: string | null | undefined): boolean {
   if (!iso) return false;
   const t = Date.parse(iso);
@@ -170,8 +170,8 @@ function isRecentPlan(iso: string | null | undefined): boolean {
   return deltaMs >= -6 * 3600_000 && deltaMs < 12 * 3600_000;
 }
 
-/** OFP del DÍA más reciente (por generación/fetch). El pre-vuelo sólo
- *  considera el plan del día — no uno de hace días. `null` si no hay. */
+/** OFP of the most recent DAY (by generation/fetch). The pre-flight only
+ *  considers the day's plan, not one from days ago. `null` if there is none. */
 export function pickTodayPlan(flights: SimBriefFlight[]): SimBriefFlight | null {
   const today = flights.filter(
     (f) => isRecentPlan(f.generatedAt) || isRecentPlan(f.fetchedAt),
@@ -189,7 +189,7 @@ export interface PreflightResult {
   checks: PreflightCheck[];
   /** Nº de checks en estado "warn" (accionables). */
   issues: number;
-  /** true si no hay ningún warn — todo listo. */
+  /** true if there is no warn at all: all ready. */
   ready: boolean;
 }
 
@@ -230,7 +230,7 @@ export function computePreflight(input: PreflightInput): PreflightResult {
   const checks: PreflightCheck[] = [];
   const route = pickRoute(plan, status);
 
-  // 1. Plan de vuelo.
+  // 1. Flight plan.
   if (route) {
     checks.push({
       id: "plan",
@@ -247,7 +247,7 @@ export function computePreflight(input: PreflightInput): PreflightResult {
     });
   }
 
-  // 1b. (19/10) Mantenimiento del avión: con NO-GO no se despacha.
+  // 1b. (19/10) Aircraft maintenance: with NO-GO it is not dispatched.
   const mx = input.maintenance;
   if (mx) {
     const detailArgs = { reason: mx.reasons[0] ?? "", app: mx.appName };
@@ -281,8 +281,8 @@ export function computePreflight(input: PreflightInput): PreflightResult {
     }
   }
 
-  // 1b'. (01/11) Etapa 5a: asientos bloqueados frente a los pasajeros del OFP
-  // (decisión del usuario: aviso si el OFP lleva más que los libres).
+  // 1b'. (01/11) Stage 5a: blocked seats against the OFP's passengers
+  // (user's decision: warn if the OFP carries more than the free ones).
   const seats = mx?.seats;
   if (mx && seats && seats.total > 0 && seats.blocked.length > 0) {
     const free = Math.max(0, seats.total - seats.blocked.length);
@@ -301,8 +301,8 @@ export function computePreflight(input: PreflightInput): PreflightResult {
     });
   }
 
-  // 1c. (v8.3) Ubicación del avión: si está en otro aeropuerto que el origen,
-  // se ofrece el traslado (si vuela igual, se cobra al cerrar el vuelo).
+  // 1c. (v8.3) Aircraft location: if it is at an airport other than the origin,
+  // the transfer is offered (if you fly anyway, it is charged when the flight closes).
   const fl = input.fleet;
   if (fl && route && !fl.location.inFlight) {
     const orig = route.originIcao.toUpperCase();
@@ -311,7 +311,7 @@ export function computePreflight(input: PreflightInput): PreflightResult {
     const ferry =
       loc.ferry && Date.parse(loc.ferry.arrivesAt) > Date.now() ? loc.ferry : null;
     const res = loc.reservation;
-    // (6.2d) El avión real vuela ahora: no se puede trasladar; se reserva.
+    // (6.2d) The real aircraft is flying now: it cannot be transferred; it gets reserved.
     const airborne = !!loc.live?.airborne && !(res && res.landedIcao);
     if (airborne && !res) {
       checks.push({
@@ -361,7 +361,7 @@ export function computePreflight(input: PreflightInput): PreflightResult {
       checks.push({
         id: "ferry",
         status: "warn",
-        // (6.2d) Si lo movió un vuelo real, se dice.
+        // (6.2d) If a real flight moved it, this is stated.
         titleKey: loc.real ? "preflight.check.ferry_needed_real" : "preflight.check.ferry_needed",
         titleArgs: { reg, at: loc.icao, orig },
         detailKey: q ? "preflight.check.ferry_needed_detail" : "preflight.check.ferry_no_quote",
@@ -381,7 +381,7 @@ export function computePreflight(input: PreflightInput): PreflightResult {
         actionKey: q ? "preflight.action.ferry" : undefined,
       });
     }
-    // (6.2d) Reserva activa (ya en tierra): el avión no se moverá con vuelos reales.
+    // (6.2d) Active reservation (already on the ground): the aircraft will not move with real flights.
     if (res && !(res.airborne && !res.landedIcao)) {
       checks.push({
         id: "reservation",
@@ -398,14 +398,14 @@ export function computePreflight(input: PreflightInput): PreflightResult {
 
   const findScenery = (icao: string): CommunityPackage | undefined => {
     const matches = sceneriesFor(icao, packages);
-    // Preferimos uno activo; si todos están desactivados, devolvemos el
-    // primero para poder ofrecer "activar".
+    // We prefer an active one; if all are disabled, we return the
+    // first so we can offer "enable".
     return matches.find((p) => p.enabled !== false) ?? matches[0];
   };
   const findUpdate = (icao: string): AvailableUpdate | undefined =>
     updates.find((u) => u.icao.toUpperCase() === icao.toUpperCase());
 
-  // 2 & 3. Escenario de salida y de llegada.
+  // 2 & 3. Departure and arrival scenery.
   const legs: Array<["dep" | "arr", string]> = route
     ? [
         ["dep", route.originIcao],
@@ -415,8 +415,8 @@ export function computePreflight(input: PreflightInput): PreflightResult {
   for (const [leg, icao] of legs) {
     const pkg = findScenery(icao);
     const upd = findUpdate(icao);
-    // (v6.2.34) Bypass: el usuario marcó "usaré el escenario por
-    // defecto" para este ICAO → damos el punto por resuelto.
+    // (v6.2.34) Bypass: the user marked "I'll use the default
+    // scenery" for this ICAO → we consider the item resolved.
     if (bypass.has(icao.toUpperCase())) {
       checks.push({
         id: `${leg}_scn`,
@@ -488,9 +488,9 @@ export function computePreflight(input: PreflightInput): PreflightResult {
       });
     }
 
-    // (v6.2.34) GSX: si usas GSX y tienes el escenario instalado pero NO
-    // hay perfil GSX para este aeropuerto, ofrecemos buscarlo/descargarlo.
-    // Es informativo (no bloquea "listo"), y no aplica si vas por defecto.
+    // (v6.2.34) GSX: if you use GSX and have the scenery installed but there is NO
+    // GSX profile for this airport, we offer to search/download it.
+    // It is informative (does not block "ready"), and does not apply if you go default.
     if (
       gsxEnabled &&
       pkg &&
@@ -528,8 +528,8 @@ export function computePreflight(input: PreflightInput): PreflightResult {
       }
     }
 
-    // (v6.2.44) GSX: perfil instalado PERO con update disponible en
-    // flightsim.to → info con link para re-descargar la versión nueva.
+    // (v6.2.44) GSX: profile installed BUT with an update available on
+    // flightsim.to → info with a link to re-download the new version.
     const gsxUpd = gsxUpdatesMap.get(icao.toUpperCase());
     if (
       gsxEnabled &&
@@ -550,8 +550,8 @@ export function computePreflight(input: PreflightInput): PreflightResult {
     }
   }
 
-  // (03/11) Etapa 8: el alternativo es informativo. No tener su escenario no
-  // cuenta como punto a revisar; tenerlo apagado ofrece activarlo.
+  // (03/11) Stage 8: the alternate is informative. Not having its scenery does not
+  // count as an item to review; having it turned off offers to enable it.
   if (route?.fromPlan) {
     for (const icao of plan?.alternateIcaos ?? []) {
       const pkg = findScenery(icao);
@@ -572,7 +572,7 @@ export function computePreflight(input: PreflightInput): PreflightResult {
     }
   }
 
-  // (03/11) Etapa 8: la livery del OFP. Nunca impide volar.
+  // (03/11) Stage 8: the OFP's livery. It never prevents flying.
   const livery = route?.fromPlan ? input.livery : null;
   if (livery?.code) {
     const reg = livery.code;

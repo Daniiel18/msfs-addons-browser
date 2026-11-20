@@ -1,11 +1,11 @@
-//! (v8.3 · Etapa 6.2a) Comandos Tauri de los vuelos reales de OpenSky.
+//! (v8.3 · Stage 6.2a) Tauri commands for OpenSky real flights.
 
 use crate::aircraft_db::{self, AirlineFleet};
 use crate::opensky::{self, OpenSkyStatus, SyncReport};
 use crate::AppState;
 
-/// (v8.3 · Etapa 6.2b) Flota real de una aerolínea (vistos volando en 30
-/// días + aviones del usuario).
+/// (v8.3 · Stage 6.2b) An airline's real fleet (seen flying in 30
+/// days + the user's aircraft).
 #[tauri::command]
 pub async fn airline_fleet(
     state: tauri::State<'_, AppState>,
@@ -16,14 +16,14 @@ pub async fn airline_fleet(
         .map_err(|e| e.to_string())
 }
 
-/// Estado de la conexión y de la descarga de vuelos reales.
+/// State of the connection and of the real-flights download.
 #[tauri::command]
 pub async fn opensky_status(state: tauri::State<'_, AppState>) -> Result<OpenSkyStatus, String> {
     opensky::status(&state.db).await.map_err(|e| e.to_string())
 }
 
-/// (v8.3) Prueba y guarda el código de activación de las claves de OpenSky.
-/// Si sirve, arranca ya una vuelta de descarga en segundo plano.
+/// (v8.3) Tests and saves the activation code for the OpenSky keys.
+/// If it works, it starts a download round in the background right away.
 #[tauri::command]
 pub async fn opensky_set_activation(
     state: tauri::State<'_, AppState>,
@@ -37,7 +37,7 @@ pub async fn opensky_set_activation(
     opensky::status(&state.db).await.map_err(|e| e.to_string())
 }
 
-/// Baja ya las ventanas pendientes (sin esperar a la sincronía de 30 min).
+/// Downloads the pending windows now (without waiting for the 30 min sync).
 #[tauri::command]
 pub async fn opensky_sync_now(state: tauri::State<'_, AppState>) -> Result<SyncReport, String> {
     opensky::sync(&state.db, &state.http)

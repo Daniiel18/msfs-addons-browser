@@ -1,17 +1,17 @@
-//! Escáner de la carpeta Community de MSFS.
+//! MSFS Community folder scanner.
 //!
-//! Recorre cada subcarpeta inmediata, lee su `manifest.json`, y
-//! produce un `ScannedPackage` por cada paquete válido. La salida
-//! se persiste en `community_packages` (migración 005) — esa tabla
-//! es la fuente de verdad para la vista de mapa y el detector de
-//! actualizaciones, en vez de `installed_addons` (que sólo registra
-//! lo que se descargó a través de esta app).
+//! Walks each immediate subfolder, reads its `manifest.json`, and
+//! produces a `ScannedPackage` for each valid package. The output
+//! is persisted in `community_packages` (migration 005) — that table
+//! is the source of truth for the map view and the update
+//! detector, instead of `installed_addons` (which only records
+//! what was downloaded through this app).
 //!
-//! El escaneo es **sincrónico y bloqueante** porque:
-//!   · La carpeta Community vive en SSD local — leer 200 manifests
-//!     son ~200ms.
-//!   · Lo invocamos desde un `spawn_blocking` o desde una tarea
-//!     async normal — `std::fs` no requiere ceremonia adicional.
+//! The scan is **synchronous and blocking** because:
+//!   · The Community folder lives on a local SSD — reading 200 manifests
+//!     is ~200ms.
+//!   · We invoke it from a `spawn_blocking` or from a normal
+//!     async task — `std::fs` needs no additional ceremony.
 
 use std::path::{Path, PathBuf};
 
@@ -21,11 +21,11 @@ use sqlx::SqlitePool;
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScannedPackage {
-    /// (05/11) Carpeta real, si en Community es un enlace.
+    /// (05/11) Real folder, if in Community it is a link.
     pub link_target: Option<String>,
-    /// (05/11) Esa carpeta real es de un instalador.
+    /// (05/11) That real folder belongs to an installer.
     pub link_managed: bool,
-    /// (05/11) Dónde más está este paquete (`Community2024`).
+    /// (05/11) Where else this package is (`Community2024`).
     pub also_in: Option<String>,
     pub folder_name: String,
     pub install_path: String,
@@ -37,69 +37,69 @@ pub struct ScannedPackage {
     pub icao: Option<String>,
     pub size_bytes: Option<u64>,
     pub folder_modified_at: Option<String>,
-    /// Cantidad de entries en `manifest.dependencies`. Usamos esto
-    /// para detectar liveries: en MSFS las liveries se declaran como
-    /// `content_type=AIRCRAFT` con dependencia al aircraft base, así
-    /// que `AIRCRAFT + deps>0` distingue livery de aircraft completo.
+    /// Number of entries in `manifest.dependencies`. We use this
+    /// to detect liveries: in MSFS liveries are declared as
+    /// `content_type=AIRCRAFT` with a dependency on the base aircraft, so
+    /// `AIRCRAFT + deps>0` tells a livery apart from a full aircraft.
     pub dependencies_count: usize,
-    /// (v4.25.0) Nombres de paquete declarados en
-    /// `manifest.dependencies[].name`. Siembran las aristas 'auto' del
-    /// Link Map (livery → su aircraft base) sin que el usuario tenga
-    /// que enlazarlos a mano.
+    /// (v4.25.0) Package names declared in
+    /// `manifest.dependencies[].name`. They seed the Link Map's 'auto' edges
+    /// (livery → its base aircraft) without the user having
+    /// to link them by hand.
     pub dependency_names: Vec<String>,
-    /// (v4.25.0) Estado físico del paquete en el simulador. MSFS solo
-    /// carga paquetes con `layout.json` presente — nuestro toggle lo
-    /// renombra a `layout.json.disabled` para apagarlos sin mover la
-    /// carpeta. El scanner refleja ese estado acá.
+    /// (v4.25.0) Physical state of the package in the simulator. MSFS only
+    /// loads packages with `layout.json` present — our toggle
+    /// renames it to `layout.json.disabled` to turn them off without moving the
+    /// folder. The scanner reflects that state here.
     pub enabled: bool,
-    /// (v4.26.0) Nombres de las carpetas bajo `SimObjects/Airplanes`
-    /// (y Rotorcraft) del paquete. Un aircraft base "posee" su
-    /// contenedor (p.ej. `FNX_320`); las liveries lo referencian.
+    /// (v4.26.0) Names of the folders under the package's `SimObjects/Airplanes`
+    /// (and Rotorcraft). A base aircraft "owns" its
+    /// container (e.g. `FNX_320`); the liveries reference it.
     pub simobject_dirs: Vec<String>,
-    /// (v4.26.0) Valores de `base_container` extraídos de los
-    /// aircraft.cfg del paquete (último componente del path, p.ej.
-    /// `FNX_320`). Es la referencia REAL livery → aircraft base que
-    /// usa MSFS — mucho más fiable que adivinar por folder name.
+    /// (v4.26.0) `base_container` values extracted from the package's
+    /// aircraft.cfg files (last path component, e.g.
+    /// `FNX_320`). It is the REAL livery → base aircraft reference that
+    /// MSFS uses — much more reliable than guessing by folder name.
     pub base_containers: Vec<String>,
-    /// (03/11) Tipos ICAO que declara el `aircraft.cfg` (`icao_type_designator`).
-    /// Los aviones cifrados (PMDG/Fenix/iniBuilds) no lo traen.
+    /// (03/11) ICAO types declared by `aircraft.cfg` (`icao_type_designator`).
+    /// Encrypted aircraft (PMDG/Fenix/iniBuilds) do not carry it.
     pub icao_types: Vec<String>,
-    /// (04/11) Última actualización real, ver `last_update`.
+    /// (04/11) Real last update, see `last_update`.
     pub last_update: Option<String>,
-    /// (v4.29.0) Ruta absoluta del thumbnail "nativo" de MSFS,
-    /// pre-resuelto durante el scan. Cuatro estrategias en orden:
-    ///   1. `<pkg>/thumbnail.jpg|png` (raíz del paquete).
+    /// (v4.29.0) Absolute path of MSFS's "native" thumbnail,
+    /// pre-resolved during the scan. Four strategies in order:
+    ///   1. `<pkg>/thumbnail.jpg|png` (package root).
     ///   2. `<pkg>/SimObjects/Airplanes/*/thumbnail.jpg|png`.
-    ///   3. `<pkg>/simfleet-thumbnail.jpg` (descargado por nosotros).
-    ///   4. `<pkg>/layout.json` → primer entry cuyo `path` contiene
-    ///      "thumbnail" — fallback ultra-seguro de la spec MSFS.
-    /// None ⇒ el frontend pinta la silueta premium.
+    ///   3. `<pkg>/simfleet-thumbnail.jpg` (downloaded by us).
+    ///   4. `<pkg>/layout.json` → first entry whose `path` contains
+    ///      "thumbnail" — an ultra-safe fallback from the MSFS spec.
+    /// None ⇒ the frontend draws the premium silhouette.
     pub thumbnail_path: Option<String>,
-    /// (v4.31.0) true si algún container bajo SimObjects/Airplanes
-    /// tiene carpeta `model*` con geometría 3D propia → es un AVIÓN
-    /// real. Si tiene containers pero NINGUNO con modelo propio, es
-    /// una modificación (texturas de cabina, etc.) aunque el manifest
-    /// diga content_type=AIRCRAFT.
+    /// (v4.31.0) true if any container under SimObjects/Airplanes
+    /// has a `model*` folder with its own 3D geometry → it is a real
+    /// AIRCRAFT. If it has containers but NONE with its own model, it is
+    /// a modification (cockpit textures, etc.) even if the manifest
+    /// says content_type=AIRCRAFT.
     pub has_own_model: bool,
-    /// (v7.2.2) true si algún container trae su MODELO DE VUELO
-    /// (flight_model.cfg o un .air). Señal DEFINITIVA de "esto es un avión":
-    /// vale para los aviones encriptados (PMDG/Fenix/iniBuilds) donde
-    /// has_own_model es false, y excluye liveries y mods (cabina/luces/
-    /// texturas) que declaran content_type=AIRCRAFT pero heredan el vuelo del
-    /// avión base.
+    /// (v7.2.2) true if any container carries its FLIGHT MODEL
+    /// (flight_model.cfg or an .air). DEFINITIVE signal of "this is an aircraft":
+    /// it holds for encrypted aircraft (PMDG/Fenix/iniBuilds) where
+    /// has_own_model is false, and excludes liveries and mods (cockpit/lights/
+    /// textures) that declare content_type=AIRCRAFT but inherit the flight of the
+    /// base aircraft.
     pub has_flight_model: bool,
-    /// (v4.31.0) false si el paquete NO trae manifest.json — 3rd-party
-    /// no estándar (badge en la UI).
+    /// (v4.31.0) false if the package carries NO manifest.json — non-standard
+    /// 3rd-party (badge in the UI).
     pub has_manifest: bool,
 }
 
-/// Estructura literal del `manifest.json` de MSFS. Sólo
-/// deserializamos los campos que conocemos; el resto se ignora
-/// vía `#[serde(default)]` y comportamiento por defecto de serde.
+/// Literal structure of MSFS's `manifest.json`. We only
+/// deserialize the fields we know; the rest is ignored
+/// via `#[serde(default)]` and serde's default behavior.
 ///
-/// El manifest puede traer `manufacturer` y/o `creator` — mostramos
-/// `creator` cuando exista (es lo que ven los usuarios en el sim);
-/// si no, caemos a `manufacturer`.
+/// The manifest may carry `manufacturer` and/or `creator` — we show
+/// `creator` when it exists (it is what users see in the sim);
+/// otherwise, we fall back to `manufacturer`.
 #[derive(Debug, Deserialize)]
 struct RawManifest {
     #[serde(default)]
@@ -114,15 +114,15 @@ struct RawManifest {
     package_version: Option<String>,
     #[serde(default)]
     minimum_game_version: Option<String>,
-    /// Array genérico — no nos importa la forma exacta, sólo cuántos
-    /// hay. Usar `serde_json::Value` evita modelar la estructura
-    /// (que varía entre paquetes).
+    /// Generic array — we do not care about the exact shape, only how many
+    /// there are. Using `serde_json::Value` avoids modeling the structure
+    /// (which varies between packages).
     #[serde(default)]
     dependencies: Vec<serde_json::Value>,
 }
 
-/// Resultado del escaneo: paquetes encontrados + recuento de
-/// errores no fatales (manifests rotos, carpetas sin manifest…).
+/// Scan result: packages found + count of
+/// non-fatal errors (broken manifests, folders without a manifest…).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanReport {
@@ -130,11 +130,11 @@ pub struct ScanReport {
     pub skipped_no_manifest: usize,
     pub skipped_invalid_manifest: usize,
     pub community_path: String,
-    /// (05/11) Enlaces cuya carpeta real ya no existe.
+    /// (05/11) Links whose real folder no longer exists.
     pub broken_links: Vec<BrokenLink>,
 }
 
-/// (05/11) No es un paquete, pero se ofrece quitarlo.
+/// (05/11) It is not a package, but removing it is offered.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrokenLink {
@@ -142,8 +142,8 @@ pub struct BrokenLink {
     pub target: String,
 }
 
-/// (05/11) Une el escaneo de una segunda carpeta. Si un paquete está en las dos,
-/// manda el de la principal y se apunta dónde más está.
+/// (05/11) Merges the scan of a second folder. If a package is in both,
+/// the main one rules and where else it is gets noted.
 pub fn merge(mut main: ScanReport, extra: ScanReport) -> ScanReport {
     for pkg in extra.packages {
         let same = main
@@ -161,16 +161,16 @@ pub fn merge(mut main: ScanReport, extra: ScanReport) -> ScanReport {
     main
 }
 
-/// Escanea Community recursivamente al primer nivel. No descendemos
-/// porque los paquetes de MSFS son siempre `Community/<paquete>/...`
-/// — `<paquete>/<sub>/manifest.json` no es válido.
-/// (v6.2.25) Cache de tamaños del scan anterior: folder_name →
-/// (firma_mtime, size_bytes). La firma es el mismo string que
-/// `folder_modified_at`; si no cambió desde el último scan, reusamos
-/// el `size_bytes` guardado y nos ahorramos el walk recursivo del
-/// árbol (lo caro cuando hay cientos de paquetes). El resto de datos
-/// derivados (manifest, SimObjects, thumbnail) son baratos y se
-/// recalculan siempre.
+/// Scans Community recursively to the first level. We do not descend
+/// because MSFS packages are always `Community/<package>/...`
+/// — `<package>/<sub>/manifest.json` is not valid.
+/// (v6.2.25) Size cache from the previous scan: folder_name →
+/// (mtime_signature, size_bytes). The signature is the same string as
+/// `folder_modified_at`; if it has not changed since the last scan, we reuse
+/// the stored `size_bytes` and save the recursive walk of the
+/// tree (the expensive part when there are hundreds of packages). The rest of the derived
+/// data (manifest, SimObjects, thumbnail) is cheap and
+/// is always recomputed.
 pub type SizeCache = std::collections::HashMap<String, (String, u64)>;
 
 pub fn scan(community_path: &Path, size_cache: &SizeCache) -> anyhow::Result<ScanReport> {
@@ -196,37 +196,37 @@ pub fn scan(community_path: &Path, size_cache: &SizeCache) -> anyhow::Result<Sca
             None => continue,
         };
 
-        // (v4.25.0) Estado enabled/disabled del paquete. Disabled =
-        // nuestro toggle renombró `layout.json` → `layout.json.disabled`
-        // (MSFS ignora paquetes sin layout). Si no hay NINGUNO de los
-        // dos lo tratamos como enabled — paquetes raros sin layout no
-        // deben aparecer como "apagados por SimFleet".
+        // (v4.25.0) enabled/disabled state of the package. Disabled =
+        // our toggle renamed `layout.json` → `layout.json.disabled`
+        // (MSFS ignores packages without a layout). If NEITHER of the
+        // two exists we treat it as enabled — odd packages without a layout
+        // must not show up as "turned off by SimFleet".
         let enabled = path.join("layout.json").is_file()
             || !path.join("layout.json.disabled").is_file();
 
-        // (v4.26.0) Contenedores SimObjects propios + base_container
-        // referenciados — alimentan el auto-link del Link Map.
-        // (v4.31.0) + has_own_model: ¿hay geometría 3D propia?
+        // (v4.26.0) Own SimObjects containers + referenced
+        // base_container — they feed the Link Map's auto-link.
+        // (v4.31.0) + has_own_model: is there own 3D geometry?
         let (simobject_dirs, base_containers, has_own_model, has_flight_model, icao_types) =
             scan_simobjects(&path);
-        // (v4.29.0) Thumbnail resuelto UNA vez (no en runtime por la
-        // UI). Persistido en DB para que `package_thumbnail` sea O(1).
+        // (v4.29.0) Thumbnail resolved ONCE (not at runtime by the
+        // UI). Persisted in the DB so `package_thumbnail` is O(1).
         let thumbnail_path = resolve_thumbnail(&path);
 
         let manifest_path = path.join("manifest.json");
         let has_manifest = manifest_path.is_file();
 
         if !has_manifest {
-            // (v4.31.0) Sin manifest.json. MSFS no carga estos paquetes
-            // por sí mismo, PERO el usuario quiere verlos marcados como
-            // 3rd-party SI tienen estructura de addon real (layout.json
-            // o SimObjects). Carpetas sueltas sin nada de eso (backups,
-            // basura) las seguimos saltando.
+            // (v4.31.0) No manifest.json. MSFS does not load these packages
+            // by itself, BUT the user wants to see them marked as
+            // 3rd-party IF they have a real addon structure (layout.json
+            // or SimObjects). Loose folders with none of that (backups,
+            // junk) we keep skipping.
             let looks_like_addon = path.join("layout.json").is_file()
-                // (fix) También `.disabled`: si el paquete SOLO se detectaba por
-                // layout.json y el usuario lo desactivó (layout.json →
-                // layout.json.disabled), sin esto desaparecía del scan y de la
-                // DB, y ya no se podía re-activar desde la app.
+                // (fix) Also `.disabled`: if the package was ONLY detected by
+                // layout.json and the user turned it off (layout.json →
+                // layout.json.disabled), without this it disappeared from the scan and from the
+                // DB, and could no longer be re-enabled from the app.
                 || path.join("layout.json.disabled").is_file()
                 || !simobject_dirs.is_empty()
                 || path.join("SimObjects").is_dir()
@@ -277,10 +277,10 @@ pub fn scan(community_path: &Path, size_cache: &SizeCache) -> anyhow::Result<Sca
                     manifest_path.display(),
                     e
                 );
-                // Fallback: aún sin manifest válido, registramos el
-                // paquete con info derivada del folder name. Eso
-                // permite que el usuario lo vea en el mapa con un
-                // título plausible y nuestra heurística de ICAO.
+                // Fallback: even without a valid manifest, we register the
+                // package with info derived from the folder name. That
+                // lets the user see it on the map with a plausible
+                // title and our ICAO heuristic.
                 skipped_invalid_manifest += 1;
                 packages.push(ScannedPackage {
                     icao_types,
@@ -293,7 +293,7 @@ pub fn scan(community_path: &Path, size_cache: &SizeCache) -> anyhow::Result<Sca
                         thumbnail_path,
                         has_own_model,
                         has_flight_model,
-                        true, // tiene manifest pero está corrupto
+                        true, // has a manifest but it is corrupt
                         size_cache,
                     )
                 });
@@ -310,27 +310,27 @@ pub fn scan(community_path: &Path, size_cache: &SizeCache) -> anyhow::Result<Sca
     })
 }
 
-/// (v4.26.0) Inspecciona `SimObjects/{Airplanes,Rotorcraft}` del
-/// paquete: nombres de contenedores propios + los `base_container`
-/// que referencian sus aircraft.cfg. Barato: lista 1-2 dirs y lee
-/// los primeros KB de cada aircraft.cfg.
+/// (v4.26.0) Inspects the package's `SimObjects/{Airplanes,Rotorcraft}`:
+/// names of own containers + the `base_container`s that
+/// their aircraft.cfg files reference. Cheap: lists 1-2 dirs and reads the
+/// first KB of each aircraft.cfg.
 fn scan_simobjects(root: &Path) -> (Vec<String>, Vec<String>, bool, bool, Vec<String>) {
     let mut dirs: Vec<String> = Vec::new();
     let mut bases: Vec<String> = Vec::new();
     let mut types: Vec<String> = Vec::new();
-    // (v4.31.0) ¿Algún container tiene geometría 3D propia? Un AVIÓN
-    // real trae `model/` o `model.<variant>/` con .gltf/.bin; una
-    // modificación (texturas de cabina, sonido) sólo trae `texture.*`
-    // o `panel/` y reusa el modelo del avión base.
+    // (v4.31.0) Does any container have its own 3D geometry? A real AIRCRAFT
+    // carries `model/` or `model.<variant>/` with .gltf/.bin; a
+    // modification (cockpit textures, sound) only carries `texture.*`
+    // or `panel/` and reuses the base aircraft's model.
     let mut has_own_model = false;
-    // (v7.2.2) Señal DEFINITIVA de avión: ¿algún container trae su MODELO DE
-    // VUELO (flight_model.cfg o un archivo .air)? Los aviones de verdad —
-    // incluidos los ENCRIPTADOS (PMDG/Fenix/iniBuilds), que no exponen
-    // geometría .gltf y por eso tienen has_own_model=false— SIEMPRE lo traen.
-    // Las liveries y los mods (texturas de cabina, luces, cabina) NUNCA lo
-    // traen: heredan el del avión base. Es mucho más fiable que has_own_model,
-    // que da falsos NEGATIVOS (encriptados) y falsos POSITIVOS (un mod de
-    // cabina puede traer geometría sin ser un avión).
+    // (v7.2.2) DEFINITIVE aircraft signal: does any container carry its FLIGHT
+    // MODEL (flight_model.cfg or an .air file)? Real aircraft —
+    // including the ENCRYPTED ones (PMDG/Fenix/iniBuilds), which do not expose
+    // .gltf geometry and therefore have has_own_model=false— ALWAYS carry it.
+    // Liveries and mods (cockpit textures, lights, cockpit) NEVER carry it:
+    // they inherit the base aircraft's. It is much more reliable than has_own_model,
+    // which gives false NEGATIVES (encrypted) and false POSITIVES (a cockpit
+    // mod can carry geometry without being an aircraft).
     let mut has_flight_model = false;
     for kind in ["Airplanes", "Rotorcraft"] {
         let so = root.join("SimObjects").join(kind);
@@ -345,16 +345,16 @@ fn scan_simobjects(root: &Path) -> (Vec<String>, Vec<String>, bool, bool, Vec<St
             if let Some(name) = path.file_name().and_then(|s| s.to_str()) {
                 dirs.push(name.to_string());
             }
-            // Escaneo del contenido del container UNA sola vez: (a) geometría
-            // 3D propia (model*/ con .gltf/.bin) y (b) señal de avión de verdad.
-            // Señal de avión — cubre AMBOS sims:
-            //   · MSFS 2020 y aviones de modelo abierto (iFly/FBW/FSS): traen su
-            //     modelo de vuelo en claro → `flight_model.cfg` o un `.air`.
-            //   · MSFS 2024 aviones ENCRIPTADOS (PMDG/Fenix/iniBuilds/TFDi): NO
-            //     exponen flight_model.cfg (va cifrado), pero su container trae
-            //     una carpeta `presets` (loadouts del avión) que las liveries y
-            //     los mods NO tienen. (`attachments` sola NO vale: los módulos
-            //     AICopilot la traen; por eso usamos `presets`.)
+            // Scan of the container's content ONCE: (a) own 3D
+            // geometry (model*/ with .gltf/.bin) and (b) real aircraft signal.
+            // Aircraft signal — covers BOTH sims:
+            //   · MSFS 2020 and open-model aircraft (iFly/FBW/FSS): they carry their
+            //     flight model in the clear → `flight_model.cfg` or an `.air`.
+            //   · MSFS 2024 ENCRYPTED aircraft (PMDG/Fenix/iniBuilds/TFDi): they do NOT
+            //     expose flight_model.cfg (it is encrypted), but their container carries
+            //     a `presets` folder (the aircraft's loadouts) that liveries and
+            //     mods do NOT have. (`attachments` alone is NOT valid: the AICopilot
+            //     modules carry it; that is why we use `presets`.)
             if !has_own_model || !has_flight_model {
                 if let Ok(subs) = std::fs::read_dir(&path) {
                     for sub in subs.flatten() {
@@ -372,7 +372,7 @@ fn scan_simobjects(root: &Path) -> (Vec<String>, Vec<String>, bool, bool, Vec<St
                             {
                                 has_own_model = true;
                             }
-                            // `presets` → avión encriptado de MSFS 2024.
+                            // `presets` → MSFS 2024 encrypted aircraft.
                             if !has_flight_model && sname == "presets" {
                                 has_flight_model = true;
                             }
@@ -390,12 +390,12 @@ fn scan_simobjects(root: &Path) -> (Vec<String>, Vec<String>, bool, bool, Vec<St
                 }
             }
             let cfg = path.join("aircraft.cfg");
-            // Con pérdida: muchos cfg no son UTF-8 y sin esto se saltaban enteros.
+            // Lossy: many cfg files are not UTF-8 and without this they were skipped entirely.
             if let Ok(bytes) = std::fs::read(&cfg) {
                 let raw = String::from_utf8_lossy(&bytes);
                 icao_types_in(&raw, &mut types);
-                // `base_container = "..\Asobo_A320_NEO"` (o con más ..\).
-                // Tomamos el último componente del path entre comillas.
+                // `base_container = "..\Asobo_A320_NEO"` (or with more ..\).
+                // We take the last path component between quotes.
                 for line in raw.lines().take(200) {
                     let lower = line.trim_start();
                     if !lower.to_ascii_lowercase().starts_with("base_container") {
@@ -425,8 +425,8 @@ fn scan_simobjects(root: &Path) -> (Vec<String>, Vec<String>, bool, bool, Vec<St
     (dirs, bases, has_own_model, has_flight_model, types)
 }
 
-/// (03/11) Tipos ICAO de un `aircraft.cfg`: `icao_type_designator = "A20N"`,
-/// uno por cada `[FLTSIM.N]`/`[GENERAL]`. Las líneas comentadas no cuentan.
+/// (03/11) ICAO types of an `aircraft.cfg`: `icao_type_designator = "A20N"`,
+/// one for each `[FLTSIM.N]`/`[GENERAL]`. Commented lines do not count.
 fn icao_types_in(raw: &str, out: &mut Vec<String>) {
     const KEY: &str = "icao_type_designator";
     for line in raw.lines() {
@@ -442,10 +442,10 @@ fn icao_types_in(raw: &str, out: &mut Vec<String>) {
     }
 }
 
-/// ¿La carpeta `model*` contiene geometría 3D real? Un avión trae
-/// `.gltf`/`.bin`; las modificaciones que crean un `model.cfg` vacío
-/// apuntando al base no traen geometría. Comprobamos los primeros
-/// archivos sin recursión profunda.
+/// Does the `model*` folder contain real 3D geometry? An aircraft carries
+/// `.gltf`/`.bin`; the modifications that create an empty `model.cfg`
+/// pointing at the base carry no geometry. We check the first
+/// files without deep recursion.
 fn dir_has_geometry(model_dir: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(model_dir) else {
         return false;
@@ -464,32 +464,32 @@ fn dir_has_geometry(model_dir: &Path) -> bool {
     false
 }
 
-/// (v4.29.0) Resuelve el thumbnail del paquete UNA vez por scan
-/// siguiendo la jerarquía de la spec MSFS. Cada paso es un único
-/// `metadata()` o `read()` corto, no recursión profunda — es el cambio
-/// clave para que con cientos de GB de liveries el escaneo no se
-/// vuelva I/O-bound.
+/// (v4.29.0) Resolves the package's thumbnail ONCE per scan
+/// following the MSFS spec's hierarchy. Each step is a single short
+/// `metadata()` or `read()`, not deep recursion — it is the key change
+/// so that with hundreds of GB of liveries the scan does not
+/// become I/O-bound.
 fn resolve_thumbnail(root: &Path) -> Option<String> {
-    // (0) (v4.31.0) `ContentInfo/<pkg>/Thumbnail.jpg` — EL thumbnail
-    //     oficial del marketplace de MSFS. Es la imagen exacta que el
-    //     sim muestra en su menú (Fenix, PMDG, DominicDesignTeam… lo
-    //     ponen aquí). Gana sobre todo: es la imagen REAL del addon.
-    //     Antes no lo mirábamos, así que Fenix/aeropuertos quedaban sin
-    //     foto nativa y la descarga de internet ponía una incorrecta.
+    // (0) (v4.31.0) `ContentInfo/<pkg>/Thumbnail.jpg` — THE official
+    //     thumbnail of the MSFS marketplace. It is the exact image the
+    //     sim shows in its menu (Fenix, PMDG, DominicDesignTeam… put it
+    //     here). It wins over everything: it is the addon's REAL image.
+    //     Before we did not look at it, so Fenix/airports were left without a
+    //     native photo and the internet download put an incorrect one.
     if let Some(p) = find_in_content_info(root) {
         return Some(p);
     }
-    // (1) `<pkg>/thumbnail.{jpg,png,webp,jpeg}` — la convención MSFS.
-    //     (Windows es case-insensitive: matchea Thumbnail.JPG.)
+    // (1) `<pkg>/thumbnail.{jpg,png,webp,jpeg}` — the MSFS convention.
+    //     (Windows is case-insensitive: it matches Thumbnail.JPG.)
     for ext in ["jpg", "png", "jpeg", "webp"] {
         let p = root.join(format!("thumbnail.{ext}"));
         if p.is_file() && is_real_image(&p) {
             return Some(p.to_string_lossy().into_owned());
         }
     }
-    // (2) `<pkg>/simfleet-thumbnail.jpg` — el que descargamos nosotros
-    //     (Wikipedia). Va DESPUÉS del nativo/ContentInfo: si el addon
-    //     trae su imagen oficial, esa manda.
+    // (2) `<pkg>/simfleet-thumbnail.jpg` — the one we downloaded
+    //     (Wikipedia). It goes AFTER the native/ContentInfo: if the addon
+    //     carries its official image, that one rules.
     let custom = root.join("simfleet-thumbnail.jpg");
     if custom.is_file() && is_real_image(&custom) {
         return Some(custom.to_string_lossy().into_owned());
@@ -532,20 +532,20 @@ fn resolve_thumbnail(root: &Path) -> Option<String> {
             }
         }
     }
-    // (4) `layout.json` — fallback ultra-seguro de la spec MSFS.
-    //     Cualquier entry cuyo `path` contiene "thumbnail" se usa tal
-    //     cual. Streaming-read: bytes() en lugar de Value completo
-    //     para no construir el árbol JSON entero (algunos layout.json
-    //     pesan MB).
+    // (4) `layout.json` — ultra-safe fallback from the MSFS spec.
+    //     Any entry whose `path` contains "thumbnail" is used as
+    //     is. Streaming-read: bytes() instead of a full Value
+    //     to avoid building the whole JSON tree (some layout.json
+    //     weigh MBs).
     if let Some(p) = thumbnail_from_layout(root) {
         return Some(p);
     }
     None
 }
 
-/// (v4.31.0) Busca `ContentInfo/<algo>/thumbnail.{jpg,png}` — el
-/// thumbnail oficial del marketplace. ContentInfo tiene una subcarpeta
-/// por paquete; buscamos un nivel adentro.
+/// (v4.31.0) Looks for `ContentInfo/<something>/thumbnail.{jpg,png}` — the
+/// marketplace's official thumbnail. ContentInfo has one subfolder
+/// per package; we look one level in.
 fn find_in_content_info(root: &Path) -> Option<String> {
     let ci = root.join("ContentInfo");
     let Ok(subs) = std::fs::read_dir(&ci) else {
@@ -566,8 +566,8 @@ fn find_in_content_info(root: &Path) -> Option<String> {
     None
 }
 
-/// Veta el arte "PLACEHOLDER" del SDK (mismo bicho que en `command::
-/// find_thumbnail`): tamaño <8 KB o nombre con "placeholder" => no.
+/// Vetoes the SDK's "PLACEHOLDER" art (same thing as in `command::
+/// find_thumbnail`): size <8 KB or name with "placeholder" => no.
 fn is_real_image(path: &Path) -> bool {
     let lower = path
         .file_name()
@@ -582,10 +582,10 @@ fn is_real_image(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-/// Lee `layout.json` buscando la PRIMERA entry cuyo `"path"` contiene
-/// la palabra "thumbnail". No deserializamos el JSON entero porque
-/// layout.json puede pesar varios MB con miles de archivos; un parse
-/// streaming-style basta para encontrar la primera línea válida.
+/// Reads `layout.json` looking for the FIRST entry whose `"path"` contains
+/// the word "thumbnail". We do not deserialize the whole JSON because
+/// layout.json can weigh several MB with thousands of files; a
+/// streaming-style parse is enough to find the first valid line.
 fn thumbnail_from_layout(root: &Path) -> Option<String> {
     use std::io::{BufRead, BufReader};
     let layout = root.join("layout.json");
@@ -594,8 +594,8 @@ fn thumbnail_from_layout(root: &Path) -> Option<String> {
     for line in reader.lines() {
         let Ok(line) = line else { continue };
         let trimmed = line.trim();
-        // Solo nos interesan líneas con "path" + "thumbnail". El
-        // formato típico es `{ "path": "model.0/thumbnail.jpg", ... }`.
+        // We only care about lines with "path" + "thumbnail". The typical
+        // format is `{ "path": "model.0/thumbnail.jpg", ... }`.
         if !trimmed.contains("\"path\"") {
             continue;
         }
@@ -603,8 +603,8 @@ fn thumbnail_from_layout(root: &Path) -> Option<String> {
         if !lower.contains("thumbnail") {
             continue;
         }
-        // Extraer el valor entre las DOS primeras comillas que sigan
-        // a `"path"`. Frágil pero suficiente para el formato canónico.
+        // Extract the value between the FIRST TWO quotes that follow
+        // `"path"`. Fragile but enough for the canonical format.
         let Some(after) = trimmed.split("\"path\"").nth(1) else {
             continue;
         };
@@ -625,7 +625,7 @@ fn thumbnail_from_layout(root: &Path) -> Option<String> {
         if buf.is_empty() {
             continue;
         }
-        // El path es relativo al paquete y usa '/' como separador.
+        // The path is relative to the package and uses '/' as a separator.
         let candidate = root.join(buf.replace('/', std::path::MAIN_SEPARATOR_STR));
         if candidate.is_file() && is_real_image(&candidate) {
             return Some(candidate.to_string_lossy().into_owned());
@@ -672,21 +672,21 @@ fn materialize(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty());
 
-    // ICAO sólo tiene sentido para SCENERY. Aplicar la heurística
-    // a AIRCRAFT/INSTRUMENT/MISC produce falsos positivos como
-    // "PMDG" → matching contra el aeropuerto Palmar Sur — y
-    // dispara notificaciones de update que el usuario reporta como
-    // "no tienen sentido". Para todo lo que no sea SCENERY el
-    // ICAO se queda en None de forma estricta.
+    // ICAO only makes sense for SCENERY. Applying the heuristic
+    // to AIRCRAFT/INSTRUMENT/MISC produces false positives such as
+    // "PMDG" → matching against Palmar Sur airport — and
+    // fires update notifications that the user reports as
+    // "making no sense". For everything that is not SCENERY the
+    // ICAO strictly stays None.
     //
-    // (v3.1.3) ORDEN INVERTIDO: probamos folder name PRIMERO, title
-    // como fallback. Los folder names siguen convenciones rígidas
-    // (`{vendor}-airport[s]-{ICAO}-{nombre}`), los titles son
-    // free-form y dan falsos positivos:
-    //   · "Paris Orly LFPO" → `ORLY` se pillaba antes que `LFPO`
-    //   · "Saint Martin & Grand Case" → `CASE` se pillaba (y el
-    //     título no contiene TNCM en absoluto). El folder
-    //     `awdesigns-airports-tncm-tffg-saint-martin` SÍ lo tiene.
+    // (v3.1.3) INVERTED ORDER: we try the folder name FIRST, title
+    // as a fallback. Folder names follow rigid conventions
+    // (`{vendor}-airport[s]-{ICAO}-{name}`), titles are
+    // free-form and give false positives:
+    //   · "Paris Orly LFPO" → `ORLY` was caught before `LFPO`
+    //   · "Saint Martin & Grand Case" → `CASE` was caught (and the
+    //     title does not contain TNCM at all). The folder
+    //     `awdesigns-airports-tncm-tffg-saint-martin` DOES have it.
     let icao = if matches_scenery(&content_type) {
         extract_icao(folder_name).or_else(|| extract_icao(&title))
     } else {
@@ -695,10 +695,10 @@ fn materialize(
 
     let (size_bytes, folder_modified_at) = folder_metadata(path, folder_name, size_cache);
 
-    // (v4.25.0) Nombres de las dependencias del manifest. Cada entry
-    // suele ser `{ "name": "fnx-aircraft-320", "package_version": … }`
-    // — el name ES el folder name del paquete base, lo que nos permite
-    // auto-enlazar livery → aircraft en el Link Map.
+    // (v4.25.0) Names of the manifest's dependencies. Each entry
+    // is usually `{ "name": "fnx-aircraft-320", "package_version": … }`
+    // — the name IS the base package's folder name, which lets us
+    // auto-link livery → aircraft in the Link Map.
     let dependency_names: Vec<String> = raw
         .dependencies
         .iter()
@@ -753,9 +753,9 @@ fn materialize_fallback(
 ) -> ScannedPackage {
     let (size_bytes, folder_modified_at) = folder_metadata(path, folder_name, size_cache);
     let title = pretty_folder_name(folder_name);
-    // Sin manifest válido no podemos saber si es SCENERY. Conservador:
-    // no extraemos ICAO para evitar falsos positivos cuando alguien
-    // tiene un livery o sound pack con folder name que parezca ICAO.
+    // Without a valid manifest we cannot know whether it is SCENERY. Conservative:
+    // we do not extract an ICAO to avoid false positives when someone
+    // has a livery or sound pack whose folder name looks like an ICAO.
     let link = crate::folder_link::read(path);
     ScannedPackage {
         link_target: link.as_ref().map(|l| l.target.to_string_lossy().into_owned()),
@@ -802,19 +802,19 @@ fn folder_metadata(
         Ok(m) => m,
         Err(_) => return (None, None),
     };
-    // (v3.1.0) "Recientemente añadido" — antes usábamos sólo
-    // `modified()` que en Windows refleja la última escritura DENTRO
-    // de la carpeta. Si el usuario instala manualmente un addon viejo
-    // (descomprimiendo un .zip que preservaba mtimes originales) el
-    // valor reflejaba la fecha del .zip, no la del install — y por
-    // eso el dashboard sólo veía los drag-drop nuestros (que SÍ
-    // generan mtime fresco al copiar).
+    // "Recently added" (v3.1.0) — before we only used
+    // `modified()`, which on Windows reflects the last write INSIDE
+    // the folder. If the user manually installs an old addon
+    // (unzipping a .zip that preserved original mtimes) the
+    // value reflected the .zip's date, not the install's — and that is
+    // why the dashboard only saw our drag-drops (which DO
+    // generate a fresh mtime when copying).
     //
-    // Fix: tomamos el MÁXIMO entre `created()` (birth time, en Windows
-    // siempre presente y refleja la creación del folder en este disco
-    // = momento del install) y `modified()` (último update). El que
-    // sea más reciente gana, lo que cubre ambos casos: install nuevo
-    // (created reciente) y edit reciente (modified más nuevo que
+    // Fix: we take the MAXIMUM between `created()` (birth time, on Windows
+    // always present and reflects the folder's creation on this disk
+    // = install moment) and `modified()` (last update). Whichever
+    // is more recent wins, covering both cases: new install
+    // (recent created) and recent edit (modified newer than
     // created).
     let to_secs = |t: std::time::SystemTime| -> Option<i64> {
         t.duration_since(std::time::UNIX_EPOCH)
@@ -833,15 +833,15 @@ fn folder_metadata(
         .and_then(|secs| chrono::DateTime::from_timestamp(secs, 0))
         .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string());
 
-    // (v6.2.25) Arranque incremental: si la firma de mtime del folder
-    // no cambió desde el último scan, reutilizamos el tamaño cacheado
-    // y evitamos el walk recursivo del árbol (lo caro a gran escala).
-    // El mtime de un directorio en Windows/NTFS cambia al añadir,
-    // quitar o renombrar sus hijos directos — justo lo que hace un
-    // update/instalación —, así que un tamaño obsoleto sólo podría
-    // venir de ediciones profundas sin tocar ningún índice de carpeta,
-    // un caso marginal y meramente cosmético (el tamaño es un dato
-    // informativo, no afecta correctitud).
+    // (v6.2.25) Incremental startup: if the folder's mtime signature
+    // has not changed since the last scan, we reuse the cached size
+    // and avoid the recursive walk of the tree (the expensive part at scale).
+    // A directory's mtime on Windows/NTFS changes when adding,
+    // removing or renaming its direct children — exactly what an
+    // update/installation does —, so a stale size could only
+    // come from deep edits without touching any folder index,
+    // a marginal and merely cosmetic case (size is informative
+    // data, it does not affect correctness).
     let size = match (&modified, size_cache.get(folder_name)) {
         (Some(m), Some((prev_mtime, prev_size))) if m == prev_mtime => Some(*prev_size),
         _ => directory_size(path).ok(),
@@ -849,10 +849,10 @@ fn folder_metadata(
     (size, modified)
 }
 
-/// (04/11) Cuándo cambió el addon de verdad: lo último entre que su carpeta se
-/// creó aquí (instalación) y las fechas de `manifest.json` y `layout.json`
-/// (nueva versión). La fecha de la carpeta no vale: encender y apagar renombran
-/// `layout.json`, y eso la mueve sin que el addon haya cambiado.
+/// (04/11) When the addon really changed: the latest of when its folder was
+/// created here (installation) and the dates of `manifest.json` and `layout.json`
+/// (new version). The folder's date is no good: turning on and off rename
+/// `layout.json`, and that moves it without the addon having changed.
 fn last_update(path: &Path) -> Option<String> {
     let secs = |t: std::io::Result<std::time::SystemTime>| {
         t.ok()
@@ -870,10 +870,10 @@ fn last_update(path: &Path) -> Option<String> {
         .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string())
 }
 
-/// Suma el tamaño de los archivos del folder. Se consulta on-demand
-/// (no cacheada) — a 200 paquetes y miles de ficheros, sigue siendo
-/// inferior a 1s en SSD. El cache caería en `community_packages`
-/// y se invalidaría en cada scan.
+/// Sums the size of the folder's files. Queried on demand
+/// (not cached) — at 200 packages and thousands of files, it is still
+/// under 1s on SSD. The cache would fall in `community_packages`
+/// and would be invalidated on every scan.
 fn directory_size(path: &Path) -> std::io::Result<u64> {
     let mut total: u64 = 0;
     let mut stack: Vec<PathBuf> = vec![path.to_path_buf()];
@@ -893,9 +893,9 @@ fn directory_size(path: &Path) -> std::io::Result<u64> {
     Ok(total)
 }
 
-/// Convierte `bravoairspace-airport-mdsd-las-americas` →
-/// `Bravoairspace Airport Mdsd Las Americas`. Heurística para
-/// fallback cuando no hay título en el manifest.
+/// Converts `bravoairspace-airport-mdsd-las-americas` →
+/// `Bravoairspace Airport Mdsd Las Americas`. Heuristic for the
+/// fallback when there is no title in the manifest.
 fn pretty_folder_name(folder: &str) -> String {
     folder
         .split(|c: char| c == '-' || c == '_')
@@ -911,18 +911,18 @@ fn pretty_folder_name(folder: &str) -> String {
         .join(" ")
 }
 
-/// Extrae un ICAO (4 letras ASCII consecutivas) con frontera de
-/// palabra. La validación contra airports reales se hace en el caller.
+/// Extracts an ICAO (4 consecutive ASCII letters) with a word boundary.
+/// Validation against real airports is done in the caller.
 ///
-/// **(v1.1.4) Heurística "airport- wins"**: si hay múltiples 4-letras
-/// candidates en el texto y al menos uno está inmediatamente precedido
-/// por "airport-" / "airport_" / "airport " (típico de los packs de
-/// scenery: `dev-airport-ICAO-name`), preferimos ése sobre los demás.
+/// **(v1.1.4) "airport- wins" heuristic**: if there are multiple 4-letter
+/// candidates in the text and at least one is immediately preceded
+/// by "airport-" / "airport_" / "airport " (typical of scenery
+/// packs: `dev-airport-ICAO-name`), we prefer that one over the others.
 ///
-/// Bug que esto arregla: para `kaze-airport-mhtg-toncontin`, la
-/// versión anterior elegía `KAZE` (developer name, casualmente ICAO
-/// real de Hazlehurst GA) en vez de `MHTG` (Toncontin Honduras). El
-/// resultado: Toncontin aparecía en EE.UU. en el mapa.
+/// Bug this fixes: for `kaze-airport-mhtg-toncontin`, the previous
+/// version chose `KAZE` (developer name, coincidentally a real ICAO
+/// of Hazlehurst GA) instead of `MHTG` (Toncontin, Honduras). The
+/// result: Toncontin appeared in the USA on the map.
 fn extract_icao(text: &str) -> Option<String> {
     let upper = text.to_ascii_uppercase();
     let bytes = upper.as_bytes();
@@ -930,7 +930,7 @@ fn extract_icao(text: &str) -> Option<String> {
         return None;
     }
 
-    // Recolecta TODOS los candidatos con word boundary.
+    // Collects ALL the candidates with a word boundary.
     let mut candidates: Vec<(usize, String)> = Vec::new();
     for i in 0..=bytes.len() - 4 {
         let candidate = &bytes[i..i + 4];
@@ -952,11 +952,11 @@ fn extract_icao(text: &str) -> Option<String> {
         return Some(candidates.into_iter().next().unwrap().1);
     }
 
-    // Prioridad 1: candidato precedido inmediatamente por "AIRPORT"
-    // o "AIRPORTS" + un separador (`-`, `_`, ` `). Los packs de
-    // scenery siguen la convención `developer-airport-ICAO-nombre`,
-    // y algunos vendors usan plural `developer-airports-ICAO-…`
-    // (ej. `awdesigns-airports-tncm-tffg-saint-martin`).
+    // Priority 1: candidate immediately preceded by "AIRPORT"
+    // or "AIRPORTS" + a separator (`-`, `_`, ` `). Scenery packs
+    // follow the convention `developer-airport-ICAO-name`,
+    // and some vendors use the plural `developer-airports-ICAO-…`
+    // (e.g. `awdesigns-airports-tncm-tffg-saint-martin`).
     for (i, cand) in &candidates {
         // Match "AIRPORT-" / "AIRPORT_" / "AIRPORT " — 8 chars antes.
         if *i >= 8 {
@@ -978,30 +978,30 @@ fn extract_icao(text: &str) -> Option<String> {
         }
     }
 
-    // Prioridad 2: el primer match (comportamiento original). Usado
-    // cuando ningún candidato tiene "airport-" delante — la mayoría
-    // de folders fuera de la convención usan dev como prefijo opcional.
+    // Priority 2: the first match (original behavior). Used
+    // when no candidate has "airport-" in front — most
+    // folders outside the convention use the dev as an optional prefix.
     Some(candidates.into_iter().next().unwrap().1)
 }
 
-/// (v7.2.6) Extrae el ICAO REAL de un escenario leyendo su ESTRUCTURA DE
-/// ARCHIVOS — la fuente definitiva cuando el `manifest.json` no trae el ICAO
-/// (muchos packs, sobre todo de MSFS 2024, sólo ponen el nombre "Taiyuan Wusu
-/// International Airport" y el regex de nombre pesca una palabra de 4 letras
-/// como "WUSU", que NO es el ICAO — el real es ZBYN). MSFS SIEMPRE nombra la
-/// carpeta y el BGL del aeropuerto por su ICAO:
+/// (v7.2.6) Extracts the REAL ICAO of a scenery by reading its FILE STRUCTURE
+/// — the definitive source when `manifest.json` does not carry the ICAO
+/// (many packs, especially MSFS 2024 ones, only put the name "Taiyuan Wusu
+/// International Airport" and the name regex fishes out a 4-letter word
+/// like "WUSU", which is NOT the ICAO — the real one is ZBYN). MSFS ALWAYS names
+/// the airport's folder and BGL by its ICAO:
 ///     Scenery/airport-<icao>-<hash>/scenery/<ICAO>.bgl
-/// Busca primero una carpeta `airport-<ICAO>-…` (señal fuerte) y, si no, un
-/// archivo `<ICAO>.bgl`.
+/// It first looks for an `airport-<ICAO>-…` folder (strong signal) and, failing that, a
+/// `<ICAO>.bgl` file.
 fn icao_from_scenery_files(root: &Path) -> Option<String> {
     let scenery = root.join("Scenery");
     if !scenery.is_dir() {
         return None;
     }
-    // Recolectamos los ICAO candidatos de BGL: sólo confiamos en ellos si hay
-    // UNO ÚNICO (un scenery suele traer varios BGL de 4 letras — objetos,
-    // exclusiones, librerías — y elegir "el primero" da falsos positivos como
-    // BALI/MYNN). La carpeta `airport-<icao>` sí es señal fuerte por sí sola.
+    // We collect the BGL candidate ICAOs: we only trust them if there is
+    // ONE SINGLE one (a scenery usually carries several 4-letter BGLs — objects,
+    // exclusions, libraries — and picking "the first" gives false positives like
+    // BALI/MYNN). The `airport-<icao>` folder is a strong signal by itself.
     let mut bgl_icaos: std::collections::HashSet<String> = std::collections::HashSet::new();
     for entry in walkdir::WalkDir::new(&scenery)
         .max_depth(4)
@@ -1010,7 +1010,7 @@ fn icao_from_scenery_files(root: &Path) -> Option<String> {
     {
         let name = entry.file_name().to_string_lossy();
         if entry.file_type().is_dir() {
-            // `airport-ZBYN-…` → la carpeta lleva el ICAO.
+            // `airport-ZBYN-…` → the folder carries the ICAO.
             if let Some(icao) = icao_from_airport_folder(&name) {
                 return Some(icao);
             }
@@ -1025,11 +1025,11 @@ fn icao_from_scenery_files(root: &Path) -> Option<String> {
     }
 }
 
-/// Igual que `extract_icao` pero devuelve SÓLO el candidato precedido por
-/// `airport-`/`airports-` (la convención `dev-airport-<ICAO>-nombre`), sin
-/// caer al primer token de 4 letras. Es la señal MÁS fiable del ICAO y tiene
-/// prioridad sobre la estructura de archivos (que puede traer un template con
-/// otro ICAO, p. ej. un `airport-MYNN` bundleado).
+/// Same as `extract_icao` but returns ONLY the candidate preceded by
+/// `airport-`/`airports-` (the `dev-airport-<ICAO>-name` convention), without
+/// falling back to the first 4-letter token. It is the MOST reliable ICAO signal and has
+/// priority over the file structure (which may carry a template with
+/// another ICAO, e.g. a bundled `airport-MYNN`).
 fn extract_icao_airport_prefixed(text: &str) -> Option<String> {
     let upper = text.to_ascii_uppercase();
     let bytes = upper.as_bytes();
@@ -1061,9 +1061,9 @@ fn extract_icao_airport_prefixed(text: &str) -> Option<String> {
     None
 }
 
-/// (07/11) Etapa F: código corto de aeropuerto (`S50`, `0S9`, `EG78`) en un
-/// patrón claro: justo detrás de `airport-`. Lleva algún dígito (el de 4 letras
-/// ya lo resuelve `extract_icao_airport_prefixed`) y alguna letra.
+/// (07/11) Stage F: short airport code (`S50`, `0S9`, `EG78`) in a clear
+/// pattern: right after `airport-`. It carries some digit (the 4-letter one
+/// is already resolved by `extract_icao_airport_prefixed`) and some letter.
 fn short_airport_code(folder: &str) -> Option<String> {
     static RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
         regex::Regex::new(r"(?i)(?:^|[-_ ])airports?[-_ ]([a-z0-9]{3,4})(?:[-_ ]|$)").expect("regex")
@@ -1073,15 +1073,15 @@ fn short_airport_code(folder: &str) -> Option<String> {
     mixed.then_some(code)
 }
 
-/// El código como está en la base de aeropuertos, directo o con la K de
-/// EE. UU. delante (`S50` → `KS50`). Si no está, no se acepta: sin él no habría
-/// sitio donde poner el pin y podría ser cualquier otra cosa.
+/// The code as it is in the airport database, directly or with the US
+/// K in front (`S50` → `KS50`). If it is not there, it is not accepted: without it there would be
+/// nowhere to put the pin and it could be anything else.
 fn known_short_code(code: &str, valid: &std::collections::HashSet<String>) -> Option<String> {
     [code.to_string(), format!("K{code}")].into_iter().find(|c| valid.contains(c))
 }
 
-/// `airport-zbyn---` → `Some("ZBYN")`. Requiere el prefijo `airport-` y 4
-/// letras ASCII a continuación.
+/// `airport-zbyn---` → `Some("ZBYN")`. Requires the `airport-` prefix and 4
+/// ASCII letters after it.
 fn icao_from_airport_folder(name: &str) -> Option<String> {
     let rest = name.to_ascii_lowercase();
     let rest = rest.strip_prefix("airport-")?;
@@ -1093,8 +1093,8 @@ fn icao_from_airport_folder(name: &str) -> Option<String> {
     }
 }
 
-/// `ZBYN.bgl` → `Some("ZBYN")`; `ZBYN_OBJ.bgl` → `Some("ZBYN")`. Sólo acepta un
-/// stem de EXACTAMENTE 4 letras o 4 letras seguidas de separador (evita
+/// `ZBYN.bgl` → `Some("ZBYN")`; `ZBYN_OBJ.bgl` → `Some("ZBYN")`. It only accepts a
+/// stem of EXACTLY 4 letters or 4 letters followed by a separator (avoids
 /// `objects.bgl`, `vegetation.bgl`, etc.).
 fn icao_from_bgl_filename(name: &str) -> Option<String> {
     let lower = name.to_ascii_lowercase();
@@ -1110,11 +1110,11 @@ fn icao_from_bgl_filename(name: &str) -> Option<String> {
     }
 }
 
-/// (v6.2.25) Carga el cache de tamaños del scan anterior desde la DB
-/// (`folder_name → (folder_modified_at, size_bytes)`). Alimenta el
-/// arranque incremental: los folders cuya firma de mtime no cambió
-/// reutilizan su tamaño y se saltan el walk recursivo. Best-effort:
-/// si la query falla, se devuelve vacío y el scan recalcula todo.
+/// (v6.2.25) Loads the size cache of the previous scan from the DB
+/// (`folder_name → (folder_modified_at, size_bytes)`). It feeds the
+/// incremental startup: folders whose mtime signature did not change
+/// reuse their size and skip the recursive walk. Best-effort:
+/// if the query fails, an empty one is returned and the scan recomputes everything.
 pub async fn load_size_cache(pool: &SqlitePool) -> SizeCache {
     let rows: Vec<(String, Option<String>, Option<i64>)> = sqlx::query_as(
         "SELECT folder_name, folder_modified_at, size_bytes FROM community_packages",
@@ -1134,15 +1134,15 @@ pub async fn load_size_cache(pool: &SqlitePool) -> SizeCache {
         .collect()
 }
 
-/// Sincroniza los resultados del scan con la base de datos. Borra
-/// entradas que ya no existen físicamente (paquete desinstalado
-/// fuera de la app) y hace upsert del resto.
+/// Synchronizes the scan results with the database. Deletes
+/// entries that no longer physically exist (package uninstalled
+/// outside the app) and upserts the rest.
 pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Result<usize> {
     let mut tx = pool.begin().await?;
 
-    // Borra los que ya no están — por exclusión del set actual.
-    // (audit) Si no se encontró NADA, la Community probablemente no
-    // existe o el disco está desconectado — no purgar la DB entera.
+    // Deletes the ones that are gone — by exclusion from the current set.
+    // (audit) If NOTHING was found, Community probably
+    // does not exist or the disk is disconnected — do not purge the whole DB.
     if report.packages.is_empty() {
         tracing::warn!(
             target: "scanner",
@@ -1150,8 +1150,8 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
             report.community_path
         );
     } else {
-        // SQLite no soporta `DELETE … WHERE x NOT IN (?,?,…)` con
-        // `bind` plural genérico; armamos placeholders manualmente.
+        // SQLite does not support `DELETE … WHERE x NOT IN (?,?,…)` with a generic
+        // plural `bind`; we build the placeholders manually.
         let mut sql = String::from("DELETE FROM community_packages WHERE folder_name NOT IN (");
         let mut first = true;
         for _ in &report.packages {
@@ -1169,10 +1169,10 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
         q.execute(&mut *tx).await?;
     }
 
-    // (v7.2.6) Set de ICAOs REALES (OurAirports) para validar el candidato de
-    // nombre y NO persistir una palabra de 4 letras que no es un aeropuerto
-    // (p. ej. "WUSU" del título "Taiyuan Wusu International Airport"). Si el
-    // dataset aún no cargó (set vacío), no validamos.
+    // (v7.2.6) Set of REAL ICAOs (OurAirports) to validate the name candidate and
+    // NOT persist a 4-letter word that is not an airport
+    // (e.g. "WUSU" from the title "Taiyuan Wusu International Airport"). If the
+    // dataset has not loaded yet (empty set), we do not validate.
     let valid_icaos: std::collections::HashSet<String> =
         sqlx::query_scalar::<_, String>("SELECT icao FROM airports")
             .fetch_all(&mut *tx)
@@ -1182,27 +1182,27 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
             .map(|s| s.trim().to_ascii_uppercase())
             .collect();
 
-    // Upsert por folder_name. Reemplazamos todos los campos en cada
-    // scan — más simple que diff incremental y suficientemente rápido.
+    // Upsert by folder_name. We replace all the fields on every
+    // scan — simpler than an incremental diff and fast enough.
     for pkg in &report.packages {
-        // (v4.28.0) Limpieza de icaos basura del scanner viejo: si el
-        // pack es library_pack OR no es SCENERY → forzamos icao=NULL
-        // para que no se cuele en el mapa. El extract_icao() de
-        // materialize() ya no asigna a no-SCENERY, pero rows de scans
-        // anteriores quedaron con icao=BASE/CITY/MISC/MSFS/HONG…
+        // (v4.28.0) Cleanup of junk icaos from the old scanner: if the
+        // pack is a library_pack OR is not SCENERY → we force icao=NULL
+        // so it does not sneak into the map. materialize()'s extract_icao() no
+        // longer assigns to non-SCENERY, but rows from earlier scans
+        // were left with icao=BASE/CITY/MISC/MSFS/HONG…
         let icao_to_persist = if matches_scenery(&pkg.content_type)
             && !is_library_pack(&pkg.title, &pkg.folder_name)
         {
-            // (v7.2.6) Orden de confianza para el ICAO (cada paso validado
-            // contra el dataset de aeropuertos reales salvo que aún no cargó):
-            //  1. Nombre con convención `…-airport-<ICAO>-…` — la señal más
-            //     fiable (KMSP, OEJN, KAUS…).
-            //  2. ESTRUCTURA del escenario: carpeta `airport-<icao>` o un ÚNICO
-            //     BGL `<ICAO>.bgl` — resuelve los packs cuyo nombre NO trae el
-            //     ICAO (p. ej. "millet2732s-taiyuanwusu" → ZBYN del BGL, en vez
-            //     de "WUSU" que es sólo una palabra del título).
-            //  3. Cualquier token de 4 letras del nombre/título, pero SÓLO si es
-            //     un aeropuerto real (evita persistir "WUSU").
+            // (v7.2.6) Order of trust for the ICAO (each step validated
+            // against the real airports dataset unless it has not loaded yet):
+            //  1. Name with the `…-airport-<ICAO>-…` convention — the most
+            //     reliable signal (KMSP, OEJN, KAUS…).
+            //  2. Scenery STRUCTURE: `airport-<icao>` folder or a SINGLE
+            //     `<ICAO>.bgl` BGL — resolves the packs whose name does NOT carry
+            //     the ICAO (e.g. "millet2732s-taiyuanwusu" → ZBYN from the BGL, instead
+            //     of "WUSU", which is just a word in the title).
+            //  3. Any 4-letter token of the name/title, but ONLY if it is
+            //     a real airport (avoids persisting "WUSU").
             let validate = |ic: Option<String>| -> Option<String> {
                 let up = ic?.trim().to_ascii_uppercase();
                 if up.is_empty() {
@@ -1292,12 +1292,12 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
         .await?;
     }
 
-    // (v4.25.0) Mantenimiento del grafo de enlaces (Link Map):
-    //   1. Borra aristas y posiciones cuyos extremos ya no existen
-    //      (paquete desinstalado fuera de la app).
-    //   2. Re-siembra las aristas 'auto' desde manifest.dependencies —
-    //      cada livery/soundpack declara su paquete base por folder
-    //      name. Las aristas 'manual' del usuario nunca se tocan.
+    // (v4.25.0) Link graph (Link Map) maintenance:
+    //   1. Deletes edges and positions whose endpoints no longer exist
+    //      (package uninstalled outside the app).
+    //   2. Re-seeds the 'auto' edges from manifest.dependencies —
+    //      each livery/soundpack declares its base package by folder
+    //      name. The user's 'manual' edges are never touched.
     sqlx::query(
         r#"
         DELETE FROM addon_links
@@ -1316,18 +1316,18 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
     .execute(&mut *tx)
     .await?;
     {
-        // (v4.26.0) Auto-link v2 — tres niveles de evidencia, en orden
-        // de fiabilidad. Solo entre ADDONS (no SCENERY): el Link Map
-        // es de aviones/liveries/sonidos, y los aeropuertos comparten
-        // prefijos de vendor que generarían falsos enlaces.
-        //   1. manifest.dependencies[].name == folder instalado.
-        //   2. base_container del aircraft.cfg de la livery apunta al
-        //      contenedor SimObjects de OTRO paquete (la referencia
-        //      REAL que usa MSFS — cubre liveries cuyo folder no se
-        //      parece en nada al avión, p.ej. "Etihad A6-API").
-        //   3. Prefijo de folder: `fnx-aircraft-320-DLHDAIQSAL-CFM`
-        //      empieza con `fnx-aircraft-320` (≥6 chars, el más largo
-        //      gana).
+        // (v4.26.0) Auto-link v2 — three levels of evidence, in order
+        // of reliability. Only between ADDONS (not SCENERY): the Link Map
+        // is for aircraft/liveries/sounds, and airports share
+        // vendor prefixes that would generate false links.
+        //   1. manifest.dependencies[].name == installed folder.
+        //   2. base_container of the livery's aircraft.cfg points to the
+        //      SimObjects container of ANOTHER package (the REAL reference
+        //      MSFS uses — covers liveries whose folder looks nothing
+        //      like the aircraft, e.g. "Etihad A6-API").
+        //   3. Folder prefix: `fnx-aircraft-320-DLHDAIQSAL-CFM`
+        //      starts with `fnx-aircraft-320` (≥6 chars, the longest
+        //      wins).
         let is_addon =
             |p: &ScannedPackage| !matches_scenery(&p.content_type);
         let by_lower: std::collections::HashMap<String, &str> = report
@@ -1336,7 +1336,7 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
             .filter(|p| is_addon(p))
             .map(|p| (p.folder_name.to_lowercase(), p.folder_name.as_str()))
             .collect();
-        // Dueño de cada contenedor SimObjects (en minúsculas).
+        // Owner of each SimObjects container (lowercase).
         let mut owner_of_container: std::collections::HashMap<String, &str> =
             std::collections::HashMap::new();
         for p in report.packages.iter().filter(|p| is_addon(p)) {
@@ -1346,12 +1346,12 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
                     .or_insert(p.folder_name.as_str());
             }
         }
-        // (v4.33.0) Nivel 4: AVIONES por FAMILIA. Un addon (sound/util/
-        // livery genérica) que menciona un modelo se conecta al/los
-        // avión(es) instalado(s) de esa familia — la "correlación" que
-        // pidió el usuario, sin internet. Ej: "BAW_CRJ" → Aerosoft CRJ;
-        // "AICopilot PMDG B777" → PMDG 777-300ER. Solo los paquetes con
-        // modelo 3D propio cuentan como destino-avión.
+        // (v4.33.0) Level 4: AIRCRAFT by FAMILY. An addon (sound/util/
+        // generic livery) that mentions a model connects to the installed
+        // aircraft of that family — the "correlation" the
+        // user asked for, without internet. E.g.: "BAW_CRJ" → Aerosoft CRJ;
+        // "AICopilot PMDG B777" → PMDG 777-300ER. Only packages with
+        // their own 3D model count as an aircraft target.
         let mut aircraft_by_family: std::collections::HashMap<String, Vec<&str>> =
             std::collections::HashMap::new();
         for p in report.packages.iter().filter(|p| is_addon(p) && p.has_own_model) {
@@ -1377,7 +1377,7 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
                     sources.push(s);
                 }
             }
-            // Nivel 3 — prefijo de folder (solo si 1 y 2 no dieron nada).
+            // Level 3 — folder prefix (only if 1 and 2 gave nothing).
             if sources
                 .iter()
                 .all(|s| s.eq_ignore_ascii_case(&pkg.folder_name))
@@ -1397,9 +1397,9 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
                     sources.push(b);
                 }
             }
-            // Nivel 4 — correlación por familia de avión. Solo si los
-            // niveles 1-3 no dieron source Y el propio paquete NO es un
-            // avión (un avión no se conecta a otro avión por familia).
+            // Level 4 — correlation by aircraft family. Only if levels 1-3
+            // gave no source AND the package itself is NOT an aircraft
+            // (an aircraft does not connect to another aircraft by family).
             let no_source_yet = sources
                 .iter()
                 .all(|s| s.eq_ignore_ascii_case(&pkg.folder_name));
@@ -1418,7 +1418,7 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
             }
             for source in sources {
                 if source.eq_ignore_ascii_case(&pkg.folder_name) {
-                    continue; // self-loop (el avión referencia su propio contenedor)
+                    continue; // self-loop (the aircraft references its own container)
                 }
                 let r = sqlx::query(
                     r#"
@@ -1441,13 +1441,13 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
 
     tx.commit().await?;
 
-    // (v4.24.0) RESCATE de ICAOs embebidos SIN separador. `extract_icao`
-    // exige word boundaries, así que folders tipo `montevideosumu` (el
-    // ICAO pegado al final) quedaban con icao NULL y el aeropuerto no
-    // aparecía en el mapa (bug reportado con SUMU). Acá probamos TODAS
-    // las ventanas de 4 letras del folder/título VALIDÁNDOLAS contra la
-    // tabla `airports` (OurAirports) — solo se acepta un match real, con
-    // preferencia por sufijo/prefijo para evitar falsos positivos.
+    // (v4.24.0) RESCUE of ICAOs embedded WITHOUT a separator. `extract_icao`
+    // requires word boundaries, so folders like `montevideosumu` (the
+    // ICAO glued at the end) were left with a NULL icao and the airport
+    // did not show up on the map (bug reported with SUMU). Here we try ALL the
+    // 4-letter windows of the folder/title VALIDATING them against the
+    // `airports` table (OurAirports) — only a real match is accepted, with
+    // a preference for suffix/prefix to avoid false positives.
     let unresolved: Vec<(String, Option<String>)> = sqlx::query_as(
         r#"
         SELECT folder_name, title FROM community_packages
@@ -1458,23 +1458,23 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
     .fetch_all(pool)
     .await?;
     for (folder, title) in unresolved {
-        // (v4.24.1) Los packs librería/complemento NO se rescatan: el
-        // rescue v4.24.0 promovía pseudo-ICAOs reales escondidos en
-        // palabras comunes (ENHA en "enhanced", SING en "singapore",
-        // VIGR en "navigraph") y llenó el mapa de night-lights/AIRAC
-        // como si fueran aeropuertos (verificado en la DB del usuario:
-        // 58 packs "Night Enhanced" rescatados por error).
+        // (v4.24.1) Library/add-on packs are NOT rescued: the
+        // v4.24.0 rescue promoted real pseudo-ICAOs hidden in
+        // common words (ENHA in "enhanced", SING in "singapore",
+        // VIGR in "navigraph") and filled the map with night-lights/AIRAC
+        // as if they were airports (verified in the user's DB:
+        // 58 "Night Enhanced" packs rescued by mistake).
         if is_library_pack(title.as_deref().unwrap_or(""), &folder) {
             continue;
         }
-        // (v4.31.0) Rescue inteligente que resuelve AMBOS casos
-        // patológicos del usuario:
-        //   · `montevideosumu` → SUMU (sufijo ICAO deliberado: el
-        //     prefijo "montevideo" es EXACTAMENTE el municipio de un
-        //     aeropuerto, así que "sumu" es el código que el dev pegó).
-        //   · `gakki-taiyuanwushu` → ZBYN (el sufijo "ushu"/USHU es
-        //     coincidencia con el nombre "Wushu"; el prefijo "taiyuanw"
-        //     NO es un municipio exacto, así que ganamos por nombre).
+        // (v4.31.0) Smart rescue that resolves BOTH of the user's
+        // pathological cases:
+        //   · `montevideosumu` → SUMU (deliberate ICAO suffix: the
+        //     "montevideo" prefix is EXACTLY an airport's municipality,
+        //     so "sumu" is the code the dev glued on).
+        //   · `gakki-taiyuanwushu` → ZBYN (the "ushu"/USHU suffix is a
+        //     coincidence with the name "Wushu"; the "taiyuanw" prefix
+        //     is NOT an exact municipality, so we win by name).
         let rescued = smart_rescue_icao(pool, &folder, title.as_deref()).await;
         if let Some(icao) = rescued {
             sqlx::query("UPDATE community_packages SET icao = ?1 WHERE folder_name = ?2")
@@ -1493,18 +1493,18 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
     Ok(report.packages.len())
 }
 
-/// (v4.33.0) Familia de avión mencionada en el texto, normalizada a
-/// una clave estable (a320, b777, crj, md11…). Une variantes a una
-/// sola familia para que un addon (sound/tool/livery) se correlacione
-/// con el avión base instalado de esa familia. None si no hay modelo
-/// reconocible. El ORDEN importa: probamos las claves más
-/// específicas/largas primero para no confundir 737 con 73x, etc.
+/// (v4.33.0) Aircraft family mentioned in the text, normalized to
+/// a stable key (a320, b777, crj, md11…). Joins variants into a
+/// single family so that an addon (sound/tool/livery) correlates
+/// with the installed base aircraft of that family. None if there is no recognizable
+/// model. ORDER matters: we try the most
+/// specific/longest keys first so as not to confuse 737 with 73x, etc.
 pub fn aircraft_family(text: &str) -> Option<String> {
     let t = text.to_lowercase();
     use once_cell::sync::Lazy;
     use regex::Regex;
-    // (patrón regex con word-boundary, familia canónica). Primer match
-    // gana — el orden coloca las claves más específicas primero.
+    // (regex pattern with word-boundary, canonical family). First match
+    // wins — the order puts the most specific keys first.
     static RES: Lazy<Vec<(Regex, &'static str)>> = Lazy::new(|| {
         [
             (r"\b(?:a3(?:1[89]|2[01])|a32nx|a20n)\b", "a320"),
@@ -1539,32 +1539,32 @@ pub fn aircraft_family(text: &str) -> Option<String> {
     None
 }
 
-/// (v4.24.1) ¿El paquete es una LIBRERÍA / complemento y no un
-/// aeropuerto? Única fuente de verdad para el mapa Y el dashboard: el
-/// flag viaja en CommunityPackageRow (`isLibraryPack`) y el conteo de
-/// AIRPORTS del dashboard lo usa igual — así ambos números coinciden
-/// SIEMPRE y los packs de AIRAC/night lights/enhancements/excludes no
-/// aparecen como aeropuertos (pedido del usuario).
-/// (v6.1) Una livery dentro de un pack: la entrada `[FLTSIM.N]` del aircraft.cfg.
+/// (v4.24.1) Is the package a LIBRARY / add-on and not an
+/// airport? Single source of truth for the map AND the dashboard: the
+/// flag travels in CommunityPackageRow (`isLibraryPack`) and the dashboard's
+/// AIRPORTS count uses it the same — so both numbers
+/// ALWAYS match and the AIRAC/night lights/enhancements/excludes packs do not
+/// show up as airports (user request).
+/// (v6.1) A livery inside a pack: the `[FLTSIM.N]` entry of aircraft.cfg.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackLivery {
-    /// `title` de la entrada (nombre que muestra MSFS).
+    /// The entry's `title` (name MSFS shows).
     pub title: String,
-    /// `atc_id` — la matrícula (p.ej. "N399DA").
+    /// `atc_id` — the registration (e.g. "N399DA").
     pub registration: Option<String>,
-    /// `atc_airline` — aerolínea visible.
+    /// `atc_airline` — visible airline.
     pub airline: Option<String>,
-    /// `texture` — sufijo de la variante de textura.
+    /// `texture` — suffix of the texture variant.
     pub texture: Option<String>,
-    /// Contenedor (carpeta bajo SimObjects/Airplanes) al que pertenece.
+    /// Container (folder under SimObjects/Airplanes) it belongs to.
     pub container: String,
 }
 
-/// (v6.1) Enumera las liveries de un pack: lee cada
-/// `SimObjects/{Airplanes,Rotorcraft}/<dir>/aircraft.cfg` y devuelve una entrada
-/// por bloque `[FLTSIM.N]` con su título + matrícula + aerolínea. Para que al
-/// clicar un livery pack (en Addons o Link Map) se vea qué liveries trae.
+/// (v6.1) Enumerates a pack's liveries: reads each
+/// `SimObjects/{Airplanes,Rotorcraft}/<dir>/aircraft.cfg` and returns one entry
+/// per `[FLTSIM.N]` block with its title + registration + airline. So that when
+/// clicking a livery pack (in Addons or Link Map) you can see what liveries it carries.
 pub fn list_pack_liveries(install_path: &str) -> Vec<PackLivery> {
     let root = Path::new(install_path);
     let mut out: Vec<PackLivery> = Vec::new();
@@ -1589,11 +1589,11 @@ pub fn list_pack_liveries(install_path: &str) -> Vec<PackLivery> {
             }) {
                 parse_fltsim_blocks(&raw, &container, &mut out);
             }
-            // (v6.2.21) Formato FENIX: sus packs de liveries no traen
-            // aircraft.cfg con [FLTSIM.N] — cada livery vive en
-            // `<container>/liveries/**/livery.cfg` con `[GENERAL] name` +
-            // `[FLTSIM] atc_id/atc_airline`. Sin esto el modal salía VACÍO
-            // para packs Fenix (reportado con fnx-aircraft-321-liveries).
+            // (v6.2.21) FENIX format: its livery packs do not carry
+            // aircraft.cfg with [FLTSIM.N] — each livery lives in
+            // `<container>/liveries/**/livery.cfg` with `[GENERAL] name` +
+            // `[FLTSIM] atc_id/atc_airline`. Without this the modal came out EMPTY
+            // for Fenix packs (reported with fnx-aircraft-321-liveries).
             let liveries_dir = dir.join("liveries");
             if liveries_dir.is_dir() {
                 for e in walkdir::WalkDir::new(&liveries_dir)
@@ -1615,7 +1615,7 @@ pub fn list_pack_liveries(install_path: &str) -> Vec<PackLivery> {
             }
         }
     }
-    // Ordena por aerolínea y luego matrícula para una lista legible.
+    // Sorts by airline and then registration for a readable list.
     out.sort_by(|a, b| {
         a.airline
             .cmp(&b.airline)
@@ -1625,8 +1625,8 @@ pub fn list_pack_liveries(install_path: &str) -> Vec<PackLivery> {
     out
 }
 
-/// (v6.2.21) Parsea un `livery.cfg` de FENIX: `[GENERAL] name = "..."` +
-/// `[FLTSIM] atc_id = / atc_airline =`. Un archivo = una livery.
+/// (v6.2.21) Parses a FENIX `livery.cfg`: `[GENERAL] name = "..."` +
+/// `[FLTSIM] atc_id = / atc_airline =`. One file = one livery.
 fn parse_fenix_livery_cfg(raw: &str, container: &str, out: &mut Vec<PackLivery>) {
     let unquote = |v: &str| -> Option<String> {
         let s = v.trim().trim_matches('"').trim().to_string();
@@ -1658,7 +1658,7 @@ fn parse_fenix_livery_cfg(raw: &str, container: &str, out: &mut Vec<PackLivery>)
             }
             ("[fltsim]", "atc_id") => registration = unquote(v),
             ("[fltsim]", "atc_airline") => airline = unquote(v),
-            // (04/11) Algunas pinturas de PMDG lo traen en [GENERAL].
+            // (04/11) Some PMDG paints carry it in [GENERAL].
             (_, "atc_id") if registration.is_none() => registration = unquote(v),
             (_, "atc_airline") if airline.is_none() => airline = unquote(v),
             _ => {}
@@ -1675,8 +1675,8 @@ fn parse_fenix_livery_cfg(raw: &str, container: &str, out: &mut Vec<PackLivery>)
     }
 }
 
-/// Parsea los bloques `[FLTSIM.N]` de un aircraft.cfg y empuja una `PackLivery`
-/// por cada uno que tenga al menos `title`.
+/// Parses the `[FLTSIM.N]` blocks of an aircraft.cfg and pushes a `PackLivery`
+/// for each one that has at least `title`.
 fn parse_fltsim_blocks(raw: &str, container: &str, out: &mut Vec<PackLivery>) {
     let unquote = |v: &str| -> Option<String> {
         let s = v.trim().trim_matches('"').trim().to_string();
@@ -1710,7 +1710,7 @@ fn parse_fltsim_blocks(raw: &str, container: &str, out: &mut Vec<PackLivery>) {
             });
             continue;
         }
-        // Otra sección [..] cierra el bloque fltsim.
+        // Another [..] section closes the fltsim block.
         if t.starts_with('[') {
             flush(&mut cur, out);
             in_block = false;
@@ -1765,22 +1765,22 @@ pub fn is_library_pack(title: &str, folder_name: &str) -> bool {
     RE.is_match(&hay)
 }
 
-/// (v4.27.0) Resuelve ICAO por NOMBRE del aeropuerto. Tokeniza el
-/// folder/title (incluyendo prefijos progresivos para "taiyuanwushu"
-/// sin separador), busca cada token >=5 chars contra `airports.name`
-/// (`LIKE '%token%'`), y devuelve el ICAO **sólo si todas las
-/// coincidencias apuntan al mismo aeropuerto** (resultado único).
-/// Caso real verificado: gakki-taiyuanwushu → "taiyuan" matchea
+/// (v4.27.0) Resolves ICAO by airport NAME. Tokenizes the
+/// folder/title (including progressive prefixes for "taiyuanwushu"
+/// without a separator), looks each token >=5 chars up against `airports.name`
+/// (`LIKE '%token%'`), and returns the ICAO **only if all the
+/// matches point to the same airport** (unique result).
+/// Verified real case: gakki-taiyuanwushu → "taiyuan" matches
 /// "Taiyuan Wusu International Airport" → ZBYN.
-/// (v4.31.0) Orquestador del rescue. Combina tres señales en orden
-/// de fiabilidad para distinguir un ICAO deliberado de una
-/// coincidencia ortográfica:
-///   1. **Sufijo ICAO ciudad-pegada**: las últimas 4 letras del
-///      folder son un ICAO válido Y el prefijo restante es EXACTAMENTE
-///      el municipio de un aeropuerto → deliberado (montevideo+sumu).
-///   2. **Nombre del aeropuerto**: un token del folder matchea único
-///      en airports.name/municipality (taiyuan → ZBYN).
-///   3. **Sufijo/prefijo embebido** como último recurso.
+/// (v4.31.0) Rescue orchestrator. Combines three signals in order
+/// of reliability to tell a deliberate ICAO from an
+/// orthographic coincidence:
+///   1. **Glued city-ICAO suffix**: the last 4 letters of the
+///      folder are a valid ICAO AND the remaining prefix is EXACTLY
+///      an airport's municipality → deliberate (montevideo+sumu).
+///   2. **Airport name**: a token of the folder matches uniquely
+///      in airports.name/municipality (taiyuan → ZBYN).
+///   3. **Embedded suffix/prefix** as a last resort.
 async fn smart_rescue_icao(
     pool: &SqlitePool,
     folder: &str,
@@ -1793,7 +1793,7 @@ async fn smart_rescue_icao(
         let suffix = &alpha[alpha.len() - 4..];
         let prefix = &alpha[..alpha.len() - 4];
         let suffix_upper = suffix.to_uppercase();
-        // ¿El sufijo es un ICAO real?
+        // Is the suffix a real ICAO?
         let suffix_is_icao = sqlx::query_scalar::<_, String>(
             "SELECT icao FROM airports WHERE icao = ?1 LIMIT 1",
         )
@@ -1804,9 +1804,9 @@ async fn smart_rescue_icao(
         .flatten()
         .is_some();
         if suffix_is_icao && prefix.len() >= 4 {
-            // ¿El prefijo es EXACTAMENTE el municipio (o nombre sin
-            // espacios) de algún aeropuerto? Entonces el dev escribió
-            // ciudad+ICAO a propósito.
+            // Is the prefix EXACTLY the municipality (or name without
+            // spaces) of some airport? Then the dev wrote
+            // city+ICAO on purpose.
             let prefix_is_city = sqlx::query_scalar::<_, i64>(
                 r#"
                 SELECT 1 FROM airports
@@ -1826,13 +1826,13 @@ async fn smart_rescue_icao(
             }
         }
     }
-    // (2) Por nombre del aeropuerto.
+    // (2) By airport name.
     for text in [Some(folder), title].into_iter().flatten() {
         if let Some(icao) = rescue_by_airport_name(pool, text).await {
             return Some(icao);
         }
     }
-    // (3) Sufijo/prefijo embebido (último recurso).
+    // (3) Embedded suffix/prefix (last resort).
     for text in [Some(folder), title].into_iter().flatten() {
         if let Some(icao) = rescue_embedded_icao(pool, text).await {
             return Some(icao);
@@ -1848,9 +1848,9 @@ async fn rescue_by_airport_name(pool: &SqlitePool, text: &str) -> Option<String>
         if raw.len() >= 5 {
             tokens.insert(raw.to_string());
         }
-        // Sin separador (`taiyuanwushu`) → probamos prefijos progresivos
-        // de 5..=11 caracteres. Si "taiyuan" matchea único y nada más
-        // contradice, ganamos.
+        // No separator (`taiyuanwushu`) → we try progressive prefixes
+        // of 5..=11 characters. If "taiyuan" matches uniquely and nothing else
+        // contradicts, we win.
         if raw.len() > 11 {
             for n in 5..=11 {
                 tokens.insert(raw[..n].to_string());
@@ -1871,8 +1871,8 @@ async fn rescue_by_airport_name(pool: &SqlitePool, text: &str) -> Option<String>
         .fetch_all(pool)
         .await
         .ok()?;
-        // Tokens que matchean MUCHOS aeropuertos no son útiles
-        // ("inter"/"airport" matchearían cientos) — los descartamos.
+        // Tokens that match MANY airports are not useful
+        // ("inter"/"airport" would match hundreds) — we discard them.
         if rows.len() == 1 {
             winners.insert(rows[0].clone());
         }
@@ -1883,12 +1883,12 @@ async fn rescue_by_airport_name(pool: &SqlitePool, text: &str) -> Option<String>
     None
 }
 
-/// (v4.24.0) Busca un ICAO embebido en `text` sin word boundaries: prueba
-/// cada ventana de 4 letras contra la tabla `airports`. Selección:
-///   1. ventana al FINAL del string (`montevideosumu` → SUMU),
-///   2. ventana al INICIO,
-///   3. único match distinto en el interior.
-/// Varios matches interiores distintos → ambiguo → None.
+/// (v4.24.0) Looks for an ICAO embedded in `text` without word boundaries: tries
+/// each 4-letter window against the `airports` table. Selection:
+///   1. window at the END of the string (`montevideosumu` → SUMU),
+///   2. window at the START,
+///   3. a single distinct match in the interior.
+/// Several distinct interior matches → ambiguous → None.
 async fn rescue_embedded_icao(pool: &SqlitePool, text: &str) -> Option<String> {
     let upper = text.to_ascii_uppercase();
     let bytes = upper.as_bytes();
@@ -1907,7 +1907,7 @@ async fn rescue_embedded_icao(pool: &SqlitePool, text: &str) -> Option<String> {
     if windows.is_empty() {
         return None;
     }
-    // Una sola query con IN (...) para validar todas las ventanas.
+    // A single query with IN (...) to validate all the windows.
     let mut sql = String::from("SELECT icao FROM airports WHERE icao IN (");
     for (k, _) in windows.iter().enumerate() {
         if k > 0 {
@@ -1929,11 +1929,11 @@ async fn rescue_embedded_icao(pool: &SqlitePool, text: &str) -> Option<String> {
         .iter()
         .filter(|(_, w)| valid.contains(w))
         .collect();
-    // (v4.24.1) SOLO sufijo o prefijo exactos. La regla anterior de
-    // "único match interior" promovía pseudo-ICAOs escondidos en
-    // palabras comunes (ENHA en "enhanced", SING en "singapore",
-    // VIGR en "navigraph") y llenaba el mapa de basura.
-    // 1. Sufijo exacto (`montevideosumu` → SUMU).
+    // (v4.24.1) ONLY exact suffix or prefix. The previous rule of
+    // "single interior match" promoted pseudo-ICAOs hidden in
+    // common words (ENHA in "enhanced", SING in "singapore",
+    // VIGR in "navigraph") and filled the map with junk.
+    // 1. Exact suffix (`montevideosumu` → SUMU).
     if let Some((_, w)) = hits.iter().find(|(i, _)| i + 4 == bytes.len()) {
         return Some(w.clone());
     }
@@ -2017,7 +2017,7 @@ mod tests {
         }
     }
 
-    /// Community2024 suma lo suyo, y lo repetido manda desde Community.
+    /// Community2024 adds its own, and what is repeated is ruled by Community.
     #[test]
     fn a_second_folder_adds_its_packages_and_flags_the_repeated_ones() {
         let main = report(vec![package("acme-airport", r"B:\Community\acme-airport")]);
@@ -2035,8 +2035,8 @@ mod tests {
         assert_eq!(merged.packages[1].also_in, None);
     }
 
-    /// Un addon enlazado se escanea entero y dice dónde está; un enlace roto se
-    /// cuenta aparte, porque ya no hay paquete que leer.
+    /// A linked addon is scanned in full and says where it is; a broken link is
+    /// counted separately, because there is no package left to read.
     #[cfg(windows)]
     #[test]
     fn a_scan_sees_through_links_and_reports_the_broken_ones() {
@@ -2064,7 +2064,7 @@ mod tests {
         assert_eq!(found.broken_links[0].folder_name, "acme-perdido");
     }
 
-    /// Escaneo y guardado de punta a punta: el INSERT cuadra con sus columnas.
+    /// End-to-end scan and save: the INSERT matches its columns.
     #[tokio::test]
     async fn a_scan_saves_the_aircraft_types() {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()

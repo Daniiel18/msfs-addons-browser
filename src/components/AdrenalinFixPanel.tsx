@@ -7,7 +7,7 @@ import { cn } from "../lib/cn";
 import type { AdrenalinLine, AdrenalinRun, AdrenalinStatus } from "../lib/types";
 import { useToastStore } from "../stores/useToastStore";
 
-/** Fecha y hora en el idioma de la app. Acepta ISO o «2026-11-14 11:31» (hora local). */
+/** Date and time in the app's language. Accepts ISO or «2026-11-14 11:31» (local time). */
 function when(value: string): string {
   const d = new Date(value.includes("T") ? value : value.replace(" ", "T"));
   if (Number.isNaN(d.getTime())) return value;
@@ -58,10 +58,10 @@ function OutcomeBadge({ run }: { run: AdrenalinRun }) {
   );
 }
 
-/** (16/11) Arreglo de AMD Adrenalin para MSFS: lo que hacía el script
- *  `Arreglar-Adrenalin-MSFS.ps1` con su tarea programada, ahora dentro de
- *  SimFleet. Al abrir y cada hora; se puede apagar siempre, y a los 7 días sin
- *  tener que corregir nada lo dice. */
+/** (16/11) AMD Adrenalin fix for MSFS: what the script
+ *  `Arreglar-Adrenalin-MSFS.ps1` did with its scheduled task, now inside
+ *  SimFleet. On opening and every hour; it can always be turned off, and after 7 days without
+ *  having to fix anything it says so. */
 export function AdrenalinFixPanel() {
   const [status, setStatus] = useState<AdrenalinStatus | null>(null);
   const [runs, setRuns] = useState<AdrenalinRun[]>([]);
@@ -160,7 +160,7 @@ export function AdrenalinFixPanel() {
     }
   };
 
-  /** Dar o quitar el permiso para corregir (Windows pide permiso cada vez). */
+  /** Grant or remove the permission to fix (Windows asks for permission each time). */
   const permission = async (give: boolean) => {
     if (busy) return;
     setBusy("permission");
@@ -250,7 +250,7 @@ export function AdrenalinFixPanel() {
           </div>
         )}
 
-        {/* Permiso para corregir: AMD solo deja cerrar su servicio como administrador. */}
+        {/* Permission to fix: AMD only lets its service be closed as administrator. */}
         {status.installed && status.mode === "real" && (
           <div className="mt-2 flex items-center justify-between gap-2 border-t border-sf-border/60 pt-2 text-[11px]">
             <span className={status.canFix ? "text-sf-muted" : "text-amber-300/90"}>

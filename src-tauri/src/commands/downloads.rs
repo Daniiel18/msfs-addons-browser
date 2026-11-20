@@ -84,14 +84,14 @@ pub async fn clear_download(id: String, state: tauri::State<'_, AppState>) -> Re
     Ok(())
 }
 
-/// (v8.3) El frontend cuenta qué pasa con una descarga ya bajada mientras la
-/// procesa (extraer → listo para el usuario → instalado / guardado / error),
-/// para verlo en el panel de Descargas. `key` es la ventana de hoster
-/// (`hoster-dl-<job>`) o el id del job (descargas de flightsim.to).
-/// (02/11) Con «installed», `packages` son las carpetas que quedaron en
-/// Community: se apunta qué versión del catálogo se instaló en cada una.
-/// (04/11) Y si la descarga sustituía a otra carpeta, ahora se quita. Con
-/// «installed», `message` es lo que no se pudo instalar: entonces no se quita.
+/// (v8.3) The frontend reports what happens with an already downloaded file while
+/// it processes it (extract → ready for the user → installed / saved / error),
+/// to see it in the Downloads panel. `key` is the hoster window
+/// (`hoster-dl-<job>`) or the job id (flightsim.to downloads).
+/// (02/11) With «installed», `packages` are the folders left in
+/// Community: it is noted which catalog version was installed in each one.
+/// (04/11) And if the download replaced another folder, it is now removed. With
+/// «installed», `message` is what could not be installed: then it isn't removed.
 #[tauri::command]
 pub async fn download_job_status(
     key: String,

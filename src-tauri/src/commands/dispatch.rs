@@ -1,11 +1,11 @@
-//! (03/11) Etapa 7 — comandos de los modos de lanzamiento y los conjuntos.
+//! (03/11) Stage 7 — commands for the launch modes and the sets.
 
 use tauri::State;
 
 use crate::dispatch::{self, ApplyReport, DispatchChanges, DispatchState, DispatchTrip, LiveryEntry, SceneryChoice};
 use crate::AppState;
 
-/// (05/11) Qué escenario usar en un aeropuerto con varios encendidos.
+/// (05/11) Which scenery to use at an airport with several enabled.
 #[tauri::command]
 pub async fn dispatch_set_scenery(
     icao: String,
@@ -18,7 +18,7 @@ pub async fn dispatch_set_scenery(
         .map_err(|e| e.to_string())
 }
 
-/// Modo, «Nunca apagar», conjuntos y lo pendiente de restaurar.
+/// Mode, «Never turn off», sets and what is pending restore.
 #[tauri::command]
 pub async fn dispatch_state(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<DispatchState, String> {
     let st = dispatch::state(&state.db).await.map_err(|e| e.to_string())?;
@@ -37,19 +37,19 @@ pub async fn dispatch_set_mode(
     dispatch::set_mode(&state.db, &mode, set_id).await.map_err(|e| e.to_string())
 }
 
-/// Liveries instaladas con su matrícula.
+/// Installed liveries with their registration.
 #[tauri::command]
 pub async fn dispatch_liveries(state: State<'_, AppState>) -> Result<Vec<LiveryEntry>, String> {
     dispatch::liveries(&state.db).await.map_err(|e| e.to_string())
 }
 
-/// Incluir o no el escenario del alternativo.
+/// Whether or not to include the alternate's scenery.
 #[tauri::command]
 pub async fn dispatch_set_alternate(state: State<'_, AppState>, on: bool) -> Result<(), String> {
     dispatch::set_use_alternate(&state.db, on).await.map_err(|e| e.to_string())
 }
 
-/// (04/11) Guarda el viaje de varias paradas (`None` lo quita).
+/// (04/11) Saves the multi-stop trip (`None` removes it).
 #[tauri::command]
 pub async fn dispatch_set_trip(
     state: State<'_, AppState>,
@@ -58,7 +58,7 @@ pub async fn dispatch_set_trip(
     dispatch::set_trip(&state.db, trip).await.map_err(|e| e.to_string())
 }
 
-/// Marca o quita un addon de «Nunca apagar». Devuelve la lista nueva.
+/// Marks or unmarks an addon in «Never turn off». Returns the new list.
 #[tauri::command]
 pub async fn dispatch_set_keep(
     state: State<'_, AppState>,
@@ -68,7 +68,7 @@ pub async fn dispatch_set_keep(
     dispatch::set_keep(&state.db, &folder, keep).await.map_err(|e| e.to_string())
 }
 
-/// Aplica cambios confirmados sin lanzar nada.
+/// Applies confirmed changes without launching anything.
 #[tauri::command]
 pub async fn dispatch_apply(
     app: tauri::AppHandle,
@@ -78,14 +78,14 @@ pub async fn dispatch_apply(
     dispatch::apply_and_notify(&app, &state.db, changes).await.map_err(|e| e.to_string())
 }
 
-/// Guarda lo encendido ahora como conjunto nuevo.
+/// Saves what is turned on now as a new set.
 #[tauri::command]
 pub async fn content_set_save(state: State<'_, AppState>, name: String) -> Result<DispatchState, String> {
     dispatch::save_set(&state.db, &name).await.map_err(|e| e.to_string())?;
     dispatch::state(&state.db).await.map_err(|e| e.to_string())
 }
 
-/// Sustituye un conjunto por lo que hay encendido ahora.
+/// Replaces a set with what is turned on now.
 #[tauri::command]
 pub async fn content_set_update(state: State<'_, AppState>, id: i64) -> Result<DispatchState, String> {
     dispatch::update_set(&state.db, id).await.map_err(|e| e.to_string())?;

@@ -3,36 +3,36 @@ import { api } from "../lib/tauri";
 import type { Addon } from "../lib/types";
 
 /**
- * (v6.2.26 / R3) Radar de escenarios NUEVOS del catálogo. (26/10) Y de lo
- * nuevo en AeroHub y Simplaza (aviones, escenarios, utilidades…), cada
- * catálogo con su propia marca de "visto".
+ * (v6.2.26 / R3) Radar of NEW sceneries in the catalog. (26/10) And of what is
+ * new on AeroHub and Simplaza (aircraft, sceneries, utilities…), each
+ * catalog with its own "seen" mark.
  *
- * Al arrancar (y bajo demanda) navega la primera página de SceneryAddons
- * y compara las fechas de publicación con un marcador local: los addons
- * publicados DESPUÉS de la última vez que el usuario "vio las novedades"
- * son fresh. Respeta la versión de MSFS preferida (2020/2024) filtrando
- * por el campo `simulator`.
+ * On startup (and on demand) it browses the first page of SceneryAddons
+ * and compares the publication dates with a local marker: the addons
+ * published AFTER the last time the user "saw the news"
+ * are fresh. It respects the preferred MSFS version (2020/2024) by filtering
+ * on the `simulator` field.
  *
- * Persistimos dos cosas en localStorage:
- *   · SEEN_KEY  — timestamp (ms) del addon más reciente ya reconocido.
- *   · DISMISS   — ids de addons ocultados manualmente.
+ * We persist two things in localStorage:
+ *   · SEEN_KEY  — timestamp (ms) of the most recent addon already acknowledged.
+ *   · DISMISS   — ids of manually hidden addons.
  *
- * En el PRIMER arranque (sin marcador) NO inundamos: fijamos el marcador
- * al más reciente visto y `fresh` queda vacío. A partir de ahí, sólo lo
- * genuinamente nuevo aparece.
+ * On the FIRST startup (no marker) we do NOT flood: we set the marker
+ * to the most recent seen and `fresh` stays empty. From then on, only what is
+ * genuinely new appears.
  */
 
 const SEEN_KEY = "simfleet.newscenery.seen_ms.v1";
 
-/** (26/10) Catálogos que mira el radar, con su marca de "visto"
- *  (SceneryAddons conserva la de siempre). */
+/** (26/10) Catalogs the radar watches, each with its "seen" mark
+ *  (SceneryAddons keeps the usual one). */
 const RADAR_SOURCES: { id: string; seenKey: string }[] = [
   { id: "sceneryaddons", seenKey: SEEN_KEY },
   { id: "aerohub", seenKey: "simfleet.newcatalog.aerohub.seen_ms.v1" },
   { id: "simplaza", seenKey: "simfleet.newcatalog.simplaza.seen_ms.v1" },
 ];
 const DISMISS_KEY = "simfleet.newscenery.dismissed.v1";
-/** (26/10) La primera vez, AeroHub y Simplaza cuentan la última semana. */
+/** (26/10) The first time, AeroHub and Simplaza count the last week. */
 const FIRST_LOOK_MS = 7 * 24 * 3600 * 1000;
 
 function loadSeen(key: string): number | null {
@@ -69,14 +69,14 @@ function saveDismissed(s: Set<string>) {
   }
 }
 
-/** ¿Coincide el addon con la versión de MSFS preferida? El campo viene
- *  como "MSFS 2020", "MSFS 2024" o "MSFS 2020/2024". Sin preferencia
- *  (setting vacío) → aceptamos todo. */
+/** Does the addon match the preferred MSFS version? The field comes
+ *  as "MSFS 2020", "MSFS 2024" or "MSFS 2020/2024". With no preference
+ *  (empty setting) → we accept everything. */
 function matchesSimVersion(sim: string, pref: string): boolean {
   if (!pref) return true;
   const s = sim.toLowerCase();
   if (pref === "msfs2024") return s.includes("2024");
-  // msfs2020: acepta 2020 explícito y el compartido 2020/2024.
+  // msfs2020: accepts explicit 2020 and the shared 2020/2024.
   return s.includes("2020");
 }
 
@@ -87,24 +87,24 @@ function releasedMs(a: Addon): number | null {
 }
 
 interface NewSceneryState {
-  /** Lo nuevo de todos los catálogos, lo más reciente primero. */
+  /** What is new from all catalogs, most recent first. */
   fresh: Addon[];
   loading: boolean;
   lastCheckedAt: number | null;
-  /** Navega los catálogos y recalcula `fresh` respetando la versión. */
+  /** Browses the catalogs and recomputes `fresh` respecting the version. */
   check: (simVersion: string) => Promise<void>;
-  /** Marca todo lo actual como visto → limpia `fresh`. */
+  /** Marks everything current as seen → clears `fresh`. */
   acknowledgeAll: () => void;
-  /** Oculta un addon puntual del radar. */
+  /** Hides a specific addon from the radar. */
   dismiss: (id: string) => void;
 }
 
-/** Lo nuevo de UN catálogo desde su marca de "visto" (la siembra la primera
- *  vez, sin inundar). */
+/** What is new in ONE catalog since its "seen" mark (it seeds it the first
+ *  time, without flooding). */
 async function freshIn(source: { id: string; seenKey: string }, simVersion: string, dismissed: Set<string>) {
   const page = await api.browseSource(source.id, 1);
-  // (26/10) AeroHub y Simplaza ya llegan filtrados por el MSFS elegido (un
-  // addon de 2020 vale en 2024); SceneryAddons, como siempre, aquí.
+  // (26/10) AeroHub and Simplaza already arrive filtered by the chosen MSFS (a
+  // 2020 addon is valid in 2024); SceneryAddons, as always, here.
   const dated = page.addons
     .filter((a) => source.id !== "sceneryaddons" || matchesSimVersion(a.simulator, simVersion))
     .map((a) => ({ a, ms: releasedMs(a) }))
@@ -113,9 +113,9 @@ async function freshIn(source: { id: string; seenKey: string }, simVersion: stri
   if (dated.length === 0) return [];
   let seen = loadSeen(source.seenKey);
   if (seen === null) {
-    // Primer arranque: SceneryAddons siembra el marcador en lo más nuevo
-    // (sin inundar); (26/10) AeroHub y Simplaza, en hace una semana, para que
-    // la primera vez se vea lo último que entró.
+    // First startup: SceneryAddons seeds the marker at the newest
+    // (without flooding); (26/10) AeroHub and Simplaza, at a week ago, so that
+    // the first time you see the latest that came in.
     seen = source.id === "sceneryaddons" ? dated[0].ms : Date.now() - FIRST_LOOK_MS;
     saveSeen(source.seenKey, seen);
   }
@@ -132,7 +132,7 @@ export const useNewSceneryStore = create<NewSceneryState>((set, get) => ({
     if (get().loading) return;
     set({ loading: true });
     const dismissed = loadDismissed();
-    // Cada catálogo por su lado: si uno falla, los demás siguen.
+    // Each catalog on its own: if one fails, the others continue.
     const lists = await Promise.all(
       RADAR_SOURCES.map((src) =>
         freshIn(src, simVersion, dismissed).catch((e) => {
@@ -151,7 +151,7 @@ export const useNewSceneryStore = create<NewSceneryState>((set, get) => ({
   acknowledgeAll() {
     const { fresh } = get();
     if (fresh.length === 0) return;
-    // La marca de cada catálogo avanza hasta lo más nuevo que se vio de él.
+    // Each catalog's mark advances to the newest one seen from it.
     for (const src of RADAR_SOURCES) {
       const newest = fresh
         .filter((a) => a.source === src.id)

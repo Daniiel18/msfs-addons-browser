@@ -20,22 +20,22 @@ interface Props {
   tabs?: DetailTab[];
   tab?: string;
   onTab?: (id: string) => void;
-  /** Botones a la derecha del título. */
+  /** Buttons to the right of the title. */
   actions?: ReactNode;
   /** Barra fija abajo a la derecha. */
   footer?: ReactNode;
-  /** Por encima de otro modal abierto. */
+  /** Above another open modal. */
   zClass?: string;
-  /** Altura ajustada al contenido en vez de fija. */
+  /** Height fitted to the content instead of fixed. */
   compact?: boolean;
   onClose: () => void;
   children: ReactNode;
 }
 
 /**
- * (03/11) Limpieza de vistas: el detalle que alargaba una pantalla se abre
- * aquí. Mismo tamaño siempre, con pestañas opcionales; en portal para que no
- * lo recorten los paneles de la pantalla.
+ * (03/11) View cleanup: the detail that made a screen longer opens
+ * here. Always the same size, with optional tabs; in a portal so that the
+ * screen's panels do not clip it.
  */
 export function DetailModal({
   title,

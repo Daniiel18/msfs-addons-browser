@@ -1,12 +1,12 @@
 import { api } from "./tauri";
 
 /**
- * (v6.2.30 / R7) Utilidades para exportar una tarjeta SVG como imagen.
+ * (v6.2.30 / R7) Utilities to export an SVG card as an image.
  *
- * Rasterizamos el SVG (autocontenido: vector + texto, sin imágenes
- * externas para evitar canvas "tainted") a PNG en un canvas y luego:
- *   · lo copiamos al portapapeles (compartir pegando en Discord/WhatsApp)
- *   · o lo guardamos a disco vía el comando backend `save_binary_file`.
+ * We rasterize the SVG (self-contained: vector + text, no external
+ * images to avoid a "tainted" canvas) to PNG on a canvas and then:
+ *   · we copy it to the clipboard (share by pasting into Discord/WhatsApp)
+ *   · or save it to disk via the backend command `save_binary_file`.
  */
 
 export async function svgToPngBlob(
@@ -14,9 +14,9 @@ export async function svgToPngBlob(
   width: number,
   height: number,
   scale = 2,
-  // (v7.4.2) Fondo OPACO bajo el SVG: un PNG con píxeles transparentes
-  // (p.ej. esquinas redondeadas) sale con esquinas blancas/grises al
-  // pegarlo en WhatsApp/Discord.
+  // (v7.4.2) OPAQUE background under the SVG: a PNG with transparent pixels
+  // (e.g. rounded corners) comes out with white/gray corners when
+  // pasted into WhatsApp/Discord.
   background = "#141416",
 ): Promise<Blob> {
   const svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });

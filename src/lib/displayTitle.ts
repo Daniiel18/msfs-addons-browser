@@ -1,16 +1,16 @@
 /**
- * (v4.26.0) Desambiguación de títulos duplicados de addons.
+ * (v4.26.0) Disambiguation of duplicate addon titles.
  *
- * Varios paquetes pueden declarar el MISMO title en su manifest:
- *   · `pmdg-aircraft-738` y `pmdg-tablet-73x` → ambos "737-800"
- *     (el segundo es el EFB/tablet de PMDG, no el avión).
- *   · Liveries sueltas tituladas genéricamente "Liveries".
- * Para esos grupos derivamos un sufijo distintivo del folder name:
- * quitamos los tokens comunes a todo el grupo (vendor, etc.) y
- * mostramos el resto prettificado: "737-800 (Tablet 73x)".
+ * Several packages may declare the SAME title in their manifest:
+ *   · `pmdg-aircraft-738` and `pmdg-tablet-73x` → both "737-800"
+ *     (the second is PMDG's EFB/tablet, not the aircraft).
+ *   · Loose liveries generically titled "Liveries".
+ * For those groups we derive a distinctive suffix from the folder name:
+ * we remove the tokens common to the whole group (vendor, etc.) and
+ * show the rest prettified: "737-800 (Tablet 73x)".
  *
- * Devuelve un Map folder → displayTitle SOLO para los que necesitan
- * sufijo; el resto usa su title tal cual.
+ * Returns a Map folder → displayTitle ONLY for the ones that need a
+ * suffix; the rest use their title as is.
  */
 export function disambiguateTitles(
   items: { folderName: string; title: string }[],
@@ -25,8 +25,8 @@ export function disambiguateTitles(
   }
   for (const members of groups.values()) {
     if (members.length < 2) continue;
-    // Tokens comunes a TODOS los folders del grupo (en minúsculas) —
-    // típicamente el vendor ("pmdg") — no aportan distinción.
+    // Tokens common to ALL the folders in the group (lowercase) —
+    // typically the vendor ("pmdg") — add no distinction.
     const tokenSets = members.map(
       (m) =>
         new Set(
@@ -55,8 +55,8 @@ function prettify(s: string, maxLen: number): string {
   const pretty = s
     .split(/\s+/)
     .map((w) =>
-      // Códigos cortos tipo "73x"/"738" en mayúsculas; palabras
-      // normales con inicial mayúscula.
+      // Short codes like "73x"/"738" in uppercase; normal
+      // words with an initial capital.
       w.length <= 4 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1),
     )
     .join(" ");

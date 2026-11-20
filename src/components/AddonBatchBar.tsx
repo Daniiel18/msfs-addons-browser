@@ -15,8 +15,8 @@ const USER_TYPES: { value: AddonUserType; label: string }[] = [
 ];
 const AUTO = "auto";
 
-/** (06/11) Editar en lote lo seleccionado. Se guarda en SimFleet: nunca toca
- *  archivos del addon. */
+/** (06/11) Bulk-edit the selection. It is stored in SimFleet: it never touches
+ *  addon files. */
 export function AddonBatchBar({
   selected,
   visible,

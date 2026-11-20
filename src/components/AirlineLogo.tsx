@@ -2,33 +2,33 @@ import { useState } from "react";
 import { resolveIata } from "../lib/airlineCodes";
 
 /**
- * (v4.9.1) Logo de aerolínea por código ICAO.
+ * (v4.9.1) Airline logo by ICAO code.
  *
- * Guardamos el ICAO de 3 letras por vuelo, pero los CDN de logos
- * gratuitos (avs.io) indexan por IATA de 2 letras. Mapeamos ICAO→IATA
- * con `airlineCodes.ts` y pedimos el bitmap a avs.io.
+ * We store the 3-letter ICAO per flight, but the free logo CDNs
+ * (avs.io) index by 2-letter IATA. We map ICAO→IATA
+ * with `airlineCodes.ts` and request the bitmap from avs.io.
  *
- * Usamos el endpoint `al_square` (isotipo CUADRADO, PNG transparente)
- * en vez del rectangular: queda limpio en chips y panel, sin recuadro
- * blanco. Los logos transparentes (p.ej. el "vencejo" rojo de China
- * Eastern) se integran en el fondo oscuro; los que traen su propio
- * recuadro de marca (p.ej. SAS azul) se ven como un icono de app.
+ * We use the `al_square` endpoint (SQUARE isotype, transparent PNG)
+ * instead of the rectangular one: it looks clean in chips and the panel, without a
+ * white box. Transparent logos (e.g. China Eastern's red
+ * "swift") blend into the dark background; those that bring their own
+ * brand box (e.g. blue SAS) look like an app icon.
  *
- * Importante: solo pedimos red cuando TENEMOS un IATA mapeado. Para un
- * código desconocido los CDN devuelven 200 con un placeholder genérico
- * (no dispara onError) — así que en ese caso mostramos directamente un
- * chip con el código, sin red. Si el logo mapeado falla al cargar,
- * también caemos al chip.
+ * Important: we only hit the network when we HAVE a mapped IATA. For an
+ * unknown code the CDNs return 200 with a generic placeholder
+ * (it does not trigger onError) — so in that case we directly show a
+ * chip with the code, with no network. If the mapped logo fails to load,
+ * we also fall back to the chip.
  *
- * (airhex quedó descartado: devuelve 403 sin API key.)
+ * (airhex was ruled out: it returns 403 without an API key.)
  */
 const avsUrl = (iata: string, px: number) =>
   `https://pics.avs.io/al_square/${px}/${px}/${iata}.png`;
 
-// (v6.1) Respaldo: avs.io NO tiene logos de CARGA (DHL, FedEx, etc. dan 404).
-// daisycon sí los sirve por IATA. Lo usamos solo cuando avs.io falla y ya
-// tenemos un IATA mapeado (aerolínea conocida) — así no metemos su placeholder
-// genérico para códigos desconocidos (esos van directo al chip).
+// (v6.1) Fallback: avs.io has NO CARGO logos (DHL, FedEx, etc. give 404).
+// daisycon does serve them by IATA. We use it only when avs.io fails and we already
+// have a mapped IATA (known airline) — this way we do not pull in its generic
+// placeholder for unknown codes (those go straight to the chip).
 const daisyconUrl = (iata: string, px: number) =>
   `https://images.daisycon.io/airline/?width=${px}&height=${px}&color=ffffff&iata=${iata}`;
 
@@ -44,10 +44,10 @@ export function AirlineLogo({
   className?: string;
 }) {
   const code = (icao ?? "").toUpperCase().trim();
-  // ICAO autoritativo primero; si no mapea, resolvemos por el nombre
-  // (vuelos importados sin callsign solo traen el nombre/título).
+  // Authoritative ICAO first; if it does not map, we resolve by name
+  // (imported flights without a callsign only carry the name/title).
   const iata = resolveIata(code, name);
-  // Etapa de carga del logo: avs.io → daisycon (carga) → chip.
+  // Logo loading stage: avs.io → daisycon (cargo) → chip.
   const [stage, setStage] = useState<"avs" | "daisycon" | "chip">("avs");
 
   if (!iata || stage === "chip") {
@@ -78,7 +78,7 @@ export function AirlineLogo({
   const src = stage === "avs" ? avsUrl(iata, px) : daisyconUrl(iata, px);
   return (
     <img
-      // `key` fuerza recrear el <img> al cambiar de CDN (re-dispara la carga).
+      // `key` forces the <img> to be recreated when the CDN changes (re-triggers the load).
       key={stage}
       src={src}
       alt={name ?? code}

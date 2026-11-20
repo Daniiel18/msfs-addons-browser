@@ -1,12 +1,12 @@
-//! (16/11) Lo que pide PMDG para que SimFleet use su SDK.
+//! (16/11) What PMDG requires for SimFleet to use its SDK.
 //!
-//!   · Su EULA (1.t): una app que use el SDK tiene que enseñarla y el usuario
-//!     aceptarla a mano. Se lee de la instalación del propio PMDG (no se
-//!     distribuye con SimFleet) y, sin aceptarla, no se toca ningún PMDG.
-//!   · Sus opciones: la CDU sólo publica su pantalla con
-//!     `EnableCDUBroadcast.<n>=1` en la sección `[SDK]` de `737_Options.ini` /
-//!     `777_Options.ini`. SimFleet lo añade con el simulador cerrado (el avión
-//!     lee el archivo al cargarse), guardando antes una copia.
+//!   · Its EULA (1.t): an app that uses the SDK has to show it and the user
+//!     has to accept it manually. It is read from PMDG's own installation (it is not
+//!     distributed with SimFleet) and, without accepting it, no PMDG is touched.
+//!   · Its options: the CDU only publishes its screen with
+//!     `EnableCDUBroadcast.<n>=1` in the `[SDK]` section of `737_Options.ini` /
+//!     `777_Options.ini`. SimFleet adds it with the simulator closed (the aircraft
+//!     reads the file on loading), saving a copy first.
 
 use std::path::{Path, PathBuf};
 
@@ -47,7 +47,7 @@ impl Model {
 // EULA
 // ---------------------------------------------------------------------------
 
-/// Fecha en que el usuario aceptó la EULA de PMDG, si la aceptó.
+/// Date when the user accepted PMDG's EULA, if they accepted it.
 pub async fn eula_accepted_at(pool: &SqlitePool) -> Option<String> {
     sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?1")
         .bind(EULA_SETTING)
@@ -64,11 +64,11 @@ pub async fn accept_eula(pool: &SqlitePool) -> Result<()> {
     Ok(())
 }
 
-/// La EULA tal como viene con el PMDG instalado.
+/// The EULA as it comes with the installed PMDG.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Eula {
-    /// Paquete del que se leyó (`pmdg-aircraft-738`).
+    /// Package it was read from (`pmdg-aircraft-738`).
     pub package: String,
     pub text: String,
 }
@@ -103,8 +103,8 @@ pub fn eula() -> Option<Eula> {
 // EnableCDUBroadcast
 // ---------------------------------------------------------------------------
 
-/// Carpetas `WASM\…` / `Packages` donde el PMDG guarda su `work`. En el
-/// entorno de pruebas sólo una falsa (`SIMFLEET_PMDG_WORK_ROOT`): nunca las reales.
+/// `WASM\…` / `Packages` folders where PMDG keeps its `work`. In the
+/// test environment only a fake one (`SIMFLEET_PMDG_WORK_ROOT`): never the real ones.
 fn work_roots() -> Vec<PathBuf> {
     if crate::test_env::is_active() {
         return std::env::var_os("SIMFLEET_PMDG_WORK_ROOT").map(PathBuf::from).into_iter().collect();
@@ -112,7 +112,7 @@ fn work_roots() -> Vec<PathBuf> {
     crate::community::addon_work_roots_all()
 }
 
-/// Archivos de opciones de ese PMDG en todos los perfiles del simulador.
+/// Options files of that PMDG across all the simulator's profiles.
 pub fn options_files(model: Model) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for root in work_roots() {
@@ -126,7 +126,7 @@ pub fn options_files(model: Model) -> Vec<PathBuf> {
     out
 }
 
-/// El archivo con `EnableCDUBroadcast.<cdu>=1` en `[SDK]`, o `None` si ya lo tiene.
+/// The file with `EnableCDUBroadcast.<cdu>=1` in `[SDK]`, or `None` if it already has it.
 fn with_cdu_broadcast(content: &str, cdu: u8) -> Option<String> {
     let nl = if content.contains("\r\n") { "\r\n" } else { "\n" };
     let key = format!("EnableCDUBroadcast.{cdu}");
@@ -160,7 +160,7 @@ fn with_cdu_broadcast(content: &str, cdu: u8) -> Option<String> {
     Some(out)
 }
 
-/// Añade la línea si falta; antes guarda una copia (la primera vez). `true` si escribió.
+/// Adds the line if missing; first saves a copy (the first time). `true` if it wrote.
 pub fn ensure_cdu_broadcast(path: &Path, cdu: u8) -> Result<bool> {
     let bytes = std::fs::read(path).with_context(|| format!("leer {}", path.display()))?;
     let content = String::from_utf8(bytes).with_context(|| format!("{} no es texto UTF-8", path.display()))?;
@@ -174,7 +174,7 @@ pub fn ensure_cdu_broadcast(path: &Path, cdu: u8) -> Result<bool> {
     Ok(true)
 }
 
-/// ¿Está abierto el simulador (2020 o 2024)? El de verdad, también en pruebas.
+/// Is the simulator (2020 or 2024) open? The real one, also in tests.
 pub fn sim_open() -> bool {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
     let mut sys = System::new();
@@ -185,8 +185,8 @@ pub fn sim_open() -> bool {
     })
 }
 
-/// Con el simulador cerrado: activa la CDU `cdu` en las opciones de todos los
-/// PMDG instalados. Devuelve los archivos cambiados.
+/// With the simulator closed: enables CDU `cdu` in the options of all the
+/// installed PMDGs. Returns the changed files.
 pub fn ensure_all(cdu: u8) -> Vec<PathBuf> {
     if sim_open() {
         return Vec::new();
@@ -210,22 +210,22 @@ mod tests {
 
     #[test]
     fn the_line_is_added_once_to_the_sdk_section() {
-        // Sin sección [SDK]: se añade al final.
+        // No [SDK] section: it is added at the end.
         let ini = "[IRS]\r\nIRS_QuickAlign=1\r\n";
         let out = with_cdu_broadcast(ini, 1).unwrap();
         assert_eq!(out, "[IRS]\r\nIRS_QuickAlign=1\r\n\r\n[SDK]\r\nEnableCDUBroadcast.1=1\r\n");
         assert!(with_cdu_broadcast(&out, 1).is_none(), "ya está: no se toca");
 
-        // Con [SDK] y otras líneas: va justo debajo y no toca el resto.
+        // With [SDK] and other lines: it goes right below and doesn't touch the rest.
         let ini = "[SDK]\nEnableDataBroadcast=1\n\n[IRS]\nIRS_QuickAlign=1\n";
         let out = with_cdu_broadcast(ini, 1).unwrap();
         assert_eq!(out, "[SDK]\nEnableCDUBroadcast.1=1\nEnableDataBroadcast=1\n\n[IRS]\nIRS_QuickAlign=1\n");
 
-        // Puesta a 0: pasa a 1. La de otra CDU no cuenta.
+        // Set to 0: becomes 1. Another CDU's does not count.
         let ini = "[SDK]\nEnableCDUBroadcast.0=1\nenablecdubroadcast.1 = 0\n";
         assert_eq!(with_cdu_broadcast(ini, 1).unwrap(), "[SDK]\nEnableCDUBroadcast.0=1\nEnableCDUBroadcast.1=1\n");
         assert!(with_cdu_broadcast("[SDK]\nEnableCDUBroadcast.1 = 1\n", 1).is_none());
-        // La de la CDU 1 en otra sección no vale.
+        // CDU 1's line in another section is not valid.
         let ini = "[Other]\nEnableCDUBroadcast.1=1\n[SDK]\n";
         assert_eq!(with_cdu_broadcast(ini, 1).unwrap(), "[Other]\nEnableCDUBroadcast.1=1\n[SDK]\nEnableCDUBroadcast.1=1\n");
     }
@@ -239,7 +239,7 @@ mod tests {
         let backup = dir.path().join("737_Options.ini.simfleet-backup");
         assert_eq!(std::fs::read_to_string(&backup).unwrap(), "[IRS]\r\nIRS_QuickAlign=1\r\n");
         assert!(std::fs::read_to_string(&ini).unwrap().contains("[SDK]\r\nEnableCDUBroadcast.1=1"));
-        // Ya está: no escribe ni pisa la copia.
+        // Already there: it neither writes nor overwrites the copy.
         assert!(!ensure_cdu_broadcast(&ini, 1).unwrap());
         assert_eq!(std::fs::read_to_string(&backup).unwrap(), "[IRS]\r\nIRS_QuickAlign=1\r\n");
     }

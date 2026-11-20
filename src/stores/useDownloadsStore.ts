@@ -12,13 +12,13 @@ import { useCommunityStore } from "./useCommunityStore";
 import { useToastStore } from "./useToastStore";
 import { nativeNotify } from "../lib/nativeNotify";
 
-/** Pestañas dentro del panel lateral. La de descargas activas es la
- *  que ya existía; «installed» es la nueva pestaña con el historial
- *  persistente leído desde `installed_addons`. */
+/** Tabs inside the side panel. The active-downloads one is the one
+ *  that already existed; «installed» is the new tab with the persistent
+ *  history read from `installed_addons`. */
 export type PanelTab = "active" | "installed";
 
-/** (v7.1) Datos para reofrecer descargas tras un fallo de torrent (sin seeds /
- *  timeout): el modal muestra los mirrors y deja reintentar el torrent. */
+/** (v7.1) Data to re-offer downloads after a torrent failure (no seeds /
+ *  timeout): the modal shows the mirrors and lets you retry the torrent. */
 export type DownloadRecovery = {
   addonId: string;
   addonTitle: string;
@@ -26,23 +26,23 @@ export type DownloadRecovery = {
   addonSimulator?: string;
   methods: DownloadMethod[];
   reason: string;
-  /** (04/11) Lo que la descarga sustituía: se conserva al cambiar de enlace. */
+  /** (04/11) What the download replaced: kept when switching links. */
   replaces?: string | null;
 };
 
-/** (v7.1) Métodos por addon guardados al iniciar una descarga, para reofrecer
- *  mirrors si el torrent falla. Fuera del store — no necesita reactividad. */
+/** (v7.1) Methods per addon stored when starting a download, to re-offer
+ *  mirrors if the torrent fails. Outside the store — needs no reactivity. */
 const recoveryMeta = new Map<
   string,
   { source: string; addonSimulator?: string; methods: DownloadMethod[] }
 >();
 
-/** (v8.3) Notas de instalación del addon por id de job (aerohub), para
- *  mostrarlas al guardar un instalador en la carpeta del usuario. */
+/** (v8.3) Addon install notes by job id (aerohub), to
+ *  show them when saving an installer in the user's folder. */
 const jobNotes = new Map<string, string>();
 
-/** (v8.3) Nombre del addon y notas de la descarga que abrió la ventana de
- *  hoster `label` (`hoster-dl-<jobId>`). `undefined` si no es de un job. */
+/** (v8.3) Name of the addon and notes of the download that opened the hoster
+ *  window `label` (`hoster-dl-<jobId>`). `undefined` if it is not from a job. */
 export function downloadMetaForWindow(
   label: string,
 ): { displayName?: string; notes: string | null } | undefined {
@@ -56,22 +56,22 @@ export function downloadMetaForWindow(
 interface DownloadsState {
   /** Jobs indexed by id → keeps reconciliation O(1) and gives stable iteration order. */
   jobs: Record<string, DownloadJob>;
-  /** Lista persistente leída de la DB. Se refresca en bootstrap y
-   *  después de cada cambio (instalar manualmente, olvidar fila…). */
+  /** Persistent list read from the DB. It is refreshed in bootstrap and
+   *  after every change (manual install, forgetting a row…). */
   installed: InstalledAddon[];
   isPanelOpen: boolean;
   panelTab: PanelTab;
   community: CommunityInfo | null;
-  /** Estado del flujo manual «Instalar desde archivo…»: lo
-   *  exponemos para que el botón pueda mostrar un spinner sin que
-   *  cada componente tenga que llevar su propio estado local. */
+  /** State of the manual «Install from file…» flow: we
+   *  expose it so the button can show a spinner without every
+   *  component having to carry its own local state. */
   manualInstallBusy: boolean;
   manualInstallError: string | null;
 
   setPanelOpen: (open: boolean) => void;
   togglePanel: () => void;
   setPanelTab: (tab: PanelTab) => void;
-  /** Atajo: abre el panel y selecciona una pestaña concreta. */
+  /** Shortcut: opens the panel and selects a specific tab. */
   openPanelAt: (tab: PanelTab) => void;
 
   bootstrap: () => Promise<void>;
@@ -82,38 +82,38 @@ interface DownloadsState {
     addonTitle: string;
     source: string;
     method: DownloadMethod;
-    /** (v6 #1 fix) Compatibilidad de sim ("MSFS 2020/2024") para la
-     *  oferta de cross-link tras instalar. */
+    /** (v6 #1 fix) Sim compatibility ("MSFS 2020/2024") for the
+     *  cross-link offer after installing. */
     addonSimulator?: string;
-    /** (v7.1) Lista COMPLETA de métodos del addon — se guarda para reofrecer
-     *  mirrors si el torrent falla. */
+    /** (v7.1) FULL list of the addon's methods — stored to re-offer
+     *  mirrors if the torrent fails. */
     allMethods?: DownloadMethod[];
-    /** (v8.3) Notas de instalación de la ficha (aerohub). */
+    /** (v8.3) Install notes from the page (aerohub). */
     notes?: string | null;
-    /** (04/11) Carpeta instalada que esto sustituye al terminar (Reinstalar y
-     *  Actualizar). Nada se borra antes. */
+    /** (04/11) Installed folder that this replaces when it finishes (Reinstall and
+     *  Update). Nothing is deleted before. */
     replaces?: string | null;
   }) => Promise<void>;
-  /** (v7.1) Estado del modal de recuperación tras fallo de torrent. */
+  /** (v7.1) State of the recovery modal after a torrent failure. */
   recovery: DownloadRecovery | null;
   dismissRecovery: () => void;
   cancel: (id: string) => Promise<void>;
   pause: (id: string) => Promise<void>;
   resume: (id: string) => Promise<void>;
   clear: (id: string) => Promise<void>;
-  /** (25/10) Reintenta una descarga que falló o se cortó: sigue desde lo ya
-   *  bajado si se puede; si no, la vuelve a pedir por el mismo enlace. */
+  /** (25/10) Retries a download that failed or was cut off: continues from what was already
+   *  downloaded if possible; otherwise, requests it again through the same link. */
   retry: (job: DownloadJob) => Promise<void>;
-  /** (25/10) El addon de un job con todos sus enlaces (para «Otro enlace»).
-   *  `null` si ya no está en su catálogo. */
+  /** (25/10) The addon of a job with all its links (for «Other link»).
+   *  `null` if it is no longer in its catalog. */
   addonOf: (job: DownloadJob) => Promise<Addon | null>;
-  /** (25/10) Vuelve a pedir el addon de `job` por `method` y quita el job viejo. */
+  /** (25/10) Requests the addon of `job` again via `method` and removes the old job. */
   startWith: (job: DownloadJob, addon: Addon, method: DownloadMethod) => Promise<void>;
 
-  /** Refresca la lista persistente desde el backend. */
+  /** Refreshes the persistent list from the backend. */
   refreshInstalled: () => Promise<void>;
-  /** Abre el selector de archivos y dispara la instalación. Devuelve
-   *  `true` si se instaló algo, `false` si el usuario canceló. */
+  /** Opens the file picker and triggers the installation. Returns
+   *  `true` if something was installed, `false` if the user canceled. */
   installFromFile: () => Promise<boolean>;
   forgetInstalled: (id: string) => Promise<void>;
 }
@@ -157,9 +157,9 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
       set({ community: null });
     }
 
-    // Cargar el historial persistente. Si falla, no es bloqueante:
-    // la pestaña «Instalados» mostrará una lista vacía y un botón
-    // para reintentar.
+    // Load the persistent history. If it fails, it is non-blocking:
+    // the «Installed» tab will show an empty list and a button
+    // to retry.
     try {
       const installed = await api.listInstalled();
       set({ installed });
@@ -184,14 +184,14 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
     const prev = get().jobs[job.id];
     set((s) => ({ jobs: { ...s.jobs, [job.id]: job } }));
 
-    // Toasts en transiciones a estados terminales. Comprobamos el
-    // delta `prev?.phase` para no spamear si llegan varios eventos
-    // con el mismo estado (race entre invoke-return y onDownloadUpdate).
-    // (v7 fix) Sólo los TORRENT instalan de verdad por este job. Las descargas
-    // Mirror/Direct del navegador embebido pasan a `completed` apenas se abre/
-    // captura, y la instalación real la hace (y la reporta) el instalador de
-    // drop en su propio modal. Mostrar aquí "Instalación completada" + rescan
-    // para mirror/direct era un falso positivo (toast y refresh prematuros).
+    // Toasts on transitions to terminal states. We check the
+    // delta `prev?.phase` so as not to spam if several events arrive
+    // with the same state (race between invoke-return and onDownloadUpdate).
+    // (v7 fix) Only TORRENTs really install through this job. The embedded browser's
+    // Mirror/Direct downloads go to `completed` as soon as they are opened/
+    // captured, and the real installation is done (and reported) by the drop
+    // installer in its own modal. Showing "Installation complete" + rescan
+    // here for mirror/direct was a false positive (premature toast and refresh).
     if (
       job.phase === "completed" &&
       prev?.phase !== "completed" &&
@@ -203,8 +203,8 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
         message: job.addonTitle,
         onClick: () => useDownloadsStore.getState().openPanelAt("installed"),
       });
-      // (v7.4.0) Aviso nativo del SO — sobre todo si la app está en la
-      // bandeja mientras el usuario vuela. No-op si la ventana tiene foco.
+      // (v7.4.0) Native OS notice — especially if the app is in the
+      // tray while the user flies. No-op if the window has focus.
       void nativeNotify({
         title: t("toast.download.installed"),
         body: job.addonTitle,
@@ -218,7 +218,7 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
         .rescan()
         .catch((e) => console.warn("community rescan failed:", e));
     }
-    // (04/11) Lo nuevo quedó instalado, pero lo sustituido sigue ahí.
+    // (04/11) The new one was installed, but what was replaced is still there.
     if (job.phase === "completed" && job.replaces && job.error && prev?.error !== job.error) {
       useToastStore.getState().push({
         kind: "error",
@@ -229,9 +229,9 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
       });
     }
     if (job.phase === "error" && prev?.phase !== "error") {
-      // (v7.1) Si el que falló fue un TORRENT (típicamente sin seeds o timeout)
-      // y tenemos los métodos del addon, reofrecemos los mirrors en un modal en
-      // vez de dejar al usuario en un callejón sin salida. Si no, toast normal.
+      // (v7.1) If the one that failed was a TORRENT (typically no seeds or timeout)
+      // and we have the addon's methods, we re-offer the mirrors in a modal instead
+      // of leaving the user in a dead end. Otherwise, a normal toast.
       const meta = recoveryMeta.get(job.addonId);
       const wasCancelled = (job.error ?? "").toLowerCase().includes("cancel");
       if (
@@ -257,10 +257,10 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
           title: t("toast.download.failed"),
           message: job.error ?? job.addonTitle,
           onClick: () => useDownloadsStore.getState().openPanelAt("active"),
-          ttlMs: null, // los errores se quedan hasta que el usuario los cierra
+          ttlMs: null, // errors stay until the user closes them
         });
-        // (v7.4.0) Aviso nativo del SO. `force`: un fallo importa aunque
-        // la ventana esté enfocada.
+        // (v7.4.0) Native OS notice. `force`: a failure matters even if
+        // the window is focused.
         void nativeNotify({
           title: t("toast.download.failed"),
           body: job.error ?? job.addonTitle,
@@ -275,8 +275,8 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
     // header has a live badge count, and surprising the user with a
     // full-screen scrim on every click is worse UX than letting them
     // open the panel themselves when they care.
-    // (v7.1) Guardamos los métodos del addon por si el torrent falla y hay que
-    // reofrecer mirrors. Empezar una descarga nueva limpia un recovery previo.
+    // (v7.1) We store the addon's methods in case the torrent fails and mirrors have to be
+    // re-offered. Starting a new download clears a previous recovery.
     if (allMethods && allMethods.length > 0) {
       recoveryMeta.set(addonId, { source, addonSimulator, methods: allMethods });
     }
@@ -287,8 +287,8 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
       // Ensure the store has the initial state even if the event for
       // "queued" beat us (race between invoke-return and event-emit).
       get().reconcile(job);
-      // Toast inmediato — confirma al usuario que el click funcionó
-      // sin obligarle a abrir el panel de descargas.
+      // Immediate toast — confirms to the user that the click worked
+      // without forcing them to open the downloads panel.
       useToastStore.getState().push({
         kind: "info",
         title: t("toast.download.started"),
@@ -369,12 +369,12 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
     try {
       const result = await api.installFromFile();
       if (!result) {
-        // El usuario canceló el picker — no es un error.
+        // The user canceled the picker — it is not an error.
         return false;
       }
-      // Tras instalar, refrescamos el historial y abrimos el panel
-      // en la pestaña «Instalados» para que el usuario vea de
-      // inmediato el resultado de su acción.
+      // After installing, we refresh the history and open the panel
+      // on the «Installed» tab so the user sees
+      // the result of their action right away.
       await get().refreshInstalled();
       get().openPanelAt("installed");
       return true;
@@ -389,7 +389,7 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
 
   async forgetInstalled(id) {
     await api.forgetInstall(id);
-    // Optimismo local: quitamos la fila sin esperar a un nuevo fetch.
+    // Local optimism: we remove the row without waiting for a new fetch.
     set((s) => ({ installed: s.installed.filter((x) => x.id !== id) }));
   },
 }));

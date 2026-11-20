@@ -1,5 +1,5 @@
-//! Micrófono de las grabaciones de Adrenalin (`HKCU\Software\AMD\DVR`): solo
-//! lo abre si `AudioInputDeviceName` coincide con el nombre que da Windows.
+//! Adrenalin recordings' microphone (`HKCU\Software\AMD\DVR`): only
+//! opens it if `AudioInputDeviceName` matches the name Windows gives.
 
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
@@ -26,7 +26,7 @@ fn num(k: &RegKey, name: &str) -> Option<i64> {
         .or_else(|| k.get_value::<String, _>(name).ok().and_then(|s| s.trim().parse().ok()))
 }
 
-/// Lo que tiene ahora Adrenalin.
+/// What Adrenalin has now.
 #[derive(Default, Debug, Clone)]
 pub struct Dvr {
     pub exists: bool,
@@ -62,8 +62,8 @@ pub fn read() -> Dvr {
     }
 }
 
-/// El micrófono que tiene Adrenalin si sigue conectado; si no, el
-/// predeterminado de Windows; si no, el primero.
+/// The microphone Adrenalin has if it is still connected; if not, the
+/// Windows default; if not, the first one.
 pub fn choose(mics: &[Mic], current: Option<&str>) -> Option<String> {
     current
         .and_then(|c| mics.iter().find(|m| m.name == c))
@@ -77,7 +77,7 @@ enum Value {
     Dword(&'static str, u32),
 }
 
-/// Cambios que hacen falta: (valor, línea que lo explica).
+/// Changes needed: (value, line that explains it).
 fn changes(d: &Dvr, mic: &str) -> Vec<(Value, &'static str, Vec<(&'static str, String)>)> {
     let mut out = Vec::new();
     if !d.exists || d.device.as_deref() != Some(mic) {
@@ -96,7 +96,7 @@ fn changes(d: &Dvr, mic: &str) -> Vec<(Value, &'static str, Vec<(&'static str, S
     out
 }
 
-/// Set-ConfigMicrofono: revisa (y con `apply`, corrige) el micrófono.
+/// Set-ConfigMicrofono: checks (and with `apply`, fixes) the microphone.
 pub fn review(mic: &str, apply: bool, rep: &mut Report) {
     review_with(&read(), mic, apply, rep, write);
 }
@@ -162,7 +162,7 @@ mod tests {
     #[test]
     fn keeps_the_one_adrenalin_has_if_it_is_still_there() {
         assert_eq!(choose(&mics(), Some("Micrófono (Arctis Nova)")).as_deref(), Some("Micrófono (Arctis Nova)"));
-        // Distinto en mayúsculas = otro (Adrenalin compara exacto).
+        // Different in case = another (Adrenalin compares exactly).
         assert_eq!(choose(&mics(), Some("micrófono (arctis nova)")).as_deref(), Some("Micrófono (USB)"));
         assert_eq!(choose(&mics(), None).as_deref(), Some("Micrófono (USB)"));
         let no_default = vec![Mic { name: "Zeta".into(), default: false }, Mic { name: "alfa".into(), default: false }];

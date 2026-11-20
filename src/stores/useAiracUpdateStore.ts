@@ -3,15 +3,15 @@ import { api } from "../lib/tauri";
 import type { AiracUpdateInfo } from "../lib/types";
 
 /**
- * (v6.2.8) Estado de actualización del AIRAC (datos de navegación). El backend
- * `airac_check_update` calcula el ciclo vigente del calendario fijo de 28 días y
- * lo compara con el instalado. La app consulta al arrancar y cada hora; se
- * comparte aquí para Notificaciones + Dashboard.
+ * (v6.2.8) AIRAC (navigation data) update state. The backend
+ * `airac_check_update` computes the current cycle from the fixed 28-day calendar and
+ * compares it with the installed one. The app queries at startup and every hour; it is
+ * shared here for Notifications + Dashboard.
  *
- * Al actualizar (clic) abrimos Navigraph Hub (ruta resuelta por usuario en el
- * backend; si no se halla, abrimos la web) y marcamos el ciclo como instalado
- * para no re-avisar. La notificación PERSISTE hasta que se actualiza (no es
- * descartable), igual que la de GSX.
+ * On updating (click) we open Navigraph Hub (path resolved per user in the
+ * backend; if it is not found, we open the website) and mark the cycle as installed
+ * so as not to warn again. The notification PERSISTS until updated (it is not
+ * dismissible), just like the GSX one.
  */
 
 const NAVIGRAPH_URL = "https://navigraph.com/";
@@ -19,7 +19,7 @@ const NAVIGRAPH_URL = "https://navigraph.com/";
 interface AiracUpdateState {
   info: AiracUpdateInfo | null;
   check: () => Promise<void>;
-  /** Abre Navigraph Hub (o la web) y marca el ciclo vigente como instalado. */
+  /** Opens Navigraph Hub (or the website) and marks the current cycle as installed. */
   openUpdater: () => Promise<void>;
 }
 
@@ -52,13 +52,13 @@ export const useAiracUpdateStore = create<AiracUpdateState>((set, get) => ({
         /* ignore */
       }
     }
-    // (v7.4.2) Si el ciclo instalado se lee de la navdata de Navigraph, NO lo
-    // marcamos a ciegas: la verdad es lo que Navigraph Hub instale, y se
-    // re-chequea al volver a la app (focus). Antes se marcaba "instalado" con
-    // sólo abrir Hub, aunque no se actualizara nada.
+    // (v7.4.2) If the installed cycle is read from Navigraph's navdata, we do NOT
+    // mark it blindly: the truth is what Navigraph Hub installs, and it is
+    // re-checked when returning to the app (focus). Before it was marked "installed" by
+    // merely opening Hub, even if nothing was updated.
     if (info?.installedSource === "navigraph") return;
-    // Modo manual (sin navdata detectable): marca el ciclo vigente como
-    // instalado → borra el aviso (hasUpdate=false).
+    // Manual mode (no detectable navdata): marks the current cycle as
+    // installed → clears the notice (hasUpdate=false).
     if (info?.latestCycle) {
       try {
         await api.airacSetInstalledCycle(info.latestCycle);
@@ -76,7 +76,7 @@ export const useAiracUpdateStore = create<AiracUpdateState>((set, get) => ({
   },
 }));
 
-/** ¿Hay update de AIRAC que mostrar? Persiste hasta actualizar (no descartable). */
+/** Is there an AIRAC update to show? It persists until updated (not dismissible). */
 export function airacUpdateVisible(info: AiracUpdateInfo | null): boolean {
   return !!info?.hasUpdate;
 }

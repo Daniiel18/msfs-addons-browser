@@ -1,27 +1,27 @@
-//! Lookup de perfiles GSX Pro en flightsim.to.
+//! Lookup of GSX Pro profiles on flightsim.to.
 //!
-//! El sitio es una SPA detrás de Cloudflare; el HTML de
-//! `https://flightsim.to/miscellaneous/gsx-pro` es un shell vacío que
-//! hidrata su contenido vía JS. Examinando el bundle (`/assets/index-*.js`)
-//! encontramos el endpoint que usa el propio frontend:
+//! The site is a SPA behind Cloudflare; the HTML of
+//! `https://flightsim.to/miscellaneous/gsx-pro` is an empty shell that
+//! hydrates its content via JS. By examining the bundle (`/assets/index-*.js`)
+//! we found the endpoint the frontend itself uses:
 //!
 //! ```text
 //! GET https://flightsim.to/backend/files/filter?cat=miscellaneous&sub_cat=gsx-pro&limit=N
 //! ```
 //!
-//! El endpoint **no admite filtrar por ICAO**, así que descargamos un
-//! batch grande (≈300 perfiles) una sola vez al día y hacemos el match
-//! por ICAO en cliente buscando la cadena en el título del perfil. Las
-//! consultas resultantes se cachean en SQLite (tabla `gsx_lookups`,
-//! migración 003) con un TTL de 24h — los perfiles no se actualizan tan
-//! seguido como para justificar machacar el origen en cada búsqueda.
+//! The endpoint **does not support filtering by ICAO**, so we download a large
+//! batch (≈300 profiles) once a day and do the match
+//! by ICAO on the client by looking for the string in the profile's title. The resulting
+//! queries are cached in SQLite (table `gsx_lookups`,
+//! migration 003) with a 24h TTL — profiles do not update often enough
+//! to justify hammering the origin on every search.
 //!
-//! El scraper completo del catálogo (la lista de N=300) se mantiene
-//! aparte de la caché por ICAO: lo refrescamos en una `OnceCell` en
-//! memoria. La razón: si el usuario busca 30 ICAOs distintos en un
-//! minuto, queremos hacer **un** GET a flightsim.to, no 30. La
-//! propagación a la fila por ICAO en SQLite es para sobrevivir a
-//! reinicios de la app.
+//! The full catalog scrape (the N=300 list) is kept
+//! separate from the per-ICAO cache: we refresh it in an in-memory `OnceCell`.
+//! The reason: if the user searches 30 different ICAOs in a
+//! minute, we want to make **one** GET to flightsim.to, not 30. The
+//! propagation to the per-ICAO row in SQLite is to survive
+//! app restarts.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,45 +32,45 @@ use tokio::time::Instant;
 
 use crate::db::repo;
 
-/// URL base de la API interna de flightsim.to. El endpoint completo
-/// se compone añadiendo `/filter?cat=…&sub_cat=…&limit=…`.
+/// Base URL of flightsim.to's internal API. The full endpoint
+/// is composed by appending `/filter?cat=…&sub_cat=…&limit=…`.
 const BACKEND: &str = "https://flightsim.to/backend/files";
 
-/// User-Agent realista. El servidor responde 403 a UAs por defecto de
-/// `reqwest` (`reqwest/x.y`). Cualquier UA de navegador moderno vale.
+/// Realistic User-Agent. The server answers 403 to `reqwest`'s default
+/// UAs (`reqwest/x.y`). Any modern browser UA works.
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
 
-/// Tamaño de página del backend de flightsim.to. El servidor **ignora**
-/// `limit` cuando supera 50 — siempre devuelve `perPage=50` aunque
-/// pidas 400. Así que iteramos páginas explícitamente.
+/// Page size of flightsim.to's backend. The server **ignores**
+/// `limit` when it exceeds 50 — it always returns `perPage=50` even if
+/// you ask for 400. So we iterate pages explicitly.
 const PAGE_SIZE: usize = 50;
 
-/// Cap de seguridad: no descargar más de N páginas aunque la API
-/// reporte más en `totalPages`. Hoy flightsim.to dice ~212 páginas
-/// (~10 600 perfiles); 300 nos da margen para crecimiento sin
-/// permitir un loop infinito si la API miente.
+/// Safety cap: do not download more than N pages even if the API
+/// reports more in `totalPages`. Today flightsim.to says ~212 pages
+/// (~10,600 profiles); 300 gives us room for growth without
+/// allowing an infinite loop if the API lies.
 ///
-/// Nota histórica: empezó en 80 cuando el meta decía total=2 536.
-/// El usuario reportó "EGAC dice 1 cuando hay 4" — los 3 perfiles
-/// ausentes eran de 3 años atrás, fuera de la ventana de 4 000.
-/// Subir el cap a 300 cubre el catálogo entero hoy y mañana.
+/// Historical note: it started at 80 when the meta said total=2,536.
+/// The user reported "EGAC says 1 when there are 4" — the 3 missing
+/// profiles were from 3 years ago, outside the 4,000 window.
+/// Raising the cap to 300 covers the entire catalog today and tomorrow.
 const MAX_PAGES: usize = 300;
 
-/// Concurrencia para la descarga paralela de páginas. 16 simultáneas
-/// terminan el catálogo entero (~212 páginas) en ~7 s sin disparar
-/// rate-limits en flightsim.to. Probado contra el endpoint real.
+/// Concurrency for the parallel download of pages. 16 simultaneous
+/// finish the whole catalog (~212 pages) in ~7 s without triggering
+/// rate limits on flightsim.to. Tested against the real endpoint.
 const PAGE_CONCURRENCY: usize = 16;
 
-/// TTL de las filas en `gsx_lookups`. Después de esto re-consultamos.
-/// Es deliberadamente generoso: el catálogo apenas cambia día a día.
+/// TTL of the rows in `gsx_lookups`. After this we re-query.
+/// It is deliberately generous: the catalog barely changes day to day.
 const CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// TTL del catálogo en memoria — más corto que el de SQLite porque el
-/// proceso vive menos tiempo y queremos que un reinicio de dev no
-/// cargue datos rancios.
+/// TTL of the in-memory catalog — shorter than SQLite's because the
+/// process lives for less time and we want a dev restart not to
+/// load stale data.
 const MEMORY_CATALOG_TTL: Duration = Duration::from_secs(60 * 60);
 
-/// Forma serializable del perfil que consume el frontend.
+/// Serializable form of the profile that the frontend consumes.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GsxProfile {
@@ -80,29 +80,29 @@ pub struct GsxProfile {
     pub thumbnail: Option<String>,
     pub author_name: Option<String>,
     pub simulator: Option<String>,
-    /// (v6.2.44) Versión publicada del perfil ("3.0") — de la API filter.
+    /// (v6.2.44) Published version of the profile ("3.0") — from the filter API.
     #[serde(default)]
     pub version: Option<String>,
-    /// (v6.2.44) Fecha de última actualización ISO-8601 ("2026-07-19T…Z").
-    /// La usamos para detectar updates comparándola con el mtime del .ini
-    /// local instalado.
+    /// (v6.2.44) Last update date ISO-8601 ("2026-07-19T…Z").
+    /// We use it to detect updates by comparing it with the local installed
+    /// .ini's mtime.
     #[serde(default)]
     pub updated_at: Option<String>,
-    /// (v6.2.64) Cantidad de descargas del perfil en flightsim.to.
+    /// (v6.2.64) Number of downloads of the profile on flightsim.to.
     #[serde(default)]
     pub downloads: Option<i64>,
-    /// (v6.2.64) Rating promedio (0-5) y nº de votos — para el modal de oferta.
+    /// (v6.2.64) Average rating (0-5) and number of votes — for the offer modal.
     #[serde(default)]
     pub rating: Option<f64>,
     #[serde(default)]
     pub rating_count: Option<i64>,
 }
 
-// ---- Tipos de la respuesta cruda de flightsim.to ----------------------------
+// ---- Types of flightsim.to's raw response ----------------------------
 //
-// Sólo deserializamos los campos que necesitamos. El payload real tiene
-// muchos más (downloads, rating, tags…); ignorarlos con `serde(default)`
-// nos protege contra cambios futuros del schema.
+// We only deserialize the fields we need. The real payload has many
+// more (downloads, rating, tags…); ignoring them with `serde(default)`
+// protects us against future schema changes.
 
 #[derive(Debug, Deserialize)]
 struct RawListResponse {
@@ -116,8 +116,8 @@ struct RawListResponse {
 #[serde(rename_all = "camelCase")]
 #[allow(dead_code)]
 struct RawMeta {
-    // Conservados para futuros logs / diagnóstico aunque ahora sólo
-    // leamos `total_pages` en el flujo de paginación.
+    // Kept for future logs / diagnostics even though we now only
+    // read `total_pages` in the pagination flow.
     #[serde(default)]
     total: usize,
     #[serde(default)]
@@ -180,12 +180,12 @@ impl From<RawProfile> for GsxProfile {
     }
 }
 
-// ---- Cliente con catálogo cacheado en memoria -------------------------------
+// ---- Client with a catalog cached in memory -------------------------------
 
-/// Una entrada del cache en memoria con su timestamp. La idea es no
-/// pegarle a flightsim.to N veces si el usuario busca varios ICAOs
-/// seguidos: cargamos el catálogo entero una vez y hacemos el match
-/// localmente.
+/// An in-memory cache entry with its timestamp. The idea is not to
+/// hit flightsim.to N times if the user searches several ICAOs in a
+/// row: we load the whole catalog once and do the match
+/// locally.
 struct MemoryCatalog {
     profiles: Vec<GsxProfile>,
     fetched_at: Instant,
@@ -211,9 +211,9 @@ impl GsxClient {
         }
     }
 
-    /// Devuelve el catálogo entero, recargándolo si está vencido. Esto
-    /// es lo único que llega a la red — el filtrado por ICAO se hace
-    /// sobre la lista en memoria.
+    /// Returns the entire catalog, reloading it if expired. This
+    /// is the only thing that reaches the network — the ICAO filtering is done
+    /// over the in-memory list.
     async fn catalog(&self) -> anyhow::Result<Vec<GsxProfile>> {
         let mut guard = self.inner.catalog.lock().await;
         if let Some(cat) = guard.as_ref() {
@@ -229,29 +229,29 @@ impl GsxClient {
         Ok(fresh)
     }
 
-    /// Trae **el catálogo entero** de GSX Pro de flightsim.to
-    /// paginando todas las páginas en paralelo.
+    /// Fetches **the entire** GSX Pro catalog from flightsim.to
+    /// paginating all the pages in parallel.
     ///
-    /// Por qué paginamos: el endpoint `/backend/files/filter` ignora
-    /// `limit` y siempre devuelve `perPage=50`. Sin paginar
-    /// estábamos descargando sólo los 50 más recientes de los
-    /// ~2 500 perfiles totales, así que cualquier ICAO que no
-    /// estuviera en la home actual aparecía como "0 perfiles" —
-    /// el bug que el usuario reportó.
+    /// Why we paginate: the `/backend/files/filter` endpoint ignores
+    /// `limit` and always returns `perPage=50`. Without paginating
+    /// we were downloading only the 50 most recent of the
+    /// ~2,500 total profiles, so any ICAO that was not
+    /// on the current home page appeared as "0 profiles" —
+    /// the bug the user reported.
     ///
-    /// Estrategia:
-    ///   1. Pedir página 1 — devuelve `meta.totalPages`.
-    ///   2. Lanzar páginas 2..=N en paralelo con semáforo.
-    ///   3. Concatenar todos los resultados.
+    /// Strategy:
+    ///   1. Request page 1 — returns `meta.totalPages`.
+    ///   2. Launch pages 2..=N in parallel with a semaphore.
+    ///   3. Concatenate all the results.
     ///
-    /// El cache en memoria (`MEMORY_CATALOG_TTL = 1h`) absorbe el
-    /// coste — sólo la primera consulta por hora paga el ~3 s de
-    /// descarga.
+    /// The in-memory cache (`MEMORY_CATALOG_TTL = 1h`) absorbs the
+    /// cost — only the first query each hour pays the ~3 s of
+    /// download.
     async fn fetch_catalog(&self) -> anyhow::Result<Vec<GsxProfile>> {
         let started = std::time::Instant::now();
 
-        // Página 1 nos da el meta.totalPages. La pedimos aparte
-        // para conocer el shape antes de spawnear las demás.
+        // Page 1 gives us meta.totalPages. We request it separately
+        // to learn the shape before spawning the others.
         let first = self.fetch_page(1).await?;
         let total_pages = first
             .meta
@@ -267,7 +267,7 @@ impl GsxClient {
         );
 
         if total_pages > 1 {
-            // Spawn de las páginas 2..=N con concurrencia limitada.
+            // Spawn of pages 2..=N with limited concurrency.
             let sem = Arc::new(tokio::sync::Semaphore::new(PAGE_CONCURRENCY));
             let mut handles = Vec::with_capacity(total_pages - 1);
             for page in 2..=total_pages {
@@ -300,9 +300,9 @@ impl GsxClient {
         Ok(profiles)
     }
 
-    /// Helper: descarga una página específica del catálogo.
-    /// Devuelve la respuesta cruda con `data` + `meta` para que el
-    /// caller pueda decidir cuántas páginas más necesita.
+    /// Helper: downloads a specific page of the catalog.
+    /// Returns the raw response with `data` + `meta` so the
+    /// caller can decide how many more pages it needs.
     async fn fetch_page(&self, page: usize) -> anyhow::Result<RawListResponse> {
         let url = format!(
             "{}/filter?cat=miscellaneous&sub_cat=gsx-pro&page={}&perPage={}",
@@ -312,9 +312,9 @@ impl GsxClient {
             .inner
             .http
             .get(&url)
-            // Cabeceras *exactamente* como las pone el frontend de
-            // flightsim.to. Sin Referer el backend devuelve 403; sin
-            // Accept JSON se cae a HTML.
+            // Headers *exactly* as flightsim.to's frontend sets them.
+            // Without Referer the backend returns 403; without
+            // Accept JSON it falls back to HTML.
             .header("Accept", "application/json")
             .header("Referer", "https://flightsim.to/miscellaneous/gsx-pro")
             .header("User-Agent", UA)
@@ -325,20 +325,20 @@ impl GsxClient {
         Ok(raw)
     }
 
-    /// Clon barato (`Arc` interno) para mover el cliente entre tareas
-    /// `tokio::spawn`. Necesario porque `&self` no es `'static`.
+    /// Cheap clone (internal `Arc`) to move the client between
+    /// `tokio::spawn` tasks. Needed because `&self` is not `'static`.
     fn clone_for_task(&self) -> Self {
         Self {
             inner: self.inner.clone(),
         }
     }
 
-    /// Filtra el catálogo por ICAO. Empareja con frontera de palabra
-    /// (no es regex de Unicode pero alcanza para ICAO 4-letras
-    /// ASCII): el título tiene que contener el ICAO rodeado de
-    /// caracteres no-alfanuméricos o estar al principio/fin. Eso
-    /// evita el clásico falso positivo: ICAO `LFPG` no debe
-    /// machear `LFPGX`.
+    /// Filters the catalog by ICAO. Matches with a word boundary
+    /// (not a Unicode regex but enough for 4-letter ASCII
+    /// ICAOs): the title must contain the ICAO surrounded by
+    /// non-alphanumeric characters or be at the start/end. That
+    /// avoids the classic false positive: ICAO `LFPG` must not
+    /// match `LFPGX`.
     fn match_by_icao<'a>(
         profiles: &'a [GsxProfile],
         icao: &str,
@@ -354,9 +354,9 @@ impl GsxClient {
     }
 }
 
-/// `title.contains(needle)` no nos sirve porque queremos frontera de
-/// palabra. Usamos un escaneo manual que es más rápido que armar un
-/// `Regex` por cada candidato del catálogo (~400 elementos).
+/// `title.contains(needle)` does not work for us because we want a word
+/// boundary. We use a manual scan that is faster than building a
+/// `Regex` for each catalog candidate (~400 elements).
 fn title_has_icao(title: &str, icao: &str) -> bool {
     let upper = title.to_ascii_uppercase();
     let bytes = upper.as_bytes();
@@ -384,12 +384,12 @@ fn is_word_char(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'_'
 }
 
-/// Resuelve la lista de perfiles para un ICAO, usando primero la
-/// caché de SQLite y refrescando contra flightsim.to si está vencida.
+/// Resolves the list of profiles for an ICAO, using the SQLite
+/// cache first and refreshing against flightsim.to if it is expired.
 ///
-/// La caché por ICAO evita repetir el filtrado cuando una misma
-/// búsqueda toca los mismos ICAOs varias veces — pero la fuente de
-/// verdad real es el catálogo en memoria de `GsxClient`.
+/// The per-ICAO cache avoids repeating the filtering when one
+/// search touches the same ICAOs several times — but the real source of
+/// truth is `GsxClient`'s in-memory catalog.
 pub async fn lookup_with_cache(
     client: &GsxClient,
     pool: &sqlx::SqlitePool,
@@ -400,23 +400,23 @@ pub async fn lookup_with_cache(
         return Ok(Vec::new());
     }
 
-    // Hit de caché válido → devolver tal cual.
+    // Valid cache hit → return as is.
     //
-    // Excepción: tratamos entradas con resultado vacío (`[]`) como
-    // miss. Es la forma más simple de invalidar las cachés viejas
-    // que se grabaron cuando el catálogo en memoria sólo traía 50
-    // perfiles (bug pre-paginación). Re-evaluar contra el catálogo
-    // ahora completo es prácticamente gratis (HashMap lookup en
-    // memoria), y si la respuesta sigue siendo `[]` actualizamos la
-    // fila — coste insignificante por ICAO.
+    // Exception: we treat entries with an empty result (`[]`) as a
+    // miss. It is the simplest way to invalidate the old caches
+    // that were written when the in-memory catalog only carried 50
+    // profiles (pre-pagination bug). Re-evaluating against the now
+    // complete catalog is practically free (in-memory HashMap lookup),
+    // and if the answer is still `[]` we update the
+    // row — negligible cost per ICAO.
     if let Some(row) = repo::get_gsx_lookup(pool, &key).await? {
         if let Some(age) = parse_sqlite_datetime(&row.fetched_at) {
             if age < CACHE_TTL {
                 if let Ok(parsed) = serde_json::from_str::<Vec<GsxProfile>>(&row.profiles_json) {
-                    // (v6.2.68) Revalidar cachés del FORMATO VIEJO: si NINGÚN
-                    // perfil trae `downloads`, la fila se grabó antes de agregar
-                    // downloads/rating (v6.2.64) → re-consultamos para poblar el
-                    // modal de oferta (descargas/estrellas/"Más popular").
+                    // (v6.2.68) Revalidate caches in the OLD FORMAT: if NO
+                    // profile carries `downloads`, the row was written before adding
+                    // downloads/rating (v6.2.64) → we re-query to populate the
+                    // offer modal (downloads/stars/"Most popular").
                     let stale_format = parsed.iter().all(|p| p.downloads.is_none());
                     if !parsed.is_empty() && !stale_format {
                         tracing::debug!("gsx: cache hit for {} ({} profiles)", key, parsed.len());
@@ -443,14 +443,14 @@ pub async fn lookup_with_cache(
 
     let payload = serde_json::to_string(&matches)?;
     if let Err(e) = repo::set_gsx_lookup(pool, &key, &payload).await {
-        // Si la caché falla seguimos devolviendo el resultado en caliente.
+        // If the cache fails we keep returning the hot result.
         tracing::warn!("gsx: no se pudo escribir caché para {}: {e:#}", key);
     }
     Ok(matches)
 }
 
-/// SQLite formato `YYYY-MM-DD HH:MM:SS` (UTC). Devolvemos cuánto tiempo
-/// pasó desde entonces hasta ahora; `None` si no parsea.
+/// SQLite format `YYYY-MM-DD HH:MM:SS` (UTC). We return how much time
+/// has passed since then until now; `None` if it does not parse.
 fn parse_sqlite_datetime(s: &str) -> Option<Duration> {
     let dt = chrono::NaiveDateTime::parse_from_str(s.trim(), "%Y-%m-%d %H:%M:%S").ok()?;
     let dt = dt.and_utc();
@@ -465,18 +465,18 @@ mod tests {
 
     #[test]
     fn title_match_word_boundary() {
-        // Caso típico: "GSX Profile - Asobo LFPG Paris-Charles de Gaulle"
+        // Typical case: "GSX Profile - Asobo LFPG Paris-Charles de Gaulle"
         assert!(title_has_icao("GSX Profile - Asobo LFPG Paris", "LFPG"));
         // Falso positivo a evitar: LFPGX no debe machear LFPG
         assert!(!title_has_icao("Profile LFPGX something", "LFPG"));
-        // Al principio y al final del título
+        // At the start and at the end of the title
         assert!(title_has_icao("LFPG everything", "LFPG"));
         assert!(title_has_icao("airport LFPG", "LFPG"));
         // Case-insensitive
         assert!(title_has_icao("airport lfpg", "LFPG"));
         // No-match
         assert!(!title_has_icao("EGLL Heathrow", "LFPG"));
-        // Vacío
+        // Empty
         assert!(!title_has_icao("anything", ""));
     }
 }

@@ -1,11 +1,11 @@
-//! (v8.3 · Etapa 6.1) Comandos Tauri de ubicación de aviones y traslados.
-//! (6.2d) + estado en vivo del avión real y reservas.
+//! (v8.3 · Stage 6.1) Tauri commands for aircraft location and transfers.
+//! (6.2d) + live state of the real aircraft and reservations.
 
 use crate::ferry::{self, AircraftLocation, Ferry, FerryQuote, Reservation};
 use crate::AppState;
 
-/// Dónde está un avión (último aterrizaje, vuelo real o traslado), si va en
-/// traslado y, si la build trae OpenSky, si el avión real vuela ahora.
+/// Where an aircraft is (last landing, real flight or transfer), whether it is on a
+/// transfer and, if the build includes OpenSky, whether the real aircraft is flying now.
 #[tauri::command]
 pub async fn aircraft_location(
     state: tauri::State<'_, AppState>,
@@ -16,7 +16,7 @@ pub async fn aircraft_location(
         .map_err(|e| e.to_string())
 }
 
-/// Costo y duración de un traslado entre dos aeropuertos.
+/// Cost and duration of a transfer between two airports.
 #[tauri::command]
 pub async fn ferry_quote(
     state: tauri::State<'_, AppState>,
@@ -29,7 +29,7 @@ pub async fn ferry_quote(
         .map_err(|e| e.to_string())
 }
 
-/// Pide un traslado del avión a `to_icao` (desde donde esté).
+/// Requests a transfer of the aircraft to `to_icao` (from wherever it is).
 #[tauri::command]
 pub async fn ferry_request(
     state: tauri::State<'_, AppState>,
@@ -42,13 +42,13 @@ pub async fn ferry_request(
         .map_err(|e| e.to_string())
 }
 
-/// Cancela un traslado pedido que aún no ha llegado (no se cobra).
+/// Cancels a requested transfer that has not arrived yet (not charged).
 #[tauri::command]
 pub async fn ferry_cancel(state: tauri::State<'_, AppState>, id: i64) -> Result<(), String> {
     ferry::cancel(&state.db, id).await.map_err(|e| e.to_string())
 }
 
-/// (6.2d) Reserva un avión: al aterrizar queda para el usuario.
+/// (6.2d) Reserves an aircraft: on landing it stays for the user.
 #[tauri::command]
 pub async fn aircraft_reserve(
     state: tauri::State<'_, AppState>,

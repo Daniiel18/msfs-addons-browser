@@ -4,8 +4,8 @@ import { t } from "../lib/i18n";
 import { useCommunityStore } from "../stores/useCommunityStore";
 import { useDispatchStore } from "../stores/useDispatchStore";
 
-/** (05/11) Aviso en la ficha de un aeropuerto con varios escenarios encendidos:
- *  se elige cuál usar al lanzar o se deja de avisar. */
+/** (05/11) Notice on an airport's card with several sceneries switched on:
+ *  you choose which to use when launching or stop being warned. */
 export function SceneryClashNote({ icao }: { icao: string | null }) {
   const packages = useCommunityStore((s) => s.packages);
   const choices = useDispatchStore((s) => s.sceneryChoices);

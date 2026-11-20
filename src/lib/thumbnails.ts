@@ -2,18 +2,18 @@ import { useEffect, useState } from "react";
 import { api } from "./tauri";
 
 /**
- * (v4.25.0) Hook compartido de thumbnails de paquetes Community.
+ * (v4.25.0) Shared hook for Community package thumbnails.
  *
- * Antes vivía duplicado dentro de AddonsView; ahora lo consumen las
- * cards del grid, los nodos del Link Map y el popover del mapa. El
- * cache es a nivel de módulo (sobrevive a remounts) y guarda `null`
- * para los paquetes sin imagen — así no re-intentamos en cada render.
+ * Before it lived duplicated inside AddonsView; now it is consumed by the
+ * grid's cards, the Link Map's nodes and the map's popover. The
+ * cache is module-level (it survives remounts) and stores `null`
+ * for packages without an image — so we do not retry on every render.
  */
 const thumbnailCache = new Map<string, string | null>();
 
-// (v4.26.0) Invalidación en vivo: cuando el backend baja imágenes
-// nuevas de Wikipedia (evento thumbs://updated), limpiamos el cache y
-// avisamos a todos los hooks montados para que re-pidan su thumbnail.
+// (v4.26.0) Live invalidation: when the backend downloads new
+// images from Wikipedia (thumbs://updated event), we clear the cache and
+// notify all mounted hooks so they re-request their thumbnail.
 let generation = 0;
 const listeners = new Set<() => void>();
 
@@ -38,9 +38,9 @@ export function useThumbnail(
     };
   }, []);
   useEffect(() => {
-    // Si el caller dice "skip" (título de placeholder/test), ni
-    // siquiera intentamos cargar el thumbnail. Cacheamos null para
-    // evitar re-intentos.
+    // If the caller says "skip" (placeholder/test title), we do not
+    // even try to load the thumbnail. We cache null to
+    // avoid retries.
     if (skip) {
       thumbnailCache.set(folderName, null);
       setSrc(null);
@@ -55,11 +55,11 @@ export function useThumbnail(
       .packageThumbnail(folderName)
       .then((dataUrl) => {
         if (cancelled) return;
-        // Heurística anti-placeholder: si el data URL es muy chico
-        // (<3 KB de base64 ≈ <2 KB de imagen real), probablemente
-        // es un PNG genérico "PLACEHOLDER" que el dev dejó como
-        // marcador. Cacheamos null y renderizamos el icono de
-        // categoría en su lugar.
+        // Anti-placeholder heuristic: if the data URL is very small
+        // (<3 KB of base64 ≈ <2 KB of real image), it is probably
+        // a generic "PLACEHOLDER" PNG that the dev left as a
+        // marker. We cache null and render the category
+        // icon instead.
         const looksTiny = dataUrl !== null && dataUrl.length < 3000;
         const finalUrl = looksTiny ? null : dataUrl;
         thumbnailCache.set(folderName, finalUrl);

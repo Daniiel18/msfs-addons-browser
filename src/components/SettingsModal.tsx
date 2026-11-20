@@ -73,17 +73,17 @@ import { useEscapeLayer } from "../lib/escapeLayers";
 type FeedbackTone = "success" | "error" | "info";
 
 /**
- * Modal de configuración.
+ * Settings modal.
  *
- * Layout: una sola columna con secciones (General, Vuelos, Mapa,
- * Carpetas, Almacenamiento, Acerca de). Toggles aplican al instante
- * — sin botón "Guardar". Errores se renderizan al inicio del modal.
+ * Layout: a single column with sections (General, Flights, Map,
+ * Folders, Storage, About). Toggles apply instantly,
+ * with no "Save" button. Errors are rendered at the top of the modal.
  *
- * Vive globalmente en `App.tsx` para flotar sobre cualquier vista.
+ * It lives globally in `App.tsx` to float over any view.
  */
-/** (v6.2.22) Metadatos de cada sección. Con búsqueda activa se renderizan
- *  TODAS y el filtro por fila (DOM) muestra solo las opciones que casan —
- *  no hace falta mantener listas de keywords por sección. */
+/** (v6.2.22) Metadata of each section. With an active search ALL are rendered
+ *  and the per-row (DOM) filter shows only the options that match;
+ *  no need to maintain keyword lists per section. */
 const SECTION_META: Array<{ key: string; labelKey: string }> = [
   { key: "general", labelKey: "settings.section.general" },
   { key: "flights", labelKey: "settings.section.flights" },
@@ -107,10 +107,10 @@ const SECTION_META: Array<{ key: string; labelKey: string }> = [
   { key: "diagnostics", labelKey: "settings.section.diagnostics" },
 ];
 
-/** (v6.2.19) REDISEÑO: 4 grupos claros en vez de 14 entradas planas. Cada
- *  grupo muestra sus secciones APILADAS (scroll), y bajo su nombre lista qué
- *  contiene — el usuario ubica cualquier opción de un vistazo. El buscador de
- *  arriba filtra secciones por nombre en cualquier grupo. */
+/** (v6.2.19) REDESIGN: 4 clear groups instead of 14 flat entries. Each
+ *  group shows its sections STACKED (scroll), and under its name lists what
+ *  it contains, so the user locates any option at a glance. The search box
+ *  on top filters sections by name in any group. */
 const SETTINGS_GROUPS: Array<{
   id: string;
   labelKey: string;
@@ -127,7 +127,7 @@ const SETTINGS_GROUPS: Array<{
     id: "flight",
     labelKey: "settings.group.flight",
     icon: <Plane className="h-4 w-4" />,
-    // (v7.4.2) "skybound" oculto mientras la fuente esté caída.
+    // (v7.4.2) "skybound" hidden while the source is down.
     sections: ["flights", "maintenance", "real_flights", "map_display", "discord", "gsx", "optimizer", "adrenalin", "sim_content"],
   },
   {
@@ -149,21 +149,21 @@ function sectionTitle(key: string): string {
   return meta ? t(meta.labelKey) : key;
 }
 
-/** (Ajustes 19/10) Grupo pedido por el tour mientras Ajustes aún no está
- *  montado (pasa al cambiar de vista en el mismo tick). */
+/** (Settings 19/10) Group requested by the tour while Settings is not yet
+ *  mounted (it happens when switching views in the same tick). */
 let pendingSettingsGroup: string | null = null;
 function takePendingSettingsGroup(): string | null {
   const g = pendingSettingsGroup;
   pendingSettingsGroup = null;
   return g;
 }
-/** Pide a Ajustes que muestre un grupo (montado o no). */
+/** Asks Settings to show a group (mounted or not). */
 export function requestSettingsGroup(id: string) {
   pendingSettingsGroup = id;
   window.dispatchEvent(new CustomEvent("simfleet:settings-group", { detail: id }));
 }
 
-/** (Ajustes 19/10) Ajustes como pantalla propia dentro de la app. */
+/** (Settings 19/10) Settings as its own screen inside the app. */
 export function SettingsView() {
   const setView = useAppStore((s) => s.setView);
   return <SettingsModal open asPage onClose={() => setView("dashboard")} />;
@@ -176,7 +176,7 @@ export function SettingsModal({
 }: {
   open: boolean;
   onClose: () => void;
-  /** (Ajustes 19/10) true = pantalla dentro de la app (sin overlay). */
+  /** (Settings 19/10) true = screen inside the app (no overlay). */
   asPage?: boolean;
 }) {
   const settings = useSettingsStore((s) => s.settings);
@@ -187,8 +187,8 @@ export function SettingsModal({
   const setMinimizeToTray = useSettingsStore((s) => s.setMinimizeToTray);
   const setUnitPref = useSettingsStore((s) => s.setUnitPref);
   const applyUnitPreset = useSettingsStore((s) => s.applyUnitPreset);
-  // (v4.14.1 #1 → v4.21.0) Colapsar/expandir las opciones de unidades.
-  // Empieza COLAPSADO (pedido del usuario) — él decide cuándo expandir.
+  // (v4.14.1 #1 → v4.21.0) Collapse/expand the units options.
+  // It starts COLLAPSED (user's request); they decide when to expand.
   const [unitsOpen, setUnitsOpen] = useState(false);
   const clearCaches = useSettingsStore((s) => s.clearCaches);
   const resetSettings = useSettingsStore((s) => s.resetSettings);
@@ -198,7 +198,7 @@ export function SettingsModal({
   const refreshSimBrief = useSimBriefStore((s) => s.refresh);
 
   const [pilotDraft, setPilotDraft] = useState("");
-  // (v7) Borrador del Application ID de Discord (se guarda con el botón).
+  // (v7) Draft of the Discord Application ID (saved with the button).
   const [discordDraft, setDiscordDraft] = useState("");
   const [savingPilot, setSavingPilot] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -213,21 +213,21 @@ export function SettingsModal({
       setFeedbackState(text === null ? null : { text, tone }),
     [],
   );
-  // Versión real instalada — la lee Tauri desde tauri.conf.json en
-  // runtime, así nunca queda hardcoded en el bundle JS.
+  // Real installed version: Tauri reads it from tauri.conf.json at
+  // runtime, so it is never hardcoded in the JS bundle.
   const [appVersion, setAppVersion] = useState<string | null>(null);
-  // (v3.1.0) Modal de aviso de reinicio tras cambio de idioma.
+  // (v3.1.0) Restart notice modal after a language change.
   const [showRestartHint, setShowRestartHint] = useState(false);
   const [simReload, setSimReload] = useState(false);
-  // (v6.1) Sección activa del menú lateral (una a la vez, navegable).
-  // (v6.2.19) Grupo activo + búsqueda de secciones. Con búsqueda activa se
-  // muestran las secciones que casan por nombre, de CUALQUIER grupo.
-  // (Ajustes 19/10) Si el tour pidió un grupo antes de montar la pantalla,
-  // arrancamos ya en él.
+  // (v6.1) Active section of the side menu (one at a time, navigable).
+  // (v6.2.19) Active group + section search. With an active search, the
+  // sections whose name matches, from ANY group, are shown.
+  // (Settings 19/10) If the tour requested a group before the screen was mounted,
+  // we start in it right away.
   const [group, setGroup] = useState<string>(() => takePendingSettingsGroup() ?? "general");
   const [navQuery, setNavQuery] = useState("");
-  // (Rediseño F6) El tour pide el grupo que contiene la sección que va a
-  // señalar (Carpetas → storage, Drive → data).
+  // (Redesign F6) The tour requests the group containing the section it is going to
+  // point at (Folders → storage, Drive → data).
   useEffect(() => {
     const onGroup = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
@@ -243,10 +243,10 @@ export function SettingsModal({
   const visibleSections = useMemo(() => {
     const q = navQuery.trim().toLowerCase();
     if (q) {
-      // (v6.2.22) Con búsqueda activa se RENDERIZAN TODAS las secciones y el
-      // filtro por fila (effect de abajo) decide qué opciones se ven — así
-      // cualquier opción de cualquier grupo es encontrable, no solo las de
-      // secciones cuyo título casa.
+      // (v6.2.22) With an active search ALL the sections are RENDERED and the
+      // per-row filter (effect below) decides which options are visible, so
+      // any option of any group can be found, not just those of
+      // sections whose title matches.
       return new Set(SECTION_META.map((s) => s.key));
     }
     return new Set(
@@ -254,23 +254,23 @@ export function SettingsModal({
     );
   }, [group, navQuery]);
 
-  // (v6.2.21) Búsqueda a nivel de FILA: al escribir se OCULTAN las opciones
-  // que no casan con el texto (título + hint de cada control) y las secciones
-  // que quedan vacías — así "msfs" muestra SOLO «MSFS version», no toda
-  // General. Trabaja sobre el DOM (las filas son los hijos directos del
-  // cuerpo de cada <Section>), sin tocar cada control.
+  // (v6.2.21) ROW-level search: when typing, the options
+  // that do not match the text (title + each control's hint) and the sections
+  // left empty are HIDDEN, so "msfs" shows ONLY «MSFS version», not all of
+  // General. It works on the DOM (the rows are the direct children of the
+  // body of each <Section>), without touching each control.
   useEffect(() => {
     const root = contentRef.current;
     if (!root) return;
     const q = navQuery.trim().toLowerCase();
-    // Los wrappers de sección son los hijos directos del contenedor (los
-    // <Section> renderizan <div data-tour-id?><h3/><div.space-y-2>filas</div></div>).
+    // The section wrappers are the direct children of the container (the
+    // <Section> components render <div data-tour-id?><h3/><div.space-y-2>rows</div></div>).
     const wrappers = Array.from(root.children) as HTMLElement[];
     for (const w of wrappers) {
       const body = w.querySelector(":scope > .space-y-2");
       if (!body) continue; // banner de error u otros — no tocar
-      // (v6.2.22) Si el TÍTULO de la sección casa ("GSX", "Backup"…), se
-      // muestra la sección completa con todas sus opciones.
+      // (v6.2.22) If the section's TITLE matches ("GSX", "Backup"…), the
+      // whole section is shown with all its options.
       const title = (
         w.querySelector(":scope > h3")?.textContent ?? ""
       ).toLowerCase();
@@ -285,7 +285,7 @@ export function SettingsModal({
         row.style.display = match ? "" : "none";
         if (match) visible += 1;
       }
-      // Sección sin filas visibles → se oculta entera (título incluido).
+      // Section with no visible rows → it is hidden entirely (title included).
       w.style.display = q && visible === 0 ? "none" : "";
     }
   }, [navQuery, visibleSections]);
@@ -296,7 +296,7 @@ export function SettingsModal({
     if (open) setPilotDraft(pilotId ?? "");
   }, [open, pilotId]);
 
-  // (v7) Al abrir, precargar el Application ID de Discord ya guardado.
+  // (v7) On open, preload the already saved Discord Application ID.
   useEffect(() => {
     if (open) setDiscordDraft(settings.discordAppId ?? "");
   }, [open, settings.discordAppId]);
@@ -304,17 +304,17 @@ export function SettingsModal({
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    // Lazy-import: en modo demo (browser puro) `@tauri-apps/api/app`
-    // no existe — caemos al string del package.json del frontend que
-    // sí está embebido por Vite.
+    // Lazy-import: in demo mode (pure browser) `@tauri-apps/api/app`
+    // does not exist; we fall back to the frontend's package.json string, which
+    // is embedded by Vite.
     import("@tauri-apps/api/app")
       .then(({ getVersion }) => getVersion())
       .then((v) => {
         if (!cancelled) setAppVersion(v);
       })
       .catch(() => {
-        // Fallback a la versión bundleada por Vite. No es la versión
-        // del binario, pero al menos no muestra "—".
+        // Fallback to the version bundled by Vite. It is not the binary's
+        // version, but at least it doesn't show "—".
         import("../../package.json")
           .then((pkg) => {
             if (!cancelled) setAppVersion((pkg as { version: string }).version);
@@ -431,14 +431,14 @@ export function SettingsModal({
     }
   };
 
-  // (Ajustes 19/10) El cuerpo (menú de secciones + contenido) es el mismo en
-  // la pantalla de Ajustes (asPage) y en el modal heredado.
+  // (Settings 19/10) The body (section menu + content) is the same in
+  // the Settings screen (asPage) and in the legacy modal.
   const bodyEl = (
             <div className={asPage ? "flex min-h-0 flex-1" : "flex max-h-[78vh]"}>
-              {/* (v6.2.19) Menú lateral REDISEÑADO: buscador + 4 grupos con la
-                  lista de lo que contiene cada uno — todo se ubica de un
-                  vistazo. Las secciones del grupo se muestran apiladas. */}
-              {/* (Rediseño F5) Menú de secciones con la misma estética que el sidebar. */}
+              {/* (v6.2.19) REDESIGNED side menu: search box + 4 groups with the
+   list of what each one contains, so everything is located at a
+   glance. The group's sections are shown stacked. */}
+              {/* (Redesign F5) Section menu with the same look as the sidebar. */}
               <nav className="w-60 shrink-0 space-y-1 overflow-y-auto border-r border-sf-border bg-sf-surface/60 p-3">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sf-muted" />
@@ -540,11 +540,11 @@ export function SettingsModal({
                   current={settings.simVersion}
                   onChange={(v) => {
                     void setSimVersion(v);
-                    // (v6 fix) El usuario ya eligió la versión aquí: marca un
-                    // flag de un solo uso para que el splash NO vuelva a
-                    // preguntar en la recarga ("restart now"). Sin esto, con
-                    // 2020+2024 instalados el gate del splash re-preguntaba
-                    // pese a que la elección ya estaba persistida.
+                    // (v6 fix) The user already chose the version here: it sets a
+                    // single-use flag so the splash does NOT ask again
+                    // on reload ("restart now"). Without this, with
+                    // 2020+2024 installed the splash gate asked again
+                    // even though the choice was already persisted.
                     try {
                       localStorage.setItem(
                         "simfleet:skip-version-prompt-once",
@@ -556,9 +556,9 @@ export function SettingsModal({
                     setSimReload(true);
                   }}
                 />
-                {/* (v6.2.20) Reinicio rápido: recarga la app (splash) SIN
-                    volver a preguntar la versión del sim — usa el mismo flag
-                    de un solo uso que el cambio de versión. */}
+                {/* (v6.2.20) Quick restart: reloads the app (splash) WITHOUT
+   asking again for the sim version; it uses the same single-use
+   flag as the version change. */}
                 <div className="flex items-center justify-between rounded-md border border-sf-border bg-sf-surface px-3 py-2.5">
                   <div className="min-w-0 pr-3">
                     <div className="text-xs font-medium text-sf-text">
@@ -587,13 +587,13 @@ export function SettingsModal({
                     {t("settings.restart.button")}
                   </button>
                 </div>
-                {/* (v6 #2b) Best Landings — config de grabación. */}
+                {/* (v6 #2b) Best Landings: recording config. */}
                 <RecordingSettings />
-                {/* (v6.1) Live VS quitado de Ajustes — no se usa. */}
-                {/* (v4.14.1 #1) Unidades POR CATEGORÍA — TODOS los selectores
-                    (botones segmentados) anidados dentro de la MISMA casilla
-                    "Units", para elegir cada opción directo sin desplegar nada.
-                    Presets rápidos arriba siguen actualizando todas las filas. */}
+                {/* (v6.1) Live VS removed from Settings: it is not used. */}
+                {/* (v4.14.1 #1) Units PER CATEGORY: ALL the selectors
+   (segmented buttons) nested inside the SAME "Units" box,
+   to choose each option directly without expanding anything.
+   The quick presets above keep updating all the rows. */}
                 <div className="rounded-md border border-sf-border bg-sf-surface px-3 py-2.5">
                   <button
                     type="button"
@@ -785,8 +785,8 @@ export function SettingsModal({
                 />
               </Section>
 
-              {/* (v7) Discord Rich Presence — opt-in. Necesita un Application
-                  ID del portal de Discord (se explica en el hint). */}
+              {/* (v7) Discord Rich Presence: opt-in. It needs an Application
+   ID from the Discord portal (explained in the hint). */}
               <Section navKey="discord" title={t("settings.section.discord")} icon={<MessageCircle className="h-3.5 w-3.5" />}>
                 <Toggle
                   label={t("settings.discord.enabled")}
@@ -874,7 +874,7 @@ export function SettingsModal({
                 <OptimizerPanel />
               </Section>
 
-              {/* (16/11) Arreglo de AMD Adrenalin (antes un script con su tarea programada). */}
+              {/* (16/11) AMD Adrenalin fix (before, a script with its scheduled task). */}
               <Section navKey="adrenalin" title={t("settings.section.adrenalin")} icon={<Cpu className="h-3.5 w-3.5" />}>
                 <AdrenalinFixPanel />
               </Section>
@@ -977,11 +977,11 @@ export function SettingsModal({
                       );
                     }
                     onClose();
-                    // El App.tsx ya tiene el tour montado condicionalmente
-                    // sobre `onboardingCompleted` — pero como el flag se
-                    // chequea sólo al primer mount del App, fuerzo el
-                    // dispatch de un evento para que un listener global
-                    // lo abra ahora mismo.
+                    // App.tsx already has the tour mounted conditionally
+                    // on `onboardingCompleted`, but since the flag is
+                    // checked only on App's first mount, I force the
+                    // dispatch of an event so a global listener
+                    // opens it right now.
                     window.dispatchEvent(new CustomEvent("msfs-addons:show-tour"));
                   }}
                 />
@@ -997,10 +997,10 @@ export function SettingsModal({
                   </div>
                   <div>
                     <span className="text-sf-muted">GitHub:</span>{" "}
-                    {/* (v2.2.0) Fix: el <a> con target="_blank" en
-                        Tauri WebView2 NO abre el navegador externo —
-                        intenta abrirlo en el WebView y no pasa nada.
-                        Hay que usar el opener plugin via api.openExternal. */}
+                    {/* (v2.2.0) Fix: the <a> with target="_blank" in
+   Tauri WebView2 does NOT open the external browser;
+   it tries to open it in the WebView and nothing happens.
+   The opener plugin has to be used via api.openExternal. */}
                     <button
                       onClick={() =>
                         void api.openExternal(
@@ -1093,13 +1093,13 @@ export function SettingsModal({
   );
 }
 
-/** Sección de Settings para configurar dónde está PMDG OC. Vive
- *  acá porque tiene su propio estado local (diagnóstico) y no
- *  encajaba en el patrón compartido `Toggle/PathRow`. */
-/** Selector compacto de tema dark/light. La app está optimizada
- *  para dark, así que el modo light se marca como "Experimental"
- *  (algunos componentes hardcoded a colores dark seguirán igual).
- *  El mapa de FlightBook sí cambia de basemap según el tema. */
+/** Settings section to configure where PMDG OC is. It lives
+ *  here because it has its own local state (diagnostics) and it
+ *  did not fit the shared `Toggle/PathRow` pattern. */
+/** Compact dark/light theme selector. The app is optimized
+ *  for dark, so light mode is marked as "Experimental"
+ *  (some components hardcoded to dark colors will stay the same).
+ *  The FlightBook map does change basemap according to the theme. */
 function RollbackButton() {
   const [state, setState] = useState<"idle" | "checking" | "confirming" | "rolling">("idle");
   const [info, setInfo] = useState<{ available: boolean; version: string } | null>(null);
@@ -1220,12 +1220,12 @@ function ThemeRow({
   );
 }
 
-/** (v3.1.0 / v3.1.3) Fila del selector de idioma. Dispara modal de
- *  aviso de reinicio porque buena parte de la app sigue con strings
- *  inline que no reaccionan al cambio en caliente.
- *  AHORA awaiteamos el setLanguage antes de mostrar el modal — antes
- *  era fire-and-forget y permitía que el usuario cerrase la app
- *  ANTES de que el write a DB completara, perdiendo el valor. */
+/** (v3.1.0 / v3.1.3) Language selector row. It triggers a restart
+ *  notice modal because a good part of the app still uses inline
+ *  strings that do not react to a hot change.
+ *  NOW we await setLanguage before showing the modal; before
+ *  it was fire-and-forget and let the user close the app
+ *  BEFORE the DB write completed, losing the value. */
 export function LanguageRow({
   current,
   onChange,
@@ -1238,8 +1238,8 @@ export function LanguageRow({
   const handle = async (next: "auto" | "es" | "en") => {
     if (next === current) return;
     try {
-      // Esperamos a que el setting se persista en DB antes de
-      // ofrecer el reinicio. Si falla, no mostramos el modal.
+      // We wait for the setting to be persisted in the DB before
+      // offering the restart. If it fails, we don't show the modal.
       const result = onChange(next);
       if (result instanceof Promise) {
         await result;
@@ -1293,15 +1293,15 @@ export function LanguageRow({
   );
 }
 
-/** (v3.28.0 P7.11) Fila genérica con un control segmentado (estilo
- *  igual al selector de idioma). Usada para Unidades y Temperatura.
- *  A diferencia del idioma, NO requiere reinicio — el cambio es
- *  reactivo en toda la UI vía `useUnits()`. */
+/** (v3.28.0 P7.11) Generic row with a segmented control (same style
+ *  as the language selector). Used for Units and Temperature.
+ *  Unlike language, it does NOT require a restart: the change is
+ *  reactive across the whole UI via `useUnits()`. */
 /**
- * (v4.14.1 #1) Fila de unidad por categoría — botones segmentados visibles
- * (sin dropdown), pensada para anidarse dentro de la casilla "Units". Cada
- * opción se elige directo con un click. Reactiva a los presets globales
- * (Imperial/Metric) vía `current` del store.
+ * (v4.14.1 #1) Per-category unit row: visible segmented buttons
+ * (no dropdown), meant to nest inside the "Units" box. Each
+ * option is chosen directly with a click. Reactive to the global presets
+ * (Imperial/Metric) via the store's `current`.
  */
 function UnitRow({
   title,
@@ -1337,8 +1337,8 @@ function UnitRow({
   );
 }
 
-/** (v3.1.0) Modal de aviso "reinicia SimFleet" tras cambio de
- *  idioma. */
+/** (v3.1.0) "Restart SimFleet" notice modal after a
+ *  language change. */
 export function RestartHintModal({ onClose }: { onClose: () => void }) {
   return (
     <div role="dialog" aria-modal="true"
@@ -1368,9 +1368,9 @@ export function RestartHintModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** (v5.1.0) Fila del selector de versión de MSFS (2020 / 2024). Al
- *  cambiar, el caller pide reinicio para reaplicar Community + filtro
- *  del catálogo. */
+/** (v5.1.0) MSFS version selector row (2020 / 2024). On
+ *  change, the caller asks for a restart to reapply Community + the catalog
+ *  filter. */
 function SimVersionRow({
   current,
   onChange,
@@ -1405,10 +1405,10 @@ function SimVersionRow({
   );
 }
 
-/** (v5.1.0) Confirmación de reinicio tras cambiar la versión de MSFS.
- *  (v6.1) BLOQUEANTE: cambiar de versión exige recargar para reaplicar la
- *  carpeta Community + el filtro del catálogo. No se puede posponer ni cerrar
- *  (sin backdrop-dismiss, sin "más tarde") — la única salida es recargar. */
+/** (v5.1.0) Restart confirmation after changing the MSFS version.
+ *  (v6.1) BLOCKING: changing version requires a reload to reapply the
+ *  Community folder + the catalog filter. It cannot be postponed or closed
+ *  (no backdrop-dismiss, no "later"): the only way out is to reload. */
 function SimReloadModal({ onConfirm }: { onConfirm: () => void }) {
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm">
@@ -1432,9 +1432,9 @@ function SimReloadModal({ onConfirm }: { onConfirm: () => void }) {
   );
 }
 
-/** (v6.2.19) Secciones VISIBLES del modal de Ajustes: las del grupo activo (o
- *  las que casan con la búsqueda). Las `<Section>` con `navKey` fuera del set
- *  no se renderizan. */
+/** (v6.2.19) VISIBLE sections of the Settings modal: those of the active group (or
+ *  those matching the search). `<Section>`s with a `navKey` outside the set
+ *  are not rendered. */
 const SettingsNavContext = createContext<Set<string> | null>(null);
 
 function Section({
@@ -1447,14 +1447,14 @@ function Section({
   title: string;
   icon?: React.ReactNode;
   children: React.ReactNode;
-  /** Ancla opcional para el tour guiado (`[data-tour-id="X"]`). */
+  /** Optional anchor for the guided tour (`[data-tour-id="X"]`). */
   tourId?: string;
-  /** (v6.1) Clave del menú; si no es la sección activa, no se renderiza. */
+  /** (v6.1) Menu key; if it is not the active section, it is not rendered. */
   navKey?: string;
 }) {
   const visible = useContext(SettingsNavContext);
-  // Solo gateamos las secciones de primer nivel (las que traen navKey). Las
-  // sub-secciones anidadas (unidades, etc.) no lo traen y se renderizan dentro.
+  // We only gate the top-level sections (the ones with a navKey). The nested
+  // sub-sections (units, etc.) don't have one and are rendered inside.
   if (navKey && visible && !visible.has(navKey)) return null;
   return (
     <div data-tour-id={tourId}>
@@ -1608,10 +1608,10 @@ function ActionRow({
   );
 }
 
-/** (v1.1.4) Panel de perfiles GSX — contador + instalar perfil
- *  + abrir carpeta nativa de Virtuali. El usuario referenció
- *  `DragAndDropInstaller.exe` como flujo deseado; aquí se hace
- *  con file picker (.ini/.py) + copia al `%APPDATA%\Virtuali\GSX\MSFS`.
+/** (v1.1.4) GSX profiles panel: counter + install profile
+ *  + open Virtuali's native folder. The user referenced
+ *  `DragAndDropInstaller.exe` as the desired flow; here it is done
+ *  with a file picker (.ini/.py) + copy to `%APPDATA%\Virtuali\GSX\MSFS`.
  */
 function GsxProfilesPanel({
   onFeedback,
@@ -1697,7 +1697,7 @@ function GsxProfilesPanel({
   );
 }
 
-/** (05/11) Tus perfiles y qué pasa con cada uno. Solo informa. */
+/** (05/11) Your profiles and what happens with each one. Informational only. */
 function GsxProfileList() {
   const profiles = useGsxLocalStore((s) => s.profiles);
   const packages = useCommunityStore((s) => s.packages);
@@ -1738,15 +1738,15 @@ function GsxProfileList() {
   );
 }
 
-/** (v2.0.0) Sincronización con Google Drive. Tres estados:
+/** (v2.0.0) Google Drive sync. Three states:
  *
- *   1. Sin credentials → muestra inputs Client ID + Client Secret.
- *   2. Con credentials, sin conectar → botón "Conectar con Google".
- *   3. Conectado → muestra email + last sync + "Sync ahora" + "Desconectar".
+ *   1. No credentials → shows Client ID + Client Secret inputs.
+ *   2. With credentials, not connected → "Connect with Google" button.
+ *   3. Connected → shows email + last sync + "Sync now" + "Disconnect".
  *
- *  El flow de OAuth se inicia con `cloudStartOauth()` que devuelve la
- *  URL para abrir en el navegador. Suscribimos al evento
- *  `cloud://oauth-completed` para refrescar la config cuando termine.
+ *  The OAuth flow is started with `cloudStartOauth()`, which returns the
+ *  URL to open in the browser. We subscribe to the event
+ *  `cloud://oauth-completed` to refresh the config when it finishes.
  */
 function CloudSyncPanel({
   onFeedback,
@@ -1754,18 +1754,18 @@ function CloudSyncPanel({
   onFeedback: (msg: string | null, tone?: FeedbackTone) => void;
 }) {
   const [config, setConfig] = useState<CloudConfig | null>(null);
-  // (v3.2.0) Form de credenciales eliminado — credenciales OAuth
-  // van embebidas en el binario. Sólo conservamos los flags de
-  // operaciones activas.
+  // (v3.2.0) Credentials form removed: the OAuth credentials
+  // are embedded in the binary. We only keep the flags for
+  // active operations.
   const [connecting, setConnecting] = useState(false);
-  // (v3.5.0 F3) Estados separados para upload / download. Antes había
-  // un único "syncing" que confundía: no se sabía qué dirección iba.
+  // (v3.5.0 F3) Separate states for upload / download. Before there was
+  // a single "syncing" that was confusing: you couldn't tell which direction it was going.
   const [uploading, setUploading] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  // (v3.5.0) Estado del botón de purga — independiente para que no
-  // bloquee/se confunda con sync.
+  // (v3.5.0) State of the purge button: independent so it does not
+  // block/get confused with sync.
   const [purging, setPurging] = useState(false);
-  // (v2.0.2) Diagnóstico paso a paso — visible al pulsar el botón.
+  // (v2.0.2) Step-by-step diagnostics: visible when the button is pressed.
   const [testing, setTesting] = useState(false);
   const [testReport, setTestReport] = useState<{
     overallOk: boolean;
@@ -1773,23 +1773,23 @@ function CloudSyncPanel({
     hint: string | null;
   } | null>(null);
   const [showHelp, setShowHelp] = useState(false);
-  // (v4.14.1 #2) Progreso de sync cloud. El cloud transfiere UN solo
-  // archivo comprimido (todos los vuelos dentro) en <1s para datasets
-  // chicos, así que no hay progreso real "estirable". Solución elegida por
-  // el usuario: barra que SIEMPRE se anima ~1.5s (vía CSS) + MB/s real al
-  // terminar (tamaño del archivo / duración real medida en el frontend).
-  // `pct` lo controla el frontend (0→90 al click, →100 al done).
+  // (v4.14.1 #2) Cloud sync progress. The cloud transfers a SINGLE
+  // compressed file (all the flights inside) in <1s for small
+  // datasets, so there is no real "stretchable" progress. Solution chosen by
+  // the user: a bar that ALWAYS animates for ~1.5s (via CSS) + real MB/s on
+  // finishing (file size / real duration measured in the frontend).
+  // `pct` is controlled by the frontend (0→90 on click, →100 on done).
   const [progress, setProgress] = useState<{
     phase: "upload" | "download";
     pct: number;
-    sizeMb: number; // tamaño real transferido (0 hasta done)
+    sizeMb: number; // real transferred size (0 until done)
     mbps: number; // velocidad real (0 hasta done)
   } | null>(null);
-  // Marca de tiempo del inicio de la operación, para derivar MB/s reales.
+  // Timestamp of the start of the operation, to derive real MB/s.
   const opStartRef = useRef<number>(0);
 
-  // (v4.14.1 #2) El backend emite UN evento final (`done`) con el tamaño
-  // real en bytes (`total`). Calculamos MB/s = bytes / duración real.
+  // (v4.14.1 #2) The backend emits ONE final event (`done`) with the real
+  // size in bytes (`total`). We compute MB/s = bytes / real duration.
   useEffect(() => {
     let unsub: (() => void) | null = null;
     api
@@ -1814,10 +1814,10 @@ function CloudSyncPanel({
     };
   }, []);
 
-  // (v4.14.1 #2) Arranca la barra: pinta una fracción mínima y, en el
-  // siguiente frame, la lleva a 90% para que la transición CSS (~1.5s) se
-  // vea animando aunque la transferencia real sea instantánea. El `done`
-  // la completa a 100%.
+  // (v4.14.1 #2) Starts the bar: it draws a minimal fraction and, on the
+  // next frame, takes it to 90% so the CSS transition (~1.5s) is
+  // seen animating even if the real transfer is instant. The `done`
+  // completes it to 100%.
   const startProgressAnim = (phase: "upload" | "download") => {
     opStartRef.current = performance.now();
     setProgress({ phase, pct: 5, sizeMb: 0, mbps: 0 });
@@ -1873,7 +1873,7 @@ function CloudSyncPanel({
     onFeedback(t("settings.cloud.feedback.opening_browser"), "info");
     try {
       const start = await api.cloudStartOauth();
-      // Abrimos la URL en el navegador del sistema.
+      // We open the URL in the system browser.
       await api.openExternal(start.authUrl);
     } catch (e) {
       setConnecting(false);
@@ -1892,9 +1892,9 @@ function CloudSyncPanel({
     }
   };
 
-  // (v3.5.0 F3/F4) Upload — push de TODO local → cloud. Mensaje neutro
-  // sin contadores: el usuario reportó que mostrar "131 vuelos, 270378
-  // puntos" era demasiada info y prefería un confirm simple.
+  // (v3.5.0 F3/F4) Upload: push of EVERYTHING local → cloud. Neutral message
+  // with no counters: the user reported that showing "131 flights, 270378
+  // points" was too much info and preferred a simple confirm.
   const onUpload = async () => {
     setUploading(true);
     onFeedback(null);
@@ -1908,13 +1908,13 @@ function CloudSyncPanel({
       onFeedback(`${t("settings.cloud.feedback.upload_error")}: ${String(e)}`, "error");
     } finally {
       setUploading(false);
-      // Red de seguridad (más larga que el clear del evento `done`, 1100ms)
-      // por si no llegara ningún `done`.
+      // Safety net (longer than the `done` event's clear, 1100ms)
+      // in case no `done` ever arrives.
       window.setTimeout(() => setProgress(null), 1600);
     }
   };
 
-  // (v3.5.0 F3/F4) Download — pull de cloud, skip los ya locales.
+  // (v3.5.0 F3/F4) Download: pull from the cloud, skip the ones already local.
   const reloadFlightLog = useFlightLogStore((s) => s.reload);
   const onDownload = async () => {
     setDownloading(true);
@@ -1949,9 +1949,9 @@ function CloudSyncPanel({
     }
   };
 
-  // (v3.5.0) Purga del cloud — sólo accesible cuando el usuario está
-  // conectado a Google (sin auth no se puede borrar nada). El confirm
-  // usa los mismos textos i18n que ya existían como placeholders.
+  // (v3.5.0) Cloud purge: only accessible when the user is
+  // connected to Google (without auth nothing can be deleted). The confirm
+  // uses the same i18n texts that already existed as placeholders.
   const onPurge = async () => {
     if (!window.confirm(t("settings.cloud.purge.confirm.body"))) return;
     setPurging(true);
@@ -1981,7 +1981,7 @@ function CloudSyncPanel({
 
   return (
     <div className="space-y-2">
-      {/* (v7.4.2) En el entorno de pruebas, de dónde baja y adónde sube. */}
+      {/* (v7.4.2) In the test environment, where it downloads from and uploads to. */}
       {isTestEnv() && (
         <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">
           🧪 {t("settings.cloud.test_env_hint")}
@@ -2034,8 +2034,8 @@ function CloudSyncPanel({
           <div className="flex shrink-0 flex-col gap-1.5">
             {config.connected && (
               <>
-                {/* (v3.5.0 F3) Botones separados Subir / Bajar para
-                    evitar la confusión del único "Sync now" anterior. */}
+                {/* (v3.5.0 F3) Separate Upload / Download buttons to
+   avoid the confusion of the previous single "Sync now". */}
                 <button
                   onClick={onUpload}
                   disabled={uploading || downloading}
@@ -2129,8 +2129,8 @@ function CloudSyncPanel({
           </div>
         </div>
 
-        {/* (v4.14.1 #2) Barra de progreso DENTRO de la card de "Google Drive
-            sync" — animación suave ~1.5s + tamaño/MB/s real al terminar. */}
+        {/* (v4.14.1 #2) Progress bar INSIDE the "Google Drive
+   sync" card: smooth ~1.5s animation + real size/MB/s on finishing. */}
         {progress && (
           <div className="mt-2.5 border-t border-sf-border/70 pt-2.5">
             <div className="mb-1.5 flex items-center justify-between text-[11px]">
@@ -2172,13 +2172,13 @@ function CloudSyncPanel({
         )}
       </div>
 
-      {/* (v3.2.0) UI de credenciales eliminada — las claves OAuth
-          están embebidas en el binario via `build.rs` desde
-          `secrets.local.toml`. Sólo se requiere login con un Gmail
-          autorizado (whitelist hardcoded). El usuario pidió que esta
-          pestaña quede limpia. */}
+      {/* (v3.2.0) Credentials UI removed: the OAuth keys
+   are embedded in the binary via `build.rs` from
+   `secrets.local.toml`. Only a login with an authorized
+   Gmail is required (hardcoded whitelist). The user asked for this
+   tab to stay clean. */}
 
-      {/* (v2.0.2) Reporte de diagnóstico — visible tras pulsar Probar */}
+      {/* (v2.0.2) Diagnostic report: visible after pressing Test */}
       {testReport && (
         <div className="rounded-md border border-sf-border bg-sf-surface px-3 py-2.5">
           <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -2244,7 +2244,7 @@ function CloudSyncPanel({
         </div>
       )}
 
-      {/* (v2.0.2) Guía paso a paso — colapsable */}
+      {/* (v2.0.2) Step-by-step guide: collapsible */}
       <div className="rounded-md border border-sf-border bg-sf-surface px-3 py-2.5">
         <button
           onClick={() => setShowHelp((v) => !v)}
@@ -2258,8 +2258,8 @@ function CloudSyncPanel({
         </button>
         {showHelp && (
           <ol className="mt-2 space-y-2 text-[11px] text-sf-muted">
-            {/* (v6.2.24) Guía data-driven e i18n — antes estaba hardcodeada
-                en español y no respetaba el idioma seleccionado. */}
+            {/* (v6.2.24) Data-driven and i18n guide: before it was hardcoded
+   in Spanish and did not respect the selected language. */}
             {[
               { n: 1, url: "https://console.cloud.google.com/projectcreate", link: "console.cloud.google.com/projectcreate" },
               { n: 2, url: "https://console.cloud.google.com/apis/library/drive.googleapis.com", link: "apis/library/drive.googleapis.com" },
@@ -2324,22 +2324,22 @@ function CloudSyncPanel({
   );
 }
 
-/** (v1.1.4) Importa los 3 formatos de export (CSV/TXT/JSON) y
- *  abre un modal para que el usuario elija qué re-descargar. Caso
-/** (v3.5.0) Fila del importador de VAS-ACARS.
+/** (v1.1.4) Imports the 3 export formats (CSV/TXT/JSON) and
+ *  opens a modal for the user to choose what to re-download. Case
+/** (v3.5.0) VAS-ACARS importer row.
  *
- *  (v3.5.0 F2 v5) MSFS LOGBOOK.BIN removido — la carpeta
- *  `%APPDATA%\Microsoft Flight Simulator\LOGBOOK.BIN` ya no existe en
- *  MSFS 2024 (logbook movido al cloud) y el usuario reportó que el
- *  botón Simulador nunca tenía datos para importar. Mantenemos solo
- *  VAS-ACARS, que sí funciona consistentemente con tracking real. */
+ *  (v3.5.0 F2 v5) MSFS LOGBOOK.BIN removed: the folder
+ *  `%APPDATA%\Microsoft Flight Simulator\LOGBOOK.BIN` no longer exists in
+ *  MSFS 2024 (logbook moved to the cloud) and the user reported that the
+ *  Simulator button never had data to import. We keep only
+ *  VAS-ACARS, which does work consistently with real tracking. */
 function MsfsLogbookRow({
   onFeedback,
 }: {
   onFeedback: (msg: string | null, tone?: FeedbackTone) => void;
 }) {
-  // (v3.6.3 fix J2) Estado del import ahora vive en el store global —
-  // el progreso persiste al cerrar y reabrir Settings.
+  // (v3.6.3 fix J2) The import state now lives in the global store:
+  // the progress persists when closing and reopening Settings.
   const vasImport = useFlightLogStore((s) => s.vasImport);
   const setVasImport = useFlightLogStore((s) => s.setVasImport);
   const reload = useFlightLogStore((s) => s.reload);
@@ -2351,8 +2351,8 @@ function MsfsLogbookRow({
 
   const onImportVas = async () => {
     console.log("[logbook] VAS-ACARS import clicked");
-    // Set inmediato del state para que el botón muestre 0% incluso
-    // antes de que llegue el primer evento del backend (latencia ~50ms).
+    // Immediate state set so the button shows 0% even
+    // before the first backend event arrives (latency ~50ms).
     setVasImport({ running: true, current: 0, total: 0, phase: "started" });
     onFeedback(t("settings.msfs_logbook.importing"), "info");
     try {
@@ -2369,10 +2369,10 @@ function MsfsLogbookRow({
           invalid: String(vas.skippedInvalid),
         }),
       );
-      // (v3.6.5 fix L1) Refresca entries + airlines en paralelo. El
-      // backend ya emite flightlog://changed, pero el doble fetch acá
-      // garantiza que la UI esté lista cuando el usuario vuelva al
-      // FlightBook (sin esperar al evento que es async).
+      // (v3.6.5 fix L1) Refreshes entries + airlines in parallel. The
+      // backend already emits flightlog://changed, but the double fetch here
+      // guarantees the UI is ready when the user returns to the
+      // FlightBook (without waiting for the event, which is async).
       await Promise.all([reload(), reloadAirlines()]);
     } catch (e) {
       console.error("[logbook] vas import error:", e);
@@ -2391,8 +2391,8 @@ function MsfsLogbookRow({
           <p className="mt-0.5 text-[11px] text-sf-muted">
             {t("settings.msfs_logbook.hint")}
           </p>
-          {/* (v3.6.3 fix J2) Barra de progreso debajo del título.
-              Aparece sólo durante import; muestra "23/138 (16%)". */}
+          {/* (v3.6.3 fix J2) Progress bar under the title.
+   It appears only during import; it shows "23/138 (16%)". */}
           {importing && vasImport && (
             <div className="mt-2 space-y-1">
               <div className="flex items-baseline justify-between gap-2 text-[11px]">
@@ -2440,11 +2440,11 @@ function MsfsLogbookRow({
   );
 }
 
-/** (v3.5.0 F2) Botón "Borrar todos" para limpiar imports erróneos
- *  durante el prueba-y-error de VAS-ACARS. Usa `confirm()` nativo del
- *  browser (sin custom modal — es destructivo, queremos un blocker).
- *  Solo borra `source IN ('vas-acars', 'msfs-logbook')` — NUNCA toca
- *  los SimConnect captures (vuelos reales del usuario).
+/** (v3.5.0 F2) "Delete all" button to clean up wrong imports
+ *  during VAS-ACARS trial and error. It uses the browser's native `confirm()`
+ *  (no custom modal: it is destructive, we want a blocker).
+ *  It only deletes `source IN ('vas-acars', 'msfs-logbook')` and NEVER touches
+ *  the SimConnect captures (the user's real flights).
  */
 function DeleteImportsButton({
   onFeedback,
@@ -2476,8 +2476,8 @@ function DeleteImportsButton({
         }),
       );
       await reload();
-      // (v3.6.4 fix K3) Refresca airlines + limpia el tag seleccionado
-      // — los chips se quedaban "fantasma" tras borrar todos.
+      // (v3.6.4 fix K3) Refreshes airlines + clears the selected tag;
+      // the chips stayed "ghosts" after deleting everything.
       await reloadAirlines();
       setSelectedAirline(null);
     } catch (e) {
@@ -2504,10 +2504,10 @@ function DeleteImportsButton({
   );
 }
 
-/** (v1.1.4) Importa los 3 formatos de export (CSV/TXT/JSON) y
- *  abre un modal para que el usuario elija qué re-descargar. Caso
- *  de uso: formateo de PC, instalación nueva, vuelta a la rutina
- *  con su biblioteca anterior. Vive como modal lazy (`ImportInventoryModal`).
+/** (v1.1.4) Imports the 3 export formats (CSV/TXT/JSON) and
+ *  opens a modal for the user to choose what to re-download. Use
+ *  case: PC format, fresh install, back to the routine
+ *  with their previous library. It lives as a lazy modal (`ImportInventoryModal`).
  */
 function ImportInventoryRow({
   onFeedback,
@@ -2527,7 +2527,7 @@ function ImportInventoryRow({
         setPickingFile(false);
         return;
       }
-      // El handler abre el modal — disparamos un evento global.
+      // The handler opens the modal: we dispatch a global event.
       window.dispatchEvent(
         new CustomEvent("msfs-addons:import-inventory", { detail: { path } }),
       );

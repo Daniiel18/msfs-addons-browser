@@ -2,18 +2,18 @@ use once_cell::sync::Lazy;
 use regex::Regex;
 
 static VERSION_RE: Lazy<Regex> = Lazy::new(|| {
-    // Versión `vX[.Y[.Z]][b2]` precedida de espacio y terminada
-    // por boundary de palabra. Antes anclábamos al final del
-    // string (`\s*$`) y eso fallaba con títulos de SceneryAddons
-    // como `"EDDF Frankfurt Airport v1.1.2 MSFS 2020/2024"`, donde
-    // el sufijo `MSFS 2020/2024` deja la versión en medio. El
-    // resultado era `version = None` para 90% del catálogo y, por
-    // tanto, ninguna update detectada.
+    // Version `vX[.Y[.Z]][b2]` preceded by a space and ended
+    // by a word boundary. Before we anchored to the end of the
+    // string (`\s*$`) and that failed with SceneryAddons titles
+    // like `"EDDF Frankfurt Airport v1.1.2 MSFS 2020/2024"`, where
+    // the `MSFS 2020/2024` suffix leaves the version in the middle. The
+    // result was `version = None` for 90% of the catalog and, therefore,
+    // no update detected.
     //
-    // Con `\b` aceptamos versión en cualquier posición siempre que
-    // venga precedida de un espacio + `v` y termine en un límite
-    // de palabra. La porción posterior (típicamente metadata del
-    // simulador) se descarta junto al name.
+    // With `\b` we accept the version at any position as long as it
+    // comes preceded by a space + `v` and ends at a word
+    // boundary. The trailing portion (typically simulator metadata)
+    // is discarded together with the name.
     Regex::new(r"\s+v(\d+(?:\.\d+)*(?:[A-Za-z]\d*)?)\b").unwrap()
 });
 
@@ -115,10 +115,10 @@ mod tests {
         assert_eq!(p.icao.as_deref(), Some("KJFK"));
     }
 
-    /// Regresión del bug que reportó el usuario el 2026-04-26: el
-    /// regex anclado al final del string fallaba para los títulos
-    /// canónicos de SceneryAddons, que tienen `MSFS 2020/2024`
-    /// como sufijo. Sin extracción de versión no había updates.
+    /// Regression of the bug the user reported on 2026-04-26: the
+    /// regex anchored at the end of the string failed for the canonical
+    /// SceneryAddons titles, which have `MSFS 2020/2024`
+    /// as a suffix. Without version extraction there were no updates.
     #[test]
     fn parses_sceneryaddons_titles_with_simulator_suffix() {
         let cases = [

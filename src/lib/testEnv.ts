@@ -1,15 +1,15 @@
 /**
- * (v7.4.2) ENTORNO DE PRUEBAS — lado frontend.
+ * (v7.4.2) TEST ENVIRONMENT — frontend side.
  *
- * El backend (instancia de pruebas, ver `src-tauri/src/test_env.rs`) inyecta
- * `window.__SIMFLEET_TEST_ENV__ = true` en el webview ANTES de cargar la
- * página, así que esto se sabe de forma síncrona desde el primer render — sin
- * esperar un IPC. Importante para Live VS: si arrancara contra el canal real
- * aunque fuera un instante, el rival vería a la instancia de pruebas.
+ * The backend (test instance, see `src-tauri/src/test_env.rs`) injects
+ * `window.__SIMFLEET_TEST_ENV__ = true` into the webview BEFORE loading the
+ * page, so this is known synchronously from the first render — without
+ * waiting for an IPC. Important for Live VS: if it started against the real channel
+ * even for an instant, the rival would see the test instance.
  *
- * En pruebas, todo lo que va a Supabase usa su propio espacio:
- *   · tablas `<nombre>_test` (`vs_results_test`, `pilot_avatars_test`)
- *   · canales Realtime `simfleet-test-vs-…`
+ * In tests, everything that goes to Supabase uses its own space:
+ *   · `<name>_test` tables (`vs_results_test`, `pilot_avatars_test`)
+ *   · Realtime channels `simfleet-test-vs-…`
  */
 
 declare global {
@@ -23,18 +23,18 @@ export function isTestEnv(): boolean {
   return typeof window !== "undefined" && window.__SIMFLEET_TEST_ENV__ === true;
 }
 
-/** (25/10) Sin bloqueo de Windows Hello: sólo la instancia de pruebas en
- *  una compilación de desarrollo (el backend sólo pone la marca ahí). */
+/** (25/10) No Windows Hello lock: only the test instance in
+ *  a development build (the backend only sets the mark there). */
 export function lockDisabled(): boolean {
   return isTestEnv() && window.__SIMFLEET_NO_LOCK__ === true;
 }
 
-/** Nombre de tabla de Supabase para este entorno. */
+/** Supabase table name for this environment. */
 export function supabaseTable(name: string): string {
   return isTestEnv() ? `${name}_test` : name;
 }
 
-/** Prefijo de los canales Realtime de Live VS para este entorno. */
+/** Prefix of Live VS's Realtime channels for this environment. */
 export function vsChannelPrefix(): string {
   return isTestEnv() ? "simfleet-test-vs-" : "simfleet-vs-";
 }

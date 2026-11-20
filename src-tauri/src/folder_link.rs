@@ -1,11 +1,11 @@
-//! (05/11) Addons que en Community son un enlace a otra carpeta. Los crean
-//! instaladores (FS2Crew, SayIntentions, GSX), gestores de addons y SimFleet al
-//! compartir un paquete entre MSFS 2020 y 2024.
+//! (05/11) Addons that in Community are a link to another folder. They are created
+//! by installers (FS2Crew, SayIntentions, GSX), addon managers and SimFleet when
+//! sharing a package between MSFS 2020 and 2024.
 
 use std::path::{Path, PathBuf};
 
-/// Carpetas de programas que instalan sus propios paquetes: lo que hay dentro
-/// se actualiza y se borra con ese programa, no desde SimFleet.
+/// Folders of programs that install their own packages: what is inside
+/// is updated and deleted with that program, not from SimFleet.
 const INSTALLER_FOLDERS: [&str; 6] = [
     "\\program files",
     "\\programdata",
@@ -19,13 +19,13 @@ const INSTALLER_FOLDERS: [&str; 6] = [
 pub struct FolderLink {
     /// Carpeta real.
     pub target: PathBuf,
-    /// La carpeta real es de un instalador.
+    /// The real folder belongs to an installer.
     pub managed: bool,
-    /// La carpeta real ya no existe.
+    /// The real folder no longer exists.
     pub broken: bool,
 }
 
-/// El enlace que hay en `path`, si lo es. Junctions y symlinks, sin seguirlos.
+/// The link at `path`, if it is one. Junctions and symlinks, without following them.
 pub fn read(path: &Path) -> Option<FolderLink> {
     if !std::fs::symlink_metadata(path).ok()?.file_type().is_symlink() {
         return None;
@@ -40,7 +40,7 @@ pub fn read(path: &Path) -> Option<FolderLink> {
     })
 }
 
-/// Windows devuelve los destinos como `\\?\B:\…`.
+/// Windows returns the targets as `\\?\B:\…`.
 fn strip_verbatim(path: PathBuf) -> PathBuf {
     match path.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
         Some(rest) if !rest.starts_with("UNC\\") => PathBuf::from(rest),
@@ -48,8 +48,8 @@ fn strip_verbatim(path: PathBuf) -> PathBuf {
     }
 }
 
-/// Un paquete enlazado desde otra Community o desde una biblioteca conserva su
-/// nombre; el de un instalador suele llamarse distinto o vive en sus carpetas.
+/// A package linked from another Community or from a library keeps its
+/// name; an installer's usually has a different name or lives in its own folders.
 fn is_managed(link_name: &str, target: &Path) -> bool {
     let parent = target
         .parent()

@@ -3,9 +3,9 @@ import { api, isTauri } from "../lib/tauri";
 import type { FlightLogEntry, LandingClip } from "../lib/types";
 
 /**
- * (8.4.x) Clips de aterrizaje compartidos (FlightBook, "Video del
- * aterrizaje"). Se leen una vez y se recargan cuando cambia el FlightBook
- * (el clip se enriquece con su vuelo ~30 s después del toque).
+ * (8.4.x) Shared landing clips (FlightBook, "Landing
+ * video"). They are read once and reloaded when the FlightBook changes
+ * (the clip is enriched with its flight ~30 s after touchdown).
  */
 interface LandingClipsState {
   clips: LandingClip[];
@@ -21,7 +21,7 @@ export const useLandingClipsStore = create<LandingClipsState>((set, get) => ({
     try {
       set({ clips: await api.listLandingClips() });
     } catch {
-      /* sin clips (demo, carpeta no disponible) */
+      /* no clips (demo, folder not available) */
     }
   },
   start: () => {
@@ -35,7 +35,7 @@ export const useLandingClipsStore = create<LandingClipsState>((set, get) => ({
   },
 }));
 
-/** `recordedAt` del backend: "YYYY-MM-DD HH:MM:SS" en UTC (sin zona). */
+/** Backend's `recordedAt`: "YYYY-MM-DD HH:MM:SS" in UTC (no zone). */
 function parseUtc(s: string | null | undefined): number {
   if (!s) return NaN;
   const iso = /[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s.replace(" ", "T")}Z`;
@@ -43,9 +43,9 @@ function parseUtc(s: string | null | undefined): number {
 }
 
 /**
- * El clip del aterrizaje de `entry`: el que guarda su `flightId` (clips
- * nuevos) o, para los de antes, el grabado en su destino entre el despegue
- * y poco después de cerrar el vuelo.
+ * The landing clip of `entry`: the one that stores its `flightId` (new
+ * clips) or, for older ones, the one recorded at its destination between takeoff
+ * and shortly after the flight was closed.
  */
 export function clipForFlight(clips: LandingClip[], entry: FlightLogEntry): LandingClip | null {
   const own = clips.find((c) => c.flightId === entry.id);

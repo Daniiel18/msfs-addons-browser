@@ -1,24 +1,24 @@
-//! (v6.1) Economía de aerolíneas — módulo backend, **sin pantalla**.
+//! (v6.1) Airline economy: backend module, **no screen**.
 //!
-//! Idea: cada aerolínea arranca con un VALOR BASE realista (su "banco":
-//! market-cap real aproximado 2024 o un estimado en miles de millones — nunca
-//! cifras de juguete tipo 600 USD), y a partir de ahí se lleva una contabilidad
-//! de lo que GANA (billetes por clase, ancillaries: equipaje/snacks) menos lo
-//! que PIERDE (combustible, catering, handling, mantenimiento, tasas/impuestos
-//! y fees de GSX). El resultado se acumula por aerolínea conforme se vuela.
+//! Idea: each airline starts with a realistic BASE VALUE (its "bank":
+//! approximate real 2024 market cap or an estimate in billions, never
+//! toy figures like 600 USD), and from there the books keep track of
+//! what it EARNS (tickets by class, ancillaries: baggage/snacks) minus
+//! what it LOSES (fuel, catering, handling, maintenance, fees/taxes
+//! and GSX fees). The result accumulates per airline as you fly.
 //!
-//! El módulo **consume la data actual** de `flight_log`: en cada consulta se
-//! recalcula el P&L por vuelo (idempotente, cacheado en `flight_pnl`) y se
-//! agrega el ledger por aerolínea (`airline_economy`). Así "se va actualizando
-//! cada aerolínea con la que vaya volando" sin tocar el watcher de vuelo.
+//! The module **consumes the current data** from `flight_log`: on every query the
+//! P&L per flight is recalculated (idempotent, cached in `flight_pnl`) and the
+//! ledger is aggregated by airline (`airline_economy`). This way "each airline
+//! you fly with keeps updating" without touching the flight watcher.
 //!
-//! Integración GSX: lee los recibos reales que GSX deja en
-//! `%APPDATA%\Virtuali\GSX\Receipts\{Fuel,Catering,Handling}`. La ruta se
-//! resuelve por la variable de entorno `APPDATA` del usuario (NO hardcodeada),
-//! así funciona igual para otra máquina/usuario. El nombre del archivo trae
-//! `<timestamp>_<ICAO>_<matrícula>` y el cuerpo un `Total$ <importe>`, así que
-//! se casa cada recibo con su vuelo por matrícula + aeropuerto + ventana de
-//! tiempo. Si hay recibo real, manda sobre el estimado; si no, se estima.
+//! GSX integration: it reads the real receipts GSX leaves in
+//! `%APPDATA%\Virtuali\GSX\Receipts\{Fuel,Catering,Handling}`. The path is
+//! resolved through the user's `APPDATA` environment variable (NOT hardcoded),
+//! so it works the same on another machine/user. The file name carries
+//! `<timestamp>_<ICAO>_<registration>` and the body a `Total$ <amount>`, so
+//! each receipt is matched to its flight by registration + airport + time
+//! window. If there is a real receipt, it takes precedence over the estimate; if not, it is estimated.
 
 use crate::flight_log::{self, FlightLogEntry};
 use anyhow::Result;
@@ -30,7 +30,7 @@ use sqlx::{Row, SqlitePool};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-// ───────────────────────────── Perfiles de aerolínea ─────────────────────────
+// ───────────────────────────── Airline profiles ─────────────────────────
 
 #[derive(Clone, Copy)]
 struct AirlineProfile {
@@ -38,20 +38,20 @@ struct AirlineProfile {
     /// Valor base USD ("banco") — market-cap real aprox. 2024 o estimado.
     valuation_usd: f64,
     lowcost: bool,
-    /// Operador de CARGA (sin pasajeros). Cambia todo el modelo económico.
+    /// CARGO operator (no passengers). Changes the whole economic model.
     cargo: bool,
 }
 
-const B: f64 = 1_000_000_000.0; // mil millones, para legibilidad de la tabla
+const B: f64 = 1_000_000_000.0; // billions, for table legibility
 
-/// Tabla de aerolíneas conocidas, indexada por código ICAO (3 letras).
-/// Valoraciones realistas (market-cap/estimado). Marca `lowcost` las LCC.
+/// Table of known airlines, indexed by ICAO code (3 letters).
+/// Realistic valuations (market cap/estimate). `lowcost` marks the LCCs.
 static KNOWN: Lazy<HashMap<&'static str, AirlineProfile>> = Lazy::new(|| {
     let mut m = HashMap::new();
     let mut add = |icao: &'static str, name: &'static str, val: f64, lc: bool| {
         m.insert(icao, AirlineProfile { name, valuation_usd: val, lowcost: lc, cargo: false });
     };
-    // ── Norteamérica (legacy) ──
+    // ── North America (legacy) ──
     add("DAL", "Delta Air Lines", 32.0 * B, false);
     add("UAL", "United Airlines", 16.0 * B, false);
     add("AAL", "American Airlines", 9.0 * B, false);
@@ -59,7 +59,7 @@ static KNOWN: Lazy<HashMap<&'static str, AirlineProfile>> = Lazy::new(|| {
     add("ACA", "Air Canada", 5.0 * B, false);
     add("AMX", "Aeroméxico", 3.0 * B, false);
     add("HAL", "Hawaiian Airlines", 1.0 * B, false);
-    // ── Norteamérica (low-cost / ULCC) ──
+    // ── North America (low-cost / ULCC) ──
     add("SWA", "Southwest Airlines", 18.0 * B, true);
     add("JBU", "JetBlue Airways", 2.0 * B, true);
     add("NKS", "Spirit Airlines", 1.0 * B, true);
@@ -94,7 +94,7 @@ static KNOWN: Lazy<HashMap<&'static str, AirlineProfile>> = Lazy::new(|| {
     add("NAX", "Norwegian", 1.5 * B, true);
     add("EXS", "Jet2", 4.0 * B, true);
     add("VOE", "Volotea", 0.8 * B, true);
-    // ── Oriente Medio / Asia / Oceanía ──
+    // ── Middle East / Asia / Oceania ──
     add("UAE", "Emirates", 30.0 * B, false);
     add("QTR", "Qatar Airways", 20.0 * B, false);
     add("ETD", "Etihad Airways", 10.0 * B, false);
@@ -126,7 +126,7 @@ static KNOWN: Lazy<HashMap<&'static str, AirlineProfile>> = Lazy::new(|| {
     add("KQA", "Kenya Airways", 0.5 * B, false);
     add("MAU", "Air Mauritius", 0.4 * B, false);
     add("AIC", "Air India", 9.0 * B, false);
-    // ── Latinoamérica ──
+    // ── Latin America ──
     add("LAN", "LATAM Airlines", 8.0 * B, false);
     add("TAM", "LATAM Brasil", 8.0 * B, false);
     add("AVA", "Avianca", 2.0 * B, false);
@@ -135,13 +135,13 @@ static KNOWN: Lazy<HashMap<&'static str, AirlineProfile>> = Lazy::new(|| {
     add("AZU", "Azul", 1.5 * B, true);
     add("VOC", "Viva Aerobus", 1.0 * B, true);
     add("ARG", "Aerolíneas Argentinas", 1.0 * B, false);
-    // ── África ──
+    // ── Africa ──
     add("ETH", "Ethiopian Airlines", 3.0 * B, false);
     add("SAA", "South African Airways", 1.0 * B, false);
     add("MSR", "EgyptAir", 2.0 * B, false);
     add("RAM", "Royal Air Maroc", 1.5 * B, false);
 
-    // ── CARGA ── (sin pasajeros; ingreso por flete)
+    // ── CARGO ── (no passengers; revenue from freight)
     let mut addc = |icao: &'static str, name: &'static str, val: f64| {
         m.insert(icao, AirlineProfile { name, valuation_usd: val, lowcost: false, cargo: true });
     };
@@ -165,8 +165,8 @@ static KNOWN: Lazy<HashMap<&'static str, AirlineProfile>> = Lazy::new(|| {
     m
 });
 
-/// Palabras clave para casar el nombre libre de la aerolínea (`ATC AIRLINE`)
-/// con un ICAO de la tabla `KNOWN` cuando el vuelo no trae `airline_icao`.
+/// Keywords to match the airline's free-form name (`ATC AIRLINE`)
+/// with an ICAO from the `KNOWN` table when the flight has no `airline_icao`.
 static NAME_TO_ICAO: Lazy<Vec<(&'static str, &'static str)>> = Lazy::new(|| {
     vec![
         ("delta", "DAL"), ("united", "UAL"), ("american", "AAL"),
@@ -196,7 +196,7 @@ static NAME_TO_ICAO: Lazy<Vec<(&'static str, &'static str)>> = Lazy::new(|| {
         ("aerolineas argentinas", "ARG"), ("argentinas", "ARG"),
         ("ethiopian", "ETH"), ("south african", "SAA"), ("egyptair", "MSR"),
         ("royal air maroc", "RAM"),
-        // Añadidas en la 2ª pasada de detección:
+        // Added in the 2nd detection pass:
         ("citilink", "CTV"), ("garuda", "GIA"), ("kenya", "KQA"),
         ("mauritius", "MAU"), ("tigerair", "TTW"), ("air india", "AIC"),
         ("china cargo", "CKK"), ("fedex", "FDX"), ("federal express", "FDX"),
@@ -204,9 +204,9 @@ static NAME_TO_ICAO: Lazy<Vec<(&'static str, &'static str)>> = Lazy::new(|| {
     ]
 });
 
-/// Detecta aerolíneas low-cost por palabras clave en el nombre, para las que
-/// no están en `KNOWN`. Las LCC dan el mismo asiento pero cobran extras
-/// (equipaje, asiento, embarque prioritario): ese es su ancillary fuerte.
+/// Detects low-cost airlines by keywords in the name, for those
+/// not in `KNOWN`. LCCs give the same seat but charge extras
+/// (baggage, seat, priority boarding): that is their strong ancillary.
 fn detect_lowcost(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     const LCC: &[&str] = &[
@@ -222,7 +222,7 @@ fn detect_lowcost(name: &str) -> bool {
     LCC.iter().any(|k| n.contains(k))
 }
 
-/// Aerolínea resuelta para un vuelo: clave de ledger + perfil económico.
+/// Airline resolved for a flight: ledger key + economic profile.
 struct Resolved {
     key: String,
     icao: Option<String>,
@@ -232,7 +232,7 @@ struct Resolved {
     cargo: bool,
 }
 
-/// Deriva el ICAO de 3 letras desde el callsign ("DAL115" → "DAL").
+/// Derives the 3-letter ICAO from the callsign ("DAL115" → "DAL").
 fn callsign_icao(cs: Option<&str>) -> Option<String> {
     let cs = cs?.trim();
     let alpha: String = cs.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
@@ -243,18 +243,18 @@ fn callsign_icao(cs: Option<&str>) -> Option<String> {
     }
 }
 
-/// Aerolínea canónica de un vuelo: clave de agrupación + ICAO + nombre a
-/// mostrar. `key` colapsa variantes (ICAO, callsign, livery con nombre
-/// parecido) en UNA sola aerolínea — la misma lógica que usan los tags del
-/// FlightBook. Pública para que el Hangar y las Finanzas agrupen IGUAL.
+/// Canonical airline of a flight: grouping key + ICAO + name to
+/// display. `key` collapses variants (ICAO, callsign, livery with a similar
+/// name) into ONE single airline, the same logic the FlightBook
+/// tags use. Public so the Hangar and Finances group the SAME way.
 pub struct CanonAirline {
     pub key: String,
     pub icao: Option<String>,
     pub name: String,
 }
 
-/// Tokens de dev/livery/modelo que NUNCA son una aerolínea. Se ignoran al
-/// escanear strings de livery libres ("NordicPaints FlybyWire A320neo SAS…").
+/// Dev/livery/model tokens that are NEVER an airline. They are ignored when
+/// scanning free-form livery strings ("NordicPaints FlybyWire A320neo SAS…").
 fn is_noise_token(up: &str) -> bool {
     const NOISE: &[&str] = &[
         "PMDG", "FENIX", "FBW", "FLYBYWIRE", "FLY", "WIRE", "INIBUILDS", "INI",
@@ -262,7 +262,7 @@ fn is_noise_token(up: &str) -> bool {
         "HEADWIND", "HORIZON", "NORDICPAINTS", "PAINTS", "PAINT", "LIVERY",
         "DEFAULT", "ASOBO", "MICROSOFT", "BOEING", "AIRBUS", "EMBRAER", "NEO",
         "CEO", "PACK", "PROJECT", "OPENBETA", "BETA", "MOD", "REPAINT",
-        // Variantes/sufijos de pintura que NO son la aerolínea:
+        // Paint variants/suffixes that are NOT the airline:
         "STANDARD", "STD", "OLD", "NEW", "RETRO", "SPECIAL", "LEGACY", "MODERN",
         "OC", "NC", "COLORS", "COLOURS", "SHARKLET", "SHARKLETS", "WINGLET",
         "WINGLETS", "WL", "SCIMITAR", "FICTIONAL", "FAKE", "VA", "VIRTUAL",
@@ -271,33 +271,33 @@ fn is_noise_token(up: &str) -> bool {
     NOISE.contains(&up)
 }
 
-/// ¿El token parece una MATRÍCULA? (lleva guion con letras, o prefijo país +
-/// alfanumérico). Ej. "PK-GQN", "SE-DOY", "5Y-KZG", "N827DN". Para descartarla
-/// del nombre de la aerolínea.
+/// Does the token look like a REGISTRATION? (has a dash with letters, or country prefix +
+/// alphanumeric). E.g. "PK-GQN", "SE-DOY", "5Y-KZG", "N827DN". To discard it
+/// from the airline name.
 fn looks_like_registration(tok: &str) -> bool {
     let up = tok.to_ascii_uppercase();
     if up.contains('-') && up.len() >= 4 && up.len() <= 8 {
         return true;
     }
-    // N-number USA: N + dígitos/letras.
+    // US N-number: N + digits/letters.
     if up.starts_with('N') && up.len() >= 4 && up[1..].chars().any(|c| c.is_ascii_digit()) {
         return true;
     }
     false
 }
 
-/// Escanea un string de livery libre buscando un ICAO de aerolínea conocido
-/// (token de 3 letras en KNOWN) o un nombre por palabra clave. Ignora tokens
-/// de dev/modelo/matrícula (los que llevan dígitos o están en la lista de
-/// ruido). Devuelve el ICAO canónico. Esto es lo que arregla que
-/// "PMDG 737-900ER DAL (N827DN…)" se cuente como Delta, no como livery.
+/// Scans a free-form livery string looking for a known airline ICAO
+/// (3-letter token in KNOWN) or a name by keyword. Ignores dev/model/registration
+/// tokens (those with digits or in the noise list). Returns the canonical ICAO.
+/// This is what fixes "PMDG 737-900ER DAL (N827DN…)" being counted as Delta,
+/// not as a livery.
 fn extract_icao_from_text(text: &str) -> Option<&'static str> {
     let low = text.to_ascii_lowercase();
     // 1) Nombre por palabra clave (cubre nombres largos: "scandinavian"…).
     if let Some((_, ic)) = NAME_TO_ICAO.iter().find(|(kw, _)| low.contains(kw)) {
         return Some(ic);
     }
-    // 2) Token de 3 letras que sea un ICAO de aerolínea conocido.
+    // 2) 3-letter token that is a known airline ICAO.
     for raw in text.split(|c: char| !c.is_ascii_alphanumeric()) {
         if raw.len() != 3 || !raw.chars().all(|c| c.is_ascii_alphabetic()) {
             continue;
@@ -313,18 +313,18 @@ fn extract_icao_from_text(text: &str) -> Option<&'static str> {
     None
 }
 
-/// Limpia un nombre de livery para mostrarlo cuando NO se reconoció ninguna
-/// aerolínea: quita prefijos de dev, modelos, matrículas y paréntesis.
+/// Cleans up a livery name to display it when NO airline
+/// was recognized: strips dev prefixes, models, registrations and parentheses.
 fn clean_livery_name(text: &str) -> String {
-    // Corta en el primer paréntesis/corchete/comilla (ahí suele ir matrícula
-    // o variante: "Citilink 'Standard' PK-GQN" → "Citilink").
+    // Cut at the first parenthesis/bracket/quote (that is usually where the registration
+    // or variant goes: "Citilink 'Standard' PK-GQN" → "Citilink").
     let head = text
         .split(|c| c == '(' || c == '[' || c == '\'' || c == '"')
         .next()
         .unwrap_or(text);
     let kept: Vec<String> = head
         .split_whitespace()
-        // Quita puntuación de los bordes de cada token ('Standard' → Standard).
+        // Strips punctuation from the edges of each token ('Standard' → Standard).
         .map(|t| t.trim_matches(|c: char| !c.is_ascii_alphanumeric()).to_string())
         .filter(|t| !t.is_empty())
         .filter(|t| {
@@ -342,8 +342,8 @@ fn clean_livery_name(text: &str) -> String {
     }
 }
 
-/// Resuelve el ICAO "directo" de un vuelo (sin el mapa aprendido): campo →
-/// callsign → token conocido en el nombre/título.
+/// Resolves a flight's "direct" ICAO (without the learned map): field →
+/// callsign → known token in the name/title.
 fn direct_icao(
     airline_icao: Option<&str>,
     callsign: Option<&str>,
@@ -359,12 +359,12 @@ fn direct_icao(
         .or_else(|| aircraft_title.and_then(extract_icao_from_text).map(|s| s.to_string()))
 }
 
-/// (v6.1) APRENDE el ICAO de cada aerolínea a partir de los propios vuelos:
-/// para cada nombre de livery limpiado que ALGUNA vez aparece junto a un ICAO
-/// resoluble, recuerda ese ICAO (el más frecuente). Así, aunque OTRO vuelo de
-/// la misma aerolínea sólo traiga el nombre (sin ICAO), se agrupa con el mismo
-/// ICAO en vez de crear una aerolínea duplicada. Esto colapsa, sin tabla
-/// gigante, los casos "Kenya Airways" (con KQA) + "Kenya Airways" (sin ICAO).
+/// (v6.1) LEARNS each airline's ICAO from the flights themselves:
+/// for each cleaned livery name that EVER appears next to a resolvable
+/// ICAO, it remembers that ICAO (the most frequent). This way, even if ANOTHER flight of
+/// the same airline only carries the name (no ICAO), it is grouped under the same
+/// ICAO instead of creating a duplicate airline. This collapses, without a
+/// giant table, the "Kenya Airways" (with KQA) + "Kenya Airways" (no ICAO) cases.
 pub fn learn_airline_icaos(entries: &[FlightLogEntry]) -> HashMap<String, String> {
     // nombre_limpio_UPPER -> (icao -> conteo)
     let mut votes: HashMap<String, HashMap<String, i64>> = HashMap::new();
@@ -401,9 +401,9 @@ pub fn learn_airline_icaos(entries: &[FlightLogEntry]) -> HashMap<String, String
         .collect()
 }
 
-/// Resuelve la aerolínea canónica de un vuelo. `learned` es el mapa de
-/// nombre→ICAO aprendido de toda la base (ver `learn_airline_icaos`) para
-/// colapsar duplicados; pasa `&HashMap::new()` si no lo tienes.
+/// Resolves a flight's canonical airline. `learned` is the name→ICAO
+/// map learned from the whole database (see `learn_airline_icaos`) to
+/// collapse duplicates; pass `&HashMap::new()` if you don't have it.
 pub fn canonical_airline(
     airline_icao: Option<&str>,
     callsign: Option<&str>,
@@ -411,14 +411,14 @@ pub fn canonical_airline(
     aircraft_title: Option<&str>,
     learned: &HashMap<String, String>,
 ) -> Option<CanonAirline> {
-    // Nombre libre de respaldo (limpiado) si no reconocemos ICAO.
+    // Fallback free-form name (cleaned) if we don't recognize an ICAO.
     let free_name = aircraft_airline
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .or(aircraft_title.map(str::trim).filter(|s| !s.is_empty()));
 
     let icao = direct_icao(airline_icao, callsign, aircraft_airline, aircraft_title)
-        // Último recurso: el ICAO aprendido para este nombre de livery.
+        // Last resort: the ICAO learned for this livery name.
         .or_else(|| {
             free_name
                 .map(|f| clean_livery_name(f).to_ascii_uppercase())
@@ -427,8 +427,8 @@ pub fn canonical_airline(
 
     match (icao, free_name) {
         (Some(ic), free) => {
-            // Nombre a mostrar: el canónico conocido manda (aerolínea
-            // principal); si no es conocida, el nombre de livery limpiado.
+            // Display name: the known canonical one rules (main
+            // airline); if it is not known, the cleaned livery name.
             let display = KNOWN
                 .get(ic.as_str())
                 .map(|p| p.name.to_string())
@@ -437,8 +437,8 @@ pub fn canonical_airline(
             Some(CanonAirline { key: ic.clone(), icao: Some(ic), name: display })
         }
         (None, Some(free)) => {
-            // Sin ICAO reconocible: agrupamos por el nombre limpiado para no
-            // partir "X (REG1)" y "X (REG2)" en dos.
+            // No recognizable ICAO: we group by the cleaned name so as not to
+            // split "X (REG1)" and "X (REG2)" in two.
             let clean = clean_livery_name(free);
             Some(CanonAirline {
                 key: clean.to_ascii_uppercase(),
@@ -450,9 +450,9 @@ pub fn canonical_airline(
     }
 }
 
-/// Resuelve la aerolínea de un vuelo y le añade el perfil económico
-/// (valor base + low-cost). Reusa `canonical_airline` para que la
-/// agrupación sea idéntica a la del Hangar.
+/// Resolves a flight's airline and adds the economic profile to it
+/// (base value + low-cost). Reuses `canonical_airline` so the
+/// grouping is identical to the Hangar's.
 fn resolve_airline(e: &FlightLogEntry, learned: &HashMap<String, String>) -> Option<Resolved> {
     let canon = canonical_airline(
         e.airline_icao.as_deref(),
@@ -465,12 +465,12 @@ fn resolve_airline(e: &FlightLogEntry, learned: &HashMap<String, String>) -> Opt
     let (valuation, lowcost) = known
         .map(|p| (p.valuation_usd, p.lowcost))
         .unwrap_or_else(|| {
-            // Desconocida → estimación realista (miles de millones).
+            // Unknown → realistic estimate (billions).
             let lc = detect_lowcost(&canon.name);
             (if lc { 2.0 * B } else { 4.0 * B }, lc)
         });
-    // (v8.3) Aquí sólo la aerolínea de carga CONOCIDA; si sus vuelos son todos
-    // de carga lo decide `airline_cargo_flags`, y cada vuelo `is_cargo_flight`.
+    // (v8.3) Here only the KNOWN cargo airline; whether all its flights are
+    // cargo is decided by `airline_cargo_flags`, and each flight by `is_cargo_flight`.
     let cargo = known.map(|p| p.cargo).unwrap_or(false);
     Some(Resolved {
         key: canon.key,
@@ -482,12 +482,12 @@ fn resolve_airline(e: &FlightLogEntry, learned: &HashMap<String, String>) -> Opt
     })
 }
 
-/// (v8.3) Asientos auxiliares (jumpseats): lo máximo que lleva un carguero.
+/// (v8.3) Auxiliary seats (jumpseats): the most a freighter carries.
 const JUMPSEATS: i64 = 3;
 
-/// (v8.3) Modelo/título de un carguero: 777F, 747-8F, 767-300F, MD-11F,
-/// A330-200F, 737-800BCF/SF, P2F, "Freighter", "Cargo"… y los códigos de
-/// cliente de la base de aviones (777-FB5, 747-8HVF, 767-3S2F).
+/// (v8.3) Freighter model/title: 777F, 747-8F, 767-300F, MD-11F,
+/// A330-200F, 737-800BCF/SF, P2F, "Freighter", "Cargo"… and the customer
+/// codes from the aircraft database (777-FB5, 747-8HVF, 767-3S2F).
 static FREIGHTER_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"(?i)(freighter|cargo|\bbcf\b|\bbdsf\b|p2f\b|\d{3}sf\b|\bsf\b|md-?11f\b|777-?f|(?:^|[^0-9])\d{3}(?:-[0-9a-z]{1,5})?f\b)")
         .unwrap()
@@ -497,8 +497,8 @@ pub(crate) fn is_freighter(text: Option<&str>) -> bool {
     text.is_some_and(|t| FREIGHTER_RE.is_match(t))
 }
 
-/// (v8.3) ¿Es un vuelo de carga? Aerolínea de carga, avión carguero, o con
-/// carga y como mucho los jumpseats a bordo (OFP de SimBrief).
+/// (v8.3) Is it a cargo flight? Cargo airline, freighter aircraft, or with
+/// cargo and at most the jumpseats on board (SimBrief OFP).
 fn is_cargo_flight(e: &FlightLogEntry, airline_cargo: bool) -> bool {
     airline_cargo
         || is_freighter(e.aircraft_model.as_deref())
@@ -506,9 +506,9 @@ fn is_cargo_flight(e: &FlightLogEntry, airline_cargo: bool) -> bool {
         || (e.cargo_kg.unwrap_or(0) > 0 && e.passengers.unwrap_or(0) <= JUMPSEATS)
 }
 
-/// (v8.3) Aerolíneas "de carga": las conocidas como tales y las que tienen
-/// TODOS sus vuelos de carga. Una aerolínea de pasaje con algún carguero
-/// (p. ej. Korean Air con un 777F) queda mixta: cada vuelo se valora por sí.
+/// (v8.3) "Cargo" airlines: the ones known as such and the ones with
+/// ALL their flights being cargo. A passenger airline with some freighter
+/// (e.g. Korean Air with a 777F) stays mixed: each flight is valued on its own.
 fn airline_cargo_flags(flights: &[FlightLogEntry], learned: &HashMap<String, String>) -> HashMap<String, bool> {
     let mut count: HashMap<String, (bool, i64, i64)> = HashMap::new();
     for f in flights {
@@ -525,7 +525,7 @@ fn airline_cargo_flags(flights: &[FlightLogEntry], learned: &HashMap<String, Str
         .collect()
 }
 
-// ─────────────────────────── Clasificación de avión ──────────────────────────
+// ─────────────────────────── Aircraft classification ──────────────────────────
 
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Size {
@@ -534,16 +534,16 @@ pub(crate) enum Size {
     Wide,
 }
 
-/// Clasifica el avión por tamaño y asientos típicos (config. 2 clases).
-/// Usado para el reparto de clases, capacidad estimada y costes por porte.
-/// (v8.3) También lo usan los traslados (`ferry`).
+/// Classifies the aircraft by size and typical seats (2-class config).
+/// Used for the class split, estimated capacity and costs by size.
+/// (v8.3) Transfers (`ferry`) also use it.
 pub(crate) fn classify(model: Option<&str>) -> (Size, u32) {
     let m = model.unwrap_or("").to_ascii_uppercase();
     let has = |t: &str| m.contains(t);
-    // ── Widebody ── (fix) reconocer TAMBIÉN los designadores ICAO de tipo
-    // (B789, B77W, A359, A339…), que NO contienen "787"/"777"/"A350"/"A330":
-    // antes caían al default Narrow/150 y arruinaban el P&L (combustible,
-    // tasas, asientos, valor de flota).
+    // ── Widebody ── (fix) ALSO recognize ICAO type designators
+    // (B789, B77W, A359, A339…), which do NOT contain "787"/"777"/"A350"/"A330":
+    // before they fell to the Narrow/150 default and ruined the P&L (fuel,
+    // fees, seats, fleet value).
     if has("747") || has("B74") {
         return (Size::Wide, 410);
     }
@@ -651,9 +651,9 @@ pub(crate) fn classify(model: Option<&str>) -> (Size, u32) {
     (Size::Narrow, 150)
 }
 
-/// Precio de adquisición de UN avión por tamaño (USD, aprox. precio real de
-/// mercado). Cada matrícula/livery distinta que vuela la aerolínea cuenta como
-/// la compra de ese avión y se descuenta de su saldo.
+/// Purchase price of ONE aircraft by size (USD, approx. real market price).
+/// Each distinct registration/livery that the airline flies counts as
+/// the purchase of that aircraft and is deducted from its balance.
 fn purchase_price(size: Size) -> f64 {
     match size {
         Size::Wide => 200_000_000.0,
@@ -662,8 +662,8 @@ fn purchase_price(size: Size) -> f64 {
     }
 }
 
-/// Quema de combustible típica en crucero (kg por NM) por tamaño — sólo se usa
-/// cuando el vuelo no capturó `fuel_used_kg` real.
+/// Typical cruise fuel burn (kg per NM) by size; only used
+/// when the flight did not capture a real `fuel_used_kg`.
 pub(crate) fn burn_per_nm(size: Size) -> f64 {
     match size {
         Size::Wide => 16.0,
@@ -674,11 +674,11 @@ pub(crate) fn burn_per_nm(size: Size) -> f64 {
 
 // ──────────────────────────────── Recibos GSX ────────────────────────────────
 
-// (24/10) Contabilidad sólida: cada LÍNEA de cada recibo va, como mucho, a UN
-// vuelo. Antes un recibo de handling con el desembarque de un vuelo y el
-// embarque del siguiente se cobraba entero a los dos (ventana de ±4 h), y la
-// hora del recibo era la del SIMULADOR (con hora del sim distinta a la real no
-// casaba con ningún vuelo).
+// (24/10) Solid accounting: each LINE of each receipt goes to at most ONE
+// flight. Before, a handling receipt with one flight's deboarding and the
+// next flight's boarding was charged in full to both (±4 h window), and the
+// receipt's time was the SIMULATOR's (with a sim time different from real time it did not
+// match any flight).
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum GsxKind {
@@ -699,14 +699,14 @@ impl GsxKind {
     }
 }
 
-/// Lado del servicio: el vuelo que SALE del aeropuerto o el que LLEGA.
+/// Side of the service: the flight that DEPARTS from the airport or the one that ARRIVES.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Side {
     Dep,
     Arr,
 }
 
-/// Una línea de un recibo de GSX, en USD con su parte de impuestos.
+/// A line of a GSX receipt, in USD with its share of taxes.
 #[derive(Clone, Debug)]
 struct GsxLine {
     receipt_id: String,
@@ -714,12 +714,12 @@ struct GsxLine {
     kind: GsxKind,
     service: String,
     side: Side,
-    airport: String, // ICAO en mayúsculas
-    reg: String,     // matrícula normalizada (alfanumérica, mayúsculas)
+    airport: String, // ICAO in uppercase
+    reg: String,     // normalized registration (alphanumeric, uppercase)
     at: DateTime<Utc>,
     usd: f64,
-    /// Carga de combustible: NO es gasto del vuelo (se paga lo quemado), da el
-    /// precio por kg del aeropuerto.
+    /// Fuel load: NOT a flight expense (you pay for what is burned), it gives
+    /// the airport's price per kg.
     uplift_kg: Option<f64>,
 }
 
@@ -729,15 +729,15 @@ impl GsxLine {
     }
 }
 
-/// Lo que GSX facturó a un vuelo (None = sin línea de ese tipo → estimado).
+/// What GSX billed to a flight (None = no line of that type → estimated).
 #[derive(Default, Debug)]
 struct GsxCosts {
-    /// USD/kg del combustible cargado con GSX (este vuelo o su aeropuerto).
+    /// USD/kg of the fuel loaded with GSX (this flight or its airport).
     fuel_price_kg: Option<f64>,
     catering: Option<f64>,
     handling_dep: Option<f64>,
     handling_arr: Option<f64>,
-    /// Líneas de GSX cobradas a este vuelo.
+    /// GSX lines charged to this flight.
     lines: usize,
 }
 
@@ -747,11 +747,11 @@ impl GsxCosts {
     }
 }
 
-/// Carpeta de recibos de GSX, resuelta vía `%APPDATA%` del usuario actual
-/// (NO hardcodeada — funciona igual para otra cuenta/equipo). Sólo Windows.
+/// GSX receipts folder, resolved via the current user's `%APPDATA%`
+/// (NOT hardcoded; works the same for another account/machine). Windows only.
 fn receipts_dir() -> Option<PathBuf> {
-    // Las pruebas no leen los recibos reales de la máquina (salvo la de la
-    // copia real, `ECON_DB`).
+    // Tests do not read the machine's real receipts (except the one with the
+    // real copy, `ECON_DB`).
     if cfg!(test) && std::env::var_os("ECON_DB").is_none() {
         return None;
     }
@@ -769,21 +769,21 @@ fn receipts_dir() -> Option<PathBuf> {
 
 static FILE_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^(\d{8}T\d{6}Z)_([A-Za-z0-9]+)_(.+)$").unwrap());
-/// (v8.3) Equivalencia en USD que GSX añade al total en moneda local
+/// (v8.3) USD equivalent that GSX adds to the total in local currency
 /// ("C$22.05 ~$ 15.54").
 static USD_APPROX_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"~\s*\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)").unwrap());
-/// Total ya en USD ("$1,234.56" / "US$ 1,234.56"), sólo al principio: "C$22"
-/// es de otra moneda.
+/// Total already in USD ("$1,234.56" / "US$ 1,234.56"), only at the start: "C$22"
+/// is another currency.
 static USD_PLAIN_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"^\s*(?:US)?\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)").unwrap());
-/// Línea "Total …" del recibo HTML (no "Subtotal": `\b`).
+/// "Total …" line of the HTML receipt (not "Subtotal": `\b`).
 static HTML_TOTAL_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?i)\btotal\b\s*([^\n<]{0,80})").unwrap());
 static TAG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)<style.*?</style>|<[^>]+>").unwrap());
 
-/// Aeropuerto que GSX pone cuando no lo conoce: el recibo se casa por
-/// matrícula + hora.
+/// Airport GSX puts when it doesn't know it: the receipt is matched by
+/// registration + time.
 const UNKNOWN_AIRPORT: &str = "UNKWN";
 
 /// The registration key every module compares with: letters and digits in
@@ -797,9 +797,9 @@ pub fn normalize_reg(reg: &str) -> String {
         .to_ascii_uppercase()
 }
 
-/// (v8.3) Importe en USD del total de un recibo de GSX. GSX factura en la
-/// moneda del aeropuerto y añade la equivalencia en dólares ("C$22.05 ~$
-/// 15.54", "CN¥1,234 ~$ 170.10"); en EE. UU. el total ya es "$1,234.56".
+/// (v8.3) USD amount of a GSX receipt's total. GSX bills in the
+/// airport's currency and adds the dollar equivalent ("C$22.05 ~$
+/// 15.54", "CN¥1,234 ~$ 170.10"); in the US the total is already "$1,234.56".
 fn usd_from_total(total: &str) -> Option<f64> {
     let caps = USD_APPROX_RE
         .captures(total)
@@ -807,7 +807,7 @@ fn usd_from_total(total: &str) -> Option<f64> {
     caps.get(1)?.as_str().replace(',', "").parse::<f64>().ok()
 }
 
-/// Total del recibo `.json` (formato actual de GSX, campo `total`).
+/// Total of the `.json` receipt (GSX's current format, `total` field).
 #[cfg(test)]
 fn parse_total_json(json: &str) -> Option<f64> {
     let v: serde_json::Value = serde_json::from_str(json).ok()?;
@@ -816,7 +816,7 @@ fn parse_total_json(json: &str) -> Option<f64> {
 
 static KG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"([0-9][0-9,]*(?:\.[0-9]+)?)\s*kg").unwrap());
 
-/// Una línea ya leída de un recibo (sin aeropuerto/matrícula/hora).
+/// An already-read line of a receipt (without airport/registration/time).
 #[derive(Debug, Clone, PartialEq)]
 struct ReceiptLine {
     service: String,
@@ -829,15 +829,15 @@ fn has_any(s: &str, words: &[&str]) -> bool {
     words.iter().any(|w| s.contains(w))
 }
 
-/// (24/10) Líneas de un recibo `.json` de GSX, en USD y con su parte de los
-/// impuestos (total ÷ subtotal). Lado de cada línea:
-/// - desembarque / descarga → el vuelo que LLEGA;
-/// - embarque, pushback, carga, catering, desabastecimiento → el que SALE;
-/// - jetway/escaleras/GPU (no dicen de qué lado son) → el lado del resto del
-///   recibo (salida si tiene embarque/pushback).
+/// (24/10) Lines of a GSX `.json` receipt, in USD and with their share of
+/// the taxes (total ÷ subtotal). Side of each line:
+/// - deboarding / unloading → the flight that ARRIVES;
+/// - boarding, pushback, loading, catering, de-provisioning → the one that DEPARTS;
+/// - jetway/stairs/GPU (they don't say which side they are) → the side of the rest of the
+///   receipt (departure if it has boarding/pushback).
 ///
-/// Las cargas de combustible salen con `uplift_kg` (precio, no gasto). Las
-/// líneas de 0 USD no cuentan. Si no hay líneas legibles, una sola con el total.
+/// Fuel loads come with `uplift_kg` (price, not expense). Lines
+/// of 0 USD don't count. If there are no readable lines, a single one with the total.
 fn parse_receipt_lines(json: &str, kind: GsxKind) -> Vec<ReceiptLine> {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else {
         return Vec::new();
@@ -878,13 +878,13 @@ fn parse_receipt_lines(json: &str, kind: GsxKind) -> Vec<ReceiptLine> {
                 .and_then(|x| x.as_str())
                 .and_then(|q| KG_RE.captures(q))
                 .and_then(|c| c[1].replace(',', "").parse::<f64>().ok());
-            // Sin kilos no hay precio que sacar: la línea no aporta nada.
+            // Without kilos there is no price to extract: the line contributes nothing.
             if let Some(kg) = kg.filter(|k| *k > 0.0) {
                 raw.push((desc, Some(Side::Dep), usd, Some(kg)));
             }
             continue;
         }
-        // "deboarding" contiene "boarding": se mira primero la llegada.
+        // "deboarding" contains "boarding": arrival is checked first.
         let side = if has_any(&low, ARR) {
             Some(Side::Arr)
         } else if kind == GsxKind::Catering || has_any(&low, DEP) {
@@ -899,7 +899,7 @@ fn parse_receipt_lines(json: &str, kind: GsxKind) -> Vec<ReceiptLine> {
             raw.push(("Total".into(), None, t, None));
         }
     }
-    // Lo ambiguo va del lado del resto del recibo; salida si tiene salida.
+    // The ambiguous goes on the side of the rest of the receipt; departure if it has departure.
     let has_dep = raw.iter().any(|r| r.1 == Some(Side::Dep) && r.3.is_none());
     let has_arr = raw.iter().any(|r| r.1 == Some(Side::Arr));
     let fallback = if has_dep || !has_arr { Side::Dep } else { Side::Arr };
@@ -908,9 +908,9 @@ fn parse_receipt_lines(json: &str, kind: GsxKind) -> Vec<ReceiptLine> {
         .collect()
 }
 
-/// Total del recibo `.html` (recibos viejos sin `.json`). Antes se buscaba
-/// "total $" sin más: tomaba el SUBTOTAL (sin tasas) y no entendía los
-/// totales en moneda local.
+/// Total of the `.html` receipt (old receipts without `.json`). Before it searched for
+/// "total $" with nothing else: it took the SUBTOTAL (without fees) and did not understand
+/// totals in local currency.
 fn parse_total_html(html: &str) -> Option<f64> {
     let text = TAG_RE.replace_all(html, "\n").replace("&nbsp;", " ");
     HTML_TOTAL_RE
@@ -919,12 +919,12 @@ fn parse_total_html(html: &str) -> Option<f64> {
         .last()
 }
 
-/// Lee todos los recibos de GSX (Fuel/Catering/Handling/PassengerBus) como
-/// líneas. Cada recibo viene como `.json` + `.html` con el mismo nombre: manda
-/// el `.json` (líneas); el `.html` sólo si no hay `.json` (una línea con el
-/// total). Hora = la REAL en que GSX escribió el archivo; la del nombre es la
-/// del simulador y sólo se usa si no se puede leer la del archivo.
-/// Tolerante: si la carpeta no existe o un archivo no parsea, se omite.
+/// Reads all the GSX receipts (Fuel/Catering/Handling/PassengerBus) as
+/// lines. Each receipt comes as `.json` + `.html` with the same name: the
+/// `.json` (lines) rules; the `.html` only if there is no `.json` (one line with the
+/// total). Time = the REAL one at which GSX wrote the file; the one in the name is the
+/// simulator's and is only used if the file's cannot be read.
+/// Tolerant: if the folder does not exist or a file does not parse, it is skipped.
 fn scan_receipts() -> Vec<GsxLine> {
     let Some(base) = receipts_dir() else {
         return Vec::new();
@@ -1017,9 +1017,9 @@ fn parse_dt(s: &str) -> Option<DateTime<Utc>> {
         .map(|d| d.with_timezone(&Utc))
 }
 
-/// (24/10) Las líneas de GSX son registros contables: además de las de los
-/// recibos de esta PC, cuentan las ya guardadas (de la nube o de recibos que
-/// ya no están en disco). Un recibo presente en disco manda sobre lo guardado.
+/// (24/10) GSX lines are accounting records: besides those from this PC's
+/// receipts, the already saved ones count (from the cloud or from receipts that
+/// are no longer on disk). A receipt present on disk takes precedence over what is saved.
 async fn all_gsx_lines(pool: &SqlitePool) -> Vec<GsxLine> {
     let mut lines = scan_receipts();
     let on_disk: std::collections::HashSet<String> = lines.iter().map(|l| l.receipt_id.clone()).collect();
@@ -1057,18 +1057,18 @@ async fn all_gsx_lines(pool: &SqlitePool) -> Vec<GsxLine> {
     lines
 }
 
-/// Antes de la salida (embarque, catering, combustible…) el servicio puede ir
-/// hasta 8 h antes del bloque; el pushback llega poco después del OUT.
+/// Before departure (boarding, catering, fuel…) the service can occur
+/// up to 8 h before the block; the pushback comes shortly after OUT.
 const DEP_BEFORE: i64 = 8 * 60;
 const DEP_AFTER: i64 = 60;
-/// El desembarque llega tras el IN (hasta 8 h si el recibo se cierra tarde).
+/// Deboarding comes after IN (up to 8 h if the receipt is closed late).
 const ARR_AFTER: i64 = 8 * 60;
 const ARR_BEFORE: i64 = 60;
 
-/// (24/10) Vuelo de cada línea (índice paralelo a `lines`; `None` = ninguno).
-/// Una línea va como mucho a UN vuelo: el de esa matrícula que SALE de ese
-/// aeropuerto más cerca después de la línea (salida) o el que LLEGA más cerca
-/// antes (llegada). Aeropuerto "UNKWN": sólo matrícula + hora.
+/// (24/10) Flight of each line (index parallel to `lines`; `None` = none).
+/// A line goes to at most ONE flight: the one with that registration that DEPARTS from that
+/// airport closest after the line (departure) or the one that ARRIVES closest
+/// before (arrival). Airport "UNKWN": registration + time only.
 fn assign_lines(lines: &[GsxLine], flights: &[FlightLogEntry]) -> Vec<Option<i64>> {
     struct F {
         id: i64,
@@ -1117,9 +1117,9 @@ fn assign_lines(lines: &[GsxLine], flights: &[FlightLogEntry]) -> Vec<Option<i64
         .collect()
 }
 
-/// (8.4.x) Escalas (vuelos del FlightBook) y servicios que GSX cobra a cada
-/// vuelo, para `service_refunds`. Sólo las líneas que GSX cobra de verdad
-/// (con vuelo tras quitar las repetidas).
+/// (8.4.x) Turnarounds (FlightBook flights) and services that GSX charges each
+/// flight, for `service_refunds`. Only the lines GSX really charges
+/// (with a flight, after removing the repeated ones).
 fn refund_inputs(
     lines: &[GsxLine],
     assigned: &[Option<i64>],
@@ -1154,8 +1154,8 @@ fn refund_inputs(
     (spans, covers)
 }
 
-/// Servicio "igual" a efectos de repetición: todo el catering es uno; el
-/// resto por su nombre sin lo que va entre paréntesis ("Pushback service (82
+/// Service "equal" for repetition purposes: all catering is one; the
+/// rest by their name without what is in parentheses ("Pushback service (82
 /// t MTOW)" = "Pushback service (77 t MTOW)").
 fn service_key(l: &GsxLine) -> String {
     if l.kind == GsxKind::Catering {
@@ -1174,10 +1174,10 @@ fn service_key(l: &GsxLine) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// (24/10) Servicios repetidos para un mismo vuelo (reinicios del sim,
-/// vuelo recargado): de salida cuenta sólo el ÚLTIMO antes de despegar; de
-/// llegada, el PRIMERO tras aterrizar. Los demás eran de intentos abortados:
-/// quedan sin vuelo y no se cobran (decisión del usuario).
+/// (24/10) Repeated services for the same flight (sim restarts,
+/// reloaded flight): for departure only the LAST one before takeoff counts; for
+/// arrival, the FIRST one after landing. The others were from aborted attempts:
+/// they are left without a flight and are not charged (user's decision).
 fn drop_repeats(lines: &[GsxLine], assigned: &mut [Option<i64>]) {
     let mut keep: HashMap<(i64, bool, String), (DateTime<Utc>, usize)> = HashMap::new();
     for (i, (l, fid)) in lines.iter().zip(assigned.iter()).enumerate() {
@@ -1198,8 +1198,8 @@ fn drop_repeats(lines: &[GsxLine], assigned: &mut [Option<i64>]) {
     let winners: std::collections::HashSet<usize> = keep.values().map(|(_, i)| *i).collect();
     for (i, (l, fid)) in lines.iter().zip(assigned.iter_mut()).enumerate() {
         if fid.is_some() && l.is_cost() && !winners.contains(&i) {
-            // Mismo recibo que el ganador (p. ej. dos líneas iguales en uno)
-            // no es un reintento: se queda.
+            // Same receipt as the winner (e.g. two equal lines in one)
+            // is not a retry: it stays.
             let same_receipt = keep.values().any(|(_, w)| lines[*w].receipt_id == l.receipt_id && service_key(&lines[*w]) == service_key(l));
             if !same_receipt {
                 *fid = None;
@@ -1208,15 +1208,15 @@ fn drop_repeats(lines: &[GsxLine], assigned: &mut [Option<i64>]) {
     }
 }
 
-/// Precio por kg de las cargas de GSX (ponderado por kilos).
+/// Price per kg of GSX loads (weighted by kilos).
 fn price_per_kg<'a>(uplifts: impl Iterator<Item = &'a GsxLine>) -> Option<f64> {
     let (usd, kg) = uplifts.fold((0.0, 0.0), |(u, k), l| (u + l.usd, k + l.uplift_kg.unwrap_or(0.0)));
     (kg > 0.0).then(|| usd / kg)
 }
 
-/// Lo que GSX facturó a cada vuelo, a partir de las líneas asignadas. El
-/// precio del combustible: el de las cargas de ESE vuelo; si no hubo, el de
-/// la última carga en su aeropuerto de salida (hasta 120 días antes).
+/// What GSX billed to each flight, from the assigned lines. The
+/// fuel price: that of THAT flight's loads; if there were none, that of
+/// the last load at its departure airport (up to 120 days earlier).
 fn gsx_costs_by_flight(
     lines: &[GsxLine],
     assigned: &[Option<i64>],
@@ -1261,15 +1261,15 @@ fn gsx_costs_by_flight(
     out
 }
 
-// ─────────────────────── Política de gestión (ecosistema) ────────────────────
+// ─────────────────────── Management policy (ecosystem) ────────────────────
 
-/// Decisiones del jugador para gestionar la aerolínea. Alimentan el P&L:
-/// el nivel de mantenimiento mueve el coste y la satisfacción; cada servicio
-/// a bordo añade ingreso ancillary (y algo de satisfacción).
+/// Player decisions to manage the airline. They feed the P&L:
+/// the maintenance level moves cost and satisfaction; each onboard service
+/// adds ancillary revenue (and some satisfaction).
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AirlinePolicy {
-    /// 0 = básico, 1 = estándar, 2 = premium.
+    /// 0 = basic, 1 = standard, 2 = premium.
     pub maintenance_level: i64,
     pub snacks: bool,
     pub meals: bool,
@@ -1294,7 +1294,7 @@ impl Default for AirlinePolicy {
 }
 
 impl AirlinePolicy {
-    /// Multiplicador del coste de mantenimiento según el nivel elegido.
+    /// Maintenance cost multiplier according to the chosen level.
     fn maintenance_mult(&self) -> f64 {
         match self.maintenance_level {
             0 => 0.75,
@@ -1302,7 +1302,7 @@ impl AirlinePolicy {
             _ => 1.0,
         }
     }
-    /// Ajuste de satisfacción (puntos) por las decisiones de gestión.
+    /// Satisfaction adjustment (points) from the management decisions.
     fn satisfaction_delta(&self) -> f64 {
         let mut d = match self.maintenance_level {
             0 => -6.0,
@@ -1328,17 +1328,17 @@ impl AirlinePolicy {
     }
 }
 
-/// (v6.1) Servicios a bordo AUTOMÁTICOS por tipo de aerolínea. Ya no se gestionan
-/// a mano: cada aerolínea ofrece lo que tiene sentido para su modelo de negocio,
-/// y la economía (ingresos ancillary, satisfacción, nickel-and-diming) lo refleja.
-/// Las 3 categorías difieren de verdad:
-///   · Carga      → sin servicios de pasaje (vuela flete).
-///   · Low-cost   → TODO à la carte de pago: snacks, asiento, prioridad, equipaje,
-///     wifi. Ancillary fuerte pero penaliza la percepción ("nickel-and-diming").
-///   · Legacy     → confort incluido: snacks, comida (largo radio), wifi, selección
-///     de asiento. Sin cobrar prioridad/equipaje (van en la tarifa).
-/// El `maintenance_level` NO se toca aquí — ese lo sigue eligiendo el usuario en
-/// el panel de mantenimiento (premium/estándar/básico).
+/// (v6.1) AUTOMATIC onboard services by airline type. They are no longer managed
+/// by hand: each airline offers what makes sense for its business model,
+/// and the economy (ancillary revenue, satisfaction, nickel-and-diming) reflects it.
+/// The 3 categories really differ:
+///   · Cargo      → no passenger services (flies freight).
+///   · Low-cost   → EVERYTHING à la carte and paid: snacks, seat, priority, baggage,
+///     wifi. Strong ancillary but it hurts perception ("nickel-and-diming").
+///   · Legacy     → comfort included: snacks, meal (long haul), wifi, seat
+///     selection. No charge for priority/baggage (they are in the fare).
+/// The `maintenance_level` is NOT touched here; the user still chooses that in the
+/// maintenance panel (premium/standard/basic).
 fn auto_services(lowcost: bool, cargo: bool) -> AirlinePolicy {
     if cargo {
         return AirlinePolicy {
@@ -1374,7 +1374,7 @@ fn auto_services(lowcost: bool, cargo: bool) -> AirlinePolicy {
     }
 }
 
-// ─────────────────────────────── P&L por vuelo ───────────────────────────────
+// ─────────────────────────────── P&L per flight ───────────────────────────────
 
 struct Pnl {
     pax: i64,
@@ -1388,15 +1388,15 @@ struct Pnl {
     cost_fees: f64,
     net: f64,
     gsx_matched: bool,
-    /// (v8.3) Carga transportada (kg) en vuelos de carga; 0 en los de pasaje.
+    /// (v8.3) Cargo carried (kg) on cargo flights; 0 on passenger ones.
     cargo_kg: f64,
-    /// (24/10) Combustible quemado (kg) y precio por kg con que se pagó.
+    /// (24/10) Fuel burned (kg) and price per kg at which it was paid.
     fuel_kg: f64,
     fuel_price_kg: f64,
 }
 
-/// Carga útil típica de un carguero por tamaño (kg) — cuando el vuelo no
-/// registró `cargo_kg`.
+/// Typical freighter payload by size (kg), when the flight did not
+/// record `cargo_kg`.
 fn freighter_payload(size: Size) -> f64 {
     match size {
         Size::Wide => 100_000.0,
@@ -1405,16 +1405,16 @@ fn freighter_payload(size: Size) -> f64 {
     }
 }
 
-/// Economía de los servicios a bordo para UN vuelo. Devuelve (ingreso, coste).
-/// Modelo REAL: cada servicio tiene una tasa de ADOPCIÓN (depende del público
-/// LCC/legacy y de la distancia), un precio, un coste unitario y a veces un
-/// coste FIJO por vuelo. Por eso activar un servicio NO siempre da beneficio:
-/// el wifi o el menú de pago pierden dinero en vuelos cortos o con pocos pax.
+/// Economics of onboard services for ONE flight. Returns (revenue, cost).
+/// REAL model: each service has an ADOPTION rate (depends on the
+/// LCC/legacy audience and on distance), a price, a unit cost and sometimes a
+/// FIXED cost per flight. That is why enabling a service does NOT always yield a profit:
+/// wifi or the paid menu lose money on short flights or with few pax.
 fn service_economics(p: &AirlinePolicy, lowcost: bool, d: f64, pax: f64) -> (f64, f64) {
     let long = d > 1500.0;
     let mut rev = 0.0;
     let mut cost = 0.0;
-    // (activo, adopción, precio, coste_unitario, coste_fijo_por_vuelo)
+    // (active, adoption, price, unit_cost, fixed_cost_per_flight)
     let items: [(bool, f64, f64, f64, f64); 6] = [
         (p.snacks, if lowcost { 0.40 } else { 0.25 }, if lowcost { 4.0 } else { 5.0 }, 1.5, 0.0),
         (p.meals, if long { if lowcost { 0.15 } else { 0.30 } } else { 0.10 }, 12.0, 7.0, 200.0),
@@ -1434,7 +1434,7 @@ fn service_economics(p: &AirlinePolicy, lowcost: bool, d: f64, pax: f64) -> (f64
     (rev, cost)
 }
 
-/// Distancia del vuelo (NM): la real si está, o estimada por tiempo × crucero.
+/// Flight distance (NM): the real one if present, or estimated as time × cruise.
 fn distance_nm(e: &FlightLogEntry, size: Size) -> f64 {
     if let Some(d) = e.distance_nm {
         if d > 1.0 {
@@ -1455,16 +1455,16 @@ fn distance_nm(e: &FlightLogEntry, size: Size) -> f64 {
     300.0
 }
 
-/// (24/10) Semilla de los estimados de un vuelo: su hora de salida, igual en
-/// todas las PCs (antes era el `id`, que es local: el mismo vuelo bajado de la
-/// nube a otra PC daba otros pasajeros y otro dinero).
+/// (24/10) Seed for a flight's estimates: its departure time, the same on
+/// all PCs (before it was the `id`, which is local: the same flight downloaded from the
+/// cloud to another PC gave different passengers and different money).
 fn flight_seed(e: &FlightLogEntry) -> i64 {
     e.started_at.bytes().fold(0i64, |h, b| h.wrapping_mul(31).wrapping_add(b as i64))
 }
 
-/// Pasajeros: el real si se registró, o estimado por capacidad × load factor.
-/// El load factor se siembra con el vuelo (`flight_seed`) para variar de forma
-/// determinista (mismo vuelo → mismo estimado) sin ser idéntico en todos.
+/// Passengers: the real ones if recorded, or estimated as capacity × load factor.
+/// The load factor is seeded with the flight (`flight_seed`) to vary deterministically
+/// (same flight → same estimate) without being identical on all of them.
 fn estimate_pax(e: &FlightLogEntry, seats: u32, lowcost: bool) -> i64 {
     if let Some(p) = e.passengers {
         if p > 0 {
@@ -1477,11 +1477,11 @@ fn estimate_pax(e: &FlightLogEntry, seats: u32, lowcost: bool) -> i64 {
     ((seats as f64) * lf).round() as i64
 }
 
-/// (24/10) Combustible del vuelo: lo QUEMADO (real o estimado por distancia)
-/// × el precio por kg de GSX en su aeropuerto de salida (o la referencia).
-/// Las cargas de GSX no son gasto del vuelo: antes, si había recibo, el vuelo
-/// pagaba sólo lo cargado (a veces 15 USD con 3 t quemadas).
-/// Devuelve (USD, kg, USD/kg).
+/// (24/10) Flight fuel: what was BURNED (real or estimated by distance)
+/// × GSX's price per kg at its departure airport (or the reference).
+/// GSX loads are not a flight expense: before, if there was a receipt, the flight
+/// paid only what was loaded (sometimes 15 USD with 3 t burned).
+/// Returns (USD, kg, USD/kg).
 fn fuel_cost(e: &FlightLogEntry, gsx: &GsxCosts, size: Size, d: f64) -> (f64, f64, f64) {
     let fuel_kg = e
         .fuel_used_kg
@@ -1492,16 +1492,16 @@ fn fuel_cost(e: &FlightLogEntry, gsx: &GsxCosts, size: Size, d: f64) -> (f64, f6
     (fuel_kg * price, fuel_kg, price)
 }
 
-/// (24/10) Handling: lo que GSX facturó en cada lado (salida/llegada) o la
-/// mitad del estimado en el lado que no tuvo recibo.
+/// (24/10) Handling: what GSX billed on each side (departure/arrival) or half
+/// of the estimate on the side that had no receipt.
 fn handling_cost(gsx: &GsxCosts, estimate: f64) -> f64 {
     gsx.handling_dep.unwrap_or(estimate / 2.0) + gsx.handling_arr.unwrap_or(estimate / 2.0)
 }
 
-/// Precio del Jet A-1 cuando no hay recibo GSX (~0.80 USD/kg).
+/// Jet A-1 price when there is no GSX receipt (~0.80 USD/kg).
 pub(crate) const FUEL_USD_PER_KG: f64 = 0.80;
 
-/// Horas de bloque (reales o estimadas por distancia).
+/// Block hours (real or estimated by distance).
 fn block_hours(e: &FlightLogEntry, d: f64) -> f64 {
     e.flight_time_s
         .map(|s| s as f64 / 3600.0)
@@ -1525,8 +1525,8 @@ pub(crate) fn landing_fee(size: Size) -> f64 {
     }
 }
 
-/// P&L de un vuelo de CARGA: ingreso por flete (USD/kg × distancia), sin
-/// pasajeros ni servicios a bordo. Handling más caro (carga/descarga).
+/// P&L of a CARGO flight: freight revenue (USD/kg × distance), no
+/// passengers or onboard services. More expensive handling (loading/unloading).
 fn compute_cargo_pnl(
     e: &FlightLogEntry,
     gsx: &GsxCosts,
@@ -1542,12 +1542,12 @@ fn compute_cargo_pnl(
             let lf = (0.78 + ((flight_seed(e).rem_euclid(11)) as f64 - 5.0) / 100.0).clamp(0.55, 0.95);
             freighter_payload(size) * lf
         });
-    // Tarifa de flete por kg para todo el trayecto (sube con la distancia).
+    // Freight rate per kg for the whole trip (rises with distance).
     let revenue_tickets = payload * (0.80 + 0.0006 * d);
     let revenue_ancillary = payload * 0.05; // express/prioridad/seguro
 
     let (cost_fuel, fuel_kg, fuel_price_kg) = fuel_cost(e, gsx, size, d);
-    // No hay catering en carga (salvo que GSX lo haya facturado).
+    // There is no catering on cargo (unless GSX billed it).
     let cost_catering = gsx.catering.unwrap_or(0.0);
     let handling_est = match size {
         Size::Wide => 2500.0,
@@ -1561,8 +1561,8 @@ fn compute_cargo_pnl(
     let revenue = revenue_tickets + revenue_ancillary;
     let costs = cost_fuel + cost_catering + cost_handling + cost_maintenance + cost_fees;
     Pnl {
-        // (v8.3) A bordo de un carguero sólo van los jumpseats (máx. 3) que
-        // traiga el OFP; no pagan billete.
+        // (v8.3) Aboard a freighter only the jumpseats (max. 3) that the OFP
+        // brings go; they pay no ticket.
         pax: e.passengers.unwrap_or(0).clamp(0, JUMPSEATS),
         seats: 0,
         revenue_tickets,
@@ -1580,7 +1580,7 @@ fn compute_cargo_pnl(
     }
 }
 
-/// Calcula el P&L de un vuelo. `cargo` = vuelo de carga (`is_cargo_flight`).
+/// Computes a flight's P&L. `cargo` = cargo flight (`is_cargo_flight`).
 fn compute_pnl(e: &FlightLogEntry, res: &Resolved, gsx: &GsxCosts, policy: &AirlinePolicy, cargo: bool) -> Pnl {
     let (size, seats) = classify(e.aircraft_model.as_deref().or(e.aircraft_atc_type.as_deref()));
     let d = distance_nm(e, size);
@@ -1610,7 +1610,7 @@ fn compute_pnl(e: &FlightLogEntry, res: &Resolved, gsx: &GsxCosts, policy: &Airl
         (tickets, ancillary)
     };
 
-    // (v6.1) Servicios a bordo: ingreso por adopción − coste (puede dar pérdida).
+    // (v6.1) Onboard services: adoption revenue − cost (can be a loss).
     let (svc_rev, svc_cost) = service_economics(policy, res.lowcost, d, paxf);
     let revenue_ancillary = base_ancillary + svc_rev;
 
@@ -1668,57 +1668,57 @@ struct LedgerAcc {
     cost_maintenance: f64,
     cost_fees: f64,
     gsx_flights: i64,
-    /// Acumuladores para la media de FPM al aterrizar (sólo vuelos con dato).
+    /// Accumulators for the average landing FPM (only flights with data).
     fpm_sum: f64,
     fpm_count: i64,
-    /// Asientos ofertados acumulados (para el factor de ocupación).
+    /// Accumulated offered seats (for the load factor).
     seat_sum: i64,
-    /// Aterrizajes duros (FPM < -600) y rebotes — penalizan la satisfacción.
+    /// Hard landings (FPM < -600) and bounces: they hurt satisfaction.
     hard: i64,
     bounced: i64,
-    /// Aviones distintos (matrículas/liveries) → flota comprada.
+    /// Distinct aircraft (registrations/liveries) → purchased fleet.
     fleet_regs: HashSet<String>,
-    /// Suma del precio de compra de cada avión distinto (inversión en flota).
+    /// Sum of the purchase price of each distinct aircraft (fleet investment).
     fleet_value: f64,
-    /// (v8.3) Traslados (vuelos de posicionamiento) y su costo.
+    /// (v8.3) Transfers (positioning flights) and their cost.
     cost_ferry: f64,
     ferries: i64,
-    /// (v8.3 · 6.2c) Operación autónoma: días, vuelos reales, ingresos y
-    /// costos (incluidos ya en los totales), costos fijos y flota.
+    /// (v8.3 · 6.2c) Autonomous operation: days, real flights, revenue and
+    /// costs (already included in the totals), fixed costs and fleet.
     auto_days: i64,
     auto_flights: i64,
     auto_revenue: f64,
     auto_costs: f64,
     cost_fixed: f64,
     auto_fleet: i64,
-    /// (v8.3) Carga de tus vuelos (kg) y pasajeros/carga estimados de la
-    /// operación autónoma.
+    /// (v8.3) Cargo from your flights (kg) and estimated passengers/cargo of the
+    /// autonomous operation.
     cargo_kg: f64,
     auto_pax: i64,
     auto_cargo_kg: f64,
 }
 
-/// Satisfacción del pasajero (0-100) derivada de la media de FPM al tocar
-/// pista. Aterrizaje suave (≈ -150 FPM) → ~100; cuanto más duro (más negativo),
-/// más baja. Es el factor PRINCIPAL pero no el único (ver `holistic_satisfaction`).
+/// Passenger satisfaction (0-100) derived from the average FPM at touchdown.
+/// Smooth landing (≈ -150 FPM) → ~100; the harder it is (more negative), the
+/// lower it gets. It is the MAIN factor but not the only one (see `holistic_satisfaction`).
 fn satisfaction_from_fpm(avg_fpm: f64) -> f64 {
     let harsh = (avg_fpm.abs() - 150.0).max(0.0);
     (100.0 - harsh * 0.09).clamp(25.0, 100.0)
 }
 
-/// Satisfacción HOLÍSTICA (0-100): no es solo el aterrizaje. Combina la
-/// suavidad media de aterrizaje (factor principal), la fiabilidad (aterrizajes
-/// duros/rebotes), la gestión (mantenimiento + servicios), la ocupación
-/// (aviones reventados de gente incomodan) y el "nickel-and-diming" (demasiados
-/// servicios de pago en una LCC molestan). Para carga, mide fiabilidad operativa.
+/// HOLISTIC satisfaction (0-100): it is not only the landing. It combines the
+/// average landing smoothness (main factor), reliability (hard
+/// landings/bounces), management (maintenance + services), occupancy
+/// (jam-packed aircraft are uncomfortable) and "nickel-and-diming" (too many
+/// paid services on an LCC are annoying). For cargo, it measures operational reliability.
 fn holistic_satisfaction(acc: &LedgerAcc, policy: &AirlinePolicy) -> f64 {
     let base = if acc.fpm_count > 0 {
         satisfaction_from_fpm(acc.fpm_sum / acc.fpm_count as f64)
     } else {
-        72.0 // neutro si aún no hay aterrizajes medidos
+        72.0 // neutral if there are no measured landings yet
     };
     if acc.cargo {
-        // Carga: solo cuenta la fiabilidad (mantenimiento + aterrizajes suaves).
+        // Cargo: only reliability counts (maintenance + smooth landings).
         let maint = match policy.maintenance_level {
             0 => -6.0,
             2 => 6.0,
@@ -1734,14 +1734,14 @@ fn holistic_satisfaction(acc: &LedgerAcc, policy: &AirlinePolicy) -> f64 {
         let bounce_ratio = acc.bounced as f64 / acc.flights as f64;
         s -= hard_ratio * 20.0 + bounce_ratio * 15.0;
     }
-    // Ocupación: aviones siempre reventados (>92%) restan algo de confort.
+    // Occupancy: always-packed aircraft (>92%) subtract some comfort.
     if acc.seat_sum > 0 {
         let lf = acc.passengers as f64 / acc.seat_sum as f64;
         if lf > 0.92 {
             s -= 3.0;
         }
     }
-    // "Nickel-and-diming": muchas tarifas de pago en una LCC fastidian.
+    // "Nickel-and-diming": many paid fees on an LCC are annoying.
     if acc.lowcost {
         let paid = [policy.snacks, policy.meals, policy.wifi, policy.seat_upgrades,
                     policy.priority_boarding, policy.extra_baggage]
@@ -1753,10 +1753,10 @@ fn holistic_satisfaction(acc: &LedgerAcc, policy: &AirlinePolicy) -> f64 {
     s.clamp(15.0, 100.0)
 }
 
-// ─────────────────── Operación autónoma (v8.3 · Etapa 6.2c) ───────────────────
+// ─────────────────── Autonomous operation (v8.3 · Stage 6.2c) ───────────────────
 
-/// Costo fijo diario por avión de la flota (tripulaciones, seguro,
-/// estacionamiento y estructura). Decisión del usuario: nivel "realista".
+/// Daily fixed cost per aircraft in the fleet (crews, insurance,
+/// parking and overhead). User's decision: "realistic" level.
 fn fixed_daily(size: Size) -> f64 {
     match size {
         Size::Wide => 22_000.0,
@@ -1765,7 +1765,7 @@ fn fixed_daily(size: Size) -> f64 {
     }
 }
 
-/// Totales de la operación autónoma de una aerolínea (todos sus días).
+/// Totals of an airline's autonomous operation (all its days).
 #[derive(Debug, Default, Clone)]
 struct AutoTotals {
     days: i64,
@@ -1778,17 +1778,17 @@ struct AutoTotals {
     cost_maintenance: f64,
     cost_fees: f64,
     cost_fixed: f64,
-    /// Flota del día más reciente.
+    /// Fleet of the most recent day.
     last_fleet: i64,
-    /// (v8.3) Pasajeros y carga (kg) estimados de los vuelos reales.
+    /// (v8.3) Estimated passengers and cargo (kg) of the real flights.
     pax: i64,
     cargo_kg: f64,
-    /// (v8.3) Por hora UTC del día: (vuelos, neto sin costos fijos). Para
-    /// que la curva de saldo se mueva con los vuelos, no una vez al día.
+    /// (v8.3) By UTC hour of the day: (flights, net without fixed costs). So
+    /// the balance curve moves with the flights, not once a day.
     hourly: Vec<(i64, f64)>,
 }
 
-/// Semilla estable de un vuelo real (para el factor de ocupación).
+/// Stable seed of a real flight (for the load factor).
 fn real_flight_seed(icao24: &str, first_seen: i64) -> i64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in icao24.bytes().chain(first_seen.to_le_bytes()) {
@@ -1797,7 +1797,7 @@ fn real_flight_seed(icao24: &str, first_seen: i64) -> i64 {
     (h >> 1) as i64
 }
 
-/// Tipo más común (designador) entre los aviones de una aerolínea.
+/// Most common type (designator) among an airline's aircraft.
 fn most_common_type<'a>(types: impl Iterator<Item = &'a str>) -> Option<String> {
     let mut count: HashMap<&str, usize> = HashMap::new();
     for t in types {
@@ -1806,9 +1806,9 @@ fn most_common_type<'a>(types: impl Iterator<Item = &'a str>) -> Option<String> 
     count.into_iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(a.0))).map(|(t, _)| t.to_string())
 }
 
-/// Recalcula los días UTC completos (12 ventanas) que aún tienen vuelos
-/// crudos: P&L de cada vuelo real con el mismo modelo que los del usuario
-/// y costos fijos de la flota (vistos volando en 30 días + los del usuario).
+/// Recalculates the complete UTC days (12 windows) that still have raw
+/// flights: P&L of each real flight with the same model as the user's
+/// and the fleet's fixed costs (seen flying in 30 days + the user's).
 async fn refresh_auto_days(
     pool: &SqlitePool,
     flights: &[FlightLogEntry],
@@ -1819,14 +1819,14 @@ async fn refresh_auto_days(
     if all_days.is_empty() {
         return Ok(0);
     }
-    // (audit) No recomputar días cuya ventana de 30d de flota ya fue purgada.
-    // real_flight se retiene 35d; días > (now - 35d) tienen flota intacta.
+    // (audit) Do not recompute days whose 30d fleet window has already been purged.
+    // real_flight is retained for 35d; days > (now - 35d) have an intact fleet.
     let cutoff = chrono::Utc::now().timestamp() - 35 * 86_400;
     let days: Vec<i64> = all_days.into_iter().filter(|d| *d >= cutoff).collect();
     if days.is_empty() {
         return Ok(0);
     }
-    // Perfil económico por ICAO y aviones del usuario por aerolínea.
+    // Economic profile by ICAO and the user's aircraft by airline.
     let cargo_flags = airline_cargo_flags(flights, learned);
     let mut profiles: HashMap<String, Resolved> = HashMap::new();
     let mut user_regs: HashMap<String, HashMap<String, Option<String>>> = HashMap::new();
@@ -1847,8 +1847,8 @@ async fn refresh_auto_days(
     if profiles.is_empty() {
         return Ok(0);
     }
-    // (6.2d) Aviones del usuario de TechLog/pinturas cuyo operador (base de
-    // aviones) es una aerolínea de Finanzas: también pagan costo fijo en ella.
+    // (6.2d) User aircraft from TechLog/paints whose operator (aircraft
+    // database) is a Finances airline: they also pay fixed cost there.
     for (icao, aircraft) in crate::my_fleet::mine_by_operator(pool).await.unwrap_or_default() {
         if let Some(res) = profiles.get(&icao) {
             let regs = user_regs.entry(res.key.clone()).or_default();
@@ -1868,8 +1868,8 @@ async fn refresh_auto_days(
     for day_start in &days {
         let day_end = day_start + 86_400;
         let day = DateTime::from_timestamp(*day_start, 0).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default();
-        // Flota de cada aerolínea: aviones vistos en los 30 días hasta este día.
-        // aerolínea → icao24 → (tipo, matrícula)
+        // Fleet of each airline: aircraft seen in the 30 days up to this day.
+        // airline → icao24 → (type, registration)
         type Fleet = HashMap<String, HashMap<String, (Option<String>, Option<String>)>>;
         let mut fleet: Fleet = HashMap::new();
         for r in sqlx::query(
@@ -1891,7 +1891,7 @@ async fn refresh_auto_days(
             .iter()
             .map(|(al, ac)| (al, most_common_type(ac.values().filter_map(|(tc, _)| tc.as_deref()))))
             .collect();
-        // Vuelos reales del día.
+        // Real flights of the day.
         let mut acc: HashMap<String, AutoTotals> = HashMap::new();
         for r in sqlx::query(
             "SELECT rf.icao24 AS hex, rf.first_seen AS fs, rf.last_seen AS ls, rf.airline_icao AS al,
@@ -1926,8 +1926,8 @@ async fn refresh_auto_days(
                 origin_icao: dep,
                 destination_icao: arr,
                 aircraft_model: model,
-                // (v8.3) Modelo de la base de aviones ("777-FB5", "747-8HVF"):
-                // decide si es un carguero.
+                // (v8.3) Model from the aircraft database ("777-FB5", "747-8HVF"):
+                // decides whether it is a freighter.
                 aircraft_title: r.get("mdl"),
                 aircraft_registration: r.get("reg"),
                 airline_icao: Some(al.clone()),
@@ -1960,7 +1960,7 @@ async fn refresh_auto_days(
             t.hourly[h].0 += 1;
             t.hourly[h].1 += pnl.net;
         }
-        // Costos fijos: flota vista + aviones del usuario que no se vieron.
+        // Fixed costs: seen fleet + user aircraft that were not seen.
         for (al, res) in &profiles {
             let seen = fleet.get(al);
             let common_size = common.get(al).cloned().flatten();
@@ -1981,7 +1981,7 @@ async fn refresh_auto_days(
             }
             let t = acc.entry(res.key.clone()).or_default();
             if t.flights == 0 && seen.is_none() {
-                // Sin vuelos reales vistos aún: no opera (ni costos fijos).
+                // No real flights seen yet: it does not operate (nor fixed costs).
                 continue;
             }
             t.cost_fixed = cost;
@@ -2032,7 +2032,7 @@ async fn refresh_auto_days(
     Ok(rows_out.len())
 }
 
-/// Totales por aerolínea de todos los días de operación guardados.
+/// Totals per airline of all the saved operation days.
 async fn load_auto_totals(pool: &SqlitePool) -> Result<HashMap<String, AutoTotals>> {
     let rows = sqlx::query(
         "SELECT airline_key, COUNT(*) AS days, SUM(flights) AS flights,
@@ -2072,31 +2072,31 @@ async fn load_auto_totals(pool: &SqlitePool) -> Result<HashMap<String, AutoTotal
         .collect())
 }
 
-/// Recalcula TODO el ledger desde `flight_log` (idempotente). Borra y
-/// reconstruye `flight_pnl` y `airline_economy`, de modo que cada llamada
-/// refleja exactamente los vuelos actuales — "consume la data actual".
+/// Recalculates the WHOLE ledger from `flight_log` (idempotent). Deletes and
+/// rebuilds `flight_pnl` and `airline_economy`, so each call
+/// reflects exactly the current flights: "consumes the current data".
 pub async fn recompute(pool: &SqlitePool) -> Result<()> {
-    // (v6.2.19) Auto-mantenimiento ANTES de leer costes: los componentes al
-    // 100% se sirven solos (como en la vida real) y su coste entra en esta
-    // misma pasada. Hace la economía autosostenible sin intervención manual.
+    // (v6.2.19) Auto-maintenance BEFORE reading costs: components at
+    // 100% get serviced on their own (as in real life) and their cost enters this
+    // same pass. It makes the economy self-sustaining without manual intervention.
     if let Err(e) = crate::aircraft_maintenance::auto_service_worn(pool).await {
         tracing::warn!(target: "economy", "auto-mantenimiento falló: {e:#}");
     }
-    // (v8.3) Traslados automáticos (vuelos que salieron de otro aeropuerto)
-    // antes de leer los traslados que se cargan a cada aerolínea.
+    // (v8.3) Automatic transfers (flights that left from another airport)
+    // before reading the transfers charged to each airline.
     if let Err(e) = crate::ferry::sync_auto_ferries(pool).await {
         tracing::warn!(target: "economy", "traslados automáticos fallaron: {e:#}");
     }
     let ferries = crate::ferry::active(pool).await.unwrap_or_default();
     let gsx_lines = all_gsx_lines(pool).await;
     let flights = flight_log::list_entries(pool).await?;
-    // (24/10) Cada línea de GSX → como mucho UN vuelo (completado), sin los
-    // servicios repetidos de intentos abortados.
+    // (24/10) Each GSX line → at most ONE flight (completed), without the
+    // repeated services from aborted attempts.
     let mut gsx_assigned = assign_lines(&gsx_lines, &flights);
     drop_repeats(&gsx_lines, &mut gsx_assigned);
-    // (8.4.x) Agua, baños y catering que GSX cobra en la misma escala en la
-    // que el Tech Log ya los cobró: se reembolsa el del Tech Log. Antes de
-    // leer los costes de mantenimiento, para que esta pasada ya lo refleje.
+    // (8.4.x) Water, lavatories and catering that GSX charges on the same turnaround
+    // in which the Tech Log already charged them: the Tech Log's is refunded. Before
+    // reading the maintenance costs, so this pass already reflects it.
     let (spans, covers) = refund_inputs(&gsx_lines, &gsx_assigned, &flights);
     if let Err(e) = crate::service_refunds::reconcile(pool, &spans, &covers).await {
         tracing::warn!(target: "economy", "reembolsos de servicios cobrados por GSX: {e:#}");
@@ -2104,15 +2104,15 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
     let mut gsx_costs = gsx_costs_by_flight(&gsx_lines, &gsx_assigned, &flights);
     let policies = load_policies(pool).await?;
     let learned = learn_airline_icaos(&flights);
-    // Coste de servicios de mantenimiento por matrícula → se imputa a su
-    // aerolínea (todo relacionado: lo que gastas en el panel de mantenimiento
-    // sale en las cuentas de Finanzas).
+    // Cost of maintenance services by registration → charged to its
+    // airline (everything related: what you spend in the maintenance panel
+    // shows up in the Finances accounts).
     let maint_costs = crate::aircraft_maintenance::maintenance_cost_by_reg(pool)
         .await
         .unwrap_or_default();
     let mut reg_to_airline: HashMap<String, String> = HashMap::new();
-    // (v8.3 · Etapa 6.2c) Operación autónoma (vuelos reales de OpenSky +
-    // costos fijos), antes de abrir la transacción del ledger.
+    // (v8.3 · Stage 6.2c) Autonomous operation (real OpenSky flights +
+    // fixed costs), before opening the ledger transaction.
     if let Err(e) = refresh_auto_days(pool, &flights, &learned, &policies).await {
         tracing::warn!(target: "economy", "operación autónoma: {e:#}");
     }
@@ -2121,8 +2121,8 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
     let mut ledger: HashMap<String, LedgerAcc> = HashMap::new();
     let now = Utc::now().to_rfc3339();
 
-    // (v8.3) Aerolínea de carga sólo si es conocida como tal o si TODOS sus
-    // vuelos son de carga; cada vuelo se valora como carga o pasaje por sí.
+    // Cargo airline only if known as such or if ALL its
+    // flights are cargo; each flight is valued as cargo or passenger on its own.
     let cargo_flags = airline_cargo_flags(&flights, &learned);
 
     let mut tx = pool.begin().await?;
@@ -2130,8 +2130,8 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
     sqlx::query("DELETE FROM airline_economy")
         .execute(&mut *tx)
         .await?;
-    // (24/10) Líneas de GSX con su vuelo (o sin vuelo): trazabilidad de cada
-    // cobro y base de la tarjeta del aeropuerto.
+    // (24/10) GSX lines with their flight (or without a flight): traceability of each
+    // charge and basis of the airport card.
     sqlx::query("DELETE FROM gsx_charge").execute(&mut *tx).await?;
     for (l, fid) in gsx_lines.iter().zip(&gsx_assigned) {
         sqlx::query(
@@ -2160,8 +2160,8 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
             continue;
         };
         res.cargo = cargo_flags.get(&res.key).copied().unwrap_or(res.cargo);
-        // (v6.1) Servicios AUTOMÁTICOS por tipo; solo el nivel de mantenimiento
-        // se conserva de la política manual del usuario.
+        // (v6.1) AUTOMATIC services by type; only the maintenance level
+        // is kept from the user's manual policy.
         let stored_level = policies
             .get(&res.key)
             .map(|p| p.maintenance_level)
@@ -2175,8 +2175,8 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
             }
         }
         let gsx = gsx_costs.remove(&f.id).unwrap_or_default();
-        // Pasajeros y carga del OFP de SimBrief (registrados en el vuelo);
-        // sólo se estiman si faltan.
+        // Passengers and cargo from the SimBrief OFP (recorded in the flight);
+        // they are only estimated if missing.
         let pnl = compute_pnl(f, &res, &gsx, &policy, is_cargo_flight(f, res.cargo));
 
         sqlx::query(
@@ -2241,7 +2241,7 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
             auto_pax: 0,
             auto_cargo_kg: 0.0,
         });
-        // Cada avión distinto (matrícula) = compra de ese avión → inversión.
+        // Each distinct aircraft (registration) = purchase of that aircraft → investment.
         if let Some(reg) = f.aircraft_registration.as_deref() {
             let reg = normalize_reg(reg);
             if !reg.is_empty() && acc.fleet_regs.insert(reg) {
@@ -2273,7 +2273,7 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
         if f.bounced {
             acc.bounced += 1;
         }
-        // Satisfacción: sólo cuentan los vuelos que registraron FPM al tocar.
+        // Satisfaction: only flights that recorded FPM at touchdown count.
         if let Some(fpm) = f.landing_fpm {
             acc.fpm_sum += fpm as f64;
             acc.fpm_count += 1;
@@ -2283,8 +2283,8 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
         }
     }
 
-    // Imputa el gasto de mantenimiento (servicios hechos en el panel) a la
-    // aerolínea dueña de cada matrícula.
+    // Charges the maintenance expense (services done in the panel) to the
+    // airline that owns each registration.
     for (reg, cost) in &maint_costs {
         if let Some(key) = reg_to_airline.get(reg) {
             if let Some(acc) = ledger.get_mut(key) {
@@ -2294,8 +2294,8 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
         }
     }
 
-    // (v8.3) Traslados: a la aerolínea del vuelo más reciente de la matrícula.
-    // Se guarda en `airline_key` para que la curva de saldo use la misma.
+    // (v8.3) Transfers: to the airline of the registration's most recent flight.
+    // It is saved in `airline_key` so the balance curve uses the same one.
     for f in &ferries {
         let key = reg_to_airline.get(&f.registration);
         sqlx::query("UPDATE aircraft_ferry SET airline_key = ? WHERE id = ?")
@@ -2310,8 +2310,8 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
         }
     }
 
-    // (v8.3 · 6.2c) Operación autónoma: entra en los totales y en cada
-    // categoría del desglose; los costos fijos van aparte.
+    // (v8.3 · 6.2c) Autonomous operation: it goes into the totals and into each
+    // breakdown category; the fixed costs go separately.
     for (key, a) in &auto {
         let Some(acc) = ledger.get_mut(key) else { continue };
         let revenue = a.revenue_tickets + a.revenue_ancillary;
@@ -2336,8 +2336,8 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
     }
 
     for (key, acc) in &ledger {
-        // (v6.1) Misma política automática usada en el P&L (servicios por tipo +
-        // nivel de mantenimiento manual) para que la satisfacción cuadre.
+        // (v6.1) Same automatic policy used in the P&L (services by type +
+        // manual maintenance level) so satisfaction adds up.
         let stored_level = policies.get(key).map(|p| p.maintenance_level).unwrap_or(1);
         let mut policy = auto_services(acc.lowcost, acc.cargo);
         policy.maintenance_level = stored_level;
@@ -2401,8 +2401,8 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
     Ok(())
 }
 
-/// Fila del ledger por aerolínea, lista para el frontend (la pantalla aún no
-/// existe; este es el contrato que consumirá cuando se construya).
+/// Ledger row per airline, ready for the frontend (the screen does not yet
+/// exist; this is the contract it will consume when it is built).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AirlineLedger {
@@ -2410,7 +2410,7 @@ pub struct AirlineLedger {
     pub icao: Option<String>,
     pub name: String,
     pub lowcost: bool,
-    /// Operador de carga (sin pasajeros; ingreso por flete).
+    /// Cargo operator (no passengers; revenue from freight).
     pub cargo: bool,
     /// Valor base USD ("banco").
     pub valuation: f64,
@@ -2429,38 +2429,38 @@ pub struct AirlineLedger {
     pub cost_handling: f64,
     pub cost_maintenance: f64,
     pub cost_fees: f64,
-    /// Media de FPM al tocar pista (negativo). `None` si ningún vuelo lo midió.
+    /// Average FPM at touchdown (negative). `None` if no flight measured it.
     pub avg_landing_fpm: Option<f64>,
-    /// Satisfacción del pasajero 0-100 (derivada del FPM). `None` si no hay dato.
+    /// Passenger satisfaction 0-100 (derived from FPM). `None` if there is no data.
     pub satisfaction: Option<f64>,
-    /// Nº de vuelos cuyos costes salieron de facturas GSX reales.
+    /// No. of flights whose costs came from real GSX invoices.
     pub gsx_flights: i64,
-    /// Aviones distintos comprados (matrículas/liveries voladas).
+    /// Distinct aircraft purchased (registrations/liveries flown).
     pub fleet_size: i64,
-    /// Inversión total en flota (suma de precios de compra) — descontada del saldo.
+    /// Total fleet investment (sum of purchase prices), deducted from the balance.
     pub fleet_value: f64,
-    /// (v8.3) Costo de los traslados (ya incluido en `costs`) y cuántos hubo.
+    /// (v8.3) Cost of transfers (already included in `costs`) and how many there were.
     pub cost_ferry: f64,
     pub ferries: i64,
-    /// (v8.3 · 6.2c) Operación autónoma (ya incluida en revenue / costs):
-    /// días completos operados, vuelos reales, ingresos, costos (con fijos),
-    /// costos fijos y flota del último día.
+    /// (v8.3 · 6.2c) Autonomous operation (already included in revenue / costs):
+    /// complete days operated, real flights, revenue, costs (with fixed),
+    /// fixed costs and fleet of the last day.
     pub auto_days: i64,
     pub auto_flights: i64,
     pub auto_revenue: f64,
     pub auto_costs: f64,
     pub cost_fixed: f64,
     pub auto_fleet: i64,
-    /// (v8.3) Carga de tus vuelos (kg, del OFP o estimada) y pasajeros y carga
-    /// estimados de la operación autónoma.
+    /// (v8.3) Cargo from your flights (kg, from the OFP or estimated) and estimated
+    /// passengers and cargo of the autonomous operation.
     pub cargo_kg: f64,
     pub auto_pax: i64,
     pub auto_cargo_kg: f64,
 }
 
-/// (v8.3 · Etapa 6.2b) Matrículas que el usuario voló con una aerolínea
-/// (clave canónica, = ICAO cuando se conoce): normalizada → (matrícula como
-/// la trae su vuelo más reciente, modelo). Son "sus aviones" en la flota.
+/// (v8.3 · Stage 6.2b) Registrations the user flew with an airline
+/// (canonical key, = ICAO when known): normalized → (registration as
+/// carried by its most recent flight, model). They are "its aircraft" in the fleet.
 pub async fn user_registrations(
     pool: &SqlitePool,
     key: &str,
@@ -2485,7 +2485,7 @@ pub async fn user_registrations(
     Ok(out)
 }
 
-/// Recalcula y devuelve el ledger por aerolínea ordenado por resultado neto.
+/// Recalculates and returns the ledger per airline sorted by net result.
 pub async fn list_economy(pool: &SqlitePool) -> Result<Vec<AirlineLedger>> {
     recompute(pool).await?;
 
@@ -2520,7 +2520,7 @@ pub async fn list_economy(pool: &SqlitePool) -> Result<Vec<AirlineLedger>> {
             revenue,
             costs,
             net,
-            // El saldo descuenta la inversión en flota (los aviones comprados).
+            // The balance deducts the fleet investment (the purchased aircraft).
             balance: valuation + net - fleet_value,
             flights: r.get("flights"),
             passengers: r.get("passengers"),
@@ -2552,7 +2552,7 @@ pub async fn list_economy(pool: &SqlitePool) -> Result<Vec<AirlineLedger>> {
     Ok(out)
 }
 
-/// Punto de la curva de saldo en el tiempo.
+/// Point of the balance curve over time.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BalancePoint {
@@ -2560,28 +2560,28 @@ pub struct BalancePoint {
     pub t: String,
     /// Saldo ("banco") acumulado tras este evento.
     pub balance: f64,
-    /// (v8.3) Saldo sin las compras de aviones: la curva se dibuja con este
-    /// valor para que cada vuelo se note (las compras van como marcas).
+    /// (v8.3) Balance without aircraft purchases: the curve is drawn with this
+    /// value so each flight is noticeable (purchases go as marks).
     pub operating: f64,
-    /// Variación del saldo en este evento.
+    /// Change in the balance at this event.
     pub delta: f64,
-    /// Etiqueta legible (ruta, hora de operación, compra o mantenimiento).
+    /// Readable label (route, operation hour, purchase or maintenance).
     pub label: String,
     /// "start" | "flight" | "purchase" | "maint" | "ferry" | "auto".
     pub kind: String,
 }
 
-/// (v8.3) La operación real se dibuja por hora los últimos días; antes, por día.
+/// (v8.3) The real operation is drawn per hour for the last days; before, per day.
 const HOURLY_DAYS: i64 = 30;
 
-/// Serie temporal del saldo de una aerolínea: parte del valor base y suma, en
-/// orden, el neto de cada vuelo tuyo, la operación real por hora (con su parte
-/// de los costos fijos), traslados, mantenimiento y la compra de cada avión la
-/// primera vez que aparece (como evento propio). El último punto coincide con
-/// el `balance` de `list_economy`.
+/// Time series of an airline's balance: it starts from the base value and adds, in
+/// order, the net of each of your flights, the real operation per hour (with its share
+/// of the fixed costs), transfers, maintenance and the purchase of each aircraft the
+/// first time it appears (as its own event). The last point matches
+/// the `balance` from `list_economy`.
 ///
-/// Asume que `flight_pnl` está al día (lo deja `list_economy`, que corre al
-/// abrir la pantalla); no recalcula para que abrir el detalle sea instantáneo.
+/// It assumes `flight_pnl` is up to date (`list_economy` leaves it so, which runs when
+/// the screen opens); it does not recalculate so that opening the detail is instant.
 pub async fn balance_history(pool: &SqlitePool, key: &str) -> Result<Vec<BalancePoint>> {
     let valuation: f64 =
         sqlx::query_scalar("SELECT start_valuation FROM airline_economy WHERE airline_key = ?")
@@ -2624,8 +2624,8 @@ pub async fn balance_history(pool: &SqlitePool, key: &str) -> Result<Vec<Balance
         let origin: Option<String> = r.get("origin");
         let dest: Option<String> = r.get("dest");
 
-        // Compra del avión la primera vez que vuela con la aerolínea: evento
-        // propio (antes del vuelo; el orden es estable a igual hora).
+        // Purchase of the aircraft the first time it flies with the airline: its
+        // own event (before the flight; the order is stable at the same time).
         if let Some(rr) = reg_raw.as_deref() {
             let nreg = normalize_reg(rr);
             if !nreg.is_empty() {
@@ -2655,7 +2655,7 @@ pub async fn balance_history(pool: &SqlitePool, key: &str) -> Result<Vec<Balance
         });
     }
 
-    // Servicios de mantenimiento de las matrículas de esta aerolínea, en su fecha.
+    // Maintenance services of this airline's registrations, on their date.
     let maint = sqlx::query("SELECT registration, component, cost, serviced_at FROM maintenance_log")
         .fetch_all(pool)
         .await?;
@@ -2667,7 +2667,7 @@ pub async fn balance_history(pool: &SqlitePool, key: &str) -> Result<Vec<Balance
         let cost: f64 = m.get("cost");
         let comp: String = m.get("component");
         let t: String = m.get("serviced_at");
-        // (8.4.x) Reembolso de un servicio que cobró GSX: dice cuál.
+        // (8.4.x) Refund of a service GSX charged: it says which.
         let label = match comp
             .strip_prefix(crate::service_refunds::REFUND_PREFIX)
             .and_then(crate::service_refunds::svc_of_charge)
@@ -2683,8 +2683,8 @@ pub async fn balance_history(pool: &SqlitePool, key: &str) -> Result<Vec<Balance
         });
     }
 
-    // (v8.3) Operación real: por hora (vuelos de esa hora menos 1/24 de los
-    // costos fijos del día) los últimos 30 días; antes, un punto por día.
+    // (v8.3) Real operation: per hour (that hour's flights minus 1/24 of the day's
+    // fixed costs) for the last 30 days; before, one point per day.
     let hourly_since = (Utc::now() - Duration::days(HOURLY_DAYS)).format("%Y-%m-%d").to_string();
     for r in sqlx::query(
         "SELECT day, flights, hourly, cost_fixed,
@@ -2724,7 +2724,7 @@ pub async fn balance_history(pool: &SqlitePool, key: &str) -> Result<Vec<Balance
         }
     }
 
-    // (v8.3) Traslados cargados a esta aerolínea, en su fecha de salida.
+    // (v8.3) Transfers charged to this airline, on their departure date.
     for f in crate::ferry::for_airline(pool, key).await.unwrap_or_default() {
         let label = if f.source == "auto" {
             crate::tr!("economy.ferryAuto", from = f.from_icao, to = f.to_icao)
@@ -2784,9 +2784,9 @@ pub async fn balance_history(pool: &SqlitePool, key: &str) -> Result<Vec<Balance
     Ok(out)
 }
 
-// ──────────────────────── Política de gestión: persistencia ───────────────────
+// ──────────────────────── Management policy: persistence ───────────────────
 
-/// Carga todas las políticas configuradas, indexadas por `airline_key`.
+/// Loads all the configured policies, indexed by `airline_key`.
 async fn load_policies(pool: &SqlitePool) -> Result<HashMap<String, AirlinePolicy>> {
     let rows = sqlx::query(
         r#"SELECT airline_key, maintenance_level, snacks, meals, wifi,
@@ -2814,13 +2814,13 @@ async fn load_policies(pool: &SqlitePool) -> Result<HashMap<String, AirlinePolic
     Ok(map)
 }
 
-/// Política de una aerolínea (default si nunca se configuró).
+/// An airline's policy (default if it was never configured).
 pub async fn get_policy(pool: &SqlitePool, key: &str) -> Result<AirlinePolicy> {
     Ok(load_policies(pool).await?.remove(key).unwrap_or_default())
 }
 
-/// Guarda la política de una aerolínea y recalcula el ledger para que los
-/// números reflejen la decisión al instante.
+/// Saves an airline's policy and recalculates the ledger so the
+/// numbers reflect the decision instantly.
 pub async fn set_policy(pool: &SqlitePool, key: &str, p: &AirlinePolicy) -> Result<()> {
     let now = Utc::now().to_rfc3339();
     sqlx::query(
@@ -2871,21 +2871,21 @@ mod auto_ops_tests {
         sqlx::query(sql).execute(pool).await.unwrap();
     }
 
-    /// Un día con sus 12 ventanas completas cuenta; uno con 11 no. El avión
-    /// sin tipo usa el tipo más común de la flota y el avión del usuario que
-    /// no se vio volar también paga costo fijo.
+    /// A day with its 12 complete windows counts; one with 11 does not. The aircraft
+    /// without a type uses the fleet's most common type and the user's aircraft that
+    /// was not seen flying also pays fixed cost.
     #[tokio::test]
     async fn complete_days_become_daily_pnl_with_fixed_costs() {
         let pool = db().await;
         exec(&pool, "INSERT INTO airports (icao, name, latitude, longitude) VALUES
             ('KBOS','Boston',42.3656,-71.0096), ('KJFK','JFK',40.6413,-73.7781)").await;
-        // Vuelo del usuario con JetBlue → JBU está en Finanzas.
+        // User's flight with JetBlue → JBU is in Finances.
         exec(&pool, "INSERT INTO flight_log (started_at, ended_at, origin_lat, origin_lon, origin_icao,
                 destination_icao, aircraft_registration, aircraft_model, airline_icao)
              VALUES ('2026-10-10T10:00:00Z','2026-10-10T11:00:00Z',0,0,'KBOS','KJFK','N657JB','A320','JBU')").await;
         let d21 = 1_792_540_800i64; // 2026-10-21 00:00 UTC
         let d22 = d21 + 86_400;
-        // 21/10 completo (12 ventanas, bajadas tras cerrar el día); 22/10 con 11.
+        // 21/10 complete (12 windows, downloaded after the day closed); 22/10 with 11.
         for i in 0..12 {
             sqlx::query("INSERT INTO opensky_window (begin_ts, end_ts, fetched_at, status) VALUES (?, ?, '2026-10-22T07:00:00Z', 'ok')")
                 .bind(d21 + i * 7_200)
@@ -2922,7 +2922,7 @@ mod auto_ops_tests {
         let totals = load_auto_totals(&pool).await.unwrap();
         let jbu = &totals["JBU"];
         assert_eq!((jbu.days, jbu.flights), (1, 3), "sólo el 21/10 (el 22/10 está incompleto)");
-        // Flota: aaa001 (A320) + aaa002 (sin tipo → A320) + N657JB del usuario (no visto).
+        // Fleet: aaa001 (A320) + aaa002 (no type → A320) + user's N657JB (not seen).
         assert_eq!(jbu.last_fleet, 3);
         assert!((jbu.cost_fixed - 3.0 * 8_000.0).abs() < 1e-6, "{}", jbu.cost_fixed);
         assert!(jbu.revenue_tickets > 0.0 && jbu.cost_fuel > 0.0);
@@ -2965,8 +2965,8 @@ mod auto_ops_tests {
         }
     }
 
-    /// Un carguero con 4 personas en el OFP cuenta 3 (jumpseats) y su carga;
-    /// un vuelo de pasaje con carga en bodega sigue siendo de pasaje.
+    /// A freighter with 4 people in the OFP counts 3 (jumpseats) and its cargo;
+    /// a passenger flight with cargo in the hold is still a passenger flight.
     #[test]
     fn cargo_flights_carry_at_most_three_jumpseats() {
         let res = Resolved {
@@ -2986,12 +2986,12 @@ mod auto_ops_tests {
         assert!(!is_cargo_flight(&kal, false), "pasaje con carga en bodega");
         let p = compute_pnl(&kal, &res, &GsxCosts::default(), &policy, false);
         assert_eq!((p.pax, p.cargo_kg), (160, 0.0));
-        // Carga sin pasajeros en el OFP → carga aunque el modelo no lo diga.
+        // Cargo without passengers in the OFP → cargo even if the model doesn't say so.
         assert!(is_cargo_flight(&flight("777", "", Some(0), Some(50_000)), false));
     }
 
-    /// Korean Air con un 777F y un A321neo queda MIXTA (no "de carga");
-    /// China Cargo, con todos sus vuelos de carga, sí lo es.
+    /// Korean Air with a 777F and an A321neo ends up MIXED (not "cargo");
+    /// China Cargo, with all its flights being cargo, is.
     #[test]
     fn mixed_airlines_are_not_flagged_as_cargo() {
         let mk = |icao: &str, model: &str, pax: i64, cargo: i64| FlightLogEntry {
@@ -3022,7 +3022,7 @@ mod gsx_receipt_tests {
         assert_eq!(usd_from_total("CN¥43,210.00 ~$ 5,987.20"), Some(5987.20));
         assert_eq!(usd_from_total("$6,000.00"), Some(6000.0));
         assert_eq!(usd_from_total("US$ 99.9"), Some(99.9));
-        // Otra moneda sin equivalencia: no se inventa (C$ no son dólares).
+        // Another currency without an equivalent: it is not invented (C$ are not dollars).
         assert_eq!(usd_from_total("C$22.05"), None);
     }
 
@@ -3033,8 +3033,8 @@ mod gsx_receipt_tests {
         assert_eq!(parse_total_json("{}"), None);
     }
 
-    /// Recibo real de CYWG (13/10): desembarque del vuelo que llega + embarque
-    /// y pushback del que sale + jetway, con impuestos.
+    /// Real receipt from CYWG (13/10): deboarding of the arriving flight + boarding
+    /// and pushback of the departing one + jetway, with taxes.
     const TURNAROUND: &str = r#"{"receiptId":"GSX-20261013T034021Z-CYWG","items":[
         {"description":"Passenger deboarding","qty":"x","unitPrice":"x","amount":"C$879.70 ~$ 617.55"},
         {"description":"Passenger boarding","qty":"x","unitPrice":"x","amount":"C$2,282.82 ~$ 1,602.54"},
@@ -3050,14 +3050,14 @@ mod gsx_receipt_tests {
         assert_eq!(lines[0].side, Side::Arr, "desembarque = vuelo que llega");
         assert!(lines[1..].iter().all(|l| l.side == Side::Dep), "embarque/pushback/jetway = el que sale");
         assert_eq!(lines[2].service, "Pushback service (82 t MTOW)");
-        // Con impuestos repartidos, las líneas suman el total del recibo.
+        // With taxes spread out, the lines add up to the receipt's total.
         let sum: f64 = lines.iter().map(|l| l.usd).sum();
         assert!((sum - 3361.14).abs() < 0.06, "suma {sum}");
-        // Sólo llegada: el jetway va con la llegada.
+        // Arrival only: the jetway goes with the arrival.
         let arr = r#"{"items":[{"description":"Passenger deboarding","amount":"$ 1,066.50"},
             {"description":"Jetway connection fee","amount":"$ 100.00"}],"subtotal":"$ 1,166.50","total":"$ 1,166.50"}"#;
         assert!(parse_receipt_lines(arr, GsxKind::Handling).iter().all(|l| l.side == Side::Arr));
-        // Líneas de 0 USD no cuentan.
+        // Lines of 0 USD do not count.
         let zero = r#"{"items":[{"description":"Jetway connection fee","amount":"C$0.00 ~$ 0.00"}],"total":"C$0.00 ~$ 0.00"}"#;
         assert!(parse_receipt_lines(zero, GsxKind::Handling).is_empty());
     }
@@ -3107,7 +3107,7 @@ mod gsx_receipt_tests {
 
     #[test]
     fn each_line_goes_to_one_flight_only() {
-        // Llega a CYWG 02:38, sale de CYWG 03:29; el recibo se cierra 03:40.
+        // Arrives at CYWG 02:38, departs from CYWG 03:29; the receipt closes at 03:40.
         let flights = [
             flight(45, "CYYC", "CYWG", "2026-10-13T00:41:27Z", "2026-10-13T02:38:36Z"),
             flight(46, "CYWG", "CYYC", "2026-10-13T03:29:05Z", "2026-10-13T05:32:19Z"),
@@ -3124,15 +3124,15 @@ mod gsx_receipt_tests {
         assert_eq!(costs[&45].handling_arr, Some(617.55));
         assert_eq!(costs[&45].handling_dep, None);
         assert!((costs[&46].handling_dep.unwrap() - 2424.45).abs() < 0.01);
-        // Ningún dinero se cuenta dos veces.
+        // No money is counted twice.
         let total_charged: f64 = costs.values().map(|c| c.handling_arr.unwrap_or(0.0) + c.handling_dep.unwrap_or(0.0)).sum();
         assert!((total_charged - (617.55 + 1602.54 + 821.91)).abs() < 0.01);
     }
 
     #[test]
     fn repeated_services_count_once() {
-        // #32 real: catering 15:05, 15:46, 16:59 y embarque 15:11, 17:36 antes
-        // de salir a las 17:23 → cuentan los últimos.
+        // Real #32: catering 15:05, 15:46, 16:59 and boarding 15:11, 17:36 before
+        // departing at 17:23 → the last ones count.
         let flights = [flight(32, "CYYC", "KLAS", "2026-10-09T17:23:33Z", "2026-10-09T20:14:39Z")];
         let mut lines = vec![
             line(0, GsxKind::Catering, Side::Dep, "CYYC", "2026-10-09T15:05:39Z", 328.86, None),
@@ -3158,7 +3158,7 @@ mod gsx_receipt_tests {
 
     #[test]
     fn lines_without_a_flight_are_not_charged() {
-        // Vuelo incompleto/borrado: sus servicios no caen en otro vuelo.
+        // Incomplete/deleted flight: its services do not fall on another flight.
         let flights = [flight(1, "CYYC", "CYEG", "2026-10-23T03:42:52Z", "2026-10-23T04:33:30Z")];
         let lines = [
             line(0, GsxKind::Catering, Side::Dep, "EFHK", "2026-10-23T19:08:03Z", 761.85, None),
@@ -3171,7 +3171,7 @@ mod gsx_receipt_tests {
     fn fuel_is_burned_kg_times_the_local_gsx_price() {
         let mut f = flight(7, "CYYZ", "CYYC", "2026-10-17T03:00:00Z", "2026-10-17T07:00:00Z");
         f.fuel_used_kg = Some(9000);
-        // Carga de GSX en CYYZ ese día: 9 kg por 15.54 USD → 1.7267 USD/kg.
+        // GSX load at CYYZ that day: 9 kg for 15.54 USD → 1.7267 USD/kg.
         let lines = [line(0, GsxKind::Fuel, Side::Dep, "CYYZ", "2026-10-17T02:19:33Z", 15.54, Some(9.0))];
         let a = assign_lines(&lines, std::slice::from_ref(&f));
         assert_eq!(a, vec![Some(7)]);
@@ -3182,15 +3182,15 @@ mod gsx_receipt_tests {
         assert_eq!(kg, 9000.0);
         assert!((price - 15.54 / 9.0).abs() < 1e-9);
         assert!((usd - 9000.0 * 15.54 / 9.0).abs() < 0.01, "paga lo quemado, no los 15 USD cargados");
-        // Sin recibo: precio de referencia.
+        // No receipt: reference price.
         let (usd, _, price) = fuel_cost(&f, &GsxCosts::default(), Size::Narrow, 1500.0);
         assert_eq!(price, FUEL_USD_PER_KG);
         assert!((usd - 9000.0 * FUEL_USD_PER_KG).abs() < 0.01);
     }
 
-    /// Contra una COPIA de la base real y los recibos reales de GSX:
-    /// `ECON_DB=<copia> cargo test --lib gsx_real_copy -- --ignored --nocapture`.
-    /// Migra la copia, recalcula y compara el P&L de cada vuelo antes/después.
+    /// Against a COPY of the real database and the real GSX receipts:
+    /// `ECON_DB=<copy> cargo test --lib gsx_real_copy -- --ignored --nocapture`.
+    /// It migrates the copy, recalculates and compares each flight's P&L before/after.
     #[tokio::test]
     #[ignore]
     async fn gsx_real_copy() {

@@ -56,8 +56,8 @@ export function DownloadsPanel({ open, onClose }: Props) {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
             onClick={onClose}
-            // (Rediseño F5) Bajo la barra superior (top-11): los controles de
-            // ventana y los accesos globales siguen a mano con el panel abierto.
+            // (Redesign F5) Below the top bar (top-11): the window controls and
+            // global shortcuts stay at hand with the panel open.
             className="fixed inset-x-0 bottom-0 top-11 z-[46] bg-slate-950/70"
           />
         )}
@@ -89,10 +89,10 @@ export function DownloadsPanel({ open, onClose }: Props) {
 
             <CommunityBanner info={community} />
 
-            {/* Tabs: «Activas» (jobs en curso o recientes) vs
-                «Instalados» (historial persistente). Mantenemos un
-                único panel para que el usuario no pierda contexto al
-                pasar de uno a otro. */}
+            {/* Tabs: «Active» (jobs in progress or recent) vs
+                «Installed» (persistent history). We keep a
+                single panel so the user does not lose context when
+                switching from one to the other. */}
             <div className="flex border-b border-sf-border px-5">
               <TabButton
                 active={tab === "active"}
@@ -222,7 +222,7 @@ function CommunityBanner({ info }: { info: CommunityInfo | null }) {
 const isTerminal = (j: DownloadJob) =>
   j.phase === "completed" || j.phase === "cancelled" || j.phase === "error";
 
-/** (25/10) «En curso» arriba y el «Historial» (7 días) plegable debajo. */
+/** (25/10) «In progress» on top and the collapsible «History» (7 days) below. */
 function JobSections({ jobs }: { jobs: DownloadJob[] }) {
   const clear = useDownloadsStore((s) => s.clear);
   const [historyOpen, setHistoryOpen] = useState(true);
@@ -282,7 +282,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** (25/10) Miniatura del addon (la de su catálogo) o un icono. */
+/** (25/10) Addon thumbnail (the one from its catalog) or an icon. */
 function JobThumb({ job }: { job: DownloadJob }) {
   const [failed, setFailed] = useState(false);
   if (job.imageUrl && !failed) {
@@ -452,7 +452,7 @@ function IconButton({
   );
 }
 
-/** (25/10) «Otro enlace»: los demás métodos del addon (ModsFire, torrent…). */
+/** (25/10) «Other link»: the addon's other methods (ModsFire, torrent…). */
 function OtherLinkMenu({ job }: { job: DownloadJob }) {
   const addonOf = useDownloadsStore((s) => s.addonOf);
   const startWith = useDownloadsStore((s) => s.startWith);
@@ -516,12 +516,12 @@ function OtherLinkMenu({ job }: { job: DownloadJob }) {
 }
 
 /**
- * Una fila del historial persistente.
+ * A row of the persistent history.
  *
- * A diferencia de `JobRow`, aquí no hay máquina de estados: la
- * instalación ya ocurrió. Las acciones disponibles son leer-only
- * («Abrir carpeta») u olvidar la fila del historial sin tocar el
- * disco.
+ * Unlike `JobRow`, there is no state machine here: the
+ * installation already happened. The available actions are read-only
+ * («Open folder») or forgetting the history row without touching the
+ * disk.
  */
 function InstalledRow({ item }: { item: InstalledAddon }) {
   const forget = useDownloadsStore((s) => s.forgetInstalled);
@@ -623,8 +623,8 @@ function ProgressBar({ job }: { job: DownloadJob }) {
       {total > 0 ? (
         <div className={`h-full rounded-full ${color} transition-[width] duration-300`} style={{ width: `${pct}%` }} />
       ) : (
-        // Sin tamaño todavía (esperando al servidor / instalando): barra
-        // indeterminada.
+        // No size yet (waiting for the server / installing): indeterminate
+        // bar.
         <div className={`h-full w-1/3 animate-pulse rounded-full ${color}`} />
       )}
     </div>
@@ -724,13 +724,13 @@ function translateJobMessage(msg: string): string {
   if (installedMatch) {
     const count = installedMatch[1];
     const key = count === "1" ? "downloads.msg.installed.one" : "downloads.msg.installed.many";
-    // (04/11) Lo que venga detrás: «· Sustituyó a …».
+    // (04/11) Whatever comes after: «· Replaced …».
     return t(key, { count, mb: installedMatch[2] }) + msg.slice(installedMatch[0].length);
   }
-  // (v7.1.1) `job.message` se PERSISTE en la DB en el idioma en que se generó.
-  // Un download abierto cuando el backend estaba en español queda con el texto
-  // español guardado, y sigue saliendo así aunque la app esté en inglés. Los
-  // re-mapeamos al estado localizado actual por su contenido conocido.
+  // (v7.1.1) `job.message` is PERSISTED in the DB in the language it was generated in.
+  // A download opened when the backend was in Spanish keeps the Spanish text
+  // stored, and keeps appearing that way even if the app is in English. We
+  // re-map them to the current localized state by their known content.
   if (
     msg.startsWith("Descarga abierta dentro de SimFleet") ||
     msg.startsWith("Abierto en el navegador") ||
@@ -738,7 +738,7 @@ function translateJobMessage(msg: string): string {
   ) {
     return t("downloads.msg.opened_in_browser");
   }
-  // "Abriendo la descarga…" (fase inicial, español persistido)
+  // "Abriendo la descarga…" (initial phase, persisted Spanish)
   if (msg.startsWith("Abriendo la descarga") || msg.startsWith("Extrayendo archivo")) {
     return t("downloads.msg.opened_in_browser");
   }

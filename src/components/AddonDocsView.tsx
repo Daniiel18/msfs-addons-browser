@@ -33,7 +33,7 @@ function useAddonDocs(): AddonDoc[] | null {
 function DocRow({ doc }: { doc: AddonDoc }) {
   const [preview, setPreview] = useState(false);
   const closePreview = useCallback(() => setPreview(false), []);
-  // La web y los formatos de oficina se abren fuera, como siempre.
+  // The web and office formats are opened outside, as always.
   const open = () => {
     if (doc.kind === "pdf" || doc.kind === "text") {
       setPreview(true);
@@ -69,8 +69,8 @@ function DocRow({ doc }: { doc: AddonDoc }) {
 }
 
 /**
- * (04/11) Etapa 9 — vista «Documentos» de Instalados: manuales, guías y notas
- * que traen los addons, agrupados por addon.
+ * (04/11) Stage 9 — «Documents» view of Installed: manuals, guides and notes
+ * that addons bring, grouped by addon.
  */
 export function AddonDocsView() {
   const docs = useAddonDocs();
@@ -138,7 +138,7 @@ export function AddonDocsView() {
   );
 }
 
-/** Los documentos de un addon, en su ficha. No ocupa nada si no tiene. */
+/** An addon's documents, on its card. Takes no space if it has none. */
 export function AddonDocsSection({ folder }: { folder: string }) {
   const docs = useAddonDocs();
   const mine = useMemo(() => (docs ?? []).filter((d) => d.folder === folder), [docs, folder]);

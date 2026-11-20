@@ -1,32 +1,32 @@
-//! Detector de actualizaciones para paquetes instalados en
+//! Update detector for packages installed in
 //! Community.
 //!
-//! Combina dos pasos:
-//!   1. **Refresh activo** (`refresh_for_installed`) — para cada
-//!      ICAO con versión instalada, lanza una búsqueda en cada
-//!      fuente con ese ICAO como query. Concurrencia con
-//!      `tokio::sync::Semaphore` para no machacar el origen.
-//!      Skip por (ICAO, source) cuya entrada en
-//!      `update_check_cache` esté dentro del TTL.
-//!   2. **Detección** (`compute_available`) — JOIN entre
-//!      `community_packages` y la versión más reciente del catálogo
-//!      por ICAO; comparamos semver y emitimos update sólo si
-//!      catálogo > local.
+//! It combines two steps:
+//!   1. **Active refresh** (`refresh_for_installed`) — for each
+//!      ICAO with an installed version, it runs a search on each
+//!      source with that ICAO as the query. Concurrency via
+//!      `tokio::sync::Semaphore` so as not to hammer the origin.
+//!      Skip for any (ICAO, source) whose entry in
+//!      `update_check_cache` is within the TTL.
+//!   2. **Detection** (`compute_available`) — JOIN between
+//!      `community_packages` and the most recent catalog version
+//!      per ICAO; we compare semver and emit an update only if
+//!      catalog > local.
 //!
-//! ¿Por qué cache + concurrencia?
+//! Why cache + concurrency?
 //!
-//! Sin cache: cada apertura de la app gatilla N×M HTTP queries,
-//! con N ≈ 100 ICAOs y M = 2 fuentes → 200 GETs. Eso se sentía
-//! "minutos en el backend buscando y buscando" como reportó el
-//! usuario.
+//! Without a cache: every app launch triggers N×M HTTP queries,
+//! with N ≈ 100 ICAOs and M = 2 sources → 200 GETs. That felt like
+//! "minutes in the backend searching and searching", as the user
+//! reported.
 //!
-//! Con cache (TTL 6h): la primera apertura sigue siendo costosa
-//! pero las siguientes son **instantáneas** porque saltamos el
-//! 100% de las queries vigentes. Sólo se recheckea lo que venció.
+//! With a cache (6h TTL): the first launch is still costly
+//! but later ones are **instant** because we skip 100% of the
+//! queries that are still valid. Only what has expired is rechecked.
 //!
-//! Con concurrencia (semáforo de 6): la primera vez baja de
-//! ~50s a ~10s en una conexión decente. El semáforo es global
-//! (no por fuente) para no abrir 12 conexiones simultáneas.
+//! With concurrency (semaphore of 6): the first time drops from
+//! ~50s to ~10s on a decent connection. The semaphore is global
+//! (not per source) so as not to open 12 simultaneous connections.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -40,15 +40,15 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use crate::db::repo;
 use crate::sources::{Addon, Source};
 
-/// TTL del cache: 6 horas. Lo bastante alto para que repetir una
-/// sesión no toque la red, lo bastante bajo para que las updates
-/// reales no tarden más de un día en aparecer.
+/// Cache TTL: 6 hours. High enough that repeating a
+/// session does not touch the network, low enough that real
+/// updates take no more than a day to show up.
 const CACHE_TTL: Duration = Duration::from_secs(6 * 60 * 60);
 
-/// Concurrencia global del refresh. Probado en SceneryAddons +
-/// Simplaza: 12 simultáneas no dispara rate-limits y reduce el
-/// tiempo total ≈8× respecto a queries en serie. Más arriba
-/// empezamos a ver `429 Too Many Requests` en sceneryaddons.
+/// Global concurrency of the refresh. Tested on SceneryAddons +
+/// Simplaza: 12 simultaneous requests do not trigger rate limits and cut the
+/// total time ≈8× compared with serial queries. Higher than that
+/// we start seeing `429 Too Many Requests` on sceneryaddons.
 const MAX_CONCURRENT: usize = 12;
 
 #[derive(Debug, Clone, Serialize)]
@@ -62,14 +62,14 @@ pub struct AvailableUpdate {
     pub source: String,
     pub addon_id: String,
     pub page_url: String,
-    /// (25/10) Para la tarjeta del modal: imagen y desarrollador del catálogo.
+    /// (25/10) For the modal's card: image and developer from the catalog.
     pub image_url: Option<String>,
     pub developer: String,
 }
 
-/// (25/10) Cuántas palabras del título instalado lleva el nombre del
-/// catálogo: "PMDG 777-200LR" casa mejor con "PMDG Boeing 777-200LR" (3) que
-/// con "PMDG Boeing 777-200ER" (2), que también entra por "777-200".
+/// (25/10) How many words of the installed title the catalog name
+/// has: "PMDG 777-200LR" matches "PMDG Boeing 777-200LR" (3) better than
+/// "PMDG Boeing 777-200ER" (2), which also matches through "777-200".
 fn closeness(installed: &str, catalog: &str) -> usize {
     let words = |s: &str| -> Vec<String> {
         s.to_lowercase()
@@ -93,18 +93,18 @@ pub struct RefreshSummary {
     pub elapsed_ms: u128,
 }
 
-/// Lee la cache local (catálogo + community packages) y devuelve
-/// las actualizaciones detectadas. Cero red — apta para llamarse
-/// en cada apertura del panel de notificaciones.
+/// Reads the local cache (catalog + community packages) and returns
+/// the detected updates. Zero network — fit to be called
+/// each time the notifications panel opens.
 ///
-/// Agrupa por `folder_name` y, dentro de cada grupo, elige el
-/// candidato con la **versión más alta** (no el más reciente que
-/// vimos). Eso evita el bug en que abrir Simplaza después de
-/// SceneryAddons hacía aparecer una "update" a una versión menor.
-/// (v4.16.3) Normaliza un nombre de creator/developer a SOLO caracteres
-/// alfanuméricos ASCII en minúsculas. Colapsa "MK-STUDIOS", "MK–STUDIOS"
-/// (en-dash), "MK Studios", "mk.studios" → todos a "mkstudios". Hace el
-/// match creator↔developer robusto ante puntuación/espacios/Unicode.
+/// Groups by `folder_name` and, within each group, picks the
+/// candidate with the **highest version** (not the most recent one
+/// we saw). That avoids the bug where opening Simplaza after
+/// SceneryAddons made an "update" to a lower version appear.
+/// (v4.16.3) Normalizes a creator/developer name to ONLY lowercase
+/// ASCII alphanumeric characters. It collapses "MK-STUDIOS", "MK–STUDIOS"
+/// (en-dash), "MK Studios", "mk.studios" → all to "mkstudios". It makes the
+/// creator↔developer match robust against punctuation/spaces/Unicode.
 fn norm_alnum(s: &str) -> String {
     s.chars()
         .filter(|c| c.is_ascii_alphanumeric())
@@ -112,12 +112,12 @@ fn norm_alnum(s: &str) -> String {
         .collect()
 }
 
-/// (v5.4.1) Colapsa sub-marcas de desarrollador a un token canónico. Algunas
-/// casas publican la escenografía bajo otra marca: el manifest trae
-/// "iniScene" pero el catálogo (SceneryAddons) lista "iniBuilds" — son la
-/// misma casa. Sin esto, el match creator↔developer fallaba y el addon no se
-/// reconocía como instalado ni se comparaba la versión (falso update / no
-/// marcado como instalado, reportado en KLAX de iniScene/iniBuilds).
+/// (v5.4.1) Collapses developer sub-brands into one canonical token. Some
+/// houses publish scenery under another brand: the manifest says
+/// "iniScene" but the catalog (SceneryAddons) lists "iniBuilds" — they are
+/// the same house. Without this, the creator↔developer match failed and the addon
+/// was neither recognized as installed nor had its version compared (false update / not
+/// marked as installed, reported on KLAX from iniScene/iniBuilds).
 pub fn canon_dev(s: &str) -> String {
     let n = norm_alnum(s);
     match n.as_str() {
@@ -131,8 +131,8 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
 
     let candidates = repo::catalog_versions_for_community(pool).await?;
     let dismissed = repo::list_dismissed_versions(pool).await?;
-    // (02/11) Lo que SimFleet instaló, con la versión del catálogo de ese
-    // momento, y lo necesario para reconocer instalaciones de antes.
+    // (02/11) What SimFleet installed, with the catalog version of that
+    // moment, and what is needed to recognize earlier installations.
     let installs = repo::catalog_installs(pool).await.unwrap_or_default();
     let history = InstallHistory::load(pool).await;
     tracing::info!(
@@ -141,8 +141,8 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
         dismissed.len()
     );
 
-    // (v6.2.21) Nº de paquetes INSTALADOS distintos por ICAO — para el
-    // fallback "Camino D" de abajo (igual que la tarjeta de Search).
+    // (v6.2.21) Number of distinct INSTALLED packages per ICAO — for the
+    // "Path D" fallback below (same as the Search card).
     let mut folders_per_icao: HashMap<String, std::collections::HashSet<String>> =
         HashMap::new();
     for c in &candidates {
@@ -152,27 +152,27 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
             .insert(c.folder_name.clone());
     }
 
-    // Por folder, quedarse con el match cuyo catalog_version sea
-    // mayor (semver lenient). En empate, preserva el primero visto.
-    // Usamos `Entry` para no chocar con el borrow checker al
-    // necesitar lectura + escritura del mismo bucket.
+    // Per folder, keep the match whose catalog_version is
+    // higher (lenient semver). On a tie, keep the first one seen.
+    // We use `Entry` so as not to clash with the borrow checker
+    // when we need to read + write the same bucket.
     let mut by_folder: HashMap<String, repo::UpdateCandidate> = HashMap::new();
     for c in candidates {
-        // (v4.16.3) Match creator↔developer NORMALIZADO (solo alfanuméricos,
-        // lowercase) — robusto ante guiones Unicode: el catálogo trae
-        // "MK–STUDIOS" (en-dash) y el manifest "MK-STUDIOS" (guion ASCII);
-        // el INSTR de SQL no lo cazaba → el update no se detectaba en
-        // Dashboard/Map. Aquí ambos colapsan a "mkstudios" → match.
-        // Sigue evitando falsos positivos cross-developer (mismo ICAO, dev
-        // distinto), que era el motivo original del filtro.
+        // (v4.16.3) NORMALIZED creator↔developer match (alphanumeric only,
+        // lowercase) — robust against Unicode dashes: the catalog has
+        // "MK–STUDIOS" (en-dash) and the manifest "MK-STUDIOS" (ASCII hyphen);
+        // the SQL INSTR did not catch it → the update was not detected in
+        // Dashboard/Map. Here both collapse to "mkstudios" → match.
+        // It still avoids cross-developer false positives (same ICAO, different
+        // dev), which was the filter's original purpose.
         //
-        // (v6.2.21) PARIDAD con la tarjeta de Search ("Camino D"): si el
-        // catálogo o el manifest NO traen developer/creator parseable, la
-        // tarjeta igual marcaba "Update" cuando ese ICAO tiene UN ÚNICO
-        // paquete instalado — pero aquí se saltaba y la campanita no avisaba
-        // (reportado con KJFK iniBuilds v1.0.2→v1.0.3). Regla espejo:
-        //   · ambos con developer y DISTINTO → skip (conflicto real);
-        //   · alguno vacío → solo pasa si es el único instalado de ese ICAO.
+        // (v6.2.21) PARITY with the Search card ("Path D"): if the
+        // catalog or the manifest has no parseable developer/creator, the
+        // card still showed "Update" when that ICAO has a SINGLE
+        // installed package — but here it was skipped and the bell did not warn
+        // (reported with KJFK iniBuilds v1.0.2→v1.0.3). Mirror rule:
+        //   · both with a developer and DIFFERENT → skip (real conflict);
+        //   · either one empty → only passes if it is the only one installed for that ICAO.
         let cn = canon_dev(&c.creator);
         let dn = canon_dev(&c.developer);
         let dev_match =
@@ -208,8 +208,8 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
             }
             Entry::Occupied(mut o) => {
                 let old = o.get();
-                // (25/10) Misma versión: la ficha que más se parece a lo
-                // instalado (el 777-200LR no abre la del 777-200ER).
+                // (25/10) Same version: the entry that most resembles what is
+                // installed (the 777-200LR does not open the 777-200ER's).
                 let tie = !is_newer(&old.catalog_version, &c.catalog_version)
                     && closeness(&c.title, &c.catalog_name) > closeness(&old.title, &old.catalog_name);
                 if is_newer(&c.catalog_version, &old.catalog_version) || tie {
@@ -225,10 +225,10 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
 
     let mut out = Vec::new();
     for (_, c) in by_folder {
-        // (v6.2.22) El descarte es POR VERSIÓN: solo se oculta mientras el
-        // catálogo siga en la versión que el usuario descartó. Si salió una
-        // más nueva, el aviso REAPARECE (bug reportado: descartó KJFK en
-        // v1.0.2 y el aviso de v1.0.3 nunca llegó a campanita/dashboard/mapa).
+        // (v6.2.22) Dismissal is PER VERSION: it is only hidden while the
+        // catalog stays on the version the user dismissed. If a newer one
+        // came out, the notice REAPPEARS (reported bug: they dismissed KJFK at
+        // v1.0.2 and the v1.0.3 notice never reached the bell/dashboard/map).
         if dismissed
             .get(&c.folder_name)
             .is_some_and(|v| v == &c.catalog_version)
@@ -250,8 +250,8 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
             continue;
         }
         if is_newer(&c.catalog_version, &c.installed_version) {
-            // (02/11) Hotfix de mismo número bajado e instalado con SimFleet
-            // antes de que se apuntaran las instalaciones: queda apuntado.
+            // (02/11) Same-number hotfix downloaded and installed with SimFleet
+            // before installations were recorded: it is recorded.
             if same_numbers_with_suffix(&c.catalog_version, &c.installed_version)
                 && history.installed_after_download(&c.folder_name, &c.catalog_addon_id)
             {
@@ -303,16 +303,16 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
             );
         }
     }
-    // Orden determinista para que la UI no salte fila a fila al
-    // refrescar — alfabético por título.
+    // Deterministic order so the UI does not jump row by row when
+    // refreshing — alphabetical by title.
     out.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
     tracing::info!("compute_available: {} updates a emitir al frontend", out.len());
     Ok(out)
 }
 
-/// (02/11) Apunta lo que SimFleet acaba de instalar de una ficha del
-/// catálogo (`paths` = carpetas instaladas en Community) con la versión que
-/// el catálogo tiene ahora. Sin ficha o sin versión no apunta nada.
+/// (02/11) Records what SimFleet has just installed from a catalog
+/// entry (`paths` = folders installed in Community) with the version the
+/// catalog has now. With no entry or no version it records nothing.
 pub async fn record_installed_packages(pool: &SqlitePool, addon_id: &str, source: Option<&str>, paths: &[String]) {
     if addon_id.trim().is_empty() || paths.is_empty() {
         return;
@@ -331,8 +331,8 @@ pub async fn record_installed_packages(pool: &SqlitePool, addon_id: &str, source
     }
 }
 
-/// (02/11) ¿SimFleet ya instaló en esa carpeta esta versión (o una más
-/// nueva) de esa misma ficha del catálogo?
+/// (02/11) Has SimFleet already installed this version (or a newer one)
+/// of that same catalog entry in that folder?
 fn covered_by_install(
     folder: &str,
     addon_id: &str,
@@ -344,16 +344,16 @@ fn covered_by_install(
         .is_some_and(|v| !is_newer(catalog_version, v))
 }
 
-/// Números de cabeza de una versión: "v1.2.8 Hotfix" → [1, 2, 8].
+/// Leading numbers of a version: "v1.2.8 Hotfix" → [1, 2, 8].
 fn leading_numbers(s: &str) -> Vec<u64> {
     let s = s.trim().trim_start_matches(['v', 'V']).trim_start();
     let head: String = s.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
     head.split('.').filter(|p| !p.is_empty()).filter_map(|p| p.parse().ok()).collect()
 }
 
-/// (02/11) Un hotfix que no cambia el número: el catálogo trae los mismos
-/// números que lo instalado y además un texto ("1.2.8 Hotfix" frente a
-/// "1.2.8"). Comparando texto siempre parecía más nuevo.
+/// (02/11) A hotfix that does not change the number: the catalog has the same
+/// numbers as what is installed plus a text ("1.2.8 Hotfix" versus
+/// "1.2.8"). Comparing text, it always looked newer.
 fn same_numbers_with_suffix(catalog: &str, installed: &str) -> bool {
     let (c, i) = (leading_numbers(catalog), leading_numbers(installed));
     if c.is_empty() || i.is_empty() {
@@ -376,9 +376,9 @@ fn parse_ts(s: &str) -> Option<DateTime<Utc>> {
         .or_else(|| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").ok().map(|n| n.and_utc()))
 }
 
-/// (02/11) Para reconocer instalaciones de antes de apuntarlas: cuándo se
-/// reescribió cada carpeta, las descargas completadas de cada ficha y desde
-/// cuándo el catálogo tiene su versión actual.
+/// (02/11) To recognize installations from before they were recorded: when each
+/// folder was rewritten, each entry's completed downloads, and since
+/// when the catalog has its current version.
 #[derive(Default)]
 struct InstallHistory {
     folder_at: std::collections::HashMap<String, DateTime<Utc>>,
@@ -424,8 +424,8 @@ impl InstallHistory {
         h
     }
 
-    /// La ficha se bajó con SimFleet después de que el catálogo tuviera su
-    /// versión actual y la carpeta se reescribió después de esa descarga.
+    /// The entry was downloaded with SimFleet after the catalog had its
+    /// current version and the folder was rewritten after that download.
     fn installed_after_download(&self, folder: &str, addon_id: &str) -> bool {
         let Some(folder_at) = self.folder_at.get(&folder.to_lowercase()) else {
             return false;
@@ -437,29 +437,29 @@ impl InstallHistory {
     }
 }
 
-/// Refresh con cache + concurrencia. Devuelve resumen detallado.
+/// Refresh with cache + concurrency. Returns a detailed summary.
 ///
-/// Flujo:
-///   1. Lista ICAOs instalados con versión.
-///   2. Para cada (icao, source): si cache vigente → skip; si no,
-///      añade tarea.
-///   3. Lanza tareas en paralelo limitado por `MAX_CONCURRENT`.
-///   4. Cada tarea: search → upsert addons → set cache.
+/// Flow:
+///   1. List installed ICAOs with a version.
+///   2. For each (icao, source): if the cache is valid → skip; otherwise
+///      add a task.
+///   3. Launch tasks in parallel limited by `MAX_CONCURRENT`.
+///   4. Each task: search → upsert addons → set cache.
 ///
-/// Errores aislados: una fuente caída no rompe a las otras; sólo
-/// se cuenta en `queries_failed` y la cache no se actualiza para
-/// ese (icao, source) — se reintentará en la próxima apertura.
+/// Isolated errors: a source that is down does not break the others; it is only
+/// counted in `queries_failed` and the cache is not updated for
+/// that (icao, source) — it will be retried on the next launch.
 pub async fn refresh_for_installed(
     pool: &SqlitePool,
     sources: &[Arc<dyn Source>],
 ) -> anyhow::Result<RefreshSummary> {
     let started = std::time::Instant::now();
-    // ICAOs vienen sólo de SCENERY instalada — útiles para
-    // SceneryAddons (que ES un catálogo de aeropuertos).
+    // ICAOs come only from installed SCENERY — useful for
+    // SceneryAddons (which IS an airport catalog).
     let icaos = repo::community_icaos_with_version(pool).await?;
-    // Keywords vienen de AIRCRAFT/INSTRUMENT/MISC — útiles para
-    // ambos catálogos (Simplaza tiene aviones; SceneryAddons a
-    // veces también).
+    // Keywords come from AIRCRAFT/INSTRUMENT/MISC — useful for
+    // both catalogs (Simplaza has aircraft; SceneryAddons
+    // sometimes does too).
     let keywords = repo::community_addon_keywords_with_version(pool).await?;
 
     let mut summary = RefreshSummary {
@@ -475,20 +475,20 @@ pub async fn refresh_for_installed(
         return Ok(summary);
     }
 
-    // **Bug fix v0.1.16**: en v0.1.15 mandábamos TODOS los términos
-    // a TODAS las sources. Eso era ~50% queries desperdiciadas:
-    // Simplaza no tiene aeropuertos → buscar `KLAS` en Simplaza
-    // siempre devolvía 0 resultados útiles, pero igual ocupaba un
-    // request del semáforo y ensuciaba el log.
+    // **Bug fix v0.1.16**: in v0.1.15 we sent ALL the terms
+    // to ALL the sources. That was ~50% wasted queries:
+    // Simplaza has no airports → searching `KLAS` on Simplaza
+    // always returned 0 useful results, but it still took up a
+    // semaphore request and cluttered the log.
     //
-    // Ahora seleccionamos qué query va a qué source según pertinencia:
-    //   · ICAOs → sólo `sceneryaddons` (catálogo de aeropuertos).
-    //   · Keywords aircraft → todas las sources (los aviones se
-    //     publican en ambos catálogos).
-    // (v8.3) A aerohub no se le busca addon por addon. (25/10) Decisión del
-    // usuario: sus updates salen sin entrar a su catálogo → se lee su
-    // listado entero en segundo plano (como mucho cada 12 h), a la vez que
-    // las búsquedas del resto de fuentes.
+    // Now we choose which query goes to which source by relevance:
+    //   · ICAOs → only `sceneryaddons` (airport catalog).
+    //   · Aircraft keywords → all sources (aircraft are
+    //     published in both catalogs).
+    // (v8.3) aerohub is not searched addon by addon. (25/10) The user's
+    // decision: its updates come out without entering its catalog → its whole
+    // listing is read in the background (at most every 12 h), at the same time as
+    // the searches of the other sources.
     let listing = sources.iter().find(|s| s.id() == "aerohub").cloned().map(|src| {
         let pool = pool.clone();
         tokio::spawn(async move { refresh_listing(&pool, src).await })
@@ -541,9 +541,9 @@ pub async fn refresh_for_installed(
     let sem = Arc::new(Semaphore::new(MAX_CONCURRENT));
     let down: DownSources = Arc::default();
     let mut handles = Vec::with_capacity(tasks.len());
-    // (v3.1.3) Contador atómico para enumerar tareas N/total al
-    // procesar — el usuario pidió audibility para saber si el
-    // scanner se queda colgado en un addon específico.
+    // (v3.1.3) Atomic counter to enumerate tasks N/total while
+    // processing — the user asked for auditability to know whether the
+    // scanner hangs on a specific addon.
     let progress_counter = Arc::new(std::sync::atomic::AtomicUsize::new(0));
 
     for (icao, source) in tasks {
@@ -552,8 +552,8 @@ pub async fn refresh_for_installed(
         let counter = progress_counter.clone();
         let down = down.clone();
         handles.push(tokio::spawn(async move {
-            // Permit liberado al salir del scope — limita la
-            // ventana de in-flight requests al backend.
+            // Permit released on leaving the scope — it bounds the
+            // window of in-flight requests to the backend.
             let _permit = sem.acquire_owned().await.ok()?;
             if down.lock().map(|d| d.contains(source.id())).unwrap_or(false) {
                 return Some(QueryOutcome::Failed);
@@ -669,15 +669,15 @@ enum QueryOutcome {
     Failed,
 }
 
-/// (25/10) Cada cuánto se relee entero el listado de una fuente (aerohub).
+/// (25/10) How often a source's whole listing is re-read (aerohub).
 const LISTING_EVERY_HOURS: i64 = 12;
-/// Tope de páginas por lectura (aerohub: 24 por página, ~7 hoy).
+/// Page cap per read (aerohub: 24 per page, ~7 today).
 const LISTING_MAX_PAGES: usize = 30;
 
-/// (25/10) Lee el listado entero de `source` (sólo tarjetas) y guarda sus
-/// versiones en el catálogo local, de donde las saca `compute_available`.
-/// Como mucho cada 12 h; si una página falla se reintenta en el siguiente
-/// arranque. Devuelve los addons vistos.
+/// (25/10) Reads the whole listing of `source` (cards only) and stores its
+/// versions in the local catalog, from where `compute_available` takes them.
+/// At most every 12 h; if a page fails it is retried on the next
+/// launch. Returns the addons seen.
 async fn refresh_listing(pool: &SqlitePool, source: Arc<dyn Source>) -> usize {
     let key = format!("{}_listing_scan_at", source.id());
     let last: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?1")
@@ -708,7 +708,7 @@ async fn refresh_listing(pool: &SqlitePool, source: Arc<dyn Source>) -> usize {
                     tracing::info!("updates: listado de {} leído ({page} páginas, {seen} addons)", source.id());
                     return seen;
                 }
-                // Sin ráfagas: el nginx de aerohub responde 503 si van juntas.
+                // No bursts: aerohub's nginx answers 503 if they come together.
                 tokio::time::sleep(Duration::from_millis(400)).await;
             }
             Err(e) => {
@@ -720,11 +720,11 @@ async fn refresh_listing(pool: &SqlitePool, source: Arc<dyn Source>) -> usize {
     seen
 }
 
-/// (v7.4.2) Fuentes que dieron "caída" (`SourceError::is_unavailable`)
-/// durante ESTE escaneo. Antes, con Skybound devolviendo HTTP 530 desde el
-/// 10/10, cada escaneo lanzaba ~50 búsquedas condenadas a fallar (y 50 WARN
-/// en el log). Ahora la primera caída "abre el circuito" y el resto de
-/// búsquedas a esa fuente se omiten hasta el próximo escaneo.
+/// (v7.4.2) Sources that reported "down" (`SourceError::is_unavailable`)
+/// during THIS scan. Before, with Skybound returning HTTP 530 since
+/// 10/10, each scan launched ~50 searches doomed to fail (and 50 WARNs
+/// in the log). Now the first outage "opens the circuit" and the remaining
+/// searches to that source are skipped until the next scan.
 type DownSources = Arc<std::sync::Mutex<std::collections::HashSet<&'static str>>>;
 
 async fn cache_is_fresh(pool: &SqlitePool, icao: &str, source: &str) -> bool {
@@ -732,12 +732,12 @@ async fn cache_is_fresh(pool: &SqlitePool, icao: &str, source: &str) -> bool {
         Ok(Some(r)) => r,
         _ => return false,
     };
-    // Si la última vez no extrajimos versión (parser fallido, fuente
-    // caída, regex roto…) tratamos la entrada como vencida e
-    // intentamos de nuevo. Sin esto, una búsqueda fallida
-    // queda "cacheada" 6h y el usuario ve "0 updates" eternamente
-    // hasta el próximo TTL — exactamente lo que reportó el usuario
-    // tras arreglar el regex de versión.
+    // If last time we did not extract a version (parser failed, source
+    // down, broken regex…) we treat the entry as expired and
+    // try again. Without this, a failed search
+    // stays "cached" for 6h and the user sees "0 updates" forever
+    // until the next TTL — exactly what the user reported
+    // after fixing the version regex.
     if row
         .last_known_version
         .as_deref()
@@ -772,18 +772,18 @@ async fn persist_addons(pool: &SqlitePool, addons: &[Addon]) {
     }
 }
 
-/// Elige el "mejor" addon para representar la versión actual del
-/// query en el catálogo. Heurística en dos fases:
+/// Picks the "best" addon to represent the query's current version
+/// in the catalog. Two-phase heuristic:
 ///
-///   1. Si el query parece ser un ICAO (4 letras, todas alfa), exigimos
-///      `a.icao == query`. Eso vale para SCENERY.
-///   2. Si NO parece ICAO (ej. "A350", "Fenix", "iniBuilds"), buscamos
-///      el addon cuyo nombre/título contenga el keyword. Esto cubre
-///      AIRCRAFT donde el catálogo no tiene ICAO populado.
+///   1. If the query looks like an ICAO (4 letters, all alpha), we require
+///      `a.icao == query`. That works for SCENERY.
+///   2. If it does NOT look like an ICAO (e.g. "A350", "Fenix", "iniBuilds"), we look for
+///      the addon whose name/title contains the keyword. This covers
+///      AIRCRAFT where the catalog has no ICAO populated.
 ///
-/// En ambos casos exigimos version no vacía. El v0.1.13 sólo hacía la
-/// fase 1 → para AIRCRAFT queries (keyword) siempre devolvía None →
-/// updates de Simplaza nunca aparecían (bug del log app.log.2026-05-16).
+/// In both cases we require a non-empty version. v0.1.13 only did
+/// phase 1 → for AIRCRAFT queries (keyword) it always returned None →
+/// Simplaza updates never appeared (bug in log app.log.2026-05-16).
 fn pick_best_for_icao<'a>(addons: &'a [Addon], query: &str) -> Option<&'a Addon> {
     let q_lower = query.to_lowercase();
     let q_upper = query.to_ascii_uppercase();
@@ -793,7 +793,7 @@ fn pick_best_for_icao<'a>(addons: &'a [Addon], query: &str) -> Option<&'a Addon>
     addons
         .iter()
         .filter(|a| {
-            // Versión no vacía es requisito en ambas fases.
+            // A non-empty version is required in both phases.
             let has_version = a
                 .version
                 .as_deref()
@@ -810,9 +810,9 @@ fn pick_best_for_icao<'a>(addons: &'a [Addon], query: &str) -> Option<&'a Addon>
                     .map(|s| s.to_ascii_uppercase() == q_upper)
                     .unwrap_or(false);
             }
-            // Fase 2: keyword aircraft — el nombre o título debe
-            // contener el query (case-insensitive). Esto es lo
-            // que matchea "A350" con "iniBuilds A350-900 …".
+            // Phase 2: aircraft keyword — the name or title must
+            // contain the query (case-insensitive). This is what
+            // matches "A350" with "iniBuilds A350-900 …".
             let in_name = a.name.to_lowercase().contains(&q_lower);
             let in_title = a.title.to_lowercase().contains(&q_lower);
             in_name || in_title
@@ -827,29 +827,29 @@ fn pick_best_for_icao<'a>(addons: &'a [Addon], query: &str) -> Option<&'a Addon>
         })
 }
 
-/// `latest > installed` con comparación de versiones tolerante.
+/// `latest > installed` with tolerant version comparison.
 ///
-/// Estrategia (en orden):
-///   1. Ambos parsean como semver (con leading-zero strip) → comparar.
-///   2. Si NO parsean ambos pero tienen "shape" similar (mismo
-///      número de dígitos en el major), comparar lexicográfico.
-///   3. Si tienen shape DISTINTO (ej. `1.0.0` vs `2026.01.03`),
-///      **NO** comparar — devolver false. Esto evita el bug
-///      reportado: catalog "Boeing 737-800 Liveries v2026.01.03"
-///      contra un pkg con version="1.0.0" se marcaba como update
-///      porque "2026.01.03" > "1.0.0" lexicográficamente, pero
-///      claramente son projects distintos (formatos versioning
-///      incompatibles).
+/// Strategy (in order):
+///   1. Both parse as semver (with leading-zero strip) → compare.
+///   2. If they do NOT both parse but have a similar "shape" (same
+///      number of digits in the major), compare lexicographically.
+///   3. If they have a DIFFERENT shape (e.g. `1.0.0` vs `2026.01.03`),
+///      do **NOT** compare — return false. This avoids the reported
+///      bug: catalog "Boeing 737-800 Liveries v2026.01.03"
+///      against a pkg with version="1.0.0" was flagged as an update
+///      because "2026.01.03" > "1.0.0" lexicographically, but
+///      they are clearly different projects (incompatible versioning
+///      formats).
 fn is_newer(latest: &str, installed: &str) -> bool {
     if latest.trim().is_empty() || installed.trim().is_empty() {
         return false;
     }
     let (l, i) = align_year(latest, installed);
     let (l, i) = (l.as_str(), i.as_str());
-    // Shape check ANTES de parsear: si los formatos son incompatibles
-    // (ej. 1 dígito en major vs 4 dígitos), NO consideramos que sean
-    // la misma identidad de versión, incluso si ambos parsean como
-    // semver. Esto evita el bug de "1.0.0 → 2026.01.03".
+    // Shape check BEFORE parsing: if the formats are incompatible
+    // (e.g. 1 digit in the major vs 4 digits), we do NOT consider them
+    // the same version identity, even if both parse as
+    // semver. This avoids the "1.0.0 → 2026.01.03" bug.
     if !versions_have_compatible_shape(l, i) {
         tracing::debug!(
             "is_newer: shapes incompatibles '{}' vs '{}' — no se considera update",
@@ -862,14 +862,14 @@ fn is_newer(latest: &str, installed: &str) -> bool {
     if let (Some(a), Some(b)) = (&lp, &ip) {
         return a > b;
     }
-    // (25/10) Más de tres números ("2026.39.1.16"): semver no los parsea;
-    // se comparan número a número (en lexicográfico "2026.4" > "2026.39").
+    // (25/10) More than three numbers ("2026.39.1.16"): semver does not parse them;
+    // they are compared number by number (lexicographically "2026.4" > "2026.39").
     if let (Some(a), Some(b)) = (numeric_parts(l), numeric_parts(i)) {
         let n = a.len().max(b.len());
         let at = |v: &[u64], k: usize| v.get(k).copied().unwrap_or(0);
         return (0..n).map(|k| (at(&a, k), at(&b, k))).find(|(x, y)| x != y).is_some_and(|(x, y)| x > y);
     }
-    // Extraer solo dígitos de cada segmento para comparar numéricamente.
+    // Extract only the digits of each segment to compare numerically.
     fn extract_nums(s: &str) -> Vec<u64> {
         s.split('.').filter_map(|p| {
             let d: String = p.chars().take_while(|c| c.is_ascii_digit()).collect();
@@ -887,18 +887,18 @@ fn is_newer(latest: &str, installed: &str) -> bool {
     l > i
 }
 
-/// Todas las partes numéricas ("2026.39.1.16" → [2026, 39, 1, 16]); `None`
-/// si alguna no lo es.
+/// All numeric parts ("2026.39.1.16" → [2026, 39, 1, 16]); `None`
+/// if any of them is not numeric.
 fn numeric_parts(s: &str) -> Option<Vec<u64>> {
     s.split('.').map(|p| p.parse::<u64>().ok()).collect()
 }
 
-/// (25/10) ChasePlane: su manifest dice "26.33.5" (año con dos cifras,
-/// semana, build) y aerohub "2026.39.1.16". Si una versión empieza por un
-/// año 20AA y la otra por sus dos últimas cifras (±1 por el cambio de año
-/// entre ambas), la corta se reescribe con el año entero para poder
-/// compararlas. Un major corriente ("10.2.0" frente a "2026.01.03") queda
-/// lejos del año y sigue siendo de otro formato.
+/// (25/10) ChasePlane: its manifest says "26.33.5" (two-digit year,
+/// week, build) and aerohub "2026.39.1.16". If one version starts with a
+/// year 20AA and the other with its last two digits (±1 for the year change
+/// between them), the short one is rewritten with the full year so they can be
+/// compared. An ordinary major ("10.2.0" versus "2026.01.03") stays
+/// far from the year and is still a different format.
 fn align_year(a: &str, b: &str) -> (String, String) {
     let strip = |s: &str| s.trim().trim_start_matches('v').trim().to_string();
     let (a, b) = (strip(a), strip(b));
@@ -921,15 +921,15 @@ fn align_year(a: &str, b: &str) -> (String, String) {
     (a, b)
 }
 
-/// True si dos strings de versión podrían razonablemente ser la
-/// misma identidad de versión del mismo addon. Distinguimos
-/// "semver clásico" (major ≤ 2 dígitos, ej. 1.2.3) de "version-
-/// fecha" (major = 4 dígitos, ej. 2026.01.03).
+/// True if two version strings could reasonably be the
+/// same version identity of the same addon. We distinguish
+/// "classic semver" (major ≤ 2 digits, e.g. 1.2.3) from "date
+/// version" (major = 4 digits, e.g. 2026.01.03).
 ///
-/// Aceptamos `1.6` vs `1.5.5` (ambos clásicos, distinto nº de
-/// partes está OK) y `2026.05.16` vs `2026.01.03` (ambos fecha).
-/// Rechazamos `1.0.0` vs `2026.01.03` — son shapes distintos
-/// y compararlos genera false positives.
+/// We accept `1.6` vs `1.5.5` (both classic, a different number of
+/// parts is OK) and `2026.05.16` vs `2026.01.03` (both date).
+/// We reject `1.0.0` vs `2026.01.03` — they are different shapes
+/// and comparing them produces false positives.
 fn versions_have_compatible_shape(a: &str, b: &str) -> bool {
     let strip = |s: &str| s.trim_start_matches('v').trim().to_string();
     let aa = strip(a);
@@ -938,8 +938,8 @@ fn versions_have_compatible_shape(a: &str, b: &str) -> bool {
     let major_b = bb.split('.').next().unwrap_or("");
     let a_digits = major_a.chars().filter(|c| c.is_ascii_digit()).count();
     let b_digits = major_b.chars().filter(|c| c.is_ascii_digit()).count();
-    // Bucket: ≤3 dígitos = "clásico", ≥4 = "fecha/build-number".
-    // Distintos buckets → incompatibles.
+    // Bucket: ≤3 digits = "classic", ≥4 = "date/build-number".
+    // Different buckets → incompatible.
     let a_is_date = a_digits >= 4;
     let b_is_date = b_digits >= 4;
     a_is_date == b_is_date
@@ -950,17 +950,17 @@ fn parse_lenient(s: &str) -> Option<semver::Version> {
     if let Ok(v) = semver::Version::parse(s) {
         return Some(v);
     }
-    // **Bug fix v0.1.17**: la spec semver prohíbe leading zeros
-    // en los componentes numéricos. Strings como "2026.01.03"
-    // (formato de fecha) fallaban en parse y caían a lexicográfico,
-    // dando false positives (lex "2026.01.03" > "1.0.0").
-    // Ahora stripeamos leading zeros de cada parte numérica antes
-    // de re-intentar el parse.
+    // **Bug fix v0.1.17**: the semver spec forbids leading zeros
+    // in numeric components. Strings like "2026.01.03"
+    // (date format) failed to parse and fell back to lexicographic,
+    // giving false positives (lex "2026.01.03" > "1.0.0").
+    // Now we strip leading zeros from each numeric part before
+    // retrying the parse.
     let parts: Vec<String> = s
         .split('.')
         .map(|p| {
-            // Conservar las partes no-numéricas tal cual (sufijos
-            // alfa como `1.0.0-beta` o `1.0.0+build`).
+            // Keep the non-numeric parts as they are (alpha
+            // suffixes like `1.0.0-beta` or `1.0.0+build`).
             if p.chars().all(|c| c.is_ascii_digit()) {
                 let trimmed = p.trim_start_matches('0');
                 if trimmed.is_empty() {
@@ -985,12 +985,12 @@ fn parse_lenient(s: &str) -> Option<semver::Version> {
 mod tests {
     use super::*;
 
-    /// Con una COPIA de la base real (`UPDATES_DB`): qué updates ve el panel.
+    /// With a COPY of the real database (`UPDATES_DB`): which updates the panel sees.
     #[tokio::test]
     #[ignore]
     async fn available_real_copy() {
         let Ok(path) = std::env::var("UPDATES_DB") else { return };
-        // El catálogo se filtra por el sim activo (el del usuario: 2024).
+        // The catalog is filtered by the active sim (the user's: 2024).
         crate::sim::set_from_str(&std::env::var("UPDATES_SIM").unwrap_or_else(|_| "msfs2024".into()));
         let pool = SqlitePool::connect(&format!("sqlite:{path}")).await.unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
@@ -999,7 +999,7 @@ mod tests {
         }
     }
 
-    /// Fuente de mentira: dos páginas de listado, cuenta las peticiones.
+    /// Fake source: two listing pages, counts the requests.
     struct FakeListing(std::sync::atomic::AtomicUsize);
 
     #[async_trait::async_trait]
@@ -1031,8 +1031,8 @@ mod tests {
         }
     }
 
-    /// (25/10) aerohub: su listado entero va al catálogo local y no se
-    /// vuelve a leer hasta pasadas 12 h.
+    /// (25/10) aerohub: its whole listing goes to the local catalog and is not
+    /// read again until 12 h have passed.
     #[tokio::test]
     async fn a_listing_source_is_read_whole_at_most_every_12_hours() {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
@@ -1055,7 +1055,7 @@ mod tests {
         assert_eq!(refresh_listing(&pool, src).await, 2, "pasadas 12 h se relee");
     }
 
-    /// (25/10) Variantes con la misma versión: gana la del mismo nombre.
+    /// (25/10) Variants with the same version: the one with the same name wins.
     #[test]
     fn the_closest_catalog_variant_wins_a_tie() {
         assert!(closeness("PMDG 777-200LR", "PMDG Boeing 777-200LR") > closeness("PMDG 777-200LR", "PMDG Boeing 777-200ER"));
@@ -1090,8 +1090,8 @@ mod tests {
 
     #[test]
     fn date_versions_with_leading_zeros_parse() {
-        // Bug reportado por usuario: catalog "v2026.01.03" debe
-        // parsearse como Version{2026, 1, 3} y NO caer a lex.
+        // Bug reported by a user: catalog "v2026.01.03" must be
+        // parsed as Version{2026, 1, 3} and NOT fall back to lex.
         let v = parse_lenient("2026.01.03").expect("debe parsear");
         assert_eq!(v.major, 2026);
         assert_eq!(v.minor, 1);
@@ -1100,15 +1100,15 @@ mod tests {
 
     #[test]
     fn rejects_incompatible_shapes() {
-        // Catalog formato fecha (2026.01.03 = 4 dígitos en major)
-        // vs installed semver clásico (1.0.0 = 1 dígito en major)
-        // = shape distinto = no es la misma identidad de versión.
-        // El user reportó el false positive "1.0.0 → 2026.01.03"
-        // para liveries que no debían matchear.
+        // Catalog date format (2026.01.03 = 4 digits in the major)
+        // vs installed classic semver (1.0.0 = 1 digit in the major)
+        // = different shape = not the same version identity.
+        // The user reported the false positive "1.0.0 → 2026.01.03"
+        // for liveries that should not have matched.
         assert!(!is_newer("2026.01.03", "1.0.0"));
         assert!(!is_newer("v2026.01.03", "v1.0.0"));
-        // Inverso también: instalado fecha, catalog semver → no
-        // claim como "older".
+        // The inverse too: installed date, catalog semver → do not
+        // claim it as "older".
         assert!(!is_newer("1.0.0", "2026.01.03"));
     }
 
@@ -1120,12 +1120,12 @@ mod tests {
         assert!(!is_newer("2026.33.5", "26.33.5"), "la misma versión");
         assert!(is_newer("2026.02.1", "25.50.1"), "cambio de año");
         assert!(is_newer("v2026.39.1.16", "v26.33.5"));
-        // Un major corriente no es un año: sigue siendo otro formato.
+        // An ordinary major is not a year: it is still another format.
         assert!(!is_newer("2026.01.03", "10.2.0"));
         assert!(!is_newer("2026.01.03", "1.0.0"));
     }
 
-    /// (25/10) Cuatro números: número a número, no lexicográfico.
+    /// (25/10) Four numbers: number by number, not lexicographic.
     #[test]
     fn four_part_versions_compare_number_by_number() {
         assert!(!is_newer("2026.4.0.1", "2026.39.1"));
@@ -1135,12 +1135,12 @@ mod tests {
 
     #[test]
     fn accepts_compatible_date_versions() {
-        // Dos versiones-fecha del mismo shape SÍ se comparan.
+        // Two date versions of the same shape ARE compared.
         assert!(is_newer("2026.05.16", "2026.01.03"));
         assert!(!is_newer("2026.01.03", "2026.05.16"));
     }
 
-    /// (02/11) "1.2.8 Hotfix" frente a "1.2.8": mismos números y un texto.
+    /// (02/11) "1.2.8 Hotfix" versus "1.2.8": same numbers and a text.
     #[test]
     fn a_same_number_hotfix_is_told_apart() {
         assert!(same_numbers_with_suffix("1.2.8 Hotfix", "1.2.8"));
@@ -1150,12 +1150,12 @@ mod tests {
         assert!(!same_numbers_with_suffix("1.2.9", "1.2.8"));
         assert!(!same_numbers_with_suffix("1.2.8 Hotfix", "1.2.7"));
         assert!(!same_numbers_with_suffix("Hotfix", "1.2.8"));
-        // Comparando texto el hotfix parece más nuevo: por eso se apunta.
+        // Comparing text the hotfix looks newer: that is why it is recorded.
         assert!(is_newer("1.2.8 Hotfix", "1.2.8"));
     }
 
-    /// (02/11) Lo instalado desde SimFleet tapa esa versión y las anteriores,
-    /// no una nueva.
+    /// (02/11) What was installed from SimFleet covers that version and earlier
+    /// ones, not a newer one.
     #[test]
     fn an_install_covers_its_catalog_version() {
         let mut installs = std::collections::HashMap::new();
@@ -1167,8 +1167,8 @@ mod tests {
         assert!(!covered_by_install("otra-carpeta", "aerohub-1", "1.2.8 Hotfix", &installs));
     }
 
-    /// (02/11) Instalaciones de antes de apuntarlas: descarga después de que
-    /// el catálogo tuviera la versión y carpeta reescrita después.
+    /// (02/11) Installations from before they were recorded: download after
+    /// the catalog had the version and folder rewritten afterwards.
     #[test]
     fn an_old_install_is_recognised_from_its_download() {
         let t = |s: &str| parse_ts(s).unwrap();
@@ -1177,10 +1177,10 @@ mod tests {
         h.jobs.insert("aerohub-1".into(), vec![t("2026-11-02T03:09:48.257005400+00:00")]);
         h.version_since.insert("aerohub-1".into(), t("2026-10-25 04:12:46"));
         assert!(h.installed_after_download("inibuilds-aircraft-a350", "aerohub-1"));
-        // La carpeta es de antes de la descarga: no se instaló con ella.
+        // The folder predates the download: it was not installed with it.
         h.folder_at.insert("inibuilds-aircraft-a350".into(), t("2026-11-02 03:00:00"));
         assert!(!h.installed_after_download("inibuilds-aircraft-a350", "aerohub-1"));
-        // La descarga es de antes de que saliera esta versión.
+        // The download predates the release of this version.
         h.folder_at.insert("inibuilds-aircraft-a350".into(), t("2026-11-02 03:16:09"));
         h.version_since.insert("aerohub-1".into(), t("2026-11-02 03:12:00"));
         assert!(!h.installed_after_download("inibuilds-aircraft-a350", "aerohub-1"));
@@ -1189,7 +1189,7 @@ mod tests {
 
     #[test]
     fn accepts_pmdg_style_versions() {
-        // PMDG usa esquemas como "1.0.7" — semver clásico.
+        // PMDG uses schemes like "1.0.7" — classic semver.
         assert!(is_newer("1.0.8", "1.0.7"));
     }
 }

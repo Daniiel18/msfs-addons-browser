@@ -12,11 +12,11 @@ import { useEscapeLayer } from "../lib/escapeLayers";
 import { useUnits } from "../lib/units";
 
 /**
- * (26/10) Etapa 8 — Ficha de un elemento de los paneles del Hangar: un tipo
- * de avión, una aerolínea, un destino o un país. Sus cifras, el desglose y
- * sus últimos vuelos (cada uno abre el FlightBook en ese vuelo; cada avión,
- * su ficha del Hangar). Aerolínea → "Ver finanzas"; destino → "Ver en el
- * mapa" (la tarjeta del aeropuerto en el FlightBook).
+ * (26/10) Stage 8 — Card for an item of the Hangar's panels: an aircraft
+ * type, an airline, a destination or a country. Its figures, the breakdown and
+ * its latest flights (each one opens the FlightBook on that flight; each aircraft,
+ * its Hangar card). Airline → "View finances"; destination → "View on the
+ * map" (the airport card in the FlightBook).
  */
 export type InsightKind = "type" | "airline" | "destination" | "region";
 
@@ -26,7 +26,7 @@ export interface InsightTarget {
   title: string;
   /** Logo o bandera. */
   img?: string | null;
-  /** ICAO de la aerolínea (logo y Finanzas) o del aeropuerto. */
+  /** ICAO of the airline (logo and Finanzas) or of the airport. */
   code?: string | null;
 }
 
@@ -38,9 +38,9 @@ export function HangarInsightModal({
 }: {
   target: InsightTarget | null;
   onClose: () => void;
-  /** Cambia la ficha (p. ej. un aeropuerto dentro de un país). */
+  /** Changes the card (e.g. an airport inside a country). */
   onTarget: (t: InsightTarget) => void;
-  /** Abre la ficha de ese avión en el Hangar. */
+  /** Opens that aircraft's card in the Hangar. */
   onSelectAircraft: (key: string) => void;
 }) {
   const u = useUnits();
@@ -296,7 +296,7 @@ export function HangarInsightModal({
 
 // ---------------------------------------------------------------------------
 
-/** Máximo de la sección, para escalar las barras. */
+/** Maximum of the section, to scale the bars. */
 const BarScale = createContext(1);
 
 function BreakRow({

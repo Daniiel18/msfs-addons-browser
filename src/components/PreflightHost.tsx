@@ -7,21 +7,21 @@ import { pickTodayPlan } from "../lib/preflight";
 import { usePreflight } from "../lib/usePreflight";
 import { t } from "../lib/i18n";
 
-/** Tiempo para que los chequeos del OFP nuevo terminen de cargar (traslado,
- *  GSX, Tech Log…) antes de contar sus puntos pendientes. */
+/** Time for the new OFP's checks to finish loading (transfer,
+ *  GSX, Tech Log…) before counting their pending points. */
 const SETTLE_MS = 4000;
 
 /**
- * (v6.2.34) Anfitrión a nivel App del pre-vuelo:
- *  · Renderiza el modal cuando `usePreflightStore.open`.
- *  · Vigila el OFP del DÍA.
+ * (v6.2.34) App-level host of the pre-flight:
+ *  · Renders the modal when `usePreflightStore.open`.
+ *  · Watches the DAY's OFP.
  *
- * (8.4.x) El modal ya NO se abre solo (pedido del usuario): al aterrizar el
- * avión queda en el destino, el chequeo de traslado pasaba a "pendiente" y
- * el modal saltaba encima del sim. Ahora un OFP NUEVO sólo deja un aviso
- * clicable (si tiene puntos por revisar) y queda marcado en cuanto llega,
- * así lo que cambie durante o después del vuelo no vuelve a avisar. El
- * pre-vuelo se abre desde Inicio o la campanita.
+ * (8.4.x) The modal NO longer opens by itself (the user's request): on landing the
+ * aircraft stays at the destination, the transfer check went to "pending" and
+ * the modal popped up over the sim. Now a NEW OFP only leaves a
+ * clickable notice (if it has points to review) and is marked as soon as it arrives,
+ * so whatever changes during or after the flight does not warn again. The
+ * pre-flight is opened from Home or the bell.
  */
 export function PreflightHost() {
   const open = usePreflightStore((s) => s.open);

@@ -19,17 +19,17 @@ import { useLiveVsStore } from "../stores/useLiveVsStore";
 import { t } from "../lib/i18n";
 
 /**
- * (v6.2.15 · v6.2.16) Panel de diagnóstico — detrás de una clave de acceso.
- *  · Subsistemas INTERNOS de la app (SimConnect, tracking, nube, grabador,
- *    Crew VS) con su actividad en vivo — para cazar cuál trabaja de más.
- *  · Árbol de procesos del SO (simfleet.exe + WebView2) con la RAM de cada uno.
- * La clave se introduce con teclado PIN (clic) o escribiendo, y el desbloqueo
- * PERSISTE (localStorage) — no se vuelve a pedir al cambiar de sección ni al
- * cerrar el modal.
+ * (v6.2.15 · v6.2.16) Diagnostics panel — behind an access key.
+ *  · INTERNAL subsystems of the app (SimConnect, tracking, cloud, recorder,
+ *    Crew VS) with their live activity — to catch which one works too much.
+ *  · OS process tree (simfleet.exe + WebView2) with each one's RAM.
+ * The key is entered with a PIN keypad (click) or by typing, and the unlock
+ * PERSISTS (localStorage) — it isn't asked again on switching sections or on
+ * closing the modal.
  */
 
 const ACCESS_CODE = "3875";
-/** Desbloqueo persistente — sobrevive a cerrar el modal / cambiar de sección. */
+/** Persistent unlock — survives closing the modal / switching sections. */
 const UNLOCK_KEY = "simfleet.diag.unlocked.v1";
 
 function fmtMB(bytes: number): string {
@@ -57,7 +57,7 @@ export function DiagnosticsSettings() {
   const [metrics, setMetrics] = useState<DiagAppMetrics | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Estado del Crew VS (Supabase) — vive en el frontend, se lee del store.
+  // Crew VS state (Supabase) — lives in the frontend, read from the store.
   const vsConnected = useLiveVsStore((s) => s.connected);
   const vsChannel = useLiveVsStore((s) => s.currentChannel);
   const vsRival = useLiveVsStore((s) => s.rival);
@@ -95,7 +95,7 @@ export function DiagnosticsSettings() {
       .finally(() => setLoading(false));
   };
 
-  // Auto-refresca cada 2s mientras esté desbloqueado.
+  // Auto-refreshes every 2s while unlocked.
   useEffect(() => {
     if (!unlocked) return;
     refresh();
@@ -111,7 +111,7 @@ export function DiagnosticsSettings() {
           {t("diag.unlock.hint")}
         </div>
 
-        {/* Display del PIN + entrada por teclado */}
+        {/* PIN display + keyboard entry */}
         <input
           type="password"
           inputMode="numeric"
@@ -321,7 +321,7 @@ export function DiagnosticsSettings() {
   );
 }
 
-/** Tarjeta de un subsistema interno: estado (punto de color) + detalle. */
+/** Card of an internal subsystem: state (colored dot) + detail. */
 function SubsystemCard({
   icon,
   title,
@@ -335,7 +335,7 @@ function SubsystemCard({
   ok: boolean;
   status: string;
   detail: string;
-  /** Para el grabador: "activo" es amarillo (consume), no verde. */
+  /** For the recorder: "active" is yellow (it consumes), not green. */
   warnWhenOk?: boolean;
 }) {
   const dot = ok

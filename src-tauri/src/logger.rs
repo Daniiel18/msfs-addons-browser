@@ -8,24 +8,24 @@ use tracing_subscriber::prelude::*;
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::{fmt, EnvFilter};
 
-/// (v3.37.0 #11) Formatter custom para logs legibles.
+/// (v3.37.0 #11) Custom formatter for readable logs.
 ///
-/// Output: `[YYYY/MM/DD HH:MM:SS] [LEVEL]    [categoria] mensaje key=val`
+/// Output: `[YYYY/MM/DD HH:MM:SS] [LEVEL]    [category] message key=val`
 ///
-/// · Fecha PRIMERO entre corchetes (año completo) — pedido del usuario.
-/// · `[LEVEL]` con padding a 9 chars para alinear columnas. Además de
-///   ERROR/WARN/INFO/DEBUG/TRACE soportamos un nivel sintético
-///   **SUCCESS**: se emite con `success!(...)` (un `info!` con el campo
-///   marcador `success = true`) y el formatter lo pinta como
-///   `[SUCCESS]` (el marcador NO se imprime como campo).
-/// · `[categoria]` = el `target` de tracing (último segmento si es un
-///   path de módulo): cmd, scan, download, cloud_sync, settings, …
+/// · Date FIRST in brackets (full year) — user request.
+/// · `[LEVEL]` padded to 9 chars to align columns. Besides
+///   ERROR/WARN/INFO/DEBUG/TRACE we support a synthetic level
+///   **SUCCESS**: it is emitted with `success!(...)` (an `info!` with the marker
+///   field `success = true`) and the formatter paints it as
+///   `[SUCCESS]` (the marker is NOT printed as a field).
+/// · `[category]` = the tracing `target` (last segment if it is a
+///   module path): cmd, scan, download, cloud_sync, settings, …
 struct CompactFormat;
 
-/// (v3.37.0 #11) Visitor que separa el campo especial `message` (el
-/// texto del log) del resto de campos (`key=value`) y detecta el
-/// marcador `success`. Los tipos numéricos/error no se sobreescriben:
-/// el `Visit` por defecto los reenvía a `record_debug`.
+/// (v3.37.0 #11) Visitor that separates the special `message` field (the
+/// log text) from the rest of the fields (`key=value`) and detects the
+/// `success` marker. Numeric/error types are not overwritten:
+/// the default `Visit` forwards them to `record_debug`.
 #[derive(Default)]
 struct EventVisitor {
     message: String,
@@ -56,7 +56,7 @@ impl tracing::field::Visit for EventVisitor {
             "message" => {
                 let _ = write!(self.message, "{:?}", value);
             }
-            // por si `success` llega como debug en vez de bool.
+            // in case `success` arrives as debug instead of bool.
             "success" => {}
             name => {
                 let _ = write!(self.fields, " {}={:?}", name, value);
@@ -80,11 +80,11 @@ where
         let mut visitor = EventVisitor::default();
         event.record(&mut visitor);
 
-        // [YYYY/MM/DD HH:MM:SS] local — fecha primero, año completo.
+        // [YYYY/MM/DD HH:MM:SS] local — date first, full year.
         let now = chrono::Local::now();
         write!(writer, "[{}] ", now.format("%Y/%m/%d %H:%M:%S"))?;
 
-        // [LEVEL] con SUCCESS sintético; padding a 9 para alinear.
+        // [LEVEL] with synthetic SUCCESS; padded to 9 to align.
         let level_str = if visitor.is_success {
             "[SUCCESS]"
         } else {
@@ -98,17 +98,17 @@ where
         };
         write!(writer, "{:<9} ", level_str)?;
 
-        // [categoria] — último segmento del target de tracing.
+        // [category] — last segment of the tracing target.
         let target = meta.target();
         let category = target.rsplit("::").next().unwrap_or(target);
         write!(writer, "[{}] ", category)?;
 
-        // Mensaje + campos extra (key=value). El marcador `success` ya
-        // fue consumido por el visitor y no se imprime.
+        // Message + extra fields (key=value). The `success` marker was already
+        // consumed by the visitor and is not printed.
         write!(writer, "{}", visitor.message)?;
         write!(writer, "{}", visitor.fields)?;
 
-        // Spans si los hay (info!() dentro de un span getea el nombre).
+        // Spans if any (info!() inside a span gets the name).
         if let Some(scope) = ctx.event_scope() {
             for span in scope.from_root() {
                 let ext = span.extensions();
@@ -124,25 +124,25 @@ where
     }
 }
 
-/// (v4.5.0) Logs **diarios** con retención de 30 días — pedido del
-/// usuario. Cada día se crea un archivo nuevo `simfleet.<YYYY-MM-DD>.log`
-/// y `tracing-appender` borra automáticamente los más antiguos cuando
-/// hay más de `LOG_RETENTION_DAYS`. Así un día de logs no contamina al
-/// siguiente y el historial se mantiene acotado (~1 mes) sin crecer sin
-/// fin.
+/// (v4.5.0) **Daily** logs with 30-day retention — user request.
+/// Each day a new file `simfleet.<YYYY-MM-DD>.log` is created
+/// and `tracing-appender` automatically deletes the oldest when
+/// there are more than `LOG_RETENTION_DAYS`. That way one day of logs doesn't pollute
+/// the next and the history stays bounded (~1 month) without growing
+/// endlessly.
 ///
-/// (Antes: un único `simfleet.log` con rotación por tamaño.)
+/// (Before: a single `simfleet.log` with size-based rotation.)
 const LOG_FILE_PREFIX: &str = "simfleet";
 const LOG_FILE_SUFFIX: &str = "log";
 const LOG_RETENTION_DAYS: usize = 30;
 
-/// (v3.4.0) Guard contra doble init. Antes usábamos `try_init()` que
-/// es idempotente pero SILENCIOSO — si por error invocábamos
-/// `logger::init` dos veces (p.ej. plugin que también lo hace, hot
-/// reload de Tauri en dev), el segundo intento fallaba sin avisar y
-/// teníamos comportamiento confuso. Con este flag al menos
-/// reportamos por `eprintln!` (no podemos usar `tracing::warn!`
-/// porque eso es lo que estamos inicializando) y abortamos.
+/// (v3.4.0) Guard against double init. Before we used `try_init()` which
+/// is idempotent but SILENT — if by mistake we invoked
+/// `logger::init` twice (e.g. a plugin that also does it, Tauri
+/// hot reload in dev), the second attempt failed without warning and
+/// we had confusing behavior. With this flag we at least
+/// report via `eprintln!` (we can't use `tracing::warn!`
+/// because that is what we are initializing) and abort.
 static LOGGER_INITIALIZED: AtomicBool = AtomicBool::new(false);
 
 pub fn init(app_data_dir: &Path) -> anyhow::Result<()> {
@@ -158,8 +158,8 @@ pub fn init(app_data_dir: &Path) -> anyhow::Result<()> {
     let logs_dir = app_data_dir.join("logs");
     std::fs::create_dir_all(&logs_dir)?;
 
-    // (v4.5.0) Appender diario con retención de 30 archivos. Genera
-    // `simfleet.<YYYY-MM-DD>.log` y poda los más viejos automáticamente.
+    // (v4.5.0) Daily appender with retention of 30 files. Generates
+    // `simfleet.<YYYY-MM-DD>.log` and prunes the oldest automatically.
     let file_appender = tracing_appender::rolling::Builder::new()
         .rotation(tracing_appender::rolling::Rotation::DAILY)
         .filename_prefix(LOG_FILE_PREFIX)
@@ -186,11 +186,11 @@ pub fn init(app_data_dir: &Path) -> anyhow::Result<()> {
         .event_format(CompactFormat)
         .with_writer(file_appender);
 
-    // (v3.4.0) `try_init` antes era silencioso ante fallo. Ahora
-    // verificamos el `Result` y lo logueamos por stderr — si el global
-    // dispatcher ya estaba seteado (ej. otro plugin lo registró antes
-    // que nosotros), sabemos del conflicto. NO restablecemos el guard
-    // porque la subscripción no quedó "nuestra".
+    // (v3.4.0) `try_init` used to be silent on failure. Now
+    // we check the `Result` and log it to stderr — if the global
+    // dispatcher was already set (e.g. another plugin registered it before
+    // us), we know about the conflict. We do NOT reset the guard
+    // because the subscription didn't end up "ours".
     if let Err(e) = tracing_subscriber::registry()
         .with(filter)
         .with(stdout_layer)
@@ -210,20 +210,20 @@ pub fn init(app_data_dir: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Macro para loguear comandos Tauri con un patrón estandarizado.
-/// Genera un mensaje al entrar y otro al salir con la duración.
+/// Macro to log Tauri commands with a standardized pattern.
+/// Generates a message on entry and another on exit with the duration.
 ///
-/// Uso:
+/// Usage:
 ///   ```ignore
 ///   #[tauri::command]
 ///   pub async fn foo(...) -> Result<X, String> {
 ///       crate::cmd_log!("foo", "param1={}", v1);
 ///       let _t = crate::CmdTimer::start("foo");
-///       // ... lógica ...
+///       // ... logic ...
 ///   }
 ///   ```
 ///
-/// El `_t` cuando se sale del scope (drop) loguea la duración.
+/// On leaving scope (drop) the `_t` logs the duration.
 #[macro_export]
 macro_rules! cmd_log {
     ($cmd:literal) => {
@@ -234,11 +234,11 @@ macro_rules! cmd_log {
     };
 }
 
-/// (v3.37.0 #11) Loguea una línea de ÉXITO — nivel sintético SUCCESS.
-/// Es un `info!` con el campo marcador `success = true` que el
-/// `CompactFormat` pinta como `[SUCCESS]`. Uso idéntico a
+/// (v3.37.0 #11) Logs a SUCCESS line — synthetic SUCCESS level.
+/// It is an `info!` with the marker field `success = true` that
+/// `CompactFormat` paints as `[SUCCESS]`. Usage identical to
 /// `tracing::info!`:
-///   `success!(target: "cloud_sync", "Subida OK: {}", id);`
+///   `success!(target: "cloud_sync", "Upload OK: {}", id);`
 #[macro_export]
 macro_rules! success {
     (target: $target:expr, $($arg:tt)+) => {
@@ -249,8 +249,8 @@ macro_rules! success {
     };
 }
 
-/// Timer RAII — loguea duración del comando al hacer drop.
-/// Construido con `CmdTimer::start("nombre")` al inicio del comando.
+/// RAII timer — logs the command's duration on drop.
+/// Built with `CmdTimer::start("name")` at the start of the command.
 pub struct CmdTimer {
     name: &'static str,
     start: std::time::Instant,

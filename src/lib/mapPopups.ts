@@ -3,7 +3,7 @@ import { api } from "./tauri";
 import { t } from "./i18n";
 import type { AirportMetar } from "./types";
 
-/** Lo que tarda en salir el globo: cruzar el mapa con el ratón no pide nada. */
+/** How long the globe takes to appear: crossing the map with the mouse requests nothing. */
 const HOVER_DELAY_MS = 450;
 const PIN_LAYERS = ["package-point", "sim-airport-point"];
 
@@ -72,7 +72,7 @@ export function pinTitle(p: PinProps): string {
   return [p.icao, name, p.sim ? t("map.sim_airport") : null].filter(Boolean).join(" · ");
 }
 
-/** (06/11) Clima real del pin señalado. Solo se pide ese, tras una pausa. */
+/** (06/11) Real weather of the pointed pin. Only that one is requested, after a pause. */
 export function bindWeatherPopup(map: maplibregl.Map) {
   const popup = new maplibregl.Popup({
     closeButton: false,
@@ -117,13 +117,13 @@ export function bindWeatherPopup(map: maplibregl.Map) {
       hide();
     });
   }
-  // Un clic abre la tarjeta o el globo del pin: este se aparta hasta salir del pin.
+  // A click opens the pin's card or globe: this one steps aside until leaving the pin.
   map.on("click", hide);
 }
 
 export type PlanEnd = "orig" | "dest";
 
-/** (06/11) Globo al pulsar un pin del simulador: se puede volar desde o hasta él. */
+/** (06/11) Globe when pressing a simulator pin: you can fly from or to it. */
 export function simPinContent(title: string, onPlan: (end: PlanEnd) => void): HTMLElement {
   const root = card(title, t("map.plan.hint"));
   const row = document.createElement("div");

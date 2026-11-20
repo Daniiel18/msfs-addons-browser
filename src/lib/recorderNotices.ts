@@ -4,13 +4,13 @@ import { t } from "./i18n";
 import { useToastStore } from "../stores/useToastStore";
 
 /**
- * (v8.3.2) Avisos del grabador de aterrizajes (`recorder://notice`).
+ * (v8.3.2) Notices from the landing recorder (`recorder://notice`).
  *
- * El usuario eligió enterarse de los fallos SÓLO dentro de SimFleet: toast
- * persistente (se queda hasta cerrarlo), porque cuando pasa está volando y
- * lo verá al volver a la app.
- *   · "error"  — la captura no pudo grabar (carpeta, codificador…).
- *   · "folder" — la carpeta elegida no estaba: se grabó en Vídeos.
+ * The user chose to learn about failures ONLY inside SimFleet: a
+ * persistent toast (it stays until dismissed), because when it happens they are flying and
+ * will see it when returning to the app.
+ *   · "error"  — the capture could not record (folder, encoder…).
+ *   · "folder" — the chosen folder was not there: it was recorded in Videos.
  */
 interface RecorderNotice {
   kind: "error" | "folder";

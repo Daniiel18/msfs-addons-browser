@@ -2,7 +2,7 @@ use crate::airports::{self, AirportBrief};
 use crate::AppState;
 use tauri::Manager;
 
-/// (06/11) METAR del pin señalado. `None`: ese aeropuerto no publica METAR.
+/// (06/11) METAR of the pointed pin. `None`: that airport does not publish METAR.
 #[tauri::command]
 pub async fn airport_metar(
     icao: String,
@@ -11,9 +11,9 @@ pub async fn airport_metar(
     crate::metar::fetch(&state.http, &icao).await.map_err(|e| e.to_string())
 }
 
-/// (24/10) Tarjeta de aeropuerto del FlightBook (clic en el mapa).
-/// (26/10) `flight_ids`: los vuelos de la aerolínea filtrada en el FlightBook
-/// (el filtro se resuelve en el frontend, con la misma clave que la lista).
+/// (24/10) FlightBook airport card (click on the map).
+/// (26/10) `flight_ids`: the flights of the airline filtered in the FlightBook
+/// (the filter is resolved in the frontend, with the same key as the list).
 #[tauri::command]
 pub async fn airport_card(
     icao: String,
@@ -91,8 +91,8 @@ fn forget_os_photo_cache(app: &tauri::AppHandle, base: &std::path::Path) {
     });
 }
 
-/// (26/10) Pistas y helipuertos del aeropuerto (OurAirports). Si el listado
-/// aún no se bajó (primer arranque), se baja ahora.
+/// (26/10) Runways and heliports of the airport (OurAirports). If the list
+/// has not been downloaded yet (first startup), it is downloaded now.
 #[tauri::command]
 pub async fn airport_runways(
     icao: String,
@@ -106,8 +106,8 @@ pub async fn airport_runways(
         .map_err(|e| e.to_string())
 }
 
-/// (v4.11.0) Resuelve nombre/ciudad/país de uno o varios ICAO. Lo usa el
-/// FlightBook para mostrar el aeropuerto bajo el código de origen/destino.
+/// (v4.11.0) Resolves name/city/country of one or several ICAOs. Used by the
+/// FlightBook to show the airport under the origin/destination code.
 #[tauri::command]
 pub async fn lookup_airports(
     icaos: Vec<String>,

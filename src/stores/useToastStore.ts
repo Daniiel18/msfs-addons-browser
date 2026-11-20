@@ -1,21 +1,21 @@
 import { create } from "zustand";
 
 /**
- * Notificaciones efímeras (toasts) para feedback inmediato:
- *   · "info"    — descarga arrancada, manual ejecutándose…
- *   · "success" — instalación completada con éxito.
- *   · "error"   — fallo de descarga o instalación.
+ * Ephemeral notifications (toasts) for immediate feedback:
+ *   · "info"    — download started, manual running…
+ *   · "success" — installation completed successfully.
+ *   · "error"   — download or installation failure.
  *
- * El componente `<Toaster />` montado globalmente en `App` lee
- * `toasts` y los renderiza con animación. Cada toast se auto-elimina
- * después de `ttlMs` (default 4500ms para info/success, 8000 para
- * errores que el usuario debería leer).
+ * The `<Toaster />` component mounted globally in `App` reads
+ * `toasts` and renders them with animation. Each toast auto-removes
+ * after `ttlMs` (default 4500ms for info/success, 8000 for
+ * errors the user should read).
  *
- * Diseño deliberado: no requiere `useToast()` hook ni provider.
- * Cualquier código (stores, components) puede llamar
- * `useToastStore.getState().push({...})` directamente — útil cuando
- * el evento que dispara el toast viene del WS de descargas y no
- * tiene un componente React encima.
+ * Deliberate design: it requires no `useToast()` hook or provider.
+ * Any code (stores, components) can call
+ * `useToastStore.getState().push({...})` directly — useful when the
+ * event that fires the toast comes from the downloads WS and has
+ * no React component above it.
  */
 
 export type ToastKind = "info" | "success" | "error";
@@ -25,9 +25,9 @@ export interface Toast {
   kind: ToastKind;
   title: string;
   message?: string;
-  /** Si está presente, el toast es clicable y dispara este callback. */
+  /** If present, the toast is clickable and fires this callback. */
   onClick?: () => void;
-  /** Tiempo en ms antes de auto-cerrar. `null` = persistente. */
+  /** Time in ms before auto-closing. `null` = persistent. */
   ttlMs: number | null;
 }
 

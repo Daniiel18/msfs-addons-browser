@@ -1,63 +1,63 @@
-//! Parser de `%LOCALAPPDATA%\VASystem\VAS-ACARS\data.db` — el índice
-//! maestro de VAS-ACARS con metadata completa por vuelo.
+//! Parser of `%LOCALAPPDATA%\VASystem\VAS-ACARS\data.db`, the
+//! master index of VAS-ACARS with full metadata per flight.
 //!
-//! `data.db` es una base **bbolt** (magic `0xED0CDAED`, formato Go
-//! embedded DB). Dentro de las páginas, cada vuelo se guarda como un
-//! mensaje **Protocol Buffers** con esta estructura observada por
-//! reverse engineering sobre los 138 records del usuario:
+//! `data.db` is a **bbolt** database (magic `0xED0CDAED`, Go embedded
+//! DB format). Inside the pages, each flight is stored as a
+//! **Protocol Buffers** message with this structure, observed by
+//! reverse engineering over the user's 138 records:
 //!
 //! ```text
 //! Flight {
 //!   f2: string         // UUID
-//!   f3: varint         // id interno
-//!   f4: varint         // id interno
+//!   f3: varint         // internal id
+//!   f4: varint         // internal id
 //!   f5: User           // { f2: name, f5: userId }
 //!   f6: FlightInfo {
-//!     f2: string       // callsign (ej. "DAL115")
-//!     f6: Airport      // ORIGEN
-//!     f7: Airport      // DESTINO
+//!     f2: string       // callsign (e.g. "DAL115")
+//!     f6: Airport      // ORIGIN
+//!     f7: Airport      // DESTINATION
 //!     f9: Airline      // { f2: icao, f3: iata, f4: name }
-//!     f10: string      // flight number (ej. "DL115")
-//!     f12: string      // numero corto (ej. "115")
+//!     f10: string      // flight number (e.g. "DL115")
+//!     f12: string      // short number (e.g. "115")
 //!   }
 //!   f7: Aircraft {
-//!     f1: string       // registration (matrícula)
+//!     f1: string       // registration
 //!     f3: AircraftType {
-//!       f2: string     // nombre largo (ej. "Airbus A330-941")
+//!       f2: string     // long name (e.g. "Airbus A330-941")
 //!       f3: AircraftModel {
-//!         f1: string   // ICAO type (ej. "A339")
-//!         f2: string   // short name (ej. "Airbus A330-900neo")
+//!         f1: string   // ICAO type (e.g. "A339")
+//!         f2: string   // short name (e.g. "Airbus A330-900neo")
 //!       }
 //!     }
 //!   }
 //!   f21: Gates {
-//!     f1: string       // departure_gate (ej. "T4-2A")
-//!     f2: string       // arrival_gate (ej. "11A")
+//!     f1: string       // departure_gate (e.g. "T4-2A")
+//!     f2: string       // arrival_gate (e.g. "11A")
 //!   }
 //! }
 //!
 //! Airport {
-//!   f2: string         // ICAO (ej. "KJFK")
-//!   f3: string         // IATA (ej. "JFK")
-//!   f4: string         // nombre completo
-//!   f6: bytes[10]      // <f1 fixed32 lat><f2 fixed32 lon> en degrees
-//!   f7: string         // timezone (ej. "America/New_York")
+//!   f2: string         // ICAO (e.g. "KJFK")
+//!   f3: string         // IATA (e.g. "JFK")
+//!   f4: string         // full name
+//!   f6: bytes[10]      // <f1 fixed32 lat><f2 fixed32 lon> in degrees
+//!   f7: string         // timezone (e.g. "America/New_York")
 //! }
 //! ```
 //!
-//! Estrategia: NO parseamos bbolt formalmente (B+tree con páginas) —
-//! escaneamos el archivo en busca de UUIDs (regex), y para cada UUID
-//! decodificamos el mensaje protobuf que empieza 2 bytes antes (el
-//! tag de field 2 + length-byte 0x24 = 36 chars del UUID). Esto es
-//! robusto porque cada record cabe en una página de 4KB y empieza
-//! con `0x12 0x24` (field 2 wire 2 + length 36).
+//! Strategy: we do NOT parse bbolt formally (B+tree with pages);
+//! we scan the file looking for UUIDs (regex), and for each UUID
+//! we decode the protobuf message that starts 2 bytes earlier (the
+//! tag of field 2 + length byte 0x24 = 36 UUID chars). This is
+//! robust because each record fits in a 4KB page and starts
+//! with `0x12 0x24` (field 2 wire 2 + length 36).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// Resumen estructurado de un vuelo desde `data.db` — todo opcional
-/// porque no todos los records tienen todos los campos (vuelos
-/// abortados, sin gate asignada, etc.).
+/// Structured summary of a flight from `data.db`: everything is optional
+/// because not all records have all the fields (aborted flights,
+/// with no gate assigned, etc.).
 #[derive(Debug, Clone, Default)]
 pub struct VasFlightSummary {
     pub uuid: String,
@@ -81,24 +81,24 @@ pub struct VasFlightSummary {
     pub aircraft_short_name: Option<String>,
     pub departure_gate: Option<String>,
     pub arrival_gate: Option<String>,
-    /// Timestamp **block-out** (push back from origin gate). UNIX
-    /// epoch seconds. None si el vuelo nunca pasó del gate.
+    /// **block-out** timestamp (push back from origin gate). UNIX
+    /// epoch seconds. None if the flight never left the gate.
     pub block_out_epoch: Option<i64>,
-    /// Timestamp **touchdown** (wheels-down at destination). None si
-    /// nunca aterrizó.
+    /// **touchdown** timestamp (wheels-down at destination). None if
+    /// it never landed.
     pub touchdown_epoch: Option<i64>,
-    /// Timestamp **block-in** (parked at destination gate). None si
-    /// nunca llegó al gate de destino.
+    /// **block-in** timestamp (parked at destination gate). None if
+    /// it never reached the destination gate.
     pub block_in_epoch: Option<i64>,
 }
 
 impl VasFlightSummary {
-    /// True si el vuelo está completo: tiene los 3 timestamps OOOI
-    /// (block-out, touchdown, block-in) y la diferencia block-in -
-    /// block-out es ≥ 600s (10 min). Esto descarta:
-    /// - Vuelos cancelados en gate (no hay block-out)
-    /// - Vuelos abortados mid-flight (sin touchdown ni block-in)
-    /// - "Vuelos de prueba" cortos del usuario (< 10 min total)
+    /// True if the flight is complete: it has the 3 OOOI timestamps
+    /// (block-out, touchdown, block-in) and the difference block-in -
+    /// block-out is ≥ 600s (10 min). This rules out:
+    /// - Flights cancelled at the gate (no block-out)
+    /// - Flights aborted mid-flight (no touchdown or block-in)
+    /// - Short "test flights" by the user (< 10 min total)
     pub fn is_completed(&self) -> bool {
         let (Some(b_out), Some(td), Some(b_in)) = (
             self.block_out_epoch,
@@ -110,7 +110,7 @@ impl VasFlightSummary {
         b_out > 0 && td > b_out && b_in >= td && (b_in - b_out) >= 600
     }
 
-    /// Devuelve el block-to-block time en segundos si está completo.
+    /// Returns the block-to-block time in seconds if complete.
     pub fn block_to_block_seconds(&self) -> Option<i64> {
         match (self.block_out_epoch, self.block_in_epoch) {
             (Some(a), Some(b)) if b > a => Some(b - a),
@@ -131,7 +131,7 @@ fn epoch_to_iso(secs: i64) -> Option<String> {
     chrono::DateTime::from_timestamp(secs, 0).map(|dt| dt.format("%Y-%m-%dT%H:%M:%SZ").to_string())
 }
 
-/// Path al `data.db` de VAS-ACARS.
+/// Path to VAS-ACARS's `data.db`.
 pub fn data_db_path() -> Option<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")?;
     Some(
@@ -142,12 +142,12 @@ pub fn data_db_path() -> Option<PathBuf> {
     )
 }
 
-/// Carga el índice completo de vuelos desde `data.db`. Devuelve
-/// `HashMap<uuid, VasFlightSummary>`. Si el archivo no existe o
-/// está corrupto, devuelve un mapa vacío (no es un error — el
-/// usuario simplemente no tiene VAS-ACARS).
+/// Loads the full flight index from `data.db`. Returns
+/// `HashMap<uuid, VasFlightSummary>`. If the file does not exist or
+/// is corrupt, returns an empty map (it is not an error: the
+/// user simply does not have VAS-ACARS).
 ///
-/// Performance: archivo típico = 524KB, parseo en memoria <100ms.
+/// Performance: typical file = 524KB, in-memory parse <100ms.
 pub fn load_index() -> HashMap<String, VasFlightSummary> {
     let Some(path) = data_db_path() else {
         return HashMap::new();
@@ -160,9 +160,9 @@ pub fn load_index() -> HashMap<String, VasFlightSummary> {
         return HashMap::new();
     }
 
-    // Sanity: confirmar bbolt magic 0xED0CDAED en offset 16. Si no
-    // matchea, no abortamos — solo loggeamos warn (futuras versiones
-    // podrían cambiar formato).
+    // Sanity: confirm the bbolt magic 0xED0CDAED at offset 16. If it
+    // does not match, we don't abort, just log a warn (future versions
+    // might change the format).
     let magic = u32::from_le_bytes(bytes[16..20].try_into().unwrap_or([0; 4]));
     if magic != 0xED0CDAED {
         tracing::warn!(
@@ -174,17 +174,17 @@ pub fn load_index() -> HashMap<String, VasFlightSummary> {
 
     let mut index = HashMap::new();
     let mut pos = 0;
-    // Cada record empieza con `0x12 0x24` (tag para field 2 wire 2 +
-    // length 36 del UUID). Escaneamos esos marcadores.
+    // Each record starts with `0x12 0x24` (tag for field 2 wire 2 +
+    // length 36 of the UUID). We scan for those markers.
     while pos + 38 < bytes.len() {
         if bytes[pos] == 0x12 && bytes[pos + 1] == 0x24 {
-            // Verifica que los siguientes 36 bytes parecen un UUID
-            // (formato `[0-9a-f]{8}-[0-9a-f]{4}-7fdd-[0-9a-f]{4}-[0-9a-f]{12}`).
+            // Checks that the next 36 bytes look like a UUID
+            // (format `[0-9a-f]{8}-[0-9a-f]{4}-7fdd-[0-9a-f]{4}-[0-9a-f]{12}`).
             let uuid_bytes = &bytes[pos + 2..pos + 38];
             if looks_like_uuid(uuid_bytes) {
-                // Toma una ventana de 2KB desde el marcador y parseala.
-                // Cada flight record es ~700-1500 bytes en disco —
-                // 2KB cubre con margen.
+                // Takes a 2KB window from the marker and parses it.
+                // Each flight record is ~700-1500 bytes on disk;
+                // 2KB covers it with margin.
                 let end = (pos + 2048).min(bytes.len());
                 let window = &bytes[pos..end];
                 if let Some(summary) = parse_flight_message(window) {
@@ -206,7 +206,7 @@ pub fn load_index() -> HashMap<String, VasFlightSummary> {
     index
 }
 
-/// True si los 36 bytes parecen un UUID VAS (segmentos hex + guiones).
+/// True if the 36 bytes look like a VAS UUID (hex segments + dashes).
 fn looks_like_uuid(b: &[u8]) -> bool {
     if b.len() != 36 {
         return false;
@@ -229,7 +229,7 @@ fn looks_like_uuid(b: &[u8]) -> bool {
 }
 
 // =============================================================================
-// Protobuf minimal decoder (similar al de vas_acars.rs pero adaptado)
+// Minimal protobuf decoder (similar to vas_acars.rs but adapted)
 // =============================================================================
 
 fn read_varint(d: &[u8], p: usize) -> Option<(u64, usize)> {
@@ -251,9 +251,9 @@ fn read_varint(d: &[u8], p: usize) -> Option<(u64, usize)> {
     None
 }
 
-/// Parsea el top-level flight message. La ventana contiene tag(0x12) +
-/// len(0x24) + uuid + resto. Devuelve None si el mensaje no se puede
-/// decodificar (cortado por boundary de página bbolt, etc.).
+/// Parses the top-level flight message. The window contains tag(0x12) +
+/// len(0x24) + uuid + rest. Returns None if the message cannot be
+/// decoded (cut off by a bbolt page boundary, etc.).
 fn parse_flight_message(window: &[u8]) -> Option<VasFlightSummary> {
     let mut s = VasFlightSummary::default();
     let mut pos = 0;
@@ -281,20 +281,20 @@ fn parse_flight_message(window: &[u8]) -> Option<VasFlightSummary> {
                 pos = np;
                 let ln = ln as usize;
                 if pos + ln > window.len() {
-                    // Mensaje truncado — devolvemos lo que tengamos hasta ahora.
+                    // Truncated message: we return whatever we have so far.
                     break;
                 }
                 let chunk = &window[pos..pos + ln];
                 pos += ln;
                 fields_extracted += 1;
 
-                // (v3.5.0 F2) VAS-ACARS usa números de field
-                // duplicados en el mismo record: f4/f5/f6 aparecen
-                // PRIMERO como FlightInfo/User/Aircraft (msgs grandes
-                // >40 bytes) y DESPUÉS como timestamps OOOI (msgs
-                // pequeños de 11-12 bytes, `{f1: seconds, f2: nanos}`).
-                // Desambiguamos por tamaño: ≤16 bytes → timestamp,
-                // si no → estructura semántica conocida del campo.
+                // (v3.5.0 F2) VAS-ACARS uses duplicate field numbers
+                // in the same record: f4/f5/f6 appear
+                // FIRST as FlightInfo/User/Aircraft (large msgs
+                // >40 bytes) and AFTERWARDS as OOOI timestamps (small
+                // msgs of 11-12 bytes, `{f1: seconds, f2: nanos}`).
+                // We disambiguate by size: ≤16 bytes → timestamp,
+                // otherwise → the field's known semantic structure.
                 let is_small = chunk.len() <= 16;
                 match field {
                     2 => {
@@ -304,8 +304,8 @@ fn parse_flight_message(window: &[u8]) -> Option<VasFlightSummary> {
                     }
                     4 if is_small => {
                         // Block-out timestamp (push back from origin gate).
-                        // Solo lo sobreescribimos si parseamos un epoch
-                        // razonable; vuelos abortados NO tienen este field.
+                        // We only overwrite it if we parse a reasonable
+                        // epoch; aborted flights do NOT have this field.
                         if let Some(ts) = parse_timestamp_seconds(chunk) {
                             s.block_out_epoch = Some(ts);
                         }
@@ -345,7 +345,7 @@ fn parse_flight_message(window: &[u8]) -> Option<VasFlightSummary> {
     }
 }
 
-/// Decodifica el sub-message `f6: FlightInfo` y rellena los campos
+/// Decodes the `f6: FlightInfo` sub-message and fills the fields
 /// `callsign`, `origin_*`, `destination_*`, `airline_*`, `flight_number`.
 fn parse_flight_info(payload: &[u8], out: &mut VasFlightSummary) {
     let mut pos = 0;
@@ -390,8 +390,8 @@ fn parse_flight_info(payload: &[u8], out: &mut VasFlightSummary) {
     }
 }
 
-/// Decodifica un sub-message Airport. `is_origin` indica si los
-/// campos van a `origin_*` o `destination_*`.
+/// Decodes an Airport sub-message. `is_origin` indicates whether the
+/// fields go to `origin_*` or `destination_*`.
 fn parse_airport(payload: &[u8], out: &mut VasFlightSummary, is_origin: bool) {
     let mut pos = 0;
     while pos < payload.len() {
@@ -665,17 +665,17 @@ fn parse_gates(payload: &[u8], out: &mut VasFlightSummary) {
     }
 }
 
-/// Convierte bytes a String si son UTF-8 válido; None si no.
+/// Converts bytes to String if they are valid UTF-8; None if not.
 fn utf8(b: &[u8]) -> Option<String> {
     std::str::from_utf8(b).ok().map(|s| s.to_string())
 }
 
-/// Decodifica un Timestamp protobuf `{f1: seconds, f2: nanos}` y
-/// devuelve los **segundos epoch** si están en rango razonable
-/// (1e9 = año 2001, 4e9 ≈ año 2096). None si la estructura no
-/// matchea — esto sirve como filtro para descartar mensajes que
-/// NO son timestamps (User msg con `f2: string "Daniel Espinal"`
-/// que pasaría `wire 0 varint` test pero con valor pequeño).
+/// Decodes a protobuf Timestamp `{f1: seconds, f2: nanos}` and
+/// returns the **epoch seconds** if they are in a reasonable range
+/// (1e9 = year 2001, 4e9 ≈ year 2096). None if the structure does not
+/// match; this works as a filter to discard messages that
+/// are NOT timestamps (User msg with `f2: string "Daniel Espinal"`
+/// which would pass the `wire 0 varint` test but with a small value).
 fn parse_timestamp_seconds(payload: &[u8]) -> Option<i64> {
     let mut pos = 0;
     let mut seconds: Option<i64> = None;
@@ -689,11 +689,11 @@ fn parse_timestamp_seconds(payload: &[u8]) -> Option<i64> {
                 let (v, np) = read_varint(payload, pos)?;
                 pos = np;
                 if field == 1 {
-                    // Sanity: epoch entre año 2001 (1e9) y año 2096 (4e9).
+                    // Sanity: epoch between year 2001 (1e9) and year 2096 (4e9).
                     if (1_000_000_000..4_000_000_000).contains(&v) {
                         seconds = Some(v as i64);
                     } else {
-                        // Valor fuera de rango — no es un timestamp.
+                        // Value out of range: it is not a timestamp.
                         return None;
                     }
                 }
@@ -705,8 +705,8 @@ fn parse_timestamp_seconds(payload: &[u8]) -> Option<i64> {
                 pos += 8;
             }
             2 => {
-                // Si hay un field length-delimited es una string/sub-msg
-                // — el mensaje NO es un Timestamp puro. Aborta.
+                // If there is a length-delimited field it is a string/sub-msg,
+                // so the message is NOT a pure Timestamp. Abort.
                 return None;
             }
             5 => {
@@ -739,17 +739,17 @@ mod tests {
 
     #[test]
     fn parses_minimal_flight_message() {
-        // Construye un mensaje protobuf con UUID (f2) + flight_info (f6).
+        // Builds a protobuf message with UUID (f2) + flight_info (f6).
         //
-        // OJO: el payload de f6 debe superar los 16 bytes. VAS-ACARS
-        // reutiliza los fields f4/f5/f6 del top-level — primero como
-        // estructuras (FlightInfo/User/Aircraft, siempre >40 bytes en
-        // records reales) y después como timestamps OOOI (11-12 bytes)
-        // — y `parse_flight_message` desambigua por tamaño (≤16 →
-        // timestamp). Un FlightInfo sintético de 8 bytes caía en la
-        // rama de timestamp y el callsign salía None (test roto desde
-        // v3.5.0 F2; verificado contra el data.db real: 111/111
-        // vuelos parsean callsign/destino/airline correctamente).
+        // NOTE: the f6 payload must exceed 16 bytes. VAS-ACARS
+        // reuses the top-level f4/f5/f6 fields, first as
+        // structures (FlightInfo/User/Aircraft, always >40 bytes in
+        // real records) and then as OOOI timestamps (11-12 bytes),
+        // and `parse_flight_message` disambiguates by size (≤16 →
+        // timestamp). A synthetic 8-byte FlightInfo fell into the
+        // timestamp branch and the callsign came out None (test broken since
+        // v3.5.0 F2; verified against the real data.db: 111/111
+        // flights parse callsign/destination/airline correctly).
         let uuid = b"019bf7ad-e887-7fdd-99d1-9517870d9b74";
 
         let mut msg = Vec::new();
@@ -759,7 +759,7 @@ mod tests {
         msg.extend_from_slice(uuid);
         // f6 wire 2, length 20, FlightInfo {
         //   f2: "ABC123", f10: "DL115", f12: "115"
-        // } — 20 bytes > 16 para tomar la rama de estructura.
+        // } — 20 bytes > 16 to take the structure branch.
         msg.push(0x32); // (6<<3)|2 = 50 = 0x32
         msg.push(0x14); // length 20 = (2+6) + (2+5) + (2+3)
         msg.push(0x12); // f2 wire 2 (callsign)
@@ -768,7 +768,7 @@ mod tests {
         msg.push(0x52); // (10<<3)|2 = 82 (flight number)
         msg.push(0x05);
         msg.extend_from_slice(b"DL115");
-        msg.push(0x62); // (12<<3)|2 = 98 (número corto — ignorado)
+        msg.push(0x62); // (12<<3)|2 = 98 (short number, ignored)
         msg.push(0x03);
         msg.extend_from_slice(b"115");
 
@@ -778,7 +778,7 @@ mod tests {
         assert_eq!(parsed.flight_number.as_deref(), Some("DL115"));
     }
 
-    /// Smoke test contra el data.db real del usuario.
+    /// Smoke test against the user's real data.db.
     #[test]
     #[ignore = "needs VAS-ACARS install"]
     fn loads_real_data_db() {
@@ -829,7 +829,7 @@ mod tests {
             with_airline,
             with_gates
         );
-        // Sanity: al menos 50% deben tener destino
+        // Sanity: at least 50% must have a destination
         assert!(
             with_dest * 2 >= idx.len(),
             "expected ≥50% with destination, got {}/{}",

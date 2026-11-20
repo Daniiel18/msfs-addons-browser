@@ -18,16 +18,16 @@ import { useAutoUpdateChecks } from "../stores/useAppUpdateDialog";
 const DISMISSED_KEY = "msfs-addons-browser:updater:dismissed-version";
 
 /**
- * Banner amarillo en la parte superior de la app que avisa cuando
- * GitHub Releases publicó una versión mayor a la instalada. Se
- * muestra una sola vez por versión: si el usuario lo cierra, queda
- * registrado en `localStorage` con la versión dismissed para no
- * repetir el aviso. Si más adelante hay una versión aún más nueva,
- * el banner reaparece (porque la `latestVersion` cambia).
+ * Yellow banner at the top of the app that warns when
+ * GitHub Releases has published a version newer than the installed one. It is
+ * shown only once per version: if the user closes it, it is
+ * recorded in `localStorage` with the dismissed version so as not to
+ * repeat the notice. If a newer version comes out later,
+ * the banner reappears (because `latestVersion` changes).
  *
- * El chequeo se dispara una vez al montar y no insiste — esto es
- * intencional: la UX que queremos es "te aviso al arrancar" no
- * "te molesto cada minuto".
+ * The check fires once on mounting and does not insist — this
+ * is intentional: the UX we want is "I tell you at startup", not
+ * "I bother you every minute".
  */
 export function UpdateBanner() {
   const [info, setInfo] = useState<UpdateInfo | null>(null);
@@ -45,15 +45,15 @@ export function UpdateBanner() {
   useEffect(() => {
     if (!autoChecks) return;
     let cancelled = false;
-    // (v3.1.3 / v3.3.0) Polling cada 15 min + check inicial + check
-    // en `window.focus`. El usuario reportó que con polling 1h el
-    // banner se demoraba en aparecer cuando publicaba un release y
-    // volvía a la app. Ahora:
-    //   1. Check al montar (mismo).
-    //   2. Interval 15 min (bajado de 1h).
-    //   3. Trigger inmediato en window.focus — cuando el usuario
-    //      vuelve a la app tras estar en otro lugar (navegador,
-    //      Discord, etc.) se chequea contra GitHub al instante.
+    // (v3.1.3 / v3.3.0) Polling every 15 min + initial check + check
+    // on `window.focus`. The user reported that with 1h polling the
+    // banner took a while to appear when they published a release and
+    // went back to the app. Now:
+    //   1. Check on mount (same).
+    //   2. 15 min interval (down from 1h).
+    //   3. Immediate trigger on window.focus — when the user
+    //      returns to the app after being elsewhere (browser,
+    //      Discord, etc.) it checks against GitHub instantly.
     const check = () => {
       api
         .checkForUpdate()
@@ -80,7 +80,7 @@ export function UpdateBanner() {
     };
   }, [autoChecks]);
 
-  // Cleanup del listener al desmontar.
+  // Listener cleanup on unmount.
   useEffect(() => {
     return () => {
       unsubProgressRef.current?.();
@@ -99,8 +99,8 @@ export function UpdateBanner() {
     setInstalling(true);
     setInstallError(null);
     setProgress({ downloadedBytes: 0, totalBytes: null });
-    // Suscribir al progreso antes de empezar — evita perder los
-    // primeros chunks si la conexión es muy rápida.
+    // Subscribe to progress before starting — avoids losing the
+    // first chunks if the connection is very fast.
     try {
       unsubProgressRef.current = await api.onUpdateProgress((p) =>
         setProgress(p),
@@ -110,9 +110,9 @@ export function UpdateBanner() {
     }
     try {
       await api.installUpdate(info.assetUrl);
-      // Si la llamada vuelve sin error, el backend está a punto de
-      // hacer exit(0). Dejamos la barra en "Lanzando installer…" hasta
-      // que la app muera.
+      // If the call returns without error, the backend is about to
+      // do exit(0). We leave the bar on "Launching installer…" until
+      // the app dies.
       setProgress((prev) =>
         prev ? { ...prev, totalBytes: prev.downloadedBytes } : null,
       );
@@ -144,9 +144,9 @@ export function UpdateBanner() {
         initial={{ opacity: 0, y: -16 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -16 }}
-        // (v2.2.0) Banner re-diseñado: más legible, responsive, con
-        // jerarquía visual clara. El close X queda PROMINENTE arriba
-        // a la derecha sin solaparse con los otros botones.
+        // (v2.2.0) Redesigned banner: more readable, responsive, with
+        // clear visual hierarchy. The close X stays PROMINENT at the top
+        // right without overlapping the other buttons.
         className="border-b border-emerald-500/30 bg-gradient-to-r from-emerald-500/15 via-emerald-500/10 to-emerald-500/15 text-emerald-100"
       >
         <div className="mx-auto flex w-full max-w-6xl items-start gap-3 px-4 py-3 sm:px-6">
@@ -284,17 +284,17 @@ export function UpdateBanner() {
 }
 
 /**
- * Convierte el cuerpo Markdown de una release de GitHub en una
- * lista plana de líneas legibles. Es deliberadamente simple — no
- * queremos un parser completo de Markdown en el bundle:
+ * Converts the Markdown body of a GitHub release into a
+ * flat list of readable lines. It is deliberately simple — we
+ * do not want a full Markdown parser in the bundle:
  *
- *   · `## Heading` → línea sola, sin `##`
- *   · `- bullet` / `* bullet` → línea con bullet quitado
- *   · `**bold**` / `*italic*` / backticks → texto plano
- *   · líneas vacías o sólo whitespace se descartan
+ *   · `## Heading` → a line on its own, without `##`
+ *   · `- bullet` / `* bullet` → line with the bullet removed
+ *   · `**bold**` / `*italic*` / backticks → plain text
+ *   · empty or whitespace-only lines are discarded
  *
- * Es un puerto del `ChangelogParser` del .NET legacy, adaptado a
- * Markdown en lugar de HTML (GitHub guarda `body` en Markdown).
+ * It is a port of the legacy .NET `ChangelogParser`, adapted to
+ * Markdown instead of HTML (GitHub stores `body` in Markdown).
  */
 function parseMarkdownLines(md: string): string[] {
   if (!md.trim()) return [];
@@ -306,7 +306,7 @@ function parseMarkdownLines(md: string): string[] {
     line = line.replace(/^#+\s*/, "");
     // Bullets: quita marcadores `-`, `*`, `+`
     line = line.replace(/^[-*+]\s+/, "");
-    // Quita énfasis básico (**bold**, *italic*, _italic_, `code`)
+    // Strips basic emphasis (**bold**, *italic*, _italic_, `code`)
     line = line
       .replace(/\*\*(.+?)\*\*/g, "$1")
       .replace(/\*(.+?)\*/g, "$1")

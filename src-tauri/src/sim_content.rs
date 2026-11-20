@@ -1,7 +1,7 @@
-//! (05/11) Aeropuertos que MSFS 2024 trae por su cuenta: los de fábrica y los
-//! de su tienda. Solo se leen nombres de carpeta. Muchas están casi vacías hasta
-//! que el simulador las baja, así que una carpeta dice que el paquete existe,
-//! y que falte no prueba que no exista. SimFleet nunca escribe en ellas.
+//! (05/11) Airports that MSFS 2024 brings on its own: the factory ones and those
+//! from its store. Only folder names are read. Many are almost empty until
+//! the simulator downloads them, so a folder says the package exists,
+//! and its absence does not prove it does not exist. SimFleet never writes to them.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use sqlx::SqlitePool;
 #[serde(rename_all = "camelCase")]
 pub struct SimAirport {
     pub icao: String,
-    /// `asobo`, `microsoft` o quien lo publique en la tienda.
+    /// `asobo`, `microsoft` or whoever publishes it in the store.
     pub publisher: String,
     pub name: Option<String>,
     pub latitude: Option<f64>,
@@ -54,7 +54,7 @@ fn roots_beside(community: &Path) -> Vec<PathBuf> {
     ]
 }
 
-/// ICAO → editor. Si un aeropuerto sale dos veces, se queda el primero.
+/// ICAO → publisher. If an airport appears twice, the first one stays.
 fn scan(roots: &[PathBuf]) -> BTreeMap<String, String> {
     let mut found = BTreeMap::new();
     for root in roots {
@@ -95,7 +95,7 @@ async fn with_airport_data(pool: &SqlitePool, found: BTreeMap<String, String>) -
         .collect())
 }
 
-/// Aeropuertos del simulador elegido. Solo MSFS 2024 guarda así su contenido.
+/// Airports of the chosen simulator. Only MSFS 2024 stores its content like this.
 pub async fn list(pool: &SqlitePool) -> Result<Vec<SimAirport>> {
     if !crate::sim::is_2024() {
         return Ok(Vec::new());

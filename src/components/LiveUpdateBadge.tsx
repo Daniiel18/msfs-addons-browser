@@ -9,12 +9,12 @@ import { useAppUpdateDialog, useAutoUpdateChecks } from "../stores/useAppUpdateD
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * (v2.1.0) Badge "Hay update" en el header — entre el título y los
- * controles de ventana. Aparece cuando la app está abierta y el
- * polling periódico detecta una versión más nueva.
+ * (v2.1.0) "Update available" badge in the header — between the title and the
+ * window controls. It appears when the app is open and the periodic
+ * polling detects a newer version.
  *
- * Click → modal con changelog + botón "Instalar ahora" + checkbox
- * "Reiniciar al terminar".
+ * Click → modal with changelog + "Install now" button + "Restart when done"
+ * checkbox.
  */
 export function LiveUpdateBadge() {
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
@@ -32,10 +32,10 @@ export function LiveUpdateBadge() {
     if (!installing) hideDialog();
   }, !!dialogInfo);
 
-  // (v2.2.0 / v3.3.0) Polling cada 15 min + check al montar (5s
-  // delay para no chocar con el bootstrap) + trigger inmediato en
-  // window.focus. El usuario reportó que con 1h el badge se demoraba
-  // en aparecer cuando volvía a la app tras un release reciente.
+  // (v2.2.0 / v3.3.0) Polling every 15 min + check on mount (5s
+  // delay so as not to clash with the bootstrap) + immediate trigger on
+  // window.focus. The user reported that with 1h the badge was slow
+  // to appear when coming back to the app after a recent release.
   useEffect(() => {
     if (!autoChecks) return;
     let cancelled = false;
@@ -81,8 +81,8 @@ export function LiveUpdateBadge() {
       });
       try {
         await api.installUpdate(dialogInfo.assetUrl, autoRestart);
-        // Si llegamos aquí sin que la app se haya cerrado, mostramos
-        // mensaje. Normalmente la app exit(0) y el usuario no ve esto.
+        // If we get here without the app having closed, we show a
+        // message. Normally the app does exit(0) and the user does not see this.
       } finally {
         unsub();
       }

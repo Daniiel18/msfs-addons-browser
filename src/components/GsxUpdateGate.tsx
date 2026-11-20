@@ -7,24 +7,24 @@ import { t } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * (v6.2.6) Gate de actualización de GSX. GSX/couatl no puede actualizarse con el
- * simulador abierto (los archivos están en uso). Cuando el usuario pide
- * actualizar y el sim está corriendo, mostramos este warning y NO abrimos el
- * FSDT Installer hasta detectar el sim cerrado. En cuanto `simRunning` pasa a
- * false, lanzamos la instalación (abre el instalador + borra la notificación).
+ * (v6.2.6) GSX update gate. GSX/couatl can't be updated with the
+ * simulator open (the files are in use). When the user asks to
+ * update and the sim is running, we show this warning and do NOT open the
+ * FSDT Installer until the sim is detected closed. As soon as `simRunning` goes
+ * false, we launch the installation (opens the installer + deletes the notification).
  *
- * Se monta una vez en App (headless salvo cuando hay un install pendiente).
+ * Mounted once in App (headless except when there is a pending install).
  */
 export function GsxUpdateGate() {
   const pendingInstall = useGsxUpdateStore((s) => s.pendingInstall);
   const performInstall = useGsxUpdateStore((s) => s.performInstall);
   const cancelInstall = useGsxUpdateStore((s) => s.cancelInstall);
   useEscapeLayer(() => cancelInstall(), !!pendingInstall);
-  // `simRunning` se refresca por el evento `flight://current` (~5s al cerrar).
+  // `simRunning` is refreshed by the `flight://current` event (~5s after closing).
   const simRunning = useFlightLogStore((s) => s.status?.simRunning ?? false);
 
   useEffect(() => {
-    // Sim cerrado mientras esperábamos → procede: abre instalador + limpia.
+    // Sim closed while we were waiting → proceed: open installer + clean up.
     if (pendingInstall && !simRunning) {
       void performInstall();
     }

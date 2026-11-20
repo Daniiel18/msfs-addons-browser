@@ -38,17 +38,17 @@ function formatBytes(n: number): string {
 }
 
 /**
- * (v6.2.29 / R6) Limpieza inteligente de disco.
+ * (v6.2.29 / R6) Smart disk cleanup.
  *
- * Cruza los escenarios de aeropuerto INSTALADOS con tu historial de
- * vuelos: los que nunca has volado (su ICAO no aparece como origen ni
- * destino en el FlightBook) y ocupan más disco son candidatos a
- * desinstalar. Segunda sección: grabaciones de aterrizaje guardadas,
- * para borrar las que ya no quieras (respetando las favoritas).
+ * Cross-checks the INSTALLED airport sceneries with your flight
+ * history: those you have never flown (their ICAO does not appear as origin or
+ * destination in the FlightBook) and that take up more disk are candidates to
+ * uninstall. Second section: saved landing recordings,
+ * to delete the ones you no longer want (respecting favorites).
  *
- * Acciones destructivas (desinstalar / borrar clip) piden confirmación
- * inline. Desinstalar usa `uninstall_community_package` (borra de disco
- * + limpia DB) y luego re-escanea Community.
+ * Destructive actions (uninstall / delete clip) ask for inline confirmation.
+ * Uninstalling uses `uninstall_community_package` (deletes from disk
+ * + cleans the DB) and then rescans Community.
  */
 export function DiskCleanupModal({ onClose }: Props) {
   const packages = useCommunityStore((s) => s.packages);
@@ -78,7 +78,7 @@ export function DiskCleanupModal({ onClose }: Props) {
     };
   }, []);
 
-  // ICAOs visitados (origen o destino) → cuántas veces.
+  // ICAOs visited (origin or destination) → how many times.
   const visited = useMemo(() => {
     const m = new Map<string, number>();
     for (const e of entries) {
@@ -92,7 +92,7 @@ export function DiskCleanupModal({ onClose }: Props) {
     return m;
   }, [entries]);
 
-  // Escenarios de aeropuerto nunca volados, mayor tamaño primero.
+  // Airport sceneries never flown, largest first.
   const neverFlown = useMemo(() => {
     return packages
       .filter((p) => isAirport(p) && (visited.get((p.icao ?? "").toUpperCase()) ?? 0) === 0)
@@ -106,7 +106,7 @@ export function DiskCleanupModal({ onClose }: Props) {
 
   const sortedClips = useMemo(() => {
     if (!clips) return [];
-    // Candidatos primero: no-favoritos y más antiguos arriba.
+    // Candidates first: non-favorites and oldest on top.
     return [...clips].sort((a, b) => {
       if (a.favorite !== b.favorite) return a.favorite ? 1 : -1;
       return (a.recordedAt ?? "").localeCompare(b.recordedAt ?? "");

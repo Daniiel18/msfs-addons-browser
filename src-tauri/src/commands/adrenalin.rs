@@ -1,4 +1,4 @@
-//! (16/11) Comandos del arreglo de AMD Adrenalin (Ajustes).
+//! (16/11) AMD Adrenalin fix commands (Settings).
 
 use tauri::{AppHandle, Emitter, State};
 
@@ -13,7 +13,7 @@ pub async fn adrenalin_status(state: State<'_, AppState>) -> Result<Status, Stri
     Ok(adrenalin::status(&state.db).await)
 }
 
-/// Últimas revisiones, la más reciente primero.
+/// Latest checks, most recent first.
 #[cfg(windows)]
 #[tauri::command]
 pub async fn adrenalin_runs(state: State<'_, AppState>, limit: Option<i64>) -> Result<Vec<RunView>, String> {
@@ -28,14 +28,14 @@ pub async fn adrenalin_set_enabled(app: AppHandle, state: State<'_, AppState>, e
     Ok(())
 }
 
-/// Revisa ahora. `Err` con el motivo si no se pudo revisar.
+/// Checks now. `Err` with the reason if it could not be checked.
 #[cfg(windows)]
 #[tauri::command]
 pub async fn adrenalin_run_now(app: AppHandle, state: State<'_, AppState>) -> Result<RunView, String> {
     adrenalin::run_and_log(&app, &state.db, Trigger::Manual).await
 }
 
-/// Guarda los ajustes gráficos de MSFS que tiene ahora Adrenalin.
+/// Saves the MSFS graphics settings that Adrenalin currently has.
 #[cfg(windows)]
 #[tauri::command]
 pub async fn adrenalin_save_profile(app: AppHandle) -> Result<(bool, Vec<LineView>), String> {
@@ -44,8 +44,8 @@ pub async fn adrenalin_save_profile(app: AppHandle) -> Result<(bool, Vec<LineVie
     Ok((ok, adrenalin::view_lines(&lines)))
 }
 
-/// Quita la tarea programada del script (Windows pide permiso). `true` si ya
-/// no está.
+/// Removes the script's scheduled task (Windows asks for permission). `true` if it is
+/// no longer there.
 #[cfg(windows)]
 #[tauri::command]
 pub async fn adrenalin_remove_old_task(app: AppHandle) -> Result<bool, String> {
@@ -57,8 +57,8 @@ pub async fn adrenalin_remove_old_task(app: AppHandle) -> Result<bool, String> {
     Ok(gone)
 }
 
-/// Da el permiso para corregir: crea la tarea de SimFleet que solo cierra
-/// Adrenalin (Windows pide permiso una vez). `true` si quedó creada.
+/// Grants the permission to fix: creates SimFleet's task that only closes
+/// Adrenalin (Windows asks for permission once). `true` if it was created.
 #[cfg(windows)]
 #[tauri::command]
 pub async fn adrenalin_grant_permission(app: AppHandle) -> Result<bool, String> {
@@ -70,7 +70,7 @@ pub async fn adrenalin_grant_permission(app: AppHandle) -> Result<bool, String> 
     Ok(ok)
 }
 
-/// Quita ese permiso (borra la tarea; Windows pide permiso). `true` si ya no está.
+/// Removes that permission (deletes the task; Windows asks for permission). `true` if it is no longer there.
 #[cfg(windows)]
 #[tauri::command]
 pub async fn adrenalin_revoke_permission(app: AppHandle) -> Result<bool, String> {
@@ -82,7 +82,7 @@ pub async fn adrenalin_revoke_permission(app: AppHandle) -> Result<bool, String>
     Ok(gone)
 }
 
-// Fuera de Windows no hay Adrenalin.
+// There is no Adrenalin outside Windows.
 #[cfg(not(windows))]
 mod other {
     use super::*;

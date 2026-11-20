@@ -1,15 +1,15 @@
-//! (v6.2.40) Fuente **Skybound** (https://skybound.cx) para MSFS2024.
+//! (v6.2.40) **Skybound** source (https://skybound.cx) for MSFS2024.
 //!
-//! Simplaza no publica addons de MSFS2024, así que en esa versión del sim
-//! ofrecemos Skybound. La web es un Next.js/PayloadCMS con una **API JSON
-//! PÚBLICA** en `/api/addons` — NO hace falta login para explorar/buscar
-//! (la descarga se hace en la web). Filtramos a lo compatible con MSFS2024
-//! y excluimos la categoría "scenery" (ya la cubre SceneryAddons).
+//! Simplaza does not publish MSFS2024 addons, so for that sim version
+//! we offer Skybound. The site is a Next.js/PayloadCMS with a **PUBLIC
+//! JSON API** at `/api/addons` — NO login is needed to browse/search
+//! (the download is done on the web). We filter to what is compatible with MSFS2024
+//! and exclude the "scenery" category (already covered by SceneryAddons).
 //!
-//! Cloudflare bloquea clientes-bot obvios (datacenter/UA raro) con 403,
-//! así que mandamos cabeceras de navegador. Desde la IP residencial del
-//! usuario suele pasar; si algún día exige challenge JS, habría que
-//! recurrir al WebView.
+//! Cloudflare blocks obvious bot clients (datacenter/odd UA) with 403,
+//! so we send browser headers. From the user's residential IP
+//! it usually passes; if it ever demands a JS challenge, we would have to
+//! resort to the WebView.
 
 use async_trait::async_trait;
 use std::sync::Arc;
@@ -22,8 +22,8 @@ const CATALOG_SLUG: &str = "msfs-2024";
 const SIM_SLUG_2024: &str = "msfs-2024";
 const PER_PAGE: usize = 30;
 
-/// Credenciales (opcionales, para automatizar descargas en el futuro).
-/// Explorar/buscar NO las necesita.
+/// Credentials (optional, to automate downloads in the future).
+/// Browsing/searching does NOT need them.
 #[derive(Default)]
 pub struct SkyboundAuth {
     pub username: Option<String>,
@@ -42,7 +42,7 @@ impl SkyboundSource {
         Self { client, auth }
     }
 
-    /// GET a la API con cabeceras de navegador (para pasar Cloudflare).
+    /// GET to the API with browser headers (to get past Cloudflare).
     async fn api_get(&self, path_and_query: &str) -> Result<serde_json::Value, SourceError> {
         let url = format!("{BASE}{path_and_query}");
         let resp = self
@@ -63,9 +63,9 @@ impl SkyboundSource {
         if status.as_u16() == 403 {
             return Err(SourceError::Other(crate::tr!("skybound.cloudflareBlocked")));
         }
-        // (v7.4.2) 5xx (530 = Cloudflare sin origen): Skybound está caído.
-        // Error propio → mensaje claro en la UI y el escáner de updates deja
-        // de bombardearla el resto del escaneo.
+        // (v7.4.2) 5xx (530 = Cloudflare with no origin): Skybound is down.
+        // Own error → clear message in the UI and the update scanner stops
+        // bombarding it for the rest of the scan.
         if status.is_server_error() {
             return Err(SourceError::Unavailable(crate::tr!(
                 "source.unavailable",
@@ -79,7 +79,7 @@ impl SkyboundSource {
         resp.json::<serde_json::Value>().await.map_err(SourceError::Http)
     }
 
-    /// ¿El addon es compatible con MSFS2024?
+    /// Is the addon compatible with MSFS2024?
     fn is_2024(doc: &serde_json::Value) -> bool {
         doc.get("compatibility")
             .and_then(|c| c.as_array())
@@ -95,7 +95,7 @@ impl SkyboundSource {
             .unwrap_or(false)
     }
 
-    /// ¿Es escenario? (lo excluimos: ya lo cubre SceneryAddons.)
+    /// Is it scenery? (we exclude it: SceneryAddons already covers it.)
     fn is_scenery(doc: &serde_json::Value) -> bool {
         doc.get("category")
             .and_then(|c| c.get("slug"))
@@ -104,7 +104,7 @@ impl SkyboundSource {
             .unwrap_or(false)
     }
 
-    /// Versión declarada para MSFS2024 (última del array), si hay.
+    /// Declared version for MSFS2024 (last in the array), if any.
     fn version_2024(doc: &serde_json::Value) -> Option<String> {
         let arr = doc.get("compatibility")?.as_array()?;
         let entry = arr.iter().find(|e| {
@@ -122,8 +122,8 @@ impl SkyboundSource {
             .map(|s| s.to_string())
     }
 
-    /// Nombre bonito de un host de descarga. Genérico: dominio limpio con
-    /// mayúscula inicial. Casos comunes con nombre propio.
+    /// Pretty name of a download host. Generic: clean domain with an
+    /// initial capital. Common cases with their own name.
     fn host_name(url: &str) -> String {
         if url.to_lowercase().starts_with("magnet:") {
             return "Torrent".into();
@@ -154,7 +154,7 @@ impl SkyboundSource {
                 return label.into();
             }
         }
-        // Genérico: primer segmento del dominio con mayúscula.
+        // Generic: first segment of the domain, capitalized.
         let base = low.split('.').next().unwrap_or(&low);
         let mut c = base.chars();
         match c.next() {
@@ -163,10 +163,10 @@ impl SkyboundSource {
         }
     }
 
-    /// ¿La URL/label es algo que NO es el archivo instalable del addon? Skybound
-    /// mezcla en la misma lista manuales PDF, visores de SharePoint, páginas de
-    /// docs y pastebins. Filtrarlos evita ofrecer un botón que baja un PDF o abre
-    /// un visor en lugar del addon.
+    /// Is the URL/label something that is NOT the addon's installable file? Skybound
+    /// mixes PDF manuals, SharePoint viewers, docs pages and pastebins in the same
+    /// list. Filtering them avoids offering a button that downloads a PDF or opens
+    /// a viewer instead of the addon.
     fn is_junk_download(url: &str, label: &str, mime: Option<&str>) -> bool {
         let u = url.trim().to_ascii_lowercase();
         if u.is_empty() || u == "/blank" || u == "#" {
@@ -178,8 +178,8 @@ impl SkyboundSource {
         if mime.map(|m| m.to_ascii_lowercase().contains("pdf")).unwrap_or(false) {
             return true;
         }
-        // Denylist contra el HOST (no la URL entera) para no descartar una
-        // descarga real cuya RUTA contenga por casualidad "docs"/"milviz".
+        // Denylist against the HOST (not the whole URL) so as not to discard a real
+        // download whose PATH happens to contain "docs"/"milviz".
         let host = u
             .split("://")
             .nth(1)
@@ -200,8 +200,8 @@ impl SkyboundSource {
         {
             return true;
         }
-        // Etiquetas de documentación. Palabra FINAL (no substring crudo), así
-        // "Pilot Manual" es junk pero "Manual Install" (el addon) NO lo es.
+        // Documentation labels. FINAL word (not a raw substring), so
+        // "Pilot Manual" is junk but "Manual Install" (the addon) is NOT.
         let l = label.trim().to_ascii_lowercase();
         matches!(
             l.as_str(),
@@ -219,13 +219,13 @@ impl SkyboundSource {
             || l.ends_with(" notes")
     }
 
-    /// Parsea una etiqueta "… Part N" → (base normalizada, N). `None` si no es
-    /// de una parte. Ej: "v1.0.0 - Part 2" → ("1.0.0", 2); "Liveries - Part 3" →
+    /// Parses a "… Part N" label → (normalized base, N). `None` if it is not
+    /// a part. E.g.: "v1.0.0 - Part 2" → ("1.0.0", 2); "Liveries - Part 3" →
     /// ("liveries", 3); "2.3 - Steam - Part 1" → ("2.3 - steam", 1).
     fn part_info(label: &str) -> Option<(String, u32)> {
         let low = label.to_ascii_lowercase();
-        // `to_ascii_lowercase` no cambia longitudes de bytes → `pos` sirve para
-        // indexar tanto `low` como `label`.
+        // `to_ascii_lowercase` does not change byte lengths → `pos` works to
+        // index both `low` and `label`.
         let pos = low.rfind("part")?;
         let after = low[pos + 4..].trim_start_matches([' ', ':', '-', '#', '.']);
         let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
@@ -246,12 +246,12 @@ impl SkyboundSource {
         Some((base, n))
     }
 
-    /// Nombre legible para un grupo multi-parte a partir de su base. Toma el
-    /// último segmento que NO sea un número de versión: "2.3 - steam" → "Steam";
+    /// Readable name for a multi-part group from its base. Takes the
+    /// last segment that is NOT a version number: "2.3 - steam" → "Steam";
     /// "1.0.0" → "Completo"; "liveries" → "Liveries".
     fn pretty_part_base(base: &str) -> String {
         let is_ver = |s: &str| s.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(true);
-        // `str::Split` no es reversible → coleccionamos antes de mirar del final.
+        // `str::Split` is not reversible → we collect before looking from the end.
         let segs: Vec<&str> = base
             .split(" - ")
             .map(|s| s.trim())
@@ -274,18 +274,18 @@ impl SkyboundSource {
         }
     }
 
-    /// Extrae los métodos de descarga de la versión MÁS NUEVA compatible con
-    /// MSFS2024 (una sola, como una página de SceneryAddons), en vez del
-    /// histórico entero. Clasifica cada entrada por su `label`/`versionNumber`:
-    ///   · **junk** (manuales PDF, SharePoint, docs, pastebin, `/blank`) → fuera.
+    /// Extracts the download methods of the NEWEST version compatible with
+    /// MSFS2024 (just one, like a SceneryAddons page), instead of the whole
+    /// history. Classifies each entry by its `label`/`versionNumber`:
+    ///   · **junk** (PDF manuals, SharePoint, docs, pastebin, `/blank`) → out.
     ///   · **magnet** → torrent.
-    ///   · **"Part N"** de una misma base → se AGRUPAN en UN método multi-parte
-    ///     (`url` = parte 1, `parts` = resto) que el navegador embebido baja EN
-    ///     ORDEN y une antes de instalar.
-    ///   · **mirror/backup** → método suelto marcado "(mirror)".
-    ///   · **archivo de Skybound** (downloadType direct) → "Skybound (directo)".
-    /// Así los mirrors de Skybound se comportan como los de SceneryAddons: un
-    /// botón limpio por descarga real, sin ruido ni partes sueltas que fallan.
+    ///   · **"Part N"** of the same base → GROUPED into ONE multi-part method
+    ///     (`url` = part 1, `parts` = the rest) that the embedded browser downloads IN
+    ///     ORDER and joins before installing.
+    ///   · **mirror/backup** → loose method marked "(mirror)".
+    ///   · **Skybound file** (downloadType direct) → "Skybound (directo)".
+    /// This way Skybound's mirrors behave like SceneryAddons': one clean
+    /// button per real download, without noise or loose parts that fail.
     fn extract_downloads(doc: &serde_json::Value) -> Vec<DownloadMethod> {
         struct Raw {
             label: String,
@@ -295,7 +295,7 @@ impl SkyboundSource {
             is_skybound_file: bool,
         }
 
-        // 1. La versión más nueva compatible con 2024 (última del array).
+        // 1. The newest version compatible with 2024 (last in the array).
         let mut version: Option<&serde_json::Value> = None;
         if let Some(comp) = doc.get("compatibility").and_then(|c| c.as_array()) {
             for entry in comp {
@@ -319,9 +319,9 @@ impl SkyboundSource {
             return Vec::new();
         };
 
-        // 2. Normaliza cada entrada (primary + additionalDownloads) a `Raw`.
-        //    `downloadType` decide si mandan la `url` externa o el `file` de
-        //    Skybound (una entrada puede traer ambos).
+        // 2. Normalize each entry (primary + additionalDownloads) to `Raw`.
+        //    `downloadType` decides whether the external `url` or Skybound's
+        //    `file` takes precedence (an entry may carry both).
         let mk = |label: &str,
                   dt: &str,
                   url_field: Option<&serde_json::Value>,
@@ -423,18 +423,18 @@ impl SkyboundSource {
         // 3a. Grupos multi-parte reales (>=2 partes), ordenados por N.
         for (base, mut items) in groups {
             items.sort_by_key(|(n, _)| *n);
-            // Índices de TODOS los miembros ANTES de dedup — para marcarlos usados
-            // si aceptamos el grupo (así los mirrors duplicados NO reaparecen como
-            // fragmentos sueltos en 3b).
+            // Indices of ALL the members BEFORE dedup — to mark them as used
+            // if we accept the group (so the duplicate mirrors do NOT reappear as
+            // loose fragments in 3b).
             let all_idxs: Vec<usize> = items.iter().map(|(_, i)| *i).collect();
-            // Dedup por número de parte: si el mismo set está espejado en dos
-            // mirrors con labels iguales ("Part 1"/"Part 2" en A y en B), la base
-            // colapsa y quedan [1,1,2,2] → nos quedamos con UNA URL por N (la
-            // primera, que suele ser el primary/modsfire). Sin esto se
-            // interleavan A1,B1,A2,B2 → archivo corrupto al unir.
+            // Dedup by part number: if the same set is mirrored on two
+            // mirrors with identical labels ("Part 1"/"Part 2" on A and on B), the base
+            // collapses and we get [1,1,2,2] → we keep ONE URL per N (the
+            // first, which is usually the primary/modsfire). Without this they
+            // would interleave A1,B1,A2,B2 → corrupt archive when joined.
             items.dedup_by_key(|(n, _)| *n);
-            // Deben ser partes CONTIGUAS 1..=k; si no (faltan/saltan números),
-            // NO las unimos (dato roto) — caen a métodos sueltos abajo.
+            // They must be CONTIGUOUS parts 1..=k; otherwise (numbers missing/skipped),
+            // we do NOT join them (broken data) — they fall to loose methods below.
             let contiguous = items
                 .iter()
                 .enumerate()
@@ -442,8 +442,8 @@ impl SkyboundSource {
             if items.len() < 2 || !contiguous {
                 continue;
             }
-            // Aceptado → marca TODOS los miembros originales (incl. los mirrors
-            // duplicados que dedupeamos) como usados.
+            // Accepted → marks ALL the original members (incl. the duplicate
+            // mirrors we deduped) as used.
             for i in &all_idxs {
                 used.insert(*i);
             }
@@ -466,7 +466,7 @@ impl SkyboundSource {
             });
         }
 
-        // 3b. Métodos sueltos (no parte). Nombre por rol/host.
+        // 3b. Loose methods (not a part). Name by role/host.
         for (i, r) in raws.iter().enumerate() {
             if used.contains(&i) {
                 continue;
@@ -500,9 +500,9 @@ impl SkyboundSource {
         out
     }
 
-    /// Extrae la clave del archivo de la `description` (rich-text de Payload/
-    /// Lexical). Skybound la escribe como "File password: https://skybound.cx".
-    /// Junta todo el texto, busca "password" y toma el primer token siguiente.
+    /// Extracts the archive password from the `description` (Payload/
+    /// Lexical rich text). Skybound writes it as "File password: https://skybound.cx".
+    /// Joins all the text, looks for "password" and takes the next token.
     fn extract_password(doc: &serde_json::Value) -> Option<String> {
         fn collect_text(node: &serde_json::Value, out: &mut String) {
             if let Some(t) = node.get("text").and_then(|t| t.as_str()) {
@@ -521,17 +521,17 @@ impl SkyboundSource {
         let desc = doc.get("description")?;
         let mut text = String::new();
         collect_text(desc, &mut text);
-        // `to_ascii_lowercase` conserva las posiciones de bytes → `pos` sirve
-        // para indexar el texto original.
+        // `to_ascii_lowercase` preserves byte positions → `pos` works
+        // to index the original text.
         let low = text.to_ascii_lowercase();
         let pos = low.find("password")?;
         let after = &text[pos + "password".len()..];
-        // Salta separadores (":", "-", "="), espacios y un "is"/"es" opcional.
+        // Skips separators (":", "-", "="), spaces and an optional "is"/"es".
         let sep = |c: char| c.is_whitespace() || matches!(c, ':' | '-' | '=' | '\u{a0}');
         let after = after.trim_start_matches(sep);
-        // Salta un "is"/"es" SÓLO si es palabra suelta (fin de cadena o seguido de
-        // separador) — si no, una clave que empiece por "is"/"es" (p.ej. "island")
-        // se mutilaría a "land".
+        // Skips an "is"/"es" ONLY if it is a standalone word (end of string or followed by a
+        // separator) — otherwise, a key starting with "is"/"es" (e.g. "island")
+        // would be mangled to "land".
         let after = ["is", "es"]
             .iter()
             .find_map(|w| {
@@ -555,7 +555,7 @@ impl SkyboundSource {
         let title = doc.get("title")?.as_str()?.to_string();
         let slug = doc.get("slug")?.as_str()?.to_string();
         let page_url = format!("{BASE}/{CATALOG_SLUG}/{slug}");
-        // Imagen: thumbnail.url (o el tamaño small) → absoluta.
+        // Image: thumbnail.url (or the small size) → absolute.
         let image_url = doc
             .get("thumbnail")
             .map(|t| {
@@ -587,9 +587,9 @@ impl SkyboundSource {
             icao: None,
             simulator: "MSFS 2024".into(),
             page_url: page_url.clone(),
-            // Links reales de la descripción (buzzheavier / GDrive / magnet)
-            // + fallback a la ficha de Skybound (donde el resto se descarga
-            // tras iniciar sesión con Clerk en la web).
+            // Real links from the description (buzzheavier / GDrive / magnet)
+            // + fallback to Skybound's page (where the rest is downloaded
+            // after logging in with Clerk on the web).
             download_methods: {
                 let mut m = Self::extract_downloads(doc);
                 m.push(DownloadMethod {
@@ -599,9 +599,9 @@ impl SkyboundSource {
                     parts: Vec::new(),
                     password: None,
                 });
-                // (v7) Clave del archivo indicada en la ficha ("File password:
-                // https://skybound.cx") → la adjuntamos a cada método para que la
-                // extracción NO pida contraseña.
+                // (v7) Archive password stated on the page ("File password:
+                // https://skybound.cx") → we attach it to each method so that the
+                // extraction does NOT ask for a password.
                 let pw = Self::extract_password(doc);
                 if pw.is_some() {
                     for method in &mut m {
@@ -617,7 +617,7 @@ impl SkyboundSource {
         })
     }
 
-    /// Trae TODOS los addons (son ~90) y filtra a MSFS2024 sin scenery.
+    /// Fetches ALL the addons (~90) and filters to MSFS2024 without scenery.
     async fn all_2024(&self) -> Result<Vec<Addon>, SourceError> {
         let v = self
             .api_get("/api/addons?depth=2&limit=200&sort=-createdAt")

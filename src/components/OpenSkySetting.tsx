@@ -5,13 +5,13 @@ import { t } from "../lib/i18n";
 import type { OpenSkyStatus } from "../lib/types";
 import { useToastStore } from "../stores/useToastStore";
 
-/** (v8.3 · Etapa 6.2a) Vuelos reales de OpenSky con la cuenta del usuario:
- *  estado de la conexión y de la descarga (ventanas de 2 h, créditos). Las
- *  claves van cifradas en la build; aquí no se escriben ni se muestran. */
+/** (v8.3 · Stage 6.2a) Real OpenSky flights with the user's account:
+ *  state of the connection and of the download (2 h windows, credits). The
+ *  keys are encrypted in the build; they are neither written nor shown here. */
 export function OpenSkySetting() {
   const [st, setSt] = useState<OpenSkyStatus | null>(null);
   const [busy, setBusy] = useState(false);
-  // (v8.3) Código de activación de las claves (lo comparte el dueño de la cuenta).
+  // (v8.3) Activation code for the keys (shared by the account owner).
   const [code, setCode] = useState("");
   const pushToast = useToastStore((s) => s.push);
 

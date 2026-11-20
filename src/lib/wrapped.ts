@@ -1,9 +1,9 @@
 import type { FlightLogEntry } from "./types";
 
 /**
- * (v6.2.30 / R7) Estadísticas anuales estilo "Wrapped" derivadas del
- * FlightBook. Puro y testeable — sólo agrega sobre los vuelos
- * completados del año pedido.
+ * (v6.2.30 / R7) Yearly "Wrapped"-style statistics derived from the
+ * FlightBook. Pure and testable: it only aggregates over the completed
+ * flights of the requested year.
  */
 
 export interface WrappedTop {
@@ -77,8 +77,8 @@ export function computeWrapped(
         n: (prev?.n ?? 0) + 1,
       });
     }
-    // Mejor aterrizaje: descenso más suave (|fpm| menor) pero real
-    // (negativo; ignoramos rebotes/positivos y ceros dudosos).
+    // Best landing: the softest descent (smaller |fpm|) but real
+    // (negative; we ignore bounces/positives and dubious zeros).
     if (e.landingFpm != null && e.landingFpm < 0) {
       if (bestLandingFpm == null || Math.abs(e.landingFpm) < Math.abs(bestLandingFpm)) {
         bestLandingFpm = e.landingFpm;

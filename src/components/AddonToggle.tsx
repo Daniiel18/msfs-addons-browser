@@ -6,15 +6,15 @@ import { useToastStore } from "../stores/useToastStore";
 import { t } from "../lib/i18n";
 
 /**
- * (v4.25.0) Interruptor físico de addon + hook de toggle.
+ * (v4.25.0) Physical addon switch + toggle hook.
  *
- * Viven en su propio archivo porque los consumen DOS vistas (las
- * cards del grid de AddonsView y los nodos del Link Map) y meterlos
- * en AddonsView crearía un import circular con LinkMapView.
+ * They live in their own file because TWO views consume them (the
+ * cards of AddonsView's grid and the Link Map nodes) and putting them
+ * in AddonsView would create a circular import with LinkMapView.
  */
 
-/** Interruptor físico reactivo. Turquesa (brand) = activo, gris = apagado,
- *  spinner en el knob mientras el backend renombra layout.json. */
+/** Reactive physical switch. Turquoise (brand) = active, gray = off,
+ *  spinner on the knob while the backend renames layout.json. */
 export function ToggleSwitch({
   on,
   busy,
@@ -50,8 +50,8 @@ export function ToggleSwitch({
   );
 }
 
-/** Hook del toggle por-addon: invoca al store (cascada vía Link Map
- *  incluida) y reporta cascada/errores por toast. */
+/** Per-addon toggle hook: invokes the store (cascade via Link Map
+ *  included) and reports cascade/errors via toast. */
 export function usePackageToggle(pkg: CommunityPackage) {
   const setEnabled = useCommunityStore((s) => s.setEnabled);
   const pushToast = useToastStore((s) => s.push);
@@ -64,8 +64,8 @@ export function usePackageToggle(pkg: CommunityPackage) {
     setBusy(true);
     try {
       const report = await setEnabled(pkg.folderName, !enabled);
-      // Si la cascada alcanzó más addons, contárselo al usuario —
-      // es la gracia del Link Map y debe ser visible.
+      // If the cascade reached more addons, tell the user —
+      // it is the Link Map's charm and must be visible.
       if (report.changed.length > 1) {
         pushToast({
           kind: "info",

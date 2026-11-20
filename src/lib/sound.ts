@@ -1,7 +1,7 @@
 /**
- * (v6.2.34) Sonido de aviso corto vía Web Audio — sin assets. Se usa al
- * detectar el OFP del día para llamar la atención del usuario junto con
- * el foco de la ventana. Dos tonos ascendentes tipo "campana".
+ * (v6.2.34) Short alert sound via Web Audio — no assets. Used on
+ * detecting the day's OFP to draw the user's attention together with
+ * the window focus. Two ascending "bell"-like tones.
  */
 export function playPreflightChime(): void {
   try {
@@ -27,9 +27,9 @@ export function playPreflightChime(): void {
     };
     tone(660, 0, 0.18); // E5
     tone(880, 0.16, 0.28); // A5
-    // Cierra el contexto tras sonar para no dejarlo colgado.
+    // Closes the context after playing so as not to leave it hanging.
     setTimeout(() => ctx.close().catch(() => {}), 800);
   } catch {
-    /* silencio si el navegador bloquea el audio */
+    /* silence if the browser blocks audio */
   }
 }

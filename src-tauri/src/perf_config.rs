@@ -1,24 +1,24 @@
-//! (v5.0.0) Motor de rendimiento / optimización de FPS por aeropuerto.
+//! (v5.0.0) Per-airport performance / FPS optimization engine.
 //!
-//! Muchos sceneries premium (Aerosoft, ORBX…) traen objetos pesados
-//! OPCIONALES que se activan/desactivan renombrando archivos `.bgl`. La
-//! receta viene en la nota "Optional Configuration" de la página del
-//! addon en SceneryAddons.
+//! Many premium sceneries (Aerosoft, ORBX…) ship heavy OPTIONAL
+//! objects that are enabled/disabled by renaming `.bgl` files. The
+//! recipe comes in the "Optional Configuration" note on the addon's
+//! page at SceneryAddons.
 //!
-//! **Multiestado (v5).** Una opción NO siempre apaga archivos: a veces es
-//! un *swap* (apaga uno y enciende otro). Por eso cada opción guarda un
-//! arreglo de OPERACIONES (`ops`), una por archivo, con la dirección que
-//! debe tomar cuando la opción está APLICADA:
+//! **Multi-state (v5).** An option does NOT always turn files off: sometimes it is
+//! a *swap* (turns one off and another on). That is why each option stores an
+//! array of OPERATIONS (`ops`), one per file, with the direction it
+//! must take when the option is APPLIED:
 //!   · `Disable Passengers completely` → _1.bgl→off, _2.bgl→off
 //!   · `Switch from High to Medium Passenger Density` → _1.bgl→off, _2.off→bgl
 //!
-//! Dos convenciones de "desactivado": `X.bgl.off` (ORBX) y `X.off`
-//! (Aerosoft). Detectamos ambas; al desactivar estandarizamos `.bgl.off`.
+//! Two "disabled" conventions: `X.bgl.off` (ORBX) and `X.off`
+//! (Aerosoft). We detect both; when disabling we standardize on `.bgl.off`.
 //!
-//! La nota da SÓLO el nombre del archivo; el archivo real vive en
-//! subcarpetas. Construimos un índice `basename → ruta real` y resolvemos.
-//! El JSON `config/simfleet_perf.json` se escribe sólo con la nota real
-//! de la página (o tras un toggle) — el badge refleja eso.
+//! The note gives ONLY the file name; the real file lives in
+//! subfolders. We build a `basename → real path` index and resolve.
+//! The JSON `config/simfleet_perf.json` is only written with the page's real
+//! note (or after a toggle) — the badge reflects that.
 
 use std::collections::HashMap;
 use std::fs;
@@ -32,20 +32,20 @@ const CONFIG_DIR: &str = "config";
 const CONFIG_FILE: &str = "simfleet_perf.json";
 const SCAN_DEPTH: usize = 8;
 
-/// Una operación de archivo dentro de una opción.
+/// A file operation inside an option.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfOp {
-    /// Ruta RELATIVA al addon del archivo ACTIVO (`.bgl`). No cambia.
+    /// Path RELATIVE to the addon of the ACTIVE file (`.bgl`). It does not change.
     pub path: String,
-    /// Ruta RELATIVA de la forma DESACTIVADA, leída LITERALMENTE de la
-    /// nota — no asumimos `.off`. El dev puede usar `.disabled`, `.bak`,
-    /// `.HD`, `.SD`, etc. Ej. `…/RJAA_Static.BGL.disabled`.
+    /// RELATIVE path of the DISABLED form, read LITERALLY from the
+    /// note — we do not assume `.off`. The dev may use `.disabled`, `.bak`,
+    /// `.HD`, `.SD`, etc. E.g. `…/RJAA_Static.BGL.disabled`.
     #[serde(default)]
     pub disabled_path: String,
-    /// Cuando la opción está APLICADA, ¿este archivo debe quedar activo
-    /// (`.bgl`)? `false` = desactivado. Para un swap, unos van `true` y
-    /// otros `false`.
+    /// When the option is APPLIED, should this file end up active
+    /// (`.bgl`)? `false` = disabled. For a swap, some go `true` and
+    /// others `false`.
     pub active_when_applied: bool,
 }
 
@@ -53,19 +53,19 @@ pub struct PerfOp {
 #[serde(rename_all = "camelCase")]
 pub struct PerfOption {
     pub id: String,
-    /// Para opciones de la NOTA: la etiqueta LITERAL del dev (de la
-    /// página). Para el escaneo local: el nombre por categoría en inglés.
+    /// For options from the NOTE: the dev's LITERAL label (from the
+    /// page). For the local scan: the English per-category name.
     pub label: String,
     pub description: String,
     pub fps_hint: String,
     pub category: String,
-    /// true si vino de la nota "Optional Configuration" de la página.
+    /// true if it came from the page's "Optional Configuration" note.
     #[serde(default)]
     pub from_note: bool,
-    /// Operaciones de archivo (multiestado).
+    /// File operations (multi-state).
     pub ops: Vec<PerfOp>,
-    /// Estado actual: ¿la opción está APLICADA? (todos los `ops` en su
-    /// estado aplicado).
+    /// Current state: is the option APPLIED? (all the `ops` in their
+    /// applied state).
     pub applied: bool,
 }
 
@@ -80,7 +80,7 @@ pub struct PerfConfig {
 }
 
 // ---------------------------------------------------------------------------
-// Categorización
+// Categorization
 // ---------------------------------------------------------------------------
 
 fn categorize(text_lower: &str) -> Option<&'static str> {
@@ -228,13 +228,13 @@ fn category_rank(category: &str) -> u8 {
 }
 
 // ---------------------------------------------------------------------------
-// Parser de la nota "Optional Configuration"
+// Parser for the "Optional Configuration" note
 // ---------------------------------------------------------------------------
 
-// Token de archivo. Captura `x.bgl` con una posible extensión
-// secundaria (`x.bgl.off`, `x.bgl.disabled`, `x.bgl.bak`…) O un archivo
-// con extensión de desactivado de reemplazo (`x.off`, `x.disabled`…).
-// NO asumimos `.off`: los devs usan .disabled/.bak/.HD/.SD/etc.
+// File token. Captures `x.bgl` with a possible secondary
+// extension (`x.bgl.off`, `x.bgl.disabled`, `x.bgl.bak`…) OR a file
+// with a replacement disabled extension (`x.off`, `x.disabled`…).
+// We do NOT assume `.off`: devs use .disabled/.bak/.HD/.SD/etc.
 static FILE_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
         r"(?i)([A-Za-z0-9_\-./\\]+?\.bgl(?:\.[A-Za-z0-9]{1,10})?|[A-Za-z0-9_\-./\\]+?\.(?:off|disabled|disable|bak|hd|sd|inactive))\b",
@@ -242,16 +242,16 @@ static FILE_RE: Lazy<Regex> = Lazy::new(|| {
     .unwrap()
 });
 
-/// Extensiones de "desactivado" de reemplazo (sustituyen a `.bgl`).
+/// Replacement "disabled" extensions (they substitute `.bgl`).
 const DISABLED_EXTS: &[&str] = &[
     "off", "disabled", "disable", "bak", "hd", "sd", "inactive",
 ];
 
 struct NoteOp {
-    /// basename del archivo ACTIVO (`x.bgl`, minúsculas, sin ruta).
+    /// basename of the ACTIVE file (`x.bgl`, lowercase, no path).
     active_basename: String,
-    /// Nombre LITERAL de la forma desactivada (con su case original):
-    /// `X.BGL.disabled`, `X.off`, `X.bak`… tal cual la nota.
+    /// LITERAL name of the disabled form (with its original case):
+    /// `X.BGL.disabled`, `X.off`, `X.bak`… exactly as in the note.
     disabled_filename: String,
     active_when_applied: bool,
 }
@@ -267,7 +267,7 @@ fn basename_keepcase(s: &str) -> String {
     s.trim().rsplit(['/', '\\']).next().unwrap_or(s).to_string()
 }
 
-/// Nombre ACTIVO (con `.bgl`) en minúsculas, sea `.bgl`, `.bgl.off` o `.off`.
+/// ACTIVE name (with `.bgl`) in lowercase, whether it is `.bgl`, `.bgl.off` or `.off`.
 fn active_basename_of(name: &str) -> String {
     let n = basename_lower(name);
     if let Some(s) = n.strip_suffix(".bgl.off") {
@@ -279,21 +279,21 @@ fn active_basename_of(name: &str) -> String {
     }
 }
 
-/// ¿El token apunta a la forma ACTIVA (`.bgl`, no `.bgl.off`)?
+/// Does the token point to the ACTIVE form (`.bgl`, not `.bgl.off`)?
 fn is_active_token(name: &str) -> bool {
     let l = name.to_lowercase();
     l.ends_with(".bgl") && !l.ends_with(".bgl.off")
 }
 
-/// Primer token de archivo en un fragmento.
+/// First file token in a fragment.
 fn first_file(s: &str) -> Option<String> {
     FILE_RE.captures(s).and_then(|c| c.get(1)).map(|m| m.as_str().to_string())
 }
 
-/// Convierte un fragmento "A -> B" en una operación. Identifica cuál de
-/// los dos tokens es el ACTIVO (`.bgl` exacto) y cuál el DESACTIVADO
+/// Converts an "A -> B" fragment into an operation. It identifies which of
+/// the two tokens is the ACTIVE one (exact `.bgl`) and which the DISABLED one
 /// (literal: `.disabled`, `.off`, `.bak`, `.HD`…). `active_when_applied`
-/// = el token activo está a la DERECHA (es el destino del swap).
+/// = the active token is on the RIGHT (it is the swap's destination).
 fn op_from_segment(seg: &str) -> Option<NoteOp> {
     let mut parts = seg.splitn(2, "->");
     let left = first_file(parts.next().unwrap_or(""));
@@ -309,7 +309,7 @@ fn op_from_segment(seg: &str) -> Option<NoteOp> {
             }
         }
         (Some(l), None) => {
-            // Token suelto sin "->": si es `.bgl`, desactivar a `.off`.
+            // Loose token without "->": if it is `.bgl`, disable to `.off`.
             if is_active_token(&l) {
                 let dis = format!("{l}.off");
                 (l, dis, false)
@@ -326,8 +326,8 @@ fn op_from_segment(seg: &str) -> Option<NoteOp> {
     })
 }
 
-/// Limpia el header a la etiqueta literal del dev (quita boilerplate
-/// "Optional Configuration:" y el ":" final).
+/// Cleans the header to the dev's literal label (removes the
+/// "Optional Configuration:" boilerplate and the trailing ":").
 fn clean_label(header: &str) -> String {
     let mut s = header.trim();
     if s.to_lowercase().starts_with("optional configuration") {
@@ -338,8 +338,8 @@ fn clean_label(header: &str) -> String {
     s.splitn(2, ':').next().unwrap_or(s).trim().to_string()
 }
 
-/// Parsea la nota. Maneja una línea (`• Remove X: a.bgl -> a.off`) y
-/// multilínea (cabecera `Disable X:` + viñetas). Incluye swaps.
+/// Parses the note. Handles one line (`• Remove X: a.bgl -> a.off`) and
+/// multi-line (`Disable X:` header + bullets). Includes swaps.
 fn parse_note_options(text: &str) -> Vec<NoteOption> {
     let mut out: Vec<NoteOption> = Vec::new();
     let mut cur: Option<NoteOption> = None;
@@ -367,12 +367,12 @@ fn parse_note_options(text: &str) -> Vec<NoteOption> {
             || lower.contains("switch");
         let has_file = lower.contains(".bgl") || lower.contains(".off");
 
-        // Cabecera de opción: verbo + ":".
+        // Option header: verb + ":".
         if has_verb && stripped.contains(':') {
             flush!();
             let label = clean_label(stripped);
             let mut ops = Vec::new();
-            // Caso de una línea: la op va tras el ":".
+            // One-line case: the op comes after the ":".
             if let Some(after) = stripped.splitn(2, ':').nth(1) {
                 if let Some(op) = op_from_segment(after) {
                     ops.push(op);
@@ -382,7 +382,7 @@ fn parse_note_options(text: &str) -> Vec<NoteOption> {
             continue;
         }
 
-        // Viñeta de continuación bajo la cabecera actual.
+        // Continuation bullet under the current header.
         if has_file {
             if let Some(opt) = cur.as_mut() {
                 if let Some(op) = op_from_segment(stripped) {
@@ -398,7 +398,7 @@ fn parse_note_options(text: &str) -> Vec<NoteOption> {
     out
 }
 
-/// Extrae el cuerpo de texto de la página de detalle de SceneryAddons.
+/// Extracts the text body of the SceneryAddons detail page.
 pub fn extract_description_from_html(html: &str) -> String {
     use scraper::{Html, Selector};
     let doc = Html::parse_document(html);
@@ -416,7 +416,7 @@ pub fn extract_description_from_html(html: &str) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Índice de `.bgl` en disco + escaneo local
+// `.bgl` index on disk + local scan
 // ---------------------------------------------------------------------------
 
 fn to_active_name(name: &str) -> String {
@@ -428,7 +428,7 @@ fn to_active_name(name: &str) -> String {
     if lower.ends_with(".bgl") {
         return name.to_string();
     }
-    // Replace-style: `X.<dis>` → `X.bgl` si <dis> es una ext de desactivado.
+    // Replace-style: `X.<dis>` → `X.bgl` if <dis> is a disabled ext.
     if let Some(dot) = name.rfind('.') {
         let ext_lower = name[dot + 1..].to_lowercase();
         if DISABLED_EXTS.contains(&ext_lower.as_str()) {
@@ -438,7 +438,7 @@ fn to_active_name(name: &str) -> String {
     name.to_string()
 }
 
-/// ¿El archivo es un `.bgl` (activo) o una forma desactivada de uno?
+/// Is the file a `.bgl` (active) or a disabled form of one?
 fn is_bgl_related(name_lower: &str) -> bool {
     name_lower.contains(".bgl")
         || name_lower
@@ -455,7 +455,7 @@ fn normalize_rel(s: &str) -> String {
         .replace('\\', "/")
 }
 
-/// Ruta relativa de un archivo HERMANO (misma carpeta) del activo.
+/// Relative path of a SIBLING file (same folder) of the active one.
 fn sibling_rel(active_rel: &str, filename: &str) -> String {
     match active_rel.rsplit_once('/') {
         Some((dir, _)) => format!("{dir}/{filename}"),
@@ -577,8 +577,8 @@ fn current_disabled(addon_dir: &Path, rel: &str) -> Option<PathBuf> {
 fn is_active(addon_dir: &Path, rel: &str) -> bool {
     addon_dir.join(rel).exists()
 }
-/// ¿Existe el archivo de la op en disco, sea activo o en su forma
-/// desactivada (la explícita de la nota o las convenciones conocidas)?
+/// Does the op's file exist on disk, whether active or in its disabled
+/// form (the note's explicit one or the known conventions)?
 fn op_exists(addon_dir: &Path, op: &PerfOp) -> bool {
     if is_active(addon_dir, &op.path) {
         return true;
@@ -604,7 +604,7 @@ fn slug(s: &str) -> String {
     out.trim_matches('-').to_string()
 }
 
-/// ¿La opción está APLICADA? (todos los ops en su estado aplicado).
+/// Is the option APPLIED? (all the ops in their applied state).
 fn compute_applied(addon_dir: &Path, ops: &[PerfOp]) -> bool {
     !ops.is_empty()
         && ops
@@ -613,7 +613,7 @@ fn compute_applied(addon_dir: &Path, ops: &[PerfOp]) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Construcción del manifiesto
+// Manifest construction
 // ---------------------------------------------------------------------------
 
 fn build_config(
@@ -626,7 +626,7 @@ fn build_config(
     let mut options: Vec<PerfOption> = Vec::new();
     let mut note_count = 0usize;
 
-    // 1) Opciones de la NOTA (autoritativas, multiestado).
+    // 1) Options from the NOTE (authoritative, multi-state).
     if let Some(text) = note_text {
         for note in parse_note_options(text) {
             let mut ops: Vec<PerfOp> = Vec::new();
@@ -671,16 +671,16 @@ fn build_config(
         }
     }
 
-    // 2) Escaneo LOCAL — SÓLO si la nota no aportó nada (sin nota, o nota
-    //    sin opciones resolubles). Cuando hay nota real, ésta manda y NO
-    //    añadimos extras locales inventados.
+    // 2) LOCAL scan — ONLY if the note contributed nothing (no note, or a note
+    //    without resolvable options). When there is a real note, it rules and we do NOT
+    //    add invented local extras.
     if note_count == 0 {
         for raw in detect_local(addon_dir) {
             let ops: Vec<PerfOp> = raw
                 .files
                 .into_iter()
                 .map(|path| PerfOp {
-                    disabled_path: format!("{path}.off"), // local: convención .bgl.off
+                    disabled_path: format!("{path}.off"), // local: .bgl.off convention
                     path,
                     active_when_applied: false, // local = "quitar"
                 })
@@ -740,11 +740,11 @@ fn reconcile(addon_dir: &Path, cfg: &mut PerfConfig) {
 }
 
 // ---------------------------------------------------------------------------
-// API pública
+// Public API
 // ---------------------------------------------------------------------------
 
-/// Badge "optimizable": true sólo si hay config escrita (de la página o
-/// tras un toggle) con ops sobre archivos reales.
+/// "Optimizable" badge: true only if there is a written config (from the page or
+/// after a toggle) with ops on real files.
 pub fn has_optional_objects(addon_dir: &Path) -> bool {
     read_config_raw(addon_dir).is_some_and(|cfg| {
         cfg.options
@@ -768,8 +768,8 @@ pub fn read_or_generate(
     build_config(addon_dir, folder_name, icao, None)
 }
 
-/// Enriquece con la nota de la página + (si no hay nota) escaneo local, y
-/// ESCRIBE. Para el botón del modal.
+/// Enriches with the page's note + (if there is no note) a local scan, and
+/// WRITES. For the modal's button.
 pub fn enrich_with_html(
     addon_dir: &Path,
     folder_name: &str,
@@ -784,7 +784,7 @@ pub fn enrich_with_html(
     Some(cfg)
 }
 
-/// (Escáner masivo) Escribe SÓLO si la página trae nota real.
+/// (Bulk scanner) Writes ONLY if the page brings a real note.
 pub fn enrich_page_note_only(
     addon_dir: &Path,
     folder_name: &str,
@@ -831,9 +831,9 @@ pub struct ToggleResult {
     pub renamed: usize,
 }
 
-/// Aplica/revierte una opción multiestado de forma atómica con rollback.
-/// `apply=true` pone cada archivo en su estado aplicado; `false` lo
-/// revierte. Soporta `.bgl.off` y `.off`.
+/// Applies/reverts a multi-state option atomically with rollback.
+/// `apply=true` puts each file in its applied state; `false`
+/// reverts it. Supports `.bgl.off` and `.off`.
 pub fn apply_toggle(
     addon_dir: &Path,
     option_id: &str,
@@ -852,9 +852,9 @@ pub fn apply_toggle(
         .position(|o| o.id == option_id)
         .ok_or_else(|| anyhow::anyhow!("{}", crate::tr!("perf.optionNotFound", option_id = option_id)))?;
 
-    // Plan: por cada op, el destino activo según apply/dirección. Usa la
-    // ruta DESACTIVADA explícita de la nota (`.disabled`, `.off`, `.bak`…),
-    // no una asumida.
+    // Plan: for each op, the active destination according to apply/direction. It uses the
+    // note's explicit DISABLED path (`.disabled`, `.off`, `.bak`…),
+    // not an assumed one.
     let mut plan: Vec<(PathBuf, PathBuf)> = Vec::new();
     for op in &cfg.options[idx].ops {
         let active = addon_dir.join(&op.path);
@@ -869,8 +869,8 @@ pub fn apply_toggle(
             !op.active_when_applied
         };
         if want_active {
-            // queremos `.bgl`: si está desactivado, restaurarlo desde su
-            // forma desactivada (explícita o, como respaldo, las conocidas).
+            // we want `.bgl`: if it is disabled, restore it from its
+            // disabled form (explicit or, as a fallback, the known ones).
             if !active.exists() {
                 let from = if explicit_dis.exists() {
                     Some(explicit_dis)
@@ -882,7 +882,7 @@ pub fn apply_toggle(
                 }
             }
         } else {
-            // queremos desactivado: renombrar al destino LITERAL de la nota.
+            // we want it disabled: rename to the note's LITERAL destination.
             if active.exists() && !explicit_dis.exists() {
                 plan.push((active, explicit_dis));
             }
@@ -932,7 +932,7 @@ mod tests {
         assert_eq!(opts.len(), 2);
         assert_eq!(opts[0].label, "Remove Static Cars");
         assert_eq!(opts[0].ops.len(), 1);
-        // Remoción pura: al aplicar, el archivo queda desactivado.
+        // Pure removal: when applied, the file ends up disabled.
         assert!(!opts[0].ops[0].active_when_applied);
         assert_eq!(opts[0].ops[0].active_basename, "placement_full_car_flatten.bgl");
     }
@@ -964,7 +964,7 @@ Disable Norse Static Aircraft on Taxiway U:\n\
         assert!(labels.contains(&"Disable Passengers completely"));
         assert!(labels.contains(&"Switch from Animated to Static Wind Farms"));
 
-        // Swap de pasajeros: _1 apagado al aplicar, _2 encendido al aplicar.
+        // Passenger swap: _1 off when applied, _2 on when applied.
         let sw = opts.iter().find(|o| o.label.starts_with("Switch from High")).unwrap();
         assert_eq!(sw.ops.len(), 2);
         let op1 = sw.ops.iter().find(|o| o.active_basename.contains("_1")).unwrap();
@@ -980,7 +980,7 @@ Disable Norse Static Aircraft on Taxiway U:\n\
 
     #[test]
     fn parses_explicit_disabled_extensions() {
-        // RJAA usa `.disabled`; el destino NO se asume `.off`.
+        // RJAA uses `.disabled`; the destination is NOT assumed to be `.off`.
         let note = "\
 • Remove Static Aircraft: RJAA_Static.BGL -> RJAA_Static.BGL.disabled\n\
 • Remove 3D People: RJAA_People.BGL -> RJAA_People.BGL.disabled\n";
@@ -1004,9 +1004,9 @@ Optional Configuration: To remove Terminals – Detailed interiors, rename:\n\
         assert_eq!(j.ops.len(), 2);
         let pc = j.ops.iter().find(|o| o.active_basename.contains("termpc")).unwrap();
         assert_eq!(pc.disabled_filename, "kjfk-modellib-termPC.disabled");
-        assert!(!pc.active_when_applied); // PC se desactiva al aplicar
+        assert!(!pc.active_when_applied); // PC is disabled when applied
         let xb = j.ops.iter().find(|o| o.active_basename.contains("termxb")).unwrap();
-        assert!(xb.active_when_applied); // XB se activa al aplicar
+        assert!(xb.active_when_applied); // XB is enabled when applied
     }
 
     #[test]

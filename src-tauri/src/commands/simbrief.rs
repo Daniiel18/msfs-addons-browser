@@ -22,9 +22,9 @@ pub async fn set_simbrief_pilot_id(
         .map_err(|e| e.to_string())
 }
 
-/// Descarga el último OFP de SimBrief y lo persiste si es nuevo.
-/// Si no hay `simbrief_pilot_id` configurado en settings, devuelve
-/// error para que la UI pida al usuario que lo configure.
+/// Downloads the latest SimBrief OFP and persists it if it is new.
+/// If there is no `simbrief_pilot_id` configured in settings, it returns
+/// an error so that the UI asks the user to configure it.
 #[tauri::command]
 pub async fn refresh_simbrief(
     state: tauri::State<'_, AppState>,
@@ -45,16 +45,16 @@ pub async fn list_simbrief_flights(
     let mut rows = simbrief::list_flights(&state.db)
         .await
         .map_err(|e| e.to_string())?;
-    // (19/10) La UI (lista de OFP, Inicio, mapa, pre-vuelo) sólo ve MIS OFP:
-    // misma regla de propiedad que el enlace + los marcados "No es mío".
+    // (19/10) The UI (OFP list, Home, map, pre-flight) only sees MY OFPs:
+    // same ownership rule as the link + those marked "Not mine".
     let owner = simbrief::ownership_filter(&state.db).await;
     rows.retain(|r| simbrief::ofp_is_mine(r, &owner));
     Ok(rows)
 }
 
-/// (19/10) Lista SIN filtrar (cuenta SimBrief compartida). Sólo para
-/// localizar el plan del RIVAL en el panel de Crew VS; el resto de la UI usa
-/// `list_simbrief_flights` (sólo mis OFP).
+/// (19/10) UNFILTERED list (shared SimBrief account). Only to
+/// locate the RIVAL's plan in the Crew VS panel; the rest of the UI uses
+/// `list_simbrief_flights` (only my OFPs).
 #[tauri::command]
 pub async fn list_simbrief_flights_all(
     state: tauri::State<'_, AppState>,
@@ -64,8 +64,8 @@ pub async fn list_simbrief_flights_all(
         .map_err(|e| e.to_string())
 }
 
-/// (19/10) Botón "No es mío": excluye el OFP para siempre (y lo desenlaza
-/// del vuelo en curso si estaba enlazado).
+/// (19/10) "Not mine" button: excludes the OFP forever (and unlinks it
+/// from the flight in progress if it was linked).
 #[tauri::command]
 pub async fn simbrief_exclude_ofp(
     ofp_id: String,

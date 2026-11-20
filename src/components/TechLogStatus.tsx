@@ -5,14 +5,14 @@ import { t } from "../lib/i18n";
 import { cn } from "../lib/cn";
 
 /**
- * (26/10) Etapa 6 — Vista de estado del Tech Log (Hangar → Mantenimiento).
+ * (26/10) Stage 6 — Tech Log status view (Hangar → Maintenance).
  *
- * Misma idea que la página "Status" de Fenix TechLog, con dibujos PROPIOS
- * (SVG generado aquí, nada copiado de TechLog): el avión visto desde arriba
- * con sus motores, APU y tren y marcas donde hay fallos; cada motor en corte
- * por secciones con su margen EGT; ruedas y frenos; y los sistemas por
- * capítulo ATA, un punto por pieza. Las acciones (reparar, reemplazar) son las
- * mismas del Hangar: las pasa `renderActions`.
+ * Same idea as Fenix TechLog's "Status" page, with OWN drawings
+ * (SVG generated here, nothing copied from TechLog): the aircraft seen from above
+ * with its engines, APU and gear and marks where there are failures; each engine in a cutaway
+ * by sections with its EGT margin; wheels and brakes; and the systems by
+ * ATA chapter, one dot per part. The actions (repair, replace) are the
+ * same as the Hangar's: `renderActions` passes them.
  */
 
 type Tone = "ok" | "worn" | "degraded" | "failed" | "none";
@@ -52,10 +52,10 @@ const num = (v: number, d = 0) =>
   v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
 
 // ---------------------------------------------------------------------------
-// Clasificación de piezas
+// Part classification
 // ---------------------------------------------------------------------------
 
-/** Motor de una pieza (1, 2…) o `null`. */
+/** Engine of a part (1, 2…) or `null`. */
 function engineOf(p: TechLogPart): number | null {
   const fromName = /\b(?:engine|eng|motor)\s*(\d)/i.exec(p.name)?.[1];
   const engineAta = p.ata >= 70 && p.ata <= 80;
@@ -106,7 +106,7 @@ function tyreLabel(p: TechLogPart): string {
 }
 
 // ---------------------------------------------------------------------------
-// Sistemas por capítulo ATA
+// Systems by ATA chapter
 // ---------------------------------------------------------------------------
 
 const SYSTEMS: { code: string; atas: number[] }[] = [
@@ -172,7 +172,7 @@ function groupSystems(parts: TechLogPart[]): SystemGroup[] {
 }
 
 // ---------------------------------------------------------------------------
-// Siluetas (dibujo propio, paramétrico por familia)
+// Silhouettes (own drawing, parametric per family)
 // ---------------------------------------------------------------------------
 
 export type Silhouette = "narrow" | "b737" | "wide" | "quad" | "regional" | "turboprop";
@@ -194,10 +194,10 @@ interface Shape {
   top: number;
   bottom: number;
   nose: number; // largo del morro
-  tailStart: number; // donde empieza a estrecharse la cola
+  tailStart: number; // where the tail starts to narrow
   wing: { rootLead: number; rootTrail: number; span: number; tipLead: number; tipTrail: number };
   stab: { rootLead: number; rootTrail: number; span: number; tipLead: number; tipTrail: number };
-  engines: { x: number; y: number; w: number; h: number; prop?: boolean }[]; // x relativo al eje, a la izquierda (negativo)
+  engines: { x: number; y: number; w: number; h: number; prop?: boolean }[]; // x relative to the axis, to the left (negative)
   noseGear: number;
   mainGear: { x: number; y: number };
   apuY: number;
@@ -261,9 +261,9 @@ function shapeOf(kind: Silhouette): Shape {
   }
 }
 
-/** Motores del dibujo, numerados de izquierda a derecha (1 = el más a la izquierda). */
+/** Engines in the drawing, numbered from left to right (1 = the leftmost). */
 function enginesOf(s: Shape) {
-  const left = [...s.engines].sort((a, b) => a.x - b.x); // el más exterior primero
+  const left = [...s.engines].sort((a, b) => a.x - b.x); // the outermost first
   const all = [
     ...left.map((e) => ({ ...e, x: CX + e.x })),
     ...[...left].reverse().map((e) => ({ ...e, x: CX - e.x })),
@@ -290,7 +290,7 @@ function surface(rootX: number, d: Shape["wing"], side: 1 | -1): string {
   return `M ${rootX} ${d.rootLead} L ${tip} ${d.tipLead} L ${tip} ${d.tipTrail} L ${rootX} ${d.rootTrail} Z`;
 }
 
-/** Dónde se marca un fallo según su capítulo ATA. */
+/** Where a failure is marked according to its ATA chapter. */
 function anchorFor(ata: number, s: Shape): { x: number; y: number } {
   const wingMid = (side: 1 | -1, f: number, lead = true) => {
     const span = s.wing.span * f;
@@ -379,12 +379,12 @@ function AircraftDiagram({
   const apuParts = parts.filter((p) => p.ata === 49);
   const apuTone = apuParts.length ? worst(apuParts.map(partTone)) : "none";
 
-  // Marcas de fallo: defectos abiertos o diferidos y piezas con problema que
-  // no se ven ya en un motor o en el tren.
+  // Failure marks: open or deferred defects and parts with a problem that
+  // are not already seen on an engine or on the gear.
   const marks = useMemo(() => {
     const byAnchor = new Map<string, Mark>();
     const push = (ata: number, tone: Tone, text: string, system: string | null) => {
-      if (ata <= 12) return; // inspecciones y servicio: no tienen sitio en el avión
+      if (ata <= 12) return; // inspections and servicing: they have no place on the aircraft
       const a = anchorFor(ata, s);
       const key = `${Math.round(a.x)}:${Math.round(a.y)}`;
       const m = byAnchor.get(key) ?? { key, x: a.x, y: a.y, tone: "none" as Tone, items: [], system };
@@ -394,7 +394,7 @@ function AircraftDiagram({
     };
     for (const d of data.defects) {
       const n = /\b(?:engine|eng)\s*(\d)/i.exec(`${d.title} ${d.position ?? ""}`)?.[1];
-      if (d.ata >= 70 && n) continue; // se ve en su motor
+      if (d.ata >= 70 && n) continue; // it is seen on its engine
       push(d.ata, defectTone(d), d.title, SYSTEMS.find((x) => x.atas.includes(d.ata))?.code ?? null);
     }
     for (const p of parts) {
@@ -461,7 +461,7 @@ function AircraftDiagram({
       ))}
       {/* Fuselaje */}
       <path d={fuselagePath(s)} fill="#1c1c1e" stroke="#68686e" strokeWidth={1.4} />
-      {/* Deriva (vista desde arriba: una línea) */}
+      {/* Fin (seen from above: a line) */}
       <line x1={CX} x2={CX} y1={s.stab.rootLead - 24} y2={s.bottom - 6} stroke="#68686e" strokeWidth={2.5} strokeLinecap="round" />
       {/* Cabina */}
       <path
@@ -539,7 +539,7 @@ function EgtGauge({ value }: { value: number | undefined }) {
   );
 }
 
-/** Corte del motor: fan, compresor, cámara, álabes guía, turbina HP y LP. */
+/** Engine cutaway: fan, compressor, combustor, guide vanes, HP and LP turbine. */
 const SECTION_GEOM: Record<Section, { path: string; cx: number }> = {
   fan: { path: "M 14 22 L 52 30 L 52 98 L 14 106 Q 10 64 14 22 Z", cx: 33 },
   comp: { path: "M 62 38 L 150 40 L 150 88 L 62 90 Z", cx: 106 },
@@ -747,7 +747,7 @@ function WheelsBrakes({ parts }: { parts: TechLogPart[] }) {
 
 export type TechLogStatusView = "aircraft" | "engines" | "wheels" | "systems";
 
-/** (03/11) Cifras de las tarjetas de Estado. */
+/** (03/11) Figures of the Status cards. */
 export function statusCounts(data: TechLogAircraft) {
   const parts = data.allParts ?? data.parts;
   const engines = [...new Set(parts.map(engineOf).filter((n): n is number => n != null))];
@@ -772,11 +772,11 @@ export function TechLogStatus({
   onGo,
 }: {
   data: TechLogAircraft;
-  /** Modelo o título del avión (para elegir la silueta). */
+  /** Aircraft model or title (to choose the silhouette). */
   model?: string | null;
-  /** Botones de mantenimiento de una pieza (los mismos de la lista del Hangar). */
+  /** Maintenance buttons of a part (the same ones as in the Hangar list). */
   renderActions: (p: TechLogPart) => ReactNode;
-  /** (03/11) Qué parte se ve: cada una es una pestaña del detalle. */
+  /** (03/11) Which part is shown: each one is a tab of the detail. */
   view: TechLogStatusView;
   /** Sistema a abrir al llegar a «Sistemas». */
   focusSystem?: string | null;
@@ -793,7 +793,7 @@ export function TechLogStatus({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  // Cada motor necesita ~380 px para que se lean sus secciones.
+  // Each engine needs ~380 px for its sections to be readable.
   const engineCols = width >= 780 ? 2 : 1;
   const [engineSel, setEngineSel] = useState<number | null>(null);
   const [system, setSystem] = useState<string | null>(focusSystem ?? null);

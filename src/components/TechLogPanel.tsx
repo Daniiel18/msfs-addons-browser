@@ -41,13 +41,13 @@ import { DetailModal, type DetailTab } from "./DetailModal";
 import { TechLogStatus, statusCounts, type TechLogStatusView } from "./TechLogStatus";
 
 /**
- * (19/10) Etapa 2 — Mantenimiento de TechLog dentro de SimFleet.
+ * (19/10) Stage 2 — TechLog maintenance inside SimFleet.
  *
- * Para los aviones que tienen Fenix/PMDG TechLog, TechLog es la fuente de
- * verdad: aquí se ve su estado (GO / NO-GO, defectos, piezas gastadas,
- * consumibles y checks) y, si TechLog está abierto con ESE avión activo, se
- * puede actuar (reparar, diferir, reemplazar, servicio, check). Lo que se
- * hace se cobra en Finanzas.
+ * For the aircraft that have Fenix/PMDG TechLog, TechLog is the source of
+ * truth: here you see its state (GO / NO-GO, defects, worn parts,
+ * consumables and checks) and, if TechLog is open with THAT aircraft active, you
+ * can act (repair, defer, replace, service, check). What is done is
+ * charged in Finances.
  */
 
 export function useTechLogAircraft(
@@ -65,7 +65,7 @@ export function useTechLogAircraft(
     }
     setLoading(true);
     try {
-      // (19/10) Etapa 3: sin Fenix/PMDG TechLog → Tech Log de SimFleet.
+      // (19/10) Stage 3: without Fenix/PMDG TechLog → SimFleet's Tech Log.
       setData(managed ? await api.techlogAircraft(registration) : await api.mxAircraft(registration, title));
     } catch {
       setData(null);
@@ -79,13 +79,13 @@ export function useTechLogAircraft(
   return { data, loading, reload };
 }
 
-/** (19/10) Texto de estado según la fuente (TechLog o Tech Log de SimFleet). */
+/** (19/10) Status text according to the source (TechLog or SimFleet's Tech Log). */
 function statusText(data: TechLogAircraft): string {
   if (data.source === "simfleet") return t(data.active ? "mx.status" : "mx.in_flight");
   return t(data.active ? "techlog.live_active" : data.running ? "techlog.live_other" : "techlog.offline");
 }
 
-/** (20/10) Errores del backend → texto para el usuario. */
+/** (20/10) Backend errors → text for the user. */
 export function actionError(msg: string): string {
   if (msg.includes("in_flight")) return t("mx.in_flight");
   if (msg.includes("not_installed")) return t("techlog.err.not_installed");
@@ -115,7 +115,7 @@ export function barColor(pct: number) {
   return pct >= 60 ? "bg-emerald-400" : pct >= 30 ? "bg-lime-400" : pct >= 10 ? "bg-amber-400" : "bg-rose-400";
 }
 
-/** Chip con la app TechLog y el estado de la conexión. */
+/** Chip with the TechLog app and the connection state. */
 export function TechLogBadge({ data }: { data: TechLogAircraft }) {
   const tone = data.active
     ? "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30"
@@ -138,17 +138,17 @@ export function TechLogBadge({ data }: { data: TechLogAircraft }) {
   );
 }
 
-/** Horas con un decimal como máximo, en el idioma del sistema. */
+/** Hours with at most one decimal, in the system language. */
 const fmtHours = (h: number) => h.toLocaleString(undefined, { maximumFractionDigits: 1 });
 
-/** Factor de combustible con su signo: «+2 %», «0 %». */
+/** Fuel factor with its sign: «+2 %», «0 %». */
 function fmtFuelFactor(pct: number): string {
   const n = pct.toLocaleString(undefined, { maximumFractionDigits: 1 });
   return `${pct > 0 ? "+" : ""}${n} %`;
 }
 
-/** (06/11) Lo que añade el TechLog unificado: perfil, quién mantiene,
- *  combustible y fiabilidad. Lo que sólo da su API aparece con el avión activo. */
+/** (06/11) What the unified TechLog adds: profile, who maintains,
+ *  fuel and reliability. What only its API gives appears with the aircraft active. */
 function TechLogExtrasLine({ data }: { data: TechLogAircraft }) {
   const x = data.extras;
   if (!x) return null;
@@ -222,7 +222,7 @@ function TechLogExtrasLine({ data }: { data: TechLogAircraft }) {
   );
 }
 
-/** Tarjeta resumen (pestaña Resumen del Hangar). */
+/** Summary card (Summary tab of the Hangar). */
 export function TechLogSummaryCard({
   data,
   onOpen,
@@ -284,14 +284,14 @@ function Mini({ label, value, tone }: { label: string; value: number; tone: stri
   );
 }
 
-/** (24/10) Por qué espera una orden (código del backend). */
+/** (24/10) Why an order waits (backend code). */
 export function orderWaitText(code?: string | null): string {
   return code === "sim_closed" || code === "not_loaded" || code === "not_parked"
     ? t(`techlog.wait.${code}`)
     : t("techlog.queued.detail");
 }
 
-/** (01/11) Órdenes de mantenimiento: las mismas en Estado y en Cabina. */
+/** (01/11) Maintenance orders: the same in Status and in Cabin. */
 export function useTechLogOrders(data: TechLogAircraft, onDone: () => void) {
   const pushToast = useToastStore((s) => s.push);
   const [busy, setBusy] = useState<string | null>(null);
@@ -322,7 +322,7 @@ export function useTechLogOrders(data: TechLogAircraft, onDone: () => void) {
 
 type MaintDetail = TechLogStatusView | "defects" | "parts" | "consumables" | "checks" | "readings";
 
-/** Panel completo (pestaña Mantenimiento del Hangar). */
+/** Full panel (Maintenance tab of the Hangar). */
 export function TechLogPanel({
   data,
   onReload,
@@ -332,18 +332,18 @@ export function TechLogPanel({
   data: TechLogAircraft;
   onReload: () => void;
   loading: boolean;
-  /** (26/10) Modelo o título del avión: elige la silueta de la vista de estado. */
+  /** (26/10) Aircraft model or title: chooses the silhouette of the status view. */
   model?: string | null;
 }) {
   const pushToast = useToastStore((s) => s.push);
   const epoch = useTechLogStore((s) => s.epoch);
   const d = dispatchStyle(data.dispatch.status);
   const own = data.source === "simfleet";
-  // (20/10) Con Fenix/PMDG TechLog se puede ordenar siempre: si está cerrado
-  // SimFleet lo abre, y si no deja elegir el avión la orden queda en cola.
+  // (20/10) With Fenix/PMDG TechLog you can always give orders: if it is closed
+  // SimFleet opens it, and if it doesn't let you choose the aircraft the order is queued.
   const can = own ? data.active : true;
 
-  // (20/10) Órdenes en cola de este avión.
+  // (20/10) Queued orders of this aircraft.
   const [pending, setPending] = useState<TechLogPendingOrder[]>([]);
   const loadPending = useCallback(async () => {
     if (own) return setPending([]);
@@ -371,7 +371,7 @@ export function TechLogPanel({
     }
   };
 
-  // (03/11) Pestaña abierta del detalle.
+  // (03/11) Open tab of the detail.
   const [detail, setDetail] = useState<MaintDetail | null>(null);
   const [focusSystem, setFocusSystem] = useState<string | null>(null);
   const counts = statusCounts(data);
@@ -416,7 +416,7 @@ export function TechLogPanel({
     k: string;
     label: string;
     req: Omit<TechLogActionRequest, "registration">;
-    /** Sobre qué se actúa (para el texto de la orden si queda en cola). */
+    /** What is acted upon (for the order's text if it is queued). */
     what?: string;
     tone?: "neutral" | "primary";
   }) => (
@@ -436,7 +436,7 @@ export function TechLogPanel({
     </button>
   );
 
-  /** Reparar / reemplazar una pieza (lista y vista de estado, las mismas órdenes). */
+  /** Repair / replace a part (list and status view, the same orders). */
   const partActions = (p: TechLogPart) => (
     <>
       {p.kind !== "wear" && p.status !== "Failed" && (p.status !== "Ok" || p.worn) && (
@@ -446,7 +446,7 @@ export function TechLogPanel({
     </>
   );
 
-  // (03/11) Limpieza de vistas: el detalle vive en un modal con pestañas.
+  // (03/11) Views cleanup: the detail lives in a modal with tabs.
   const defectsDetail = (
     <Section
       icon={<ShieldAlert className="h-4 w-4 text-rose-300" />}
@@ -590,7 +590,7 @@ export function TechLogPanel({
                   />
                 </div>
               </div>
-              {/* (23/10) Fenix TechLog 2.2: el aceite lo lleva el Fenix; rellenar no hace nada. */}
+              {/* (23/10) Fenix TechLog 2.2: the oil is handled by the Fenix; refilling does nothing. */}
               {c.followsSim ? (
                 <span
                   title={t("techlog.consumables.follows_sim_hint")}
@@ -656,7 +656,7 @@ export function TechLogPanel({
 
   return (
     <div className="space-y-3">
-      {/* Cabecera: app, conexión y despacho. */}
+      {/* Header: app, connection and dispatch. */}
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-sf-border bg-sf-bg/40 p-3">
         <span className={cn("rounded-lg px-3 py-1.5 font-mono text-xl font-bold ring-1", d.cls)}>{d.label}</span>
         <div className="min-w-0 flex-1">
@@ -687,7 +687,7 @@ export function TechLogPanel({
           >
             <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
           </button>
-          {/* (20/10) En MSFS 2020 no hay EFB: la tablet se abre en el navegador. */}
+          {/* (20/10) MSFS 2020 has no EFB: the tablet opens in the browser. */}
           {data.running && data.tabletUrl && (
             <button
               onClick={() => void api.openExternal(data.tabletUrl)}
@@ -715,7 +715,7 @@ export function TechLogPanel({
           {t("mx.in_flight")}
         </p>
       )}
-      {/* (24/10) Las órdenes sólo salen con este avión cargado y estacionado. */}
+      {/* (24/10) Orders only go out with this aircraft loaded and parked. */}
       {!own && data.orderWait && (
         <p className="rounded-lg border border-sf-border bg-sf-raised/40 px-3 py-2 text-[11px] text-sf-muted">
           {t("techlog.wait.hint", { app: data.appName, why: waitText(data.orderWait) })}
@@ -728,7 +728,7 @@ export function TechLogPanel({
         </p>
       )}
 
-      {/* (20/10) Órdenes en cola para TechLog. */}
+      {/* (20/10) Queued orders for TechLog. */}
       {pending.length > 0 && (
         <Section
           icon={<Clock className="h-4 w-4 text-amber-300" />}
@@ -755,11 +755,11 @@ export function TechLogPanel({
         </Section>
       )}
 
-      {/* (23/10) TechLog 2.1: la cabina en vivo del Fenix cargado se mudó a
-          Cabina → Sistemas (01/11, como en TechLog). */}
+      {/* (23/10) TechLog 2.1: the live cabin of the loaded Fenix moved to
+          Cabin → Systems (01/11, as in TechLog). */}
       {/* (23/10) TechLog 2.2: lecturas en vivo del Fenix. */}
 
-      {/* (03/11) Cada grupo es una tarjeta; su detalle se abre aparte. */}
+      {/* (03/11) Each group is a card; its detail opens separately. */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatusCard
           icon={<ShieldAlert className="h-4 w-4 text-rose-300" />}
@@ -868,7 +868,7 @@ export function TechLogPanel({
 
 const STATUS_TONE = { ok: "text-emerald-300", warn: "text-amber-300", bad: "text-rose-300" };
 
-/** (03/11) Tarjeta resumen de un grupo de mantenimiento. */
+/** (03/11) Summary card of a maintenance group. */
 function StatusCard({
   icon,
   title,
@@ -903,9 +903,9 @@ function StatusCard({
 }
 
 /**
- * (23/10) Página "Fenix readings" de Fenix TechLog 2.2: aceite, motores,
- * hidráulica, eléctrico y aire del Fenix CARGADO, sólo lectura. Con TechLog
- * anterior a 2.2 no aparece. Se refresca cada 15 s.
+ * (23/10) "Fenix readings" page of Fenix TechLog 2.2: oil, engines,
+ * hydraulics, electrical and air of the LOADED Fenix, read-only. With TechLog
+ * older than 2.2 it doesn't appear. Refreshed every 15 s.
  */
 function ReadingsSection({ registration }: { registration: string }) {
   const [r, setR] = useState<TechLogReadings | null | undefined>(undefined);
@@ -960,10 +960,10 @@ const WATER_STEPS = [0, 25, 50, 75, 100];
 const CABIN_DOORS = ["1L", "1R", "2L", "2R", "3L", "3R", "4L", "4R"];
 
 /**
- * (23/10) Página "Cabin" de Fenix TechLog 2.1 dentro del Hangar: agua y
- * residuos, puertas y toboganes, baños, temperatura, luces y señales del
- * Fenix CARGADO, más el pre-select de agua y las luces de cabina. TechLog la
- * refresca cada ~15 s; aquí igual. Con TechLog < 2.1 no aparece.
+ * (23/10) "Cabin" page of Fenix TechLog 2.1 inside the Hangar: water and
+ * waste, doors and slides, lavatories, temperature, lights and signs of the
+ * LOADED Fenix, plus the water pre-select and cabin lights. TechLog
+ * refreshes it every ~15 s; same here. With TechLog < 2.1 it doesn't appear.
  */
 export function CabinSection({ registration }: { registration: string }) {
   const pushToast = useToastStore((s) => s.push);
@@ -1130,7 +1130,7 @@ export function CabinSection({ registration }: { registration: string }) {
             </div>
           </div>
 
-          {/* Puertas, toboganes y baños. */}
+          {/* Doors, slides and lavatories. */}
           <div className="space-y-2">
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-sf-muted">{t("techlog.cabin.doors")}</span>
@@ -1179,7 +1179,7 @@ export function CabinSection({ registration }: { registration: string }) {
             )}
           </div>
 
-          {/* Temperatura y presión. */}
+          {/* Temperature and pressure. */}
           <div className="space-y-1.5">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-sf-muted">{t("techlog.cabin.temp")}</div>
             {[
@@ -1205,7 +1205,7 @@ export function CabinSection({ registration }: { registration: string }) {
             <p className="text-[10px] text-sf-muted">{t("techlog.cabin.temp_hint")}</p>
           </div>
 
-          {/* Luces y señales. */}
+          {/* Lights and signs. */}
           <div className="space-y-1.5">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-sf-muted">{t("techlog.cabin.lights")}</div>
             <div className="flex flex-wrap gap-1">
@@ -1271,7 +1271,7 @@ export function Empty({ icon, text }: { icon: React.ReactNode; text: string }) {
   );
 }
 
-/** (19/10) FlightBook: veredicto de TechLog del vuelo (nota, eventos, desgaste). */
+/** (19/10) FlightBook: TechLog verdict of the flight (grade, events, wear). */
 export function TechLogFlightCard({
   flight,
   own = false,
@@ -1279,11 +1279,11 @@ export function TechLogFlightCard({
   fallback,
 }: {
   flight: FlightLogEntry;
-  /** (19/10) true = Tech Log de SimFleet (registro por id de vuelo). */
+  /** (19/10) true = SimFleet's Tech Log (record by flight id). */
   own?: boolean;
-  /** Solo cabecera: score + conteos. Sin warnings ni wear visibles. */
+  /** Header only: score + counts. No warnings or wear visible. */
   compact?: boolean;
-  /** Qué mostrar si el vuelo no tiene registro (vuelos anteriores al sistema). */
+  /** What to show if the flight has no record (flights prior to the system). */
   fallback?: React.ReactNode;
 }) {
   const epoch = useTechLogStore((s) => s.epoch);
@@ -1301,7 +1301,7 @@ export function TechLogFlightCard({
     };
   }, [own, flight.id, flight.aircraftRegistration, flight.startedAt, flight.endedAt, epoch]);
   if (data === undefined) return null;
-  // (21/10) Con `fallback` (aunque sea null) se muestra eso en lugar del aviso.
+  // (21/10) With `fallback` (even if null) that is shown instead of the notice.
   if (data === null && (own || fallback !== undefined)) return <>{fallback ?? null}</>;
   if (data === null) {
     return (
@@ -1312,9 +1312,9 @@ export function TechLogFlightCard({
   }
   const warnings = data.events.filter((e) => e.severity !== "Info");
   const score = data.score != null ? Math.round(data.score) : null;
-  // (26/10) Etapa 6: el recuadro lleva al Mantenimiento del avión en el Hangar.
-  // (01/11) Etapa 5a: a su informe completo en Mantenimiento → Vuelos
-  // (02/11, 5b: también los del Tech Log propio).
+  // (26/10) Stage 6: the box leads to the aircraft's Maintenance in the Hangar.
+  // (01/11) Stage 5a: to its full report in Maintenance → Flights
+  // (02/11, 5b: also those of the own Tech Log).
   const reg = flight.aircraftRegistration;
   const open = reg
     ? () => useAppStore.getState().requestHangarFocus(reg, { sub: "flights", techlogFlightId: data.flightId })

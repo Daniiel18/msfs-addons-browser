@@ -177,9 +177,9 @@ impl Source for SceneryAddonsSource {
     }
 
     async fn browse(&self, page: usize) -> Result<BrowsePage, SourceError> {
-        // SceneryAddons usa el patrón de WordPress: página 1 es la
-        // home (`/`), página N es `/page/N/`. Los listados ya vienen
-        // ordenados por fecha más recientes primero.
+        // SceneryAddons uses the WordPress pattern: page 1 is the
+        // home (`/`), page N is `/page/N/`. The listings already come
+        // sorted by date, most recent first.
         let url = if page <= 1 {
             format!("{}/", BASE)
         } else {
@@ -190,14 +190,14 @@ impl Source for SceneryAddonsSource {
         let html = self.fetch_html(&url).await?;
         let entries = parse_search_page(&html);
 
-        // ¿Hay siguiente página? Heurística simple: si la página
-        // trae al menos algunos resultados, asumimos que la siguiente
-        // existe — el primer 404 lo detectará el cliente al pulsar
-        // siguiente. Más robusto: buscar `<a class="next page-numbers">`.
+        // Is there a next page? Simple heuristic: if the page
+        // brings at least a few results, we assume the next one
+        // exists — the first 404 will be detected by the client on pressing
+        // next. More robust: look for `<a class="next page-numbers">`.
         let has_more = doc_has_next_page(&html);
 
-        // Parse antes del stream para evitar el non-Send `Html`
-        // dentro de un futuro async — replica el patrón de `search`.
+        // Parse before the stream to avoid the non-Send `Html`
+        // inside an async future — replicates the `search` pattern.
         let entries: Vec<_> = entries
             .into_iter()
             .take(MAX_DETAIL_FETCHES)
@@ -242,8 +242,8 @@ impl Source for SceneryAddonsSource {
     }
 }
 
-/// `true` si el HTML de la home/page-N tiene un enlace "siguiente"
-/// que el tema Neve renderiza como `<a class="next page-numbers">`.
+/// `true` if the home/page-N HTML has a "next" link
+/// that the Neve theme renders as `<a class="next page-numbers">`.
 fn doc_has_next_page(html: &str) -> bool {
     let doc = Html::parse_document(html);
     let sel = match Selector::parse("a.next.page-numbers, a.next") {
@@ -284,10 +284,10 @@ fn parse_search_page(html: &str) -> Vec<SearchEntry> {
             }
 
             let title_lower = title.to_lowercase();
-            // (v5.1.0) Filtro según la versión de MSFS elegida por el
-            // usuario. SceneryAddons rotula los posts como "MSFS 2020",
-            // "MSFS 2024" o "MSFS 2020/2024"; mostramos los del sim activo
-            // (los "2020/2024" matchean en ambos).
+            // (v5.1.0) Filter according to the MSFS version chosen by the
+            // user. SceneryAddons labels the posts as "MSFS 2020",
+            // "MSFS 2024" or "MSFS 2020/2024"; we show those of the active sim
+            // (the "2020/2024" ones match in both).
             let mentions_year = title_lower.contains("2024") || title_lower.contains("2020");
             if mentions_year {
                 let keep = if crate::sim::is_2024() {

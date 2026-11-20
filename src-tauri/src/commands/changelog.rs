@@ -3,10 +3,10 @@ use serde::Serialize;
 
 use crate::AppState;
 
-/// Resultado de scrappear la página de detalle de un addon en busca
-/// de un changelog. Devolvemos texto plano dividido en líneas para
-/// que el frontend lo pinte como una lista — más legible que volcar
-/// HTML que tendría que sanitizar.
+/// Result of scraping an addon's detail page looking for a
+/// changelog. We return plain text split into lines so that
+/// the frontend renders it as a list — more readable than dumping
+/// HTML that would have to be sanitized.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Changelog {
@@ -14,26 +14,26 @@ pub struct Changelog {
     pub lines: Vec<String>,
 }
 
-/// Scrape el changelog de una página de SceneryAddons o Simplaza.
+/// Scrape the changelog from a SceneryAddons or Simplaza page.
 ///
-/// Heurística — los temas WordPress que usan tienden a tener:
-///   · Un heading `<h2>` o `<h3>` con texto "Changelog", "Change Log",
+/// Heuristic — the WordPress themes they use tend to have:
+///   · An `<h2>` or `<h3>` heading with text "Changelog", "Change Log",
 ///     "What's New", "Release Notes", "Updates"…
-///   · El contenido posterior en `<ul><li>…</li></ul>`, `<ol>`,
-///     `<p>` con `<br>` o `<pre>`. Recogemos los siguientes hijos
-///     hasta el siguiente heading o final.
+///   · The following content in `<ul><li>…</li></ul>`, `<ol>`,
+///     `<p>` with `<br>` or `<pre>`. We collect the following children
+///     until the next heading or the end.
 ///
-/// Si nada matchea, devolvemos lista vacía — el frontend muestra
-/// "Sin changelog disponible".
+/// If nothing matches, we return an empty list — the frontend shows
+/// "No changelog available".
 #[tauri::command]
 pub async fn fetch_changelog(
     page_url: String,
     state: tauri::State<'_, AppState>,
 ) -> Result<Changelog, String> {
     tracing::info!(target: "changelog", "fetch: {}", page_url);
-    // (v2.2.0) User-Agent realista — sin esto algunos sitios devuelven
-    // 403 o un challenge de Cloudflare. Replica del UA que usamos en
-    // los scrapers de Simplaza/SceneryAddons.
+    // (v2.2.0) Realistic User-Agent — without this some sites return
+    // 403 or a Cloudflare challenge. A replica of the UA we use in
+    // the Simplaza/SceneryAddons scrapers.
     let html = state
         .http
         .get(&page_url)
@@ -69,10 +69,10 @@ pub async fn fetch_changelog(
 fn extract_changelog_lines(html: &str) -> Vec<String> {
     let doc = Html::parse_document(html);
 
-    // Primera estrategia: localizar un heading que mencione changelog
-    // y recoger los siguientes <li>/<p> hasta el próximo heading. El
-    // resultado es una lista bastante limpia para los temas Neve
-    // (WordPress) que usan SceneryAddons y Simplaza.
+    // First strategy: locate a heading that mentions changelog
+    // and collect the following <li>/<p> until the next heading. The
+    // result is a fairly clean list for the Neve (WordPress) themes
+    // used by SceneryAddons and Simplaza.
     let head_selector = Selector::parse("h1, h2, h3, h4").ok();
     let Some(head_selector) = head_selector else {
         return Vec::new();
@@ -83,8 +83,8 @@ fn extract_changelog_lines(html: &str) -> Vec<String> {
     for (i, h) in headings.iter().enumerate() {
         let text = h.text().collect::<String>();
         let lower = text.to_lowercase();
-        // (v2.2.0) Más keywords + términos en español (Simplaza tiene
-        // contenido bilingüe ocasional).
+        // (v2.2.0) More keywords + Spanish terms (Simplaza has
+        // occasional bilingual content).
         if lower.contains("changelog")
             || lower.contains("change log")
             || lower.contains("what's new")
@@ -106,9 +106,9 @@ fn extract_changelog_lines(html: &str) -> Vec<String> {
         }
     }
     let Some(idx) = start_idx else {
-        // (v2.2.0) Fallback: buscar contenedores `class=*changelog*` o
-        // `id=*changelog*`. Algunos temas WordPress meten el changelog
-        // dentro de un <div> con clase específica sin heading propio.
+        // (v2.2.0) Fallback: look for containers `class=*changelog*` or
+        // `id=*changelog*`. Some WordPress themes put the changelog
+        // inside a <div> with a specific class and no heading of its own.
         tracing::debug!(target: "changelog", "sin heading — probando selectores por clase/id");
         let class_selectors = [
             "[id*='changelog' i]",
@@ -147,9 +147,9 @@ fn extract_changelog_lines(html: &str) -> Vec<String> {
         return Vec::new();
     };
 
-    // Tomamos todos los siguientes elementos del DOM hasta el próximo
-    // heading. Cada `<li>`, `<p>`, `<pre>`, `<br>` separado por
-    // newline genera una línea distinta.
+    // We take all the following DOM elements until the next
+    // heading. Each `<li>`, `<p>`, `<pre>`, `<br>` separated by a
+    // newline produces a distinct line.
     let start = headings[idx];
     let stop_id = headings.get(idx + 1).map(|h| h.id());
     let mut current = start.next_sibling();
@@ -163,8 +163,8 @@ fn extract_changelog_lines(html: &str) -> Vec<String> {
         }
 
         if let Some(elem) = node.value().as_element() {
-            // Si encontramos otro heading antes del esperado (raro,
-            // pero por seguridad), paramos.
+            // If we find another heading before the expected one (rare,
+            // but for safety), we stop.
             let tag = elem.name();
             if matches!(tag, "h1" | "h2" | "h3" | "h4") {
                 break;
@@ -176,7 +176,7 @@ fn extract_changelog_lines(html: &str) -> Vec<String> {
         current = node.next_sibling();
     }
 
-    // Limpieza final: trim, dedupe consecutivos, filtra vacías.
+    // Final cleanup: trim, dedupe consecutive ones, filter empty ones.
     let mut out: Vec<String> = Vec::new();
     let mut prev = String::new();
     for raw in lines {
@@ -201,8 +201,8 @@ fn collect_lines(elem: &scraper::ElementRef<'_>, out: &mut Vec<String>) {
             }
         }
         "p" | "div" | "pre" => {
-            // En `<p>`, los `<br>` insertan saltos que `text()` colapsa
-            // — split manual.
+            // In `<p>`, the `<br>`s insert breaks that `text()` collapses
+            // — manual split.
             let text: String = elem.text().collect::<String>();
             push_split(&text, out);
         }

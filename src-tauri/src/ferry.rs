@@ -1,17 +1,17 @@
-//! (v8.3 · Etapa 6.1) Ubicación de cada avión y traslados (vuelos de
-//! posicionamiento sin pasajeros).
+//! (v8.3 · Stage 6.1) Location of each aircraft and ferries (positioning
+//! flights without passengers).
 //!
-//! Un avión está donde aterrizó por última vez: el destino de su último vuelo
-//! en `flight_log` o de su último traslado. Si el OFP sale de otro aeropuerto,
-//! el prevuelo ofrece "Solicitar traslado": dura el tiempo real del vuelo y su
-//! costo (combustible con el avión vacío, tripulación, mantenimiento y tasas)
-//! se carga a la aerolínea en Finanzas; no aparece en el FlightBook.
+//! An aircraft is where it last landed: the destination of its last flight in
+//! `flight_log` or of its last ferry. If the OFP departs from another airport,
+//! the preflight offers "Request ferry": it lasts the real flight time and its
+//! cost (fuel with the aircraft empty, crew, maintenance and fees) is
+//! charged to the airline in Finances; it doesn't appear in the FlightBook.
 //!
-//! Si el usuario vuela igual desde otro aeropuerto sin pedirlo, al cerrar el
-//! vuelo se cobra un traslado automático. Sólo para vuelos desde que se activó
-//! la función (`ferry_auto_since`): el historial anterior no se toca. Los
-//! automáticos son datos derivados — se regeneran en cada recálculo de
-//! Finanzas, así que editar o borrar un vuelo los corrige solos.
+//! If the user flies from another airport anyway without requesting it, on closing the
+//! flight an automatic ferry is charged. Only for flights since the feature was
+//! activated (`ferry_auto_since`): earlier history is untouched. The
+//! automatic ones are derived data — they are regenerated on each
+//! Finances recalculation, so editing or deleting a flight fixes them on their own.
 
 use crate::airline_economy::{self, normalize_reg, Size};
 use anyhow::{anyhow, Result};
@@ -20,11 +20,11 @@ use serde::Serialize;
 use sqlx::{Row, SqlitePool};
 use std::collections::HashMap;
 
-/// Fecha desde la que se cobran traslados automáticos (se fija la 1ª vez).
+/// Date from which automatic ferries are charged (set the 1st time).
 const KEY_AUTO_SINCE: &str = "ferry_auto_since";
 
-/// (24/10) Un traslado pedido llega en 5 minutos (antes tardaba el bloque
-/// real del vuelo). El costo sigue siendo el del trayecto entero.
+/// (24/10) A requested ferry arrives in 5 minutes (before it took the real
+/// block time of the flight). The cost is still that of the whole trip.
 pub const REQUESTED_FERRY_MINUTES: i64 = 5;
 
 #[derive(Debug, Clone, Serialize)]
@@ -49,9 +49,9 @@ pub struct FerryQuote {
     pub from_icao: String,
     pub to_icao: String,
     pub distance_nm: f64,
-    /// Bloque real del trayecto (base del costo).
+    /// Real block time of the trip (basis of the cost).
     pub block_minutes: i64,
-    /// (24/10) Lo que tarda en llegar si se pide.
+    /// (24/10) How long it takes to arrive if requested.
     pub arrive_minutes: i64,
     pub cost_fuel: f64,
     pub cost_crew: f64,
@@ -63,45 +63,45 @@ pub struct FerryQuote {
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AircraftLocation {
-    /// Matrícula normalizada (A-Z0-9).
+    /// Normalized registration (A-Z0-9).
     pub registration: String,
-    /// Aeropuerto donde está — o al que va, si hay un traslado en curso.
+    /// Airport where it is — or where it is going, if a ferry is in progress.
     pub icao: Option<String>,
     pub airport_name: Option<String>,
-    /// Aterrizaje o llegada del traslado que lo dejó ahí.
+    /// Landing or arrival of the ferry that left it there.
     pub since: Option<String>,
-    /// El usuario lo está volando (vuelo sin cerrar).
+    /// The user is flying it (unclosed flight).
     pub in_flight: bool,
-    /// Traslado en curso (aún no ha llegado).
+    /// Ferry in progress (hasn't arrived yet).
     pub ferry: Option<Ferry>,
-    /// Modelo de su último vuelo (para estimar el costo del traslado).
+    /// Model of its last flight (to estimate the ferry's cost).
     pub model: Option<String>,
-    /// (6.2d) La ubicación la dio un vuelo REAL del avión (OpenSky) o su
-    /// aterrizaje en vivo tras reservarlo.
+    /// (6.2d) The location came from a REAL flight of the aircraft (OpenSky) or its
+    /// live landing after booking it.
     pub real: bool,
-    /// (6.2d) Código Mode-S del avión real (si está en la base de aviones).
+    /// (6.2d) Mode-S code of the real aircraft (if it is in the aircraft database).
     pub icao24: Option<String>,
     /// (6.2d) Reserva activa.
     pub reservation: Option<Reservation>,
-    /// (6.2d) Estado en vivo del avión real (sólo lo rellena `location_live`).
+    /// (6.2d) Live state of the real aircraft (only filled in by `location_live`).
     pub live: Option<LiveInfo>,
 }
 
-/// (6.2d) Reserva activa de un avión del usuario.
+/// (6.2d) Active reservation of a user aircraft.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reservation {
     pub id: i64,
     pub reserved_at: String,
     pub expires_at: String,
-    /// Estaba volando de verdad al reservarlo.
+    /// It was actually flying when it was booked.
     pub airborne: bool,
-    /// Aterrizaje detectado en vivo (antes de que llegue el lote del día).
+    /// Live-detected landing (before the day's batch arrives).
     pub landed_icao: Option<String>,
     pub landed_at: Option<String>,
 }
 
-/// (6.2d) El avión real, ahora mismo (OpenSky en vivo).
+/// (6.2d) The real aircraft, right now (live OpenSky).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveInfo {
@@ -109,10 +109,10 @@ pub struct LiveInfo {
     pub callsign: Option<String>,
 }
 
-/// (6.2d) Una reserva vence si no se usa en estos días.
+/// (6.2d) A reservation expires if unused within this many days.
 const RESERVATION_DAYS: i64 = 7;
 
-// ───────────────────────────── Lógica pura ─────────────────────────────
+// ───────────────────────────── Pure logic ─────────────────────────────
 
 #[derive(Debug, Clone)]
 struct FlightEv {
@@ -122,8 +122,8 @@ struct FlightEv {
     origin: Option<String>,
     dest: Option<String>,
     model: Option<String>,
-    /// (6.2d) Vuelo REAL (OpenSky) del avión del usuario. Sin aeropuerto de
-    /// llegada no lo mueve. `known_at` = cuándo lo supo SimFleet (descarga).
+    /// (6.2d) REAL flight (OpenSky) of the user's aircraft. Without an arrival
+    /// airport it doesn't move it. `known_at` = when SimFleet learned of it (download).
     real: bool,
     known_at: Option<DateTime<Utc>>,
 }
@@ -135,8 +135,8 @@ struct FerryEv {
     arrives: DateTime<Utc>,
 }
 
-/// (6.2d) Reserva: los vuelos reales que SALEN dentro de su ventana no
-/// mueven el avión; su aterrizaje en vivo (si se detectó) lo deja ahí.
+/// (6.2d) Reservation: real flights that DEPART within its window don't
+/// move the aircraft; its live landing (if detected) leaves it there.
 #[derive(Debug, Clone)]
 struct ResEv {
     reserved: DateTime<Utc>,
@@ -154,7 +154,7 @@ impl ResEv {
 enum Ev<'a> {
     Flight(&'a FlightEv),
     Ferry(&'a FerryEv),
-    /// Aterrizaje detectado en vivo de un avión reservado.
+    /// Live-detected landing of a reserved aircraft.
     Landed(DateTime<Utc>, &'a str),
 }
 
@@ -168,9 +168,9 @@ impl Ev<'_> {
     }
 }
 
-/// Vuelos (del usuario y reales), traslados y aterrizajes de reservas de UNA
-/// matrícula, en orden cronológico. Los vuelos reales que salen durante una
-/// reserva se descartan: el avión es del usuario.
+/// Flights (the user's and real), ferries and reservation landings of ONE
+/// registration, in chronological order. Real flights departing during a
+/// reservation are discarded: the aircraft belongs to the user.
 fn timeline<'a>(flights: &'a [FlightEv], ferries: &'a [FerryEv], res: &'a [ResEv]) -> Vec<Ev<'a>> {
     let mut evs: Vec<Ev> = flights
         .iter()
@@ -183,14 +183,14 @@ fn timeline<'a>(flights: &'a [FlightEv], ferries: &'a [FerryEv], res: &'a [ResEv
     evs
 }
 
-/// Estado del avión tras aplicar eventos en orden.
+/// State of the aircraft after applying events in order.
 #[derive(Debug, Default)]
 struct Fold {
     at: Option<String>,
     since: Option<String>,
     in_flight: bool,
     ferry: Option<Ferry>,
-    /// La ubicación la dio un vuelo real (o un aterrizaje en vivo).
+    /// The location came from a real flight (or a live landing).
     real: bool,
 }
 
@@ -198,7 +198,7 @@ impl Fold {
     fn apply(&mut self, ev: &Ev, now: DateTime<Utc>) {
         match ev {
             Ev::Flight(f) if f.real => {
-                // Un vuelo real sin aeropuerto de llegada no mueve el avión.
+                // A real flight without an arrival airport doesn't move the aircraft.
                 if let Some(dest) = &f.dest {
                     self.at = Some(dest.clone());
                     self.since = f.ended.map(|e| e.to_rfc3339());
@@ -246,7 +246,7 @@ impl Fold {
     }
 }
 
-/// Dónde está el avión ahora.
+/// Where the aircraft is now.
 fn locate(reg: &str, flights: &[FlightEv], ferries: &[FerryEv], res: &[ResEv], now: DateTime<Utc>) -> AircraftLocation {
     let model = flights
         .iter()
@@ -269,7 +269,7 @@ fn locate(reg: &str, flights: &[FlightEv], ferries: &[FerryEv], res: &[ResEv], n
     }
 }
 
-/// Traslado automático necesario: (vuelo, desde, hacia, modelo, salida del vuelo).
+/// Automatic ferry needed: (flight, from, to, model, flight departure).
 #[derive(Debug, Clone, PartialEq)]
 struct AutoNeed {
     flight_id: i64,
@@ -279,12 +279,12 @@ struct AutoNeed {
     started: DateTime<Utc>,
 }
 
-/// Vuelos del usuario (cerrados, desde `since`) que salieron de un aeropuerto
-/// distinto de donde estaba el avión. Para cada uno, la ubicación se calcula
-/// sólo con lo que SimFleet sabía al salir: los vuelos reales que llegaron
-/// después en una descarga no generan cobros retroactivos. `ferries` son sólo
-/// los traslados PEDIDOS: un pedido cubre el vuelo aunque saliera antes de que
-/// "llegara".
+/// User flights (closed, since `since`) that departed from an airport
+/// different from where the aircraft was. For each, the location is computed
+/// only with what SimFleet knew at departure: real flights that arrived
+/// later in a download don't generate retroactive charges. `ferries` are only
+/// the REQUESTED ferries: a request covers the flight even if it departed before it
+/// "arrived".
 fn plan_auto(flights: &[FlightEv], ferries: &[FerryEv], res: &[ResEv], since: DateTime<Utc>) -> Vec<AutoNeed> {
     let evs = timeline(flights, ferries, res);
     let mut out = Vec::new();
@@ -313,7 +313,7 @@ fn plan_auto(flights: &[FlightEv], ferries: &[FerryEv], res: &[ResEv], since: Da
 }
 
 fn cruise_kt(size: Size) -> f64 {
-    // Igual que la estimación de distancia de Finanzas.
+    // Same as Finances' distance estimate.
     match size {
         Size::Wide => 470.0,
         Size::Narrow => 440.0,
@@ -321,7 +321,7 @@ fn cruise_kt(size: Size) -> f64 {
     }
 }
 
-/// Combustible de rodaje + ascenso (kg), aparte del crucero por milla.
+/// Taxi + climb fuel (kg), apart from cruise per mile.
 fn taxi_climb_kg(size: Size) -> f64 {
     match size {
         Size::Wide => 2500.0,
@@ -330,7 +330,7 @@ fn taxi_climb_kg(size: Size) -> f64 {
     }
 }
 
-/// Tripulación mínima por hora de bloque (pilotos + TCP mínimos).
+/// Minimum crew per block hour (minimum pilots + cabin crew).
 fn crew_rate(size: Size) -> f64 {
     match size {
         Size::Wide => 3200.0,
@@ -339,8 +339,8 @@ fn crew_rate(size: Size) -> f64 {
     }
 }
 
-/// Costo de un traslado de `d` NM. El avión va vacío (15 % menos de consumo
-/// en crucero); bloque = crucero + 30 min de rodaje, ascenso y descenso.
+/// Cost of a ferry of `d` NM. The aircraft flies empty (15 % less
+/// cruise consumption); block = cruise + 30 min of taxi, climb and descent.
 fn quote_for(from: &str, to: &str, d: f64, model: Option<&str>) -> FerryQuote {
     let (size, _) = airline_economy::classify(model);
     let block_h = d / cruise_kt(size) + 0.5;
@@ -373,7 +373,7 @@ fn clean_icao(s: Option<String>) -> Option<String> {
     s.map(|x| x.trim().to_ascii_uppercase()).filter(|x| !x.is_empty())
 }
 
-/// Vuelos con matrícula, agrupados por matrícula normalizada.
+/// Flights with a registration, grouped by normalized registration.
 async fn load_flights(pool: &SqlitePool) -> Result<HashMap<String, Vec<FlightEv>>> {
     let rows = sqlx::query(
         "SELECT id, started_at, ended_at, origin_icao, destination_icao, aircraft_registration,
@@ -408,8 +408,8 @@ async fn load_flights(pool: &SqlitePool) -> Result<HashMap<String, Vec<FlightEv>
     Ok(out)
 }
 
-/// (6.2d) Vuelos REALES de los aviones del usuario (OpenSky), por matrícula.
-/// `known_at` = cuándo se bajó su ventana (para no cobrar retroactivo).
+/// (6.2d) REAL flights of the user's aircraft (OpenSky), by registration.
+/// `known_at` = when their window was downloaded (so as not to charge retroactively).
 async fn load_real_flights(pool: &SqlitePool) -> Result<HashMap<String, Vec<FlightEv>>> {
     let mine = crate::my_fleet::my_aircraft(pool).await.unwrap_or_default();
     let mut out: HashMap<String, Vec<FlightEv>> = HashMap::new();
@@ -451,7 +451,7 @@ async fn load_real_flights(pool: &SqlitePool) -> Result<HashMap<String, Vec<Flig
     Ok(out)
 }
 
-/// (6.2d) Reservas por matrícula (todas, para la historia) y la activa.
+/// (6.2d) Reservations by registration (all, for the history) and the active one.
 async fn load_reservations(pool: &SqlitePool) -> Result<HashMap<String, (Vec<ResEv>, Option<Reservation>)>> {
     let mut out: HashMap<String, (Vec<ResEv>, Option<Reservation>)> = HashMap::new();
     for r in sqlx::query("SELECT * FROM aircraft_reservation ORDER BY reserved_at").fetch_all(pool).await? {
@@ -484,8 +484,8 @@ async fn load_reservations(pool: &SqlitePool) -> Result<HashMap<String, (Vec<Res
     Ok(out)
 }
 
-/// (6.2d) Vence las reservas viejas y libera las de aviones que el usuario
-/// ya voló después de reservarlos.
+/// (6.2d) Expires old reservations and releases those of aircraft that the user
+/// has since flown after booking them.
 async fn sync_reservations(pool: &SqlitePool) -> Result<()> {
     let now = Utc::now();
     let active = sqlx::query("SELECT id, registration, reserved_at, expires_at FROM aircraft_reservation WHERE status = 'active'")
@@ -521,7 +521,7 @@ async fn sync_reservations(pool: &SqlitePool) -> Result<()> {
     Ok(())
 }
 
-/// (6.2d) icao24 (Mode-S) de una matrícula del usuario según la base de aviones.
+/// (6.2d) icao24 (Mode-S) of a user registration according to the aircraft database.
 async fn icao24_of(pool: &SqlitePool, reg: &str) -> Option<String> {
     crate::my_fleet::my_icao24(pool)
         .await
@@ -531,8 +531,8 @@ async fn icao24_of(pool: &SqlitePool, reg: &str) -> Option<String> {
         .map(|(hex, _)| hex)
 }
 
-/// Traslados activos agrupados por matrícula. `only_requested` deja fuera los
-/// automáticos (para recalcularlos).
+/// Active ferries grouped by registration. `only_requested` leaves out the
+/// automatic ones (to recalculate them).
 async fn load_ferries(pool: &SqlitePool, only_requested: bool) -> Result<HashMap<String, Vec<FerryEv>>> {
     let sql = if only_requested {
         "SELECT * FROM aircraft_ferry WHERE status = 'active' AND source = 'requested'"
@@ -577,7 +577,7 @@ async fn airport_name(pool: &SqlitePool, icao: Option<&str>) -> Option<String> {
     airport_point(pool, icao).await.ok().flatten().map(|(_, _, n)| n)
 }
 
-/// Costo y duración de un traslado entre dos aeropuertos.
+/// Cost and duration of a ferry between two airports.
 pub async fn quote(pool: &SqlitePool, from: &str, to: &str, model: Option<&str>) -> Result<FerryQuote> {
     let a = airport_point(pool, from).await?;
     let b = airport_point(pool, to).await?;
@@ -588,8 +588,8 @@ pub async fn quote(pool: &SqlitePool, from: &str, to: &str, model: Option<&str>)
     Ok(quote_for(&from.trim().to_ascii_uppercase(), &to.trim().to_ascii_uppercase(), d, model))
 }
 
-/// Ubicación de una matrícula (vuelos del usuario + reales + traslados +
-/// reservas).
+/// Location of a registration (user flights + real + ferries +
+/// reservations).
 pub async fn location(pool: &SqlitePool, registration: &str) -> Result<AircraftLocation> {
     sync_reservations(pool).await?;
     let reg = normalize_reg(registration);
@@ -604,8 +604,8 @@ pub async fn location(pool: &SqlitePool, registration: &str) -> Result<AircraftL
     Ok(loc)
 }
 
-/// (6.2d) Ubicación + estado en vivo del avión real (OpenSky), si la build
-/// trae claves y el avión está en la base de aviones.
+/// (6.2d) Location + live state of the real aircraft (OpenSky), if the build
+/// has keys and the aircraft is in the aircraft database.
 pub async fn location_live(pool: &SqlitePool, http: &reqwest::Client, registration: &str) -> Result<AircraftLocation> {
     let mut loc = location(pool, registration).await?;
     if let (true, Some(hex)) = (crate::opensky::is_configured(), loc.icao24.as_deref()) {
@@ -622,7 +622,7 @@ pub async fn location_live(pool: &SqlitePool, http: &reqwest::Client, registrati
     Ok(loc)
 }
 
-/// Ubicación de todas las matrículas con vuelos o traslados (para el Hangar).
+/// Location of all registrations with flights or ferries (for the Hangar).
 pub async fn locations(pool: &SqlitePool) -> Result<HashMap<String, AircraftLocation>> {
     sync_reservations(pool).await?;
     let mut flights = load_flights(pool).await?;
@@ -648,8 +648,8 @@ pub async fn locations(pool: &SqlitePool) -> Result<HashMap<String, AircraftLoca
     Ok(out)
 }
 
-/// Pide un traslado de `registration` a `to_icao`, desde donde esté. Con
-/// `http`, comprueba antes que el avión real no esté volando ahora.
+/// Requests a ferry of `registration` to `to_icao`, from wherever it is. With
+/// `http`, first checks that the real aircraft isn't flying right now.
 pub async fn request(
     pool: &SqlitePool,
     http: Option<&reqwest::Client>,
@@ -665,8 +665,8 @@ pub async fn request(
     if loc.in_flight {
         return Err(anyhow!(crate::tr!("ferry.err.inFlight")));
     }
-    // En el aire no se traslada — salvo que ya esté reservado en tierra (el
-    // avión del usuario se quedó; el real sigue volando aparte).
+    // No ferry in the air — unless it is already booked on the ground (the
+    // user's aircraft stayed; the real one keeps flying separately).
     let waiting_landing = loc.reservation.as_ref().is_some_and(|r| r.airborne && r.landed_icao.is_none());
     if loc.live.as_ref().is_some_and(|l| l.airborne) && (loc.reservation.is_none() || waiting_landing) {
         return Err(anyhow!(if waiting_landing {
@@ -711,7 +711,7 @@ pub async fn request(
     })
 }
 
-/// Cancela un traslado pedido que aún no ha llegado (no se cobra).
+/// Cancels a requested ferry that hasn't arrived yet (not charged).
 pub async fn cancel(pool: &SqlitePool, id: i64) -> Result<()> {
     let row = sqlx::query("SELECT source, status, arrives_at FROM aircraft_ferry WHERE id = ?")
         .bind(id)
@@ -733,9 +733,9 @@ pub async fn cancel(pool: &SqlitePool, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// (6.2d) Reserva un avión del usuario: al aterrizar queda para él y sus
-/// vuelos reales posteriores dejan de moverlo (hasta volarlo, cancelar o 7
-/// días). Si está volando ahora, se vigila en vivo su aterrizaje.
+/// (6.2d) Books a user aircraft: on landing it stays for them and its
+/// later real flights stop moving it (until flown, canceled or 7
+/// days). If it is flying now, its landing is watched live.
 pub async fn reserve(pool: &SqlitePool, http: &reqwest::Client, registration: &str) -> Result<Reservation> {
     sync_reservations(pool).await?;
     let loc = location_live(pool, http, registration).await?;
@@ -768,7 +768,7 @@ pub async fn reserve(pool: &SqlitePool, http: &reqwest::Client, registration: &s
     })
 }
 
-/// (6.2d) Cancela una reserva activa: el avión vuelve a operar.
+/// (6.2d) Cancels an active reservation: the aircraft goes back to operating.
 pub async fn cancel_reservation(pool: &SqlitePool, id: i64) -> Result<()> {
     let n = sqlx::query("UPDATE aircraft_reservation SET status = 'cancelled', ended_at = ? WHERE id = ? AND status = 'active'")
         .bind(Utc::now().to_rfc3339())
@@ -782,7 +782,7 @@ pub async fn cancel_reservation(pool: &SqlitePool, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// (6.2d) Aeropuerto más cercano (≤ 5 NM) a una posición.
+/// (6.2d) Nearest airport (≤ 5 NM) to a position.
 async fn nearest_airport(pool: &SqlitePool, lat: f64, lon: f64) -> Option<String> {
     let rows = sqlx::query(
         "SELECT icao, latitude, longitude FROM airports
@@ -805,9 +805,9 @@ async fn nearest_airport(pool: &SqlitePool, lat: f64, lon: f64) -> Option<String
         .map(|(_, icao)| icao)
 }
 
-/// (6.2d) Para las reservas de aviones que estaban volando: mira en vivo si
-/// ya aterrizaron y dónde (así el usuario lo puede usar sin esperar al lote
-/// del día siguiente). Lo llama un bucle cada 10 min.
+/// (6.2d) For reservations of aircraft that were flying: checks live whether
+/// they have landed and where (so the user can use it without waiting for the
+/// next day's batch). Called by a loop every 10 min.
 pub async fn poll_reservation_landings(pool: &SqlitePool, http: &reqwest::Client) -> Result<usize> {
     let rows = sqlx::query(
         "SELECT id, registration, icao24 FROM aircraft_reservation
@@ -891,19 +891,19 @@ async fn auto_since(pool: &SqlitePool) -> Result<DateTime<Utc>> {
     Ok(now)
 }
 
-/// Regenera los traslados automáticos: borra los que había y crea uno por
-/// cada vuelo (cerrado, desde `ferry_auto_since`) que salió de otro aeropuerto.
-/// Lo llama el recálculo de Finanzas antes de sumar costos.
+/// Regenerates the automatic ferries: deletes the existing ones and creates one for
+/// each flight (closed, since `ferry_auto_since`) that departed from another airport.
+/// Called by the Finances recalculation before summing costs.
 pub async fn sync_auto_ferries(pool: &SqlitePool) -> Result<usize> {
     let since = auto_since(pool).await?;
-    // A10: real_flight se purga a 35 días; no regenerar ferries para vuelos
-    // más antiguos porque la posición calculada ya no es fiable sin esos datos.
+    // A10: real_flight is purged at 35 days; don't regenerate ferries for older
+    // flights because the computed position is no longer reliable without that data.
     let retention_cutoff = chrono::Utc::now() - chrono::Duration::seconds(35 * 86_400);
     let since = since.max(retention_cutoff);
     sync_reservations(pool).await?;
     let mut flights = load_flights(pool).await?;
-    // (6.2d) Los vuelos reales del avión también lo mueven (sólo lo que se
-    // sabía al salir cada vuelo del usuario).
+    // (6.2d) The aircraft's real flights also move it (only what
+    // was known when each user flight departed).
     for (reg, real) in load_real_flights(pool).await? {
         if let Some(fl) = flights.get_mut(&reg) {
             fl.extend(real);
@@ -927,7 +927,7 @@ pub async fn sync_auto_ferries(pool: &SqlitePool) -> Result<usize> {
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM aircraft_ferry WHERE source = 'auto'").execute(&mut *tx).await?;
     for (reg, n, q) in &quotes {
-        // Llega justo cuando sale el vuelo.
+        // Arrives right when the flight departs.
         let requested = n.started - Duration::minutes(q.block_minutes);
         insert(&mut *tx, reg, q, n.model.as_deref(), requested, n.started, "auto", Some(n.flight_id)).await?;
     }
@@ -935,9 +935,9 @@ pub async fn sync_auto_ferries(pool: &SqlitePool) -> Result<usize> {
     Ok(quotes.len())
 }
 
-/// Todos los traslados activos (pedidos y automáticos). El recálculo de
-/// Finanzas los carga a la aerolínea de cada matrícula y guarda esa
-/// aerolínea en `airline_key` (dentro de su propia transacción).
+/// All active ferries (requested and automatic). The Finances recalculation
+/// charges them to each registration's airline and stores that airline
+/// in `airline_key` (inside its own transaction).
 pub async fn active(pool: &SqlitePool) -> Result<Vec<Ferry>> {
     Ok(load_ferries(pool, false)
         .await?
@@ -947,8 +947,8 @@ pub async fn active(pool: &SqlitePool) -> Result<Vec<Ferry>> {
         .collect())
 }
 
-/// Traslados activos de una aerolínea (para la curva de saldo). Usa la
-/// aerolínea que fijó el último recálculo (`assign_airlines`).
+/// Active ferries of an airline (for the balance curve). Uses the
+/// airline set by the last recalculation (`assign_airlines`).
 pub async fn for_airline(pool: &SqlitePool, airline_key: &str) -> Result<Vec<Ferry>> {
     let rows = sqlx::query(
         "SELECT id, registration, from_icao, to_icao, distance_nm, requested_at, arrives_at,
@@ -1029,17 +1029,17 @@ mod tests {
         assert_eq!(loc.since.as_deref(), Some("2026-10-21T13:00:00+00:00"));
         assert!(loc.ferry.is_none() && !loc.in_flight);
 
-        // Traslado en curso → va hacia KJFK, aún sin "since".
+        // Ferry in progress → heading to KJFK, no "since" yet.
         let tr = vec![ferry(9, "KBOS", "KJFK", "2026-10-22T11:30:00Z", "2026-10-22T12:30:00Z")];
         let loc = locate("N657JB", &fl, &tr, &[], now);
         assert_eq!(loc.icao.as_deref(), Some("KJFK"));
         assert_eq!(loc.ferry.as_ref().map(|f| f.id), Some(9));
-        // Ya llegó.
+        // Already arrived.
         let loc = locate("N657JB", &fl, &tr, &[], t("2026-10-22T13:00:00Z"));
         assert!(loc.ferry.is_none());
         assert_eq!(loc.since.as_deref(), Some("2026-10-22T12:30:00Z"));
 
-        // Vuelo abierto → en vuelo, sin aeropuerto.
+        // Open flight → in flight, no airport.
         let mut open = fl.clone();
         open.push(flight(3, "2026-10-22T11:00:00Z", None, "KBOS", "KMIA"));
         let loc = locate("N657JB", &open, &[], &[], now);
@@ -1050,22 +1050,22 @@ mod tests {
     fn auto_ferry_only_for_jumps_after_activation() {
         let since = t("2026-10-21T00:00:00Z");
         let fl = vec![
-            // Salto viejo (antes de activar): no se cobra.
+            // Old jump (before activation): not charged.
             flight(1, "2026-10-19T10:00:00Z", Some("2026-10-19T12:00:00Z"), "SKRG", "KFLL"),
             flight(2, "2026-10-20T10:00:00Z", Some("2026-10-20T12:00:00Z"), "MDSD", "KBOS"),
-            // Salto nuevo KBOS → sale de KJFK: se cobra KBOS→KJFK.
+            // New jump KBOS → departs from KJFK: KBOS→KJFK is charged.
             flight(3, "2026-10-21T10:00:00Z", Some("2026-10-21T12:00:00Z"), "KJFK", "KMIA"),
-            // Sale de donde aterrizó: nada.
+            // Departs from where it landed: nothing.
             flight(4, "2026-10-21T15:00:00Z", Some("2026-10-21T17:00:00Z"), "KMIA", "KATL"),
-            // Vuelo abierto que salta: se cobra al cerrarlo, no antes.
+            // Open flight that jumps: charged on closing it, not before.
             flight(5, "2026-10-22T10:00:00Z", None, "KORD", "KDEN"),
         ];
         let needs = plan_auto(&fl, &[], &[], since);
         assert_eq!(needs.len(), 1);
         assert_eq!((needs[0].flight_id, needs[0].from.as_str(), needs[0].to.as_str()), (3, "KBOS", "KJFK"));
 
-        // Con un traslado PEDIDO a KJFK antes del vuelo 3, no hay cobro extra
-        // (aunque saliera antes de que "llegara").
+        // With a REQUESTED ferry to KJFK before flight 3, there is no extra charge
+        // (even if it departed before it "arrived").
         let tr = vec![ferry(7, "KBOS", "KJFK", "2026-10-21T09:00:00Z", "2026-10-21T10:30:00Z")];
         assert!(plan_auto(&fl, &tr, &[], since).is_empty());
 
@@ -1088,36 +1088,36 @@ mod tests {
         }
     }
 
-    /// (6.2d) Los vuelos reales mueven el avión; sin llegada no; dentro de
-    /// una reserva no; y el cobro automático sólo usa lo que ya se sabía.
+    /// (6.2d) Real flights move the aircraft; without an arrival they don't; within
+    /// a reservation they don't; and the automatic charge only uses what was already known.
     #[test]
     fn real_flights_move_the_aircraft_without_retroactive_charges() {
         let now = t("2026-10-23T12:00:00Z");
         let mine = flight(1, "2026-10-21T08:00:00Z", Some("2026-10-21T10:00:00Z"), "KFLL", "KBOS");
-        // Vuelo real KBOS→KJFK el 21/10 a las 12:00, sabido el 22/10 a las 07:00.
+        // Real flight KBOS→KJFK on 21/10 at 12:00, known on 22/10 at 07:00.
         let r1 = real("2026-10-21T12:00:00Z", "2026-10-21T13:00:00Z", Some("KBOS"), Some("KJFK"), "2026-10-22T07:00:00Z");
-        // Vuelo real sin aeropuerto de llegada: no mueve.
+        // Real flight without an arrival airport: doesn't move it.
         let r2 = real("2026-10-21T15:00:00Z", "2026-10-21T16:00:00Z", Some("KJFK"), None, "2026-10-22T07:00:00Z");
         let loc = locate("N657JB", &[mine.clone(), r1.clone(), r2.clone()], &[], &[], now);
         assert_eq!(loc.icao.as_deref(), Some("KJFK"));
         assert!(loc.real);
 
         let since = t("2026-10-20T00:00:00Z");
-        // El usuario vuela desde KBOS el 21/10 a las 18:00 (aún no se sabía del
-        // vuelo real a KJFK): sin cobro retroactivo.
+        // The user flies from KBOS on 21/10 at 18:00 (the real flight to KJFK
+        // wasn't known yet): no retroactive charge.
         let mine2 = flight(2, "2026-10-21T18:00:00Z", Some("2026-10-21T20:00:00Z"), "KBOS", "KMIA");
         assert!(plan_auto(&[mine.clone(), r1.clone(), mine2], &[], &[], since).is_empty());
-        // El 22/10 a las 10:00 ya se sabía → salir de KBOS se cobra KJFK→KBOS.
+        // On 22/10 at 10:00 it was already known → departing from KBOS is charged KJFK→KBOS.
         let mine3 = flight(3, "2026-10-22T10:00:00Z", Some("2026-10-22T12:00:00Z"), "KBOS", "KMIA");
         let needs = plan_auto(&[mine.clone(), r1.clone(), mine3], &[], &[], since);
         assert_eq!(needs.len(), 1);
         assert_eq!((needs[0].from.as_str(), needs[0].to.as_str()), ("KJFK", "KBOS"));
 
-        // Reservado el 21/10 a las 11:00: el vuelo real de las 12:00 no lo mueve.
+        // Booked on 21/10 at 11:00: the 12:00 real flight doesn't move it.
         let res = vec![ResEv { reserved: t("2026-10-21T11:00:00Z"), until: None, landed: None }];
         let loc = locate("N657JB", &[mine.clone(), r1.clone()], &[], &res, now);
         assert_eq!(loc.icao.as_deref(), Some("KBOS"));
-        // Aterrizaje en vivo detectado tras reservar (estaba volando): queda ahí.
+        // Live landing detected after booking (it was flying): it stays there.
         let res = vec![ResEv {
             reserved: t("2026-10-21T11:00:00Z"),
             until: None,
@@ -1163,8 +1163,8 @@ mod tests {
         .unwrap();
     }
 
-    /// De punta a punta con la base real: pedir, no poder pedir otro en curso,
-    /// cancelar, y cobro automático sólo para vuelos tras la activación.
+    /// End to end with the real database: request, not being able to request another while one is in progress,
+    /// cancel, and automatic charge only for flights after activation.
     #[tokio::test]
     async fn request_cancel_and_auto_charge() {
         let pool = db().await;
@@ -1176,7 +1176,7 @@ mod tests {
         assert!(request(&pool, None, "N657JB", "KBOS", None).await.is_err(), "ya está ahí");
         let f = request(&pool, None, "N657-JB", "kjfk", None).await.unwrap();
         assert_eq!((f.from_icao.as_str(), f.to_icao.as_str()), ("KBOS", "KJFK"));
-        // (24/10) Llega en 5 minutos, pero cuesta el trayecto entero.
+        // (24/10) It arrives in 5 minutes, but costs the whole trip.
         let q = quote(&pool, "KBOS", "KJFK", None).await.unwrap();
         assert!(q.block_minutes > REQUESTED_FERRY_MINUTES);
         assert_eq!(f.cost_total, q.cost_total);
@@ -1191,7 +1191,7 @@ mod tests {
         assert!(loc.ferry.is_none());
         assert!(cancel(&pool, f.id).await.is_err(), "ya cancelado");
 
-        // Activación = ahora → el salto viejo no se cobra; uno posterior sí.
+        // Activation = now → the old jump is not charged; a later one is.
         assert_eq!(sync_auto_ferries(&pool).await.unwrap(), 0);
         let soon = Utc::now() + Duration::hours(1);
         let later = soon + Duration::hours(3);
@@ -1202,11 +1202,11 @@ mod tests {
         let autos = active(&pool).await.unwrap();
         assert_eq!(autos.len(), 1);
         assert_eq!((autos[0].from_icao.as_str(), autos[0].to_icao.as_str(), autos[0].source.as_str()), ("KBOS", "KJFK", "auto"));
-        // Llega justo cuando sale el vuelo.
+        // Arrives right when the flight departs.
         assert_eq!(parse_dt(&autos[0].arrives_at), Some(soon));
     }
 
-    /// (6.2d) El aterrizaje en vivo se asigna al aeropuerto más cercano (≤ 5 NM).
+    /// (6.2d) The live landing is assigned to the nearest airport (≤ 5 NM).
     #[tokio::test]
     async fn live_landing_picks_the_nearest_airport() {
         let pool = db().await;
@@ -1225,7 +1225,7 @@ mod tests {
         let sum = q.cost_fuel + q.cost_crew + q.cost_maintenance + q.cost_fees;
         assert!((q.cost_total - sum).abs() < 1e-6);
         assert!(q.cost_total > 3000.0 && q.cost_total < 8000.0, "{}", q.cost_total);
-        // Un fuselaje ancho cuesta bastante más en la misma ruta.
+        // A widebody costs considerably more on the same route.
         assert!(quote_for("KBOS", "KJFK", 162.0, Some("B77W")).cost_total > q.cost_total * 2.0);
     }
 }

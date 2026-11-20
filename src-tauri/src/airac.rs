@@ -1,19 +1,19 @@
-//! (v6.2.8) Avisos de actualización del **AIRAC** (datos de navegación).
+//! (v6.2.8) Update notices for the **AIRAC** (navigation data).
 //!
-//! A diferencia de GSX, el AIRAC NO necesita scrapear: los ciclos siguen un
-//! calendario FIJO de 28 días anclado a una fecha de referencia conocida
-//! (AIRAC 2301 efectivo el 2023-01-26, validado contra 2501 = 2025-01-23). Así
-//! calculamos el ciclo vigente para HOY de forma determinística y lo comparamos
-//! con el que el usuario tiene instalado. El frontend lo muestra en
-//! Notificaciones + Dashboard y, al actualizar, abre Navigraph Hub.
+//! Unlike GSX, AIRAC does NOT need scraping: the cycles follow a FIXED
+//! 28-day calendar anchored to a known reference date
+//! (AIRAC 2301 effective 2023-01-26, validated against 2501 = 2025-01-23). So
+//! we compute the cycle in force for TODAY deterministically and compare it
+//! with the one the user has installed. The frontend shows it in
+//! Notifications + Dashboard and, on updating, opens Navigraph Hub.
 //!
-//! (v7.4.2) El ciclo INSTALADO ya no es sólo una marca manual: se lee del
-//! paquete de navdata que Navigraph Hub instala en la Community
-//! (`navigraph-nav-*`, manifest `"title": "AIRAC Cycle 2610 rev.1"`). Antes la
-//! app sólo sabía lo que el usuario había pulsado en SU botón — si actualizaba
-//! desde Navigraph Hub (p.ej. el 2610 llegó el 27/09, 4 días antes de ser
-//! efectivo) la app seguía avisando días después, y sólo revisaba al arrancar.
-//! La marca manual queda como respaldo cuando no hay navdata de Navigraph.
+//! (v7.4.2) The INSTALLED cycle is no longer just a manual mark: it is read from the
+//! navdata package that Navigraph Hub installs in Community
+//! (`navigraph-nav-*`, manifest `"title": "AIRAC Cycle 2610 rev.1"`). Before, the
+//! app only knew what the user had pressed in ITS button — if they updated
+//! from Navigraph Hub (e.g. 2610 arrived on 27/09, 4 days before it became
+//! effective) the app kept warning days later, and only checked at startup.
+//! The manual mark stays as a fallback when there is no Navigraph navdata.
 
 use std::path::Path;
 
@@ -32,11 +32,11 @@ pub struct AiracUpdateInfo {
     pub latest_cycle: String,
     pub effective_date: String, // ISO YYYY-MM-DD del ciclo vigente
     pub has_update: bool,
-    /// (v7.4.2) De dónde sale `installed_cycle`: `"navigraph"` (leído de la
-    /// navdata instalada en la Community) o `"manual"` (marca guardada al
-    /// pulsar "Actualizar" en la app).
+    /// (v7.4.2) Where `installed_cycle` comes from: `"navigraph"` (read from the
+    /// navdata installed in Community) or `"manual"` (mark saved when
+    /// pressing "Update" in the app).
     pub installed_source: &'static str,
-    /// (v7.4.2) Próximo ciclo y su fecha efectiva (ISO).
+    /// (v7.4.2) Next cycle and its effective date (ISO).
     pub next_cycle: String,
     pub next_effective_date: String,
 }
@@ -46,13 +46,13 @@ fn anchor() -> NaiveDate {
     NaiveDate::from_ymd_opt(2023, 1, 26).unwrap()
 }
 
-/// Ciclo AIRAC ("YYNN") y su fecha efectiva para una fecha dada.
+/// AIRAC cycle ("YYNN") and its effective date for a given date.
 fn airac_for(date: NaiveDate) -> (String, NaiveDate) {
     let days = (date - anchor()).num_days();
     let periods = days.div_euclid(28);
     let eff = anchor() + Duration::days(periods * 28);
     let year = eff.year();
-    // Ordinal dentro del año = nº de fechas efectivas de ese año hasta `eff`.
+    // Ordinal within the year = number of effective dates of that year up to `eff`.
     let mut first = eff;
     while (first - Duration::days(28)).year() == year {
         first -= Duration::days(28);
@@ -61,10 +61,10 @@ fn airac_for(date: NaiveDate) -> (String, NaiveDate) {
     (format!("{:02}{:02}", year % 100, ordinal), eff)
 }
 
-/// (v7.4.2) Fecha efectiva de un ciclo "YYNN", o `None` si ese ciclo no
-/// existe en el calendario (p.ej. "2615", o un "0001" de un paquete base).
-/// Es la validación de días: todo ciclo que la app muestra o compara pasa por
-/// aquí y se ancla a su fecha real.
+/// (v7.4.2) Effective date of a "YYNN" cycle, or `None` if that cycle does not
+/// exist in the calendar (e.g. "2615", or a "0001" from a base package).
+/// It is the day validation: every cycle the app shows or compares goes through
+/// here and is anchored to its real date.
 fn cycle_effective_date(cycle: &str) -> Option<NaiveDate> {
     let c = cycle.trim();
     if c.len() != 4 || !c.chars().all(|ch| ch.is_ascii_digit()) {
@@ -72,24 +72,24 @@ fn cycle_effective_date(cycle: &str) -> Option<NaiveDate> {
     }
     let yy: i32 = c[..2].parse().ok()?;
     let nn: i64 = c[2..].parse().ok()?;
-    // Nada anterior a 2020 (MSFS 2020): descarta basura como el "0.1.0" del
-    // paquete base de Navigraph, que se leería como "0001".
+    // Nothing before 2020 (MSFS 2020): discards junk like Navigraph's base package
+    // "0.1.0", which would be read as "0001".
     if yy < 20 || nn < 1 {
         return None;
     }
-    // Primera fecha efectiva de 20YY: el primer múltiplo de 28 días desde el
-    // ancla que cae dentro de ese año.
+    // First effective date of 20YY: the first multiple of 28 days from the
+    // anchor that falls within that year.
     let jan1 = NaiveDate::from_ymd_opt(2000 + yy, 1, 1)?;
     let (_, eff_before) = airac_for(jan1 - Duration::days(1));
     let first = eff_before + Duration::days(28);
     let eff = first + Duration::days((nn - 1) * 28);
-    // El ordinal no puede desbordar al año siguiente (13 o 14 ciclos/año).
+    // The ordinal cannot overflow into the next year (13 or 14 cycles/year).
     (eff.year() == 2000 + yy).then_some(eff)
 }
 
-/// (v7.4.2) Ciclo AIRAC REAL instalado en el sim por Navigraph Hub. Se busca
-/// en las Community detectadas (`navigraph-nav-*`), prefiriendo la del sim
-/// elegido en la app y, dentro de ella, el ciclo más nuevo.
+/// (v7.4.2) REAL AIRAC cycle installed in the sim by Navigraph Hub. It is looked up
+/// in the detected Communities (`navigraph-nav-*`), preferring that of the sim
+/// chosen in the app and, within it, the newest cycle.
 fn detect_navigraph_cycle() -> Option<String> {
     let folders = crate::community::detect_all_community_folders().ok()?;
     let prefer = if crate::sim::is_2024() { "2024" } else { "2020" };
@@ -119,9 +119,9 @@ fn detect_navigraph_cycle() -> Option<String> {
     newest(true).or_else(|| newest(false))
 }
 
-/// Lee el ciclo del manifest de un paquete de navdata de Navigraph:
-/// `"title": "AIRAC Cycle 2610 rev.1"` o, si no, `"package_version": "26.10.1"`.
-/// Descarta lo que no sea un ciclo real (el paquete base dice
+/// Reads the cycle from the manifest of a Navigraph navdata package:
+/// `"title": "AIRAC Cycle 2610 rev.1"` or, failing that, `"package_version": "26.10.1"`.
+/// Discards whatever is not a real cycle (the base package says
 /// "AIRAC Cycle Base" / "0.1.0").
 fn read_manifest_cycle(path: &Path) -> Option<String> {
     let v: serde_json::Value =
@@ -155,9 +155,9 @@ async fn read_installed(pool: &SqlitePool, latest: &str, today: NaiveDate) -> St
             .flatten();
     match row.map(|r| r.0).filter(|s| cycle_effective_date(s).is_some()) {
         Some(v) => v,
-        // Semilla por defecto: el ciclo ANTERIOR al vigente, para que la primera
-        // corrida muestre la notificación (también sirve de prueba). Al
-        // actualizar se reemplaza por el real.
+        // Default seed: the cycle BEFORE the current one, so that the first
+        // run shows the notification (also serves as a test). On
+        // update it is replaced by the real one.
         None => {
             let prev = airac_for(today - Duration::days(28)).0;
             if prev == latest {
@@ -184,14 +184,14 @@ async fn save_installed(pool: &SqlitePool, cycle: &str) -> Result<(), sqlx::Erro
     .map(|_| ())
 }
 
-/// Calcula el estado AIRAC para `today` dado el ciclo instalado. Puro (sin
-/// IO) para poder testear la lógica de fechas.
+/// Computes the AIRAC state for `today` given the installed cycle. Pure (no
+/// IO) so the date logic can be tested.
 fn evaluate(today: NaiveDate, installed: &str) -> (String, NaiveDate, bool, String, NaiveDate) {
     let (latest_cycle, eff) = airac_for(today);
     let (next_cycle, next_eff) = airac_for(eff + Duration::days(28));
-    // "Más nuevo" se decide por FECHA efectiva, no por el número (cruces de
-    // año 2613→2701, ciclos inválidos…). Un ciclo instalado inválido cuenta
-    // como desactualizado.
+    // "Newer" is decided by effective DATE, not by the number (year crossings
+    // 2613→2701, invalid cycles…). An invalid installed cycle counts
+    // as outdated.
     let has_update = match cycle_effective_date(installed) {
         Some(installed_eff) => installed_eff < eff,
         None => true,
@@ -203,11 +203,11 @@ fn evaluate(today: NaiveDate, installed: &str) -> (String, NaiveDate, bool, Stri
 pub async fn airac_check_update(
     state: tauri::State<'_, AppState>,
 ) -> Result<AiracUpdateInfo, String> {
-    // (v7.2.4) Fecha LOCAL, no UTC: los ciclos AIRAC son efectivos a las 0000Z,
-    // pero el usuario compara contra SU calendario. Con UTC, un usuario en
-    // UTC-4 (Rep. Dominicana) veía el ciclo nuevo la noche ANTERIOR a la fecha
-    // efectiva impresa (a las 20:00 locales ya era el día siguiente en UTC).
-    // Usando la fecha local, el aviso aparece el mismo día que la fecha mostrada.
+    // (v7.2.4) LOCAL date, not UTC: AIRAC cycles are effective at 0000Z,
+    // but the user compares against THEIR calendar. With UTC, a user at
+    // UTC-4 (Dominican Rep.) saw the new cycle the night BEFORE the printed
+    // effective date (at 20:00 local it was already the next day in UTC).
+    // Using the local date, the notice appears on the same day as the date shown.
     let today = Local::now().date_naive();
     let latest_now = airac_for(today).0;
     let detected = tokio::task::spawn_blocking(detect_navigraph_cycle)
@@ -216,7 +216,7 @@ pub async fn airac_check_update(
         .flatten();
     let (installed, installed_source) = match detected {
         Some(c) => {
-            // Mantiene la marca manual alineada con la realidad.
+            // Keeps the manual mark aligned with reality.
             let _ = save_installed(&state.db, &c).await;
             (c, "navigraph")
         }
@@ -234,7 +234,7 @@ pub async fn airac_check_update(
     })
 }
 
-/// Marca un ciclo como instalado (tras actualizar en Navigraph Hub).
+/// Marks a cycle as installed (after updating in Navigraph Hub).
 #[tauri::command]
 pub async fn airac_set_installed_cycle(
     cycle: String,
@@ -246,10 +246,10 @@ pub async fn airac_set_installed_cycle(
     save_installed(&state.db, &cycle).await.map_err(|e| e.to_string())
 }
 
-/// Resuelve la ruta del actualizador (Navigraph Hub) POR USUARIO. Devuelve el
-/// exe o el acceso directo si existe; `None` si no se encuentra (el frontend
-/// abre entonces la web). No se hardcodea la ruta porque vive en el perfil del
-/// usuario (otro PC = otro usuario).
+/// Resolves the updater's path (Navigraph Hub) PER USER. Returns the
+/// exe or the shortcut if it exists; `None` if it is not found (the frontend
+/// then opens the website). The path is not hardcoded because it lives in the
+/// user's profile (another PC = another user).
 #[tauri::command]
 pub fn airac_updater_path() -> Option<String> {
     let candidates: Vec<std::path::PathBuf> = {
@@ -284,10 +284,10 @@ mod tests {
         NaiveDate::from_ymd_opt(y, m, day).unwrap()
     }
 
-    /// Fechas efectivas oficiales (calendario AIRAC de la OACI).
+    /// Official effective dates (ICAO AIRAC calendar).
     const KNOWN: &[(&str, (i32, u32, u32))] = &[
         ("2001", (2020, 1, 2)),
-        ("2014", (2020, 12, 31)), // año de 14 ciclos
+        ("2014", (2020, 12, 31)), // 14-cycle year
         ("2101", (2021, 1, 28)),
         ("2301", (2023, 1, 26)),
         ("2313", (2023, 12, 28)),
@@ -306,7 +306,7 @@ mod tests {
     fn effective_dates_match_official_calendar() {
         for (cycle, (y, m, day)) in KNOWN {
             assert_eq!(cycle_effective_date(cycle), Some(d(*y, *m, *day)), "{cycle}");
-            // Ida y vuelta: el día efectivo y el anterior caen en el ciclo correcto.
+            // Round trip: the effective day and the previous one fall in the correct cycle.
             assert_eq!(airac_for(d(*y, *m, *day)).0, *cycle, "{cycle} el día efectivo");
             assert_ne!(airac_for(d(*y, *m, *day) - Duration::days(1)).0, *cycle);
         }
@@ -321,18 +321,18 @@ mod tests {
 
     #[test]
     fn update_flag_follows_effective_dates() {
-        // 2610 instalado (llegó el 27/09): sin aviso hasta el 29/10.
+        // 2610 installed (arrived on 27/09): no notice until 29/10.
         assert!(!evaluate(d(2026, 9, 27), "2610").2, "instalado antes de ser efectivo");
         assert!(!evaluate(d(2026, 10, 18), "2610").2);
         assert!(!evaluate(d(2026, 10, 28), "2610").2, "la víspera del 2611");
         assert!(evaluate(d(2026, 10, 29), "2610").2, "el mismo día del 2611");
-        // 2609 instalado: el aviso empieza EXACTAMENTE el 01/10, no antes.
+        // 2609 installed: the notice starts EXACTLY on 01/10, not before.
         assert!(!evaluate(d(2026, 9, 30), "2609").2);
         assert!(evaluate(d(2026, 10, 1), "2609").2);
-        // Cruce de año.
+        // Year crossing.
         assert!(evaluate(d(2027, 1, 21), "2613").2);
         assert!(!evaluate(d(2027, 1, 20), "2613").2);
-        // Próximo ciclo.
+        // Next cycle.
         let (_, _, _, next, next_eff) = evaluate(d(2026, 10, 18), "2610");
         assert_eq!((next.as_str(), next_eff), ("2611", d(2026, 10, 29)));
     }

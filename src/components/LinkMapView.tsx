@@ -62,21 +62,21 @@ import { t } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * (v4.25.0) **Link Map** — grafo dirigido de dependencias de addons.
+ * (v4.25.0) **Link Map** — directed graph of addon dependencies.
  *
- * · Cada nodo es una card del addon (thumbnail + badge + toggle).
- * · Las aristas punteadas ámbar van del paquete base (aircraft) a sus
- *   dependientes (liveries, soundpacks, tweaks). Las 'auto' se
- *   siembran del manifest en cada scan; el usuario crea 'manual'
- *   arrastrando del punto verde (salida) al punto azul (entrada).
- * · Encender un nodo raíz enciende EN CASCADA todo lo enlazado
- *   (transitivo, cycle-safe — BFS en el backend). El estado fluye por
- *   el store compartido, así que los switches de los nodos alcanzados
- *   se animan solos.
- * · Membresía del lienzo: addons con al menos un link + los añadidos
- *   a mano con "Add Item" (persisten por su posición guardada).
- * · Posiciones: se guardan en DB al soltar un drag; los nodos sin
- *   posición se acomodan con dagre (izquierda → derecha).
+ * · Each node is an addon card (thumbnail + badge + toggle).
+ * · The dotted amber edges go from the base package (aircraft) to its
+ *   dependents (liveries, soundpacks, tweaks). The 'auto' ones are
+ *   seeded from the manifest on each scan; the user creates 'manual' ones
+ *   by dragging from the green dot (output) to the blue dot (input).
+ * · Turning on a root node turns on EVERYTHING linked in CASCADE
+ *   (transitive, cycle-safe — BFS in the backend). State flows through the
+ *   shared store, so the switches of the reached nodes
+ *   animate by themselves.
+ * · Canvas membership: addons with at least one link + those added
+ *   by hand with "Add Item" (they persist by their saved position).
+ * · Positions: saved to the DB when a drag is dropped; nodes without a
+ *   position are arranged with dagre (left → right).
  */
 
 interface AddonItem {
@@ -88,7 +88,7 @@ const NODE_W = 200;
 const NODE_H = 140;
 
 // ---------------------------------------------------------------------------
-// Nodo custom — card de addon con handles y toggle
+// Custom node — addon card with handles and toggle
 // ---------------------------------------------------------------------------
 
 type AddonNodeType = Node<{ pkg: CommunityPackage; derived: DerivedType }, "addon">;
@@ -105,13 +105,13 @@ function AddonNode({ data }: NodeProps<AddonNodeType>) {
         enabled ? "border-sf-border" : "border-sf-border opacity-70"
       }`}
     >
-      {/* Handle de ENTRADA (izquierda, azul): este addon depende de… */}
+      {/* INPUT handle (left, blue): this addon depends on… */}
       <Handle
         type="target"
         position={Position.Left}
         className="!h-2.5 !w-2.5 !border-2 !border-slate-950 !bg-sky-400"
       />
-      {/* Handle de SALIDA (derecha, verde): …addons que dependen de este. */}
+      {/* OUTPUT handle (right, green): …addons that depend on this one. */}
       <Handle
         type="source"
         position={Position.Right}
@@ -131,7 +131,7 @@ function AddonNode({ data }: NodeProps<AddonNodeType>) {
             }}
           />
         ) : (
-          // (v4.26.0) Sin thumbnail → mismo arte tipado que el grid.
+          // (v4.26.0) Without a thumbnail → same typed art as the grid.
           <div className={`h-full w-full ${enabled ? "" : "opacity-40 grayscale"}`}>
             <AddonFallbackArt derived={derived} title={pkg.title} />
           </div>
@@ -162,10 +162,10 @@ function AddonNode({ data }: NodeProps<AddonNodeType>) {
   );
 }
 
-// (v4.33.0 · v5.0.0) Nodo de AEROPUERTO — visualmente distinto del addon
-// (borde verde, pin, ICAO). Standalone, sin aristas. Se agrupa por
-// continente en clusters a la derecha del lienzo. Lleva micro-badge de
-// región + toggle nativo para encender/apagar el escenario sin salir.
+// (v4.33.0 · v5.0.0) AIRPORT node — visually distinct from the addon
+// (green border, pin, ICAO). Standalone, without edges. Grouped by
+// continent in clusters on the right of the canvas. It carries a region
+// micro-badge + a native toggle to turn the scenery on/off without leaving.
 type AirportNodeType = Node<{ pkg: CommunityPackage }, "airport">;
 
 function AirportNode({ data }: NodeProps<AirportNodeType>) {
@@ -217,8 +217,8 @@ function AirportNode({ data }: NodeProps<AirportNodeType>) {
   );
 }
 
-// (v5.0.0) Cabecera de cluster: rótulo del continente sobre cada grupo
-// de aeropuertos. Nodo no interactivo (solo etiqueta visual).
+// (v5.0.0) Cluster header: continent label above each group
+// of airports. Non-interactive node (visual label only).
 type RegionHeaderNodeType = Node<{ label: string; count: number }, "regionHeader">;
 
 function RegionHeaderNode({ data }: NodeProps<RegionHeaderNodeType>) {
@@ -242,14 +242,14 @@ const NODE_TYPES = {
 };
 type FlowNode = AddonNodeType | AirportNodeType | RegionHeaderNodeType;
 
-// Aspecto de las líneas del lienzo.
+// Appearance of the canvas lines.
 const PLAIN_EDGE = {
   animated: true,
   style: { stroke: "#f59e0b", strokeWidth: 1.25, strokeOpacity: 0.55 },
   markerEnd: { type: MarkerType.ArrowClosed, color: "#f59e0b", width: 14, height: 14 },
 };
 
-/** (05/11) Enlace con condición: punteado quieto, para distinguirlo del resto. */
+/** (05/11) Link with a condition: static dotted, to tell it apart from the rest. */
 const conditionEdge = () => ({
   animated: false,
   style: { stroke: "#a78bfa", strokeWidth: 1.5, strokeDasharray: "6 4" },
@@ -280,16 +280,16 @@ export function LinkMapView({
   );
   const [loaded, setLoaded] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
-  // (05/11) Línea manual elegida en el lienzo y enlace que se abre para editar.
+  // (05/11) Manual line chosen on the canvas and link opened for editing.
   const [pickedLinkId, setPickedLinkId] = useState<number | null>(null);
   const [editLinkId, setEditLinkId] = useState<number | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addQuery, setAddQuery] = useState("");
   const [findQuery, setFindQuery] = useState("");
-  // (v5.0.0) Aeropuerto cuyo modal de rendimiento (FPS) está abierto —
-  // exclusivo del Link Map: se abre al hacer clic en su card.
+  // (v5.0.0) Airport whose performance (FPS) modal is open —
+  // exclusive to the Link Map: it opens when its card is clicked.
   const [perfPkg, setPerfPkg] = useState<CommunityPackage | null>(null);
-  // (v6.1) Detalle del paquete (con sus liveries) al clicar un nodo addon.
+  // (v6.1) Package detail (with its liveries) when clicking an addon node.
   const [detailPkg, setDetailPkg] = useState<CommunityPackage | null>(null);
   const flowRef = useRef<ReactFlowInstance<FlowNode, Edge> | null>(null);
 
@@ -322,8 +322,8 @@ export function LinkMapView({
     void reloadGraph();
   }, [reloadGraph]);
 
-  // (v5.0.0) Badge "optimizable": carga los que YA tienen config; el
-  // escáner masivo (botón) baja la nota de SceneryAddons para el resto.
+  // (v5.0.0) "Optimizable" badge: it loads those that ALREADY have a config; the
+  // bulk scanner (button) downloads the SceneryAddons note for the rest.
   const ensurePerf = usePerfStore((s) => s.ensure);
   const scanAllFromSource = usePerfStore((s) => s.scanAllFromSource);
   const perfScanning = usePerfStore((s) => s.scanning);
@@ -356,10 +356,10 @@ export function LinkMapView({
     });
   };
 
-  // (v4.28.0) Membresía del lienzo: TODOS los addons del inventario
-  // — el usuario pidió que el Link Map muestre todo, no solo lo
-  // linkeado. Antes solo aparecían los que estaban en algún link o
-  // tenían posición guardada.
+  // (v4.28.0) Canvas membership: ALL the addons of the inventory
+  // — the user asked for the Link Map to show everything, not just what is
+  // linked. Before, only those that were in some link or
+  // had a saved position appeared.
   const members = useMemo(
     () => addons.map((a) => a.p.folderName),
     [addons],
@@ -376,15 +376,15 @@ export function LinkMapView({
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
-  // (v5.0.0) Zona de aeropuertos: clusters compactos por CONTINENTE
-  // (grilla de pocas columnas + cabecera con rótulo) apilados en una
-  // franja a la DERECHA de los addons, físicamente aislada de los
-  // flujos de aviones/liveries. No se persisten (siempre auto-ordenados).
+  // (v5.0.0) Airports zone: compact clusters by CONTINENT
+  // (a few-column grid + header with a label) stacked in a
+  // strip to the RIGHT of the addons, physically isolated from the
+  // aircraft/livery flows. They are not persisted (always auto-sorted).
   const airportLayout = useMemo(() => layoutAirportZone(airports), [airports]);
 
-  // Reconstruye nodos/aristas cuando cambian membresía, links o el
-  // inventario (un toggle refresca `enabled` dentro de data.pkg).
-  // Posición: DB → posición actual en el lienzo → dagre.
+  // Rebuilds nodes/edges when membership, links or the
+  // inventory change (a toggle refreshes `enabled` inside data.pkg).
+  // Position: DB → current position on the canvas → dagre.
   useEffect(() => {
     if (!loaded) return;
     setNodes((current) => {
@@ -407,15 +407,15 @@ export function LinkMapView({
           id: folder,
           type: "addon" as const,
           position: pos ? { x: pos.x, y: pos.y } : fallback,
-          // Supr solo borra ARISTAS: la membresía se recalcula de
-          // links+posiciones y un nodo "borrado" reaparecería en el
-          // próximo rebuild — mejor no permitirlo.
+          // Del only removes EDGES: membership is recomputed from
+          // links+positions and a "deleted" node would reappear on the
+          // next rebuild — better not to allow it.
           deletable: false,
           data: { pkg: item.p, derived: item.t },
         };
       });
-      // (v5.0.0) Nodos de aeropuerto — clusters por continente a la
-      // derecha, con sus cabeceras de región.
+      // (v5.0.0) Airport nodes — clusters by continent on the
+      // right, with their region headers.
       const airportNodes: FlowNode[] = airports.map((ap) => {
         const p = airportLayout.positions.get(ap.folderName) ?? { x: 0, y: 0 };
         return {
@@ -445,9 +445,9 @@ export function LinkMapView({
         id: `${l.sourceFolder}->${l.targetFolder}`,
         source: l.sourceFolder,
         target: l.targetFolder,
-        // (v5.0.0) smoothstep + trazo más fino y tenue: con cientos de
-        // links las curvas rectas se cruzaban como ruido sobre las
-        // tarjetas. Las ortogonales suaves leen mejor y van por debajo.
+        // (v5.0.0) smoothstep + a thinner, fainter stroke: with hundreds of
+        // links the straight curves crossed like noise over the
+        // cards. Soft orthogonals read better and go underneath.
         type: "smoothstep",
         ...(l.conditions ? conditionEdge() : PLAIN_EDGE),
       })),
@@ -472,8 +472,8 @@ export function LinkMapView({
     [reloadGraph, pushToast],
   );
 
-  // (05/11) Un clic sigue seleccionando la línea para Supr; las manuales
-  // enseñan además su condición.
+  // (05/11) A click still selects the line for Del; manual ones
+  // also show their condition.
   const onEdgeClick = useCallback(
     (_: unknown, edge: Edge) => {
       const link = links.find((l) => `${l.sourceFolder}->${l.targetFolder}` === edge.id);
@@ -502,11 +502,11 @@ export function LinkMapView({
     [reloadGraph, pushToast],
   );
 
-  // Persistir posición al soltar el drag.
+  // Persist position when the drag is dropped.
   const onNodeDragStop = useCallback(
     (_: unknown, node: FlowNode) => {
-      // Los aeropuertos no se arrastran (draggable:false) ni se
-      // persisten — solo addons.
+      // Airports are not dragged (draggable:false) nor
+      // persisted — addons only.
       if (node.type !== "addon") return;
       const pos: AddonNodePosition = {
         folderName: node.id,
@@ -519,13 +519,13 @@ export function LinkMapView({
     [],
   );
 
-  // (v5.0.0) Clic en una card de aeropuerto → abre su modal de
-  // rendimiento (FPS). Exclusivo del Link Map. El toggle del nodo hace
-  // stopPropagation, así que tocarlo NO abre el modal. Sólo se abre si el
-  // aeropuerto es OPTIMIZABLE (tiene config); si no, queda bloqueado.
+  // (v5.0.0) Click on an airport card → opens its performance
+  // (FPS) modal. Exclusive to the Link Map. The node's toggle does
+  // stopPropagation, so touching it does NOT open the modal. It only opens if the
+  // airport is OPTIMIZABLE (has a config); otherwise, it stays locked.
   const onNodeClick = useCallback((_: unknown, node: FlowNode) => {
-    // (v6.1) Click en un addon (avión/livery pack) → abre su detalle, que
-    // lista las liveries del pack con su matrícula.
+    // (v6.1) Click on an addon (aircraft/livery pack) → opens its detail, which
+    // lists the pack's liveries with their registration.
     if (node.type === "addon") {
       setDetailPkg(node.data.pkg);
       return;
@@ -537,16 +537,16 @@ export function LinkMapView({
     setPerfPkg(node.data.pkg);
   }, []);
 
-  // "Add Item": añade un addon suelto al lienzo persistiendo una
-  // posición cerca del centro actual del viewport.
+  // "Add Item": adds a loose addon to the canvas persisting a
+  // position near the viewport's current center.
   const addItem = async (folder: string) => {
     const inst = flowRef.current;
     let x = 0;
     let y = 0;
     if (inst) {
       const vp = inst.getViewport();
-      // Centro del viewport en coordenadas del lienzo + jitter para
-      // que múltiples adds no caigan apilados exactos.
+      // Viewport center in canvas coordinates + jitter so
+      // that multiple adds do not land exactly stacked.
       x = (-vp.x + 380) / vp.zoom + Math.random() * 60 - 30;
       y = (-vp.y + 200) / vp.zoom + Math.random() * 60 - 30;
     }
@@ -557,10 +557,10 @@ export function LinkMapView({
     await api.saveAddonNodePositions([pos]).catch(() => {});
   };
 
-  // (v4.33.0) Auto-organizar: recalcula la posición de TODOS los nodos
-  // de addon con el layout automático (clusters por marca) ignorando lo
-  // que hubiera guardado, lo persiste y encuadra la cámara. El usuario
-  // pidió no tener que arrastrar uno por uno.
+  // (v4.33.0) Auto-arrange: recomputes the position of ALL addon
+  // nodes with the automatic layout (clusters by brand) ignoring whatever
+  // was saved, persists it and frames the camera. The user
+  // asked not to have to drag them one by one.
   const autoArrange = async () => {
     const fresh = layoutWithDagre(members, members, visibleLinks, byFolder);
     const newPositions = new Map<string, AddonNodePosition>();
@@ -585,11 +585,11 @@ export function LinkMapView({
     pushToast({ kind: "success", title: t("linkmap.arranged"), ttlMs: 2500 });
   };
 
-  // (v6.1) Auto-organizar al ABRIR si no hay ningún layout guardado: antes el
-  // mapa salía desordenado y el usuario tenía que pulsar "Auto-arrange" cada
-  // vez. Ahora la primera vez se ordena y se PERSISTE; las posiciones que el
-  // usuario mueva después se guardan (UPSERT) y ya no se vuelve a reordenar
-  // (todos los miembros tendrán posición), así su layout manual se respeta.
+  // (v6.1) Auto-arrange on OPEN if there is no saved layout: before, the
+  // map came out messy and the user had to press "Auto-arrange" every
+  // time. Now the first time it is arranged and PERSISTED; positions the
+  // user moves afterwards are saved (UPSERT) and it is never rearranged again
+  // (all members will have a position), so their manual layout is respected.
   const didInitialArrange = useRef(false);
   useEffect(() => {
     if (!loaded || didInitialArrange.current) return;
@@ -597,17 +597,17 @@ export function LinkMapView({
       didInitialArrange.current = true;
       void autoArrange();
     }
-    // autoArrange usa members/links/byFolder del scope actual; deps mínimas
-    // para no re-disparar en bucle.
+    // autoArrange uses members/links/byFolder from the current scope; minimal deps
+    // so as not to re-fire in a loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, members, positions]);
 
-  // (v4.33.0) Find-in-page del lienzo: lista de nodos que matchean +
-  // navegación prev/next que centra la cámara en cada uno.
-  // (v5.0.0 N3) Ranking por relevancia: ICAO EXACTO primero, luego
-  // nombre/título exacto, prefijos, y por último coincidencias parciales
-  // (folder). Antes era un `includes` plano sin orden → "eham" podía
-  // devolver SIKK (cuyo folder contenía "eham") antes que el EHAM real.
+  // (v4.33.0) Find-in-page for the canvas: list of matching nodes +
+  // prev/next navigation that centers the camera on each one.
+  // (v5.0.0 N3) Ranking by relevance: EXACT ICAO first, then exact
+  // name/title, prefixes, and lastly partial matches
+  // (folder). Before it was a flat `includes` with no order → "eham" could
+  // return SIKK (whose folder contained "eham") before the real EHAM.
   const findMatches = useMemo(() => {
     const needle = findQuery.trim().toLowerCase();
     if (!needle) return [] as FlowNode[];
@@ -639,9 +639,9 @@ export function LinkMapView({
       .map((x) => x.n);
   }, [findQuery, nodes]);
 
-  // (v5.0.0) Resalta el nodo localizado con un pulso/glow ámbar para
-  // ubicarlo de inmediato entre cientos de nodos. Sólo box-shadow (no
-  // transform: React Flow usa transform para posicionar).
+  // (v5.0.0) Highlights the located node with an amber pulse/glow to
+  // spot it immediately among hundreds of nodes. Only box-shadow (no
+  // transform: React Flow uses transform for positioning).
   const flashNode = useCallback(
     (id: string) => {
       setNodes((cur) =>
@@ -684,8 +684,8 @@ export function LinkMapView({
     centerOnNode(findMatches[next - 1]);
   };
 
-  // Al cambiar la query, resetea al primer match y centra en el MEJOR
-  // resultado (mismo ranking que findMatches — ICAO exacto primero).
+  // When the query changes, reset to the first match and center on the BEST
+  // result (same ranking as findMatches — exact ICAO first).
   const onFindChange = (q: string) => {
     setFindQuery(q);
     setFindActive(1);
@@ -733,10 +733,10 @@ export function LinkMapView({
   }, [addons, members, addQuery]);
 
   return (
-    // (v4.27.0) Pantalla casi completa — antes el lienzo quedaba con
-    // ~480px y tocaba dar zoom + arrastrar para ver todo. Ahora el
-    // contenedor llena el viewport descontando el header + nav
-    // sticky + métricas + chips de vista (~10rem).
+    // (v4.27.0) Nearly full screen — before, the canvas was left with
+    // ~480px and you had to zoom + drag to see everything. Now the
+    // container fills the viewport minus the header + sticky nav
+    // + metrics + view chips (~10rem).
     <div className="relative h-full min-h-[560px] overflow-hidden rounded-2xl border border-sf-border bg-sf-bg/60">
       {/* Barra superior del lienzo — contadores + acciones. */}
       <div className="absolute left-3 top-3 z-10 flex items-center gap-2">
@@ -750,8 +750,8 @@ export function LinkMapView({
         </span>
       </div>
 
-      {/* (v4.33.0) Find-in-page del lienzo: contador + flechas que
-          centran cada nodo coincidente. */}
+      {/* (v4.33.0) Canvas find-in-page: counter + arrows that
+          center each matching node. */}
       <div className="absolute left-1/2 top-3 z-10 -translate-x-1/2">
         <FindSearch
           value={findQuery}
@@ -766,9 +766,9 @@ export function LinkMapView({
       </div>
 
       <div className="absolute right-3 top-3 z-10 flex items-center gap-2">
-        {/* (v5.0.0) Escáner de FPS: baja la nota "Optional Configuration"
-            de SceneryAddons para todos los aeropuertos instalados y marca
-            (badge) los que sí tienen optimización. */}
+        {/* (v5.0.0) FPS scanner: downloads the "Optional Configuration" note
+            from SceneryAddons for all the installed airports and marks
+            (badge) those that do have optimization. */}
         <button
           onClick={() => void scanFps()}
           disabled={perfScanning || airports.length === 0}
@@ -782,8 +782,8 @@ export function LinkMapView({
           )}
           {perfScanning ? t("perf.scanning") : t("perf.scan_button")}
         </button>
-        {/* (v4.33.0) Auto-organizar: reposiciona TODOS los nodos con el
-            layout automático. El usuario no mueve uno por uno. */}
+        {/* (v4.33.0) Auto-arrange: repositions ALL the nodes with the
+            automatic layout. The user does not move them one by one. */}
         <button
           onClick={() => void autoArrange()}
           title={t("linkmap.auto_arrange")}
@@ -808,7 +808,7 @@ export function LinkMapView({
         </button>
       </div>
 
-      {/* Popover "Add Item" — addons fuera del lienzo, con buscador. */}
+      {/* "Add Item" popover — addons outside the canvas, with a search box. */}
       {addOpen && (
         <div className="absolute right-3 top-12 z-20 w-72 overflow-hidden rounded-xl border border-sf-border bg-sf-bg shadow-2xl ring-1 ring-sf-border">
           <div className="flex items-center gap-2 border-b border-sf-border px-3 py-2">
@@ -887,7 +887,7 @@ export function LinkMapView({
         <Controls position="bottom-left" showInteractive={false} />
       </ReactFlow>
 
-      {/* Estado vacío — guía rápida. */}
+      {/* Empty state — quick guide. */}
       {loaded && members.length === 0 && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
           <div className="pointer-events-auto max-w-sm rounded-xl border border-sf-border bg-sf-bg/90 p-5 text-center backdrop-blur">
@@ -927,7 +927,7 @@ export function LinkMapView({
         </div>
       )}
 
-      {/* Hint de conexión, abajo al centro (estilo barra de atajos). */}
+      {/* Connection hint, bottom center (shortcut-bar style). */}
       <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-md bg-slate-950/80 px-3 py-1 text-[10px] text-sf-muted ring-1 ring-sf-border backdrop-blur">
         {t("linkmap.hint")}
       </div>
@@ -946,8 +946,8 @@ export function LinkMapView({
         />
       )}
 
-      {/* (v5.0.0) Modal de Rendimiento (FPS) — exclusivo del Link Map,
-          al hacer clic en una card de aeropuerto. */}
+      {/* (v5.0.0) Performance (FPS) modal — exclusive to the Link Map,
+          when clicking an airport card. */}
       {perfPkg && (
         <PerformanceModal pkg={perfPkg} onClose={() => setPerfPkg(null)} />
       )}
@@ -977,7 +977,7 @@ function ManageLinksModal({
   links: AddonLink[];
   addons: AddonItem[];
   byFolder: Map<string, AddonItem>;
-  /** (05/11) Enlace que se abre con su condición a la vista. */
+  /** (05/11) Link that opens with its condition in view. */
   editId: number | null;
   onChanged: () => Promise<void>;
   onClose: () => void;
@@ -1002,7 +1002,7 @@ function ManageLinksModal({
   const titleOf = (folder: string) =>
     byFolder.get(folder)?.p.title ?? folder;
 
-  // (05/11) Primero los manuales: son los que se pueden editar.
+  // (05/11) Manual ones first: they are the ones that can be edited.
   const listed = useMemo(
     () => [...links].sort((a, b) => Number(a.origin === "auto") - Number(b.origin === "auto")),
     [links],
@@ -1065,7 +1065,7 @@ function ManageLinksModal({
           </button>
         </header>
 
-        {/* Form de creación: source (base) → target (dependiente). */}
+        {/* Creation form: source (base) → target (dependent). */}
         <div className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-2 border-b border-sf-border px-5 py-3">
           <select
             value={source}
@@ -1184,27 +1184,27 @@ function ManageLinksModal({
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** (v4.28.0) Clasifica un nodo por marca para el layout del Link Map.
- *  - Airbus → bucket izquierdo
- *  - Boeing → bucket derecho
- *  - Otros aviones (CRJ, ATR, Embraer, MD, Cessna…) → bucket central
- *  - Resto (sound packs, utilities, mods sin avión) → bucket "misc"
- *    abajo. */
-// --- Zona de aeropuertos (v5.0.0) -----------------------------------------
-// Clusters compactos por CONTINENTE en vez de una columna por región (que
-// generaba columnas larguísimas con 271 addons). Cada cluster es una
-// grilla de pocas columnas con una cabecera de rótulo, apilados
-// verticalmente y desplazados a la derecha para aislarse de los aviones.
+/** (v4.28.0) Classifies a node by brand for the Link Map layout.
+ *  - Airbus → left bucket
+ *  - Boeing → right bucket
+ *  - Other aircraft (CRJ, ATR, Embraer, MD, Cessna…) → center bucket
+ *  - The rest (sound packs, utilities, mods without an aircraft) → "misc" bucket
+ *    below. */
+// --- Airports zone (v5.0.0) -----------------------------------------
+// Compact clusters by CONTINENT instead of one column per region (which
+// produced very long columns with 271 addons). Each cluster is a
+// grid of a few columns with a label header, stacked
+// vertically and shifted to the right to isolate them from the aircraft.
 
 const AP_COL_W = 200; // 180 (card) + gap
 const AP_ROW_H = 104;
 const AP_HEADER_H = 54;
 const AP_CLUSTER_GAP = 76;
-// X base de la zona de aeropuertos: a la derecha de los 3 buckets de
-// aviones (Airbus|Otros|Boeing ≈ 2550) + margen amplio de separación.
+// Base X of the airports zone: to the right of the 3 aircraft
+// buckets (Airbus|Others|Boeing ≈ 2550) + a wide separation margin.
 const AIRPORT_X_BASE = 3200;
 
-// Orden de continentes (oeste→este aprox.) para apilar los clusters.
+// Order of continents (roughly west→east) to stack the clusters.
 const CONTINENT_ORDER: Continent[] = [
   "north_america",
   "central_america",
@@ -1223,10 +1223,10 @@ interface AirportZoneLayout {
   headers: { id: string; label: string; count: number; x: number; y: number }[];
 }
 
-/** (v5.0.0) Reparte los aeropuertos en clusters por continente: cada
- *  cluster es una grilla de pocas columnas con su cabecera. Devuelve las
- *  posiciones + descriptores de cabecera. Standalone, sin relación con
- *  los addons. */
+/** (v5.0.0) Splits the airports into clusters by continent: each
+ *  cluster is a grid of a few columns with its header. It returns the
+ *  positions + header descriptors. Standalone, unrelated to
+ *  the addons. */
 function layoutAirportZone(airports: CommunityPackage[]): AirportZoneLayout {
   const positions = new Map<string, { x: number; y: number }>();
   const headers: AirportZoneLayout["headers"] = [];
@@ -1286,12 +1286,12 @@ function brandOf(item: AddonItem): "airbus" | "boeing" | "other" | "misc" {
   return "misc";
 }
 
-/** Layout en 4 buckets verticales (Airbus | Otros | Boeing | Misc).
- *  Cada bucket organiza internamente sus nodos con dagre LR — así un
- *  avión + sus liveries siguen apareciendo como cluster horizontal,
- *  pero distintos aviones se apilan verticalmente DENTRO de su marca.
- *  Buckets dispuestos lado a lado con offsets X grandes para que no
- *  se solapen. */
+/** Layout in 4 vertical buckets (Airbus | Others | Boeing | Misc).
+ *  Each bucket arranges its nodes internally with dagre LR — so an
+ *  aircraft + its liveries still appear as a horizontal cluster,
+ *  but different aircraft stack vertically WITHIN their brand.
+ *  Buckets are laid out side by side with large X offsets so they do not
+ *  overlap. */
 function layoutWithDagre(
   unpositioned: string[],
   allMembers: string[],
@@ -1301,9 +1301,9 @@ function layoutWithDagre(
   const out = new Map<string, { x: number; y: number }>();
   if (unpositioned.length === 0) return out;
 
-  // Para evaluar la marca de un livery enlazado, usamos la marca del
-  // padre (el aircraft base) — así "PMDG 777 (PMDG772)" va al lado
-  // derecho con su avión Boeing.
+  // To evaluate the brand of a linked livery, we use the parent's
+  // brand (the base aircraft) — so "PMDG 777 (PMDG772)" goes to the
+  // right side with its Boeing aircraft.
   const parentOf: Map<string, string> = new Map();
   for (const l of links) {
     parentOf.set(l.targetFolder, l.sourceFolder);
@@ -1313,8 +1313,8 @@ function layoutWithDagre(
     if (!item) return "misc";
     const direct = brandOf(item);
     if (direct !== "misc" && direct !== "other") return direct;
-    // Si el direct es "other" o "misc" pero el padre es Boeing/Airbus,
-    // hereda la marca del padre.
+    // If the direct one is "other" or "misc" but the parent is Boeing/Airbus,
+    // it inherits the parent's brand.
     const parent = parentOf.get(folder);
     if (parent) {
       const parentItem = byFolder.get(parent);
@@ -1337,14 +1337,14 @@ function layoutWithDagre(
     buckets[brandFor(m)].push(m);
   }
 
-  // X base de cada bucket (gap horizontal generoso para que liveries
-  // de Boeing no choquen con las de Airbus).
+  // Base X of each bucket (generous horizontal gap so Boeing's
+  // liveries do not collide with Airbus's).
   const BUCKET_W = 850;
   const offsets: Record<string, number> = {
     airbus: 0,
     other: BUCKET_W,
     boeing: BUCKET_W * 2,
-    misc: 0, // se coloca debajo de todos
+    misc: 0, // it is placed below everything
   };
 
   let maxBucketY = 0;
@@ -1375,7 +1375,7 @@ function layoutWithDagre(
     }
   }
 
-  // Bucket misc: grilla ancha debajo de los 3 buckets de aviones.
+  // Misc bucket: wide grid below the 3 aircraft buckets.
   const misc = buckets.misc;
   if (misc.length > 0) {
     const cols = Math.max(8, Math.min(24, Math.ceil(Math.sqrt(misc.length * 4))));

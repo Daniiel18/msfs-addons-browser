@@ -1,19 +1,19 @@
 /**
- * (v3.28.0 P7.11 · v3.39.0 #3) Sistema de unidades — POR CATEGORÍA.
+ * (v3.28.0 P7.11 · v3.39.0 #3) Units system — PER CATEGORY.
  *
- * Toda la telemetría se ALMACENA en unidades canónicas (las que entrega
- * SimConnect / la DB): distancia=nm, altitud=ft, velocidad=kt,
- * vert.speed=fpm, peso=kg, temperatura=°C, presión=hPa, flujo=pph.
+ * All telemetry is STORED in canonical units (the ones SimConnect / the
+ * DB provide): distance=nm, altitude=ft, speed=kt,
+ * vert.speed=fpm, weight=kg, temperature=°C, pressure=hPa, flow=pph.
  *
- * Este módulo convierte ese valor canónico a la unidad elegida por el
- * usuario SÓLO al mostrarlo. Nunca se re-escribe la DB — es puramente de
- * presentación, así que cambiar una unidad es instantáneo y reversible.
+ * This module converts that canonical value to the unit chosen by the
+ * user ONLY when displaying it. The DB is never rewritten — it is purely
+ * presentation, so changing a unit is instant and reversible.
  *
- * (v3.39.0 #3) Cada magnitud se elige por separado (peso, altitud,
- * velocidad, V/S, distancia, presión, temperatura). `useUnits()` lee las
- * 7 preferencias de `useSettingsStore` → cualquier componente que lo use
- * se re-renderiza al cambiarlas, sin reinicio. El flujo de combustible
- * sigue a la unidad de peso (kg→kg/h, lb→pph).
+ * (v3.39.0 #3) Each quantity is chosen separately (weight, altitude,
+ * speed, V/S, distance, pressure, temperature). `useUnits()` reads the
+ * 7 preferences from `useSettingsStore` → any component that uses it
+ * re-renders when they change, without a restart. Fuel flow
+ * follows the weight unit (kg→kg/h, lb→pph).
  */
 
 import { useMemo } from "react";
@@ -32,7 +32,7 @@ export type {
   PressureUnit,
 } from "./unitsStorage";
 
-// Factores de conversión desde la unidad canónica.
+// Conversion factors from the canonical unit.
 const NM_TO_KM = 1.852;
 const NM_TO_MI = 1.150779; // nm → millas terrestres
 const FT_TO_M = 0.3048;
@@ -43,7 +43,7 @@ const KG_TO_LB = 2.2046226218;
 const HPA_TO_INHG = 0.0295299830714;
 const PPH_TO_KGH = 0.45359237;
 
-/** Agrupación de miles consistente con el resto de la app ("41,000"). */
+/** Thousands grouping consistent with the rest of the app ("41,000"). */
 function group(n: number): string {
   return n.toLocaleString("en-US");
 }
@@ -51,12 +51,12 @@ function group(n: number): string {
 const DASH = "—";
 
 export interface Units {
-  /** (compat) "metric"|"imperial" derivado de la altitud, para los
-   *  pocos sitios que aún razonan por "sistema" (p.ej. visibilidad). */
+  /** (compat) "metric"|"imperial" derived from altitude, for the
+   *  few places that still reason by "system" (e.g. visibility). */
   system: UnitSystem;
   temp: TempUnit;
 
-  /** Etiquetas de unidad activas (para ejes de gráficos). */
+  /** Active unit labels (for chart axes). */
   unit: {
     altitude: string;
     speed: string;
@@ -68,7 +68,7 @@ export interface Units {
     fuelFlow: string;
   };
 
-  /** Convierte el valor canónico → número en la unidad activa. */
+  /** Converts the canonical value → number in the active unit. */
   conv: {
     altitude: (ft: number) => number;
     speed: (kt: number) => number;
@@ -80,7 +80,7 @@ export interface Units {
     fuelFlow: (pph: number) => number;
   };
 
-  /** Formateadores completos (número redondeado + sufijo). `null` → "—". */
+  /** Full formatters (rounded number + suffix). `null` → "—". */
   fmt: {
     altitude: (ft: number | null | undefined) => string;
     speed: (kt: number | null | undefined) => string;
@@ -92,8 +92,8 @@ export interface Units {
   };
 }
 
-/** Construye el set de conversores/formateadores para unas prefs dadas.
- *  Pura — sin React. */
+/** Builds the set of converters/formatters for given prefs.
+ *  Pure — no React. */
 export function makeUnits(p: UnitPrefs): Units {
   const conv = {
     altitude: (ft: number) => (p.altitude === "m" ? ft * FT_TO_M : ft),
@@ -144,8 +144,8 @@ export function makeUnits(p: UnitPrefs): Units {
           : `${Math.round(conv.pressure(hpa))} ${unit.pressure}`,
   };
 
-  // (compat) "sistema" derivado: la visibilidad del Weather y similares
-  // razonan por métrico/imperial; usamos la altitud como representante.
+  // (compat) derived "system": the Weather's visibility and similar
+  // reason by metric/imperial; we use altitude as the representative.
   const system: UnitSystem = p.altitude === "m" ? "metric" : "imperial";
 
   return { system, temp: p.temp, unit, conv, fmt };
@@ -155,8 +155,8 @@ export function makeUnits(p: UnitPrefs): Units {
 // Hook reactivo
 // ────────────────────────────────────────────────────────────────────
 
-/** Devuelve los formateadores ligados a las unidades ACTUALES.
- *  Re-renderiza el componente cuando el usuario cambia cualquier unidad. */
+/** Returns the formatters bound to the CURRENT units.
+ *  Re-renders the component when the user changes any unit. */
 export function useUnits(): Units {
   const weight = useSettingsStore((s) => s.settings.unitWeight);
   const altitude = useSettingsStore((s) => s.settings.unitAltitude);

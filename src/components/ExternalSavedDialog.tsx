@@ -4,9 +4,9 @@ import { openSaved, useExternalSavedStore } from "../lib/externalSave";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * (v8.3) Aviso tras guardar contenido externo (app, instalador, navdata…) en
- * la carpeta del usuario, con las notas de instalación de la ficha (aerohub)
- * para que sepa qué hacer con el instalador. La carpeta ya se abrió sola.
+ * (v8.3) Notice after saving external content (app, installer, navdata…) in
+ * the user's folder, with the listing's installation notes (aerohub)
+ * so they know what to do with the installer. The folder already opened by itself.
  */
 export function ExternalSavedDialog() {
   const info = useExternalSavedStore((s) => s.info);

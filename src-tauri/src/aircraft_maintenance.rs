@@ -1,13 +1,13 @@
-//! (v6.1) Mantenimiento por aeronave — fuente ÚNICA compartida por el Hangar
-//! (silueta con zonas de desgaste) y por Finanzas (panel de servicio tipo EFB).
+//! (v6.1) Per-aircraft maintenance — SINGLE source shared by the Hangar
+//! (silhouette with wear zones) and by Finanzas (EFB-style service panel).
 //!
-//! El desgaste de cada componente se deriva de los VUELOS de esa matrícula
-//! desde el último servicio (estilo EFB de PMDG, pero homogéneo para 737/777/
-//! A320 y cualquier otro): cada vuelo desgasta; aterrizar gasta neumáticos y
-//! frenos; aterrizar DURO gasta más; las horas gastan aceite/EGT. Hacer un
-//! servicio (cambiar neumáticos, refill aceite, reset EGT…) guarda una fila en
-//! `maintenance_log`: resetea ese componente y su coste entra en la economía
-//! de la aerolínea (ver `airline_economy::recompute`).
+//! The wear of each component is derived from the FLIGHTS of that registration
+//! since the last service (PMDG EFB style, but uniform for 737/777/
+//! A320 and any other): each flight wears; landing wears tires and
+//! brakes; a HARD landing wears more; hours wear oil/EGT. Performing a
+//! service (changing tires, oil refill, EGT reset…) stores a row in
+//! `maintenance_log`: it resets that component and its cost enters the airline's
+//! economy (see `airline_economy::recompute`).
 
 use crate::airline_economy::{self, normalize_reg};
 use crate::flight_log::{self, FlightLogEntry};
@@ -17,21 +17,21 @@ use serde::Serialize;
 use sqlx::{Row, SqlitePool};
 use std::collections::HashMap;
 
-/// Especificación de un componente: cuánto se desgasta y qué cuesta servirlo.
+/// Specification of a component: how much it wears and what it costs to service.
 struct CompSpec {
     id: &'static str,
-    /// Desgaste (%) por vuelo, por aterrizaje duro extra y por hora de vuelo.
+    /// Wear (%) per flight, per extra hard landing and per flight hour.
     per_flight: f64,
     hard_extra: f64,
     per_hour: f64,
     /// Coste del servicio (USD).
     cost: f64,
-    /// Zona de la silueta que ilumina (engines/gears/fuselage/nose/tail).
+    /// Silhouette zone it lights up (engines/gears/fuselage/nose/tail).
     zone: &'static str,
 }
 
-/// Componentes mantenibles (ids alineados con el EFB de PMDG). El frontend
-/// pone las etiquetas (i18n) y la zona de la silueta.
+/// Maintainable components (ids aligned with PMDG's EFB). The frontend
+/// provides the labels (i18n) and the silhouette zone.
 const COMPONENTS: &[CompSpec] = &[
     CompSpec { id: "tires",        per_flight: 6.0, hard_extra: 8.0,  per_hour: 0.0, cost: 8_000.0,  zone: "gears" },
     CompSpec { id: "brakes",       per_flight: 5.0, hard_extra: 10.0, per_hour: 0.0, cost: 12_000.0, zone: "gears" },
@@ -55,30 +55,30 @@ pub struct MaintComponent {
     pub action_cost: f64,
 }
 
-/// (v6.1 — datos reales) Telemetría REAL del sim agregada por aeronave: picos
-/// capturados por SimConnect (EGT, aceite, frenos) + dureza de aterrizajes,
-/// horas y ciclos. Es la prueba tangible de que el desgaste sale de datos del
-/// vuelo, no de un modelo sintético. Universal: cualquier addon que publique
-/// estos SimVars (PMDG, Fenix, iniBuilds, iFly, default) la alimenta.
+/// (v6.1 — real data) REAL sim telemetry aggregated per aircraft: peaks
+/// captured by SimConnect (EGT, oil, brakes) + landing hardness,
+/// hours and cycles. It is tangible proof that wear comes from flight
+/// data, not from a synthetic model. Universal: any addon that publishes
+/// these SimVars (PMDG, Fenix, iniBuilds, iFly, default) feeds it.
 #[derive(Serialize, Default, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct RealTelemetry {
-    /// Nº de vuelos de esta matrícula que aportaron telemetría real de motor.
+    /// Number of flights of this registration that contributed real engine telemetry.
     pub flights_with_data: i64,
     /// Ciclos (despegues/aterrizajes ≈ vuelos contados).
     pub cycles: i64,
-    /// Horas de vuelo acumuladas.
+    /// Accumulated flight hours.
     pub hours: f64,
-    /// Pico de EGT (°C) registrado en cualquier motor/vuelo.
+    /// EGT peak (°C) recorded on any engine/flight.
     pub peak_egt_c: Option<f64>,
-    /// Pico de temperatura de aceite (°C).
+    /// Oil temperature peak (°C).
     pub peak_oil_temp_c: Option<f64>,
-    /// Pico de temperatura de frenos (°C) — sólo si el addon publica el LVar.
+    /// Brake temperature peak (°C) — only if the addon publishes the LVar.
     pub peak_brake_temp_c: Option<f64>,
-    /// (v6.1 Layer 2) Desgaste de neumático real máximo (%) — sólo si el addon
-    /// lo publica (iniBuilds). Es la fuente del desgaste de neumáticos cuando existe.
+    /// (v6.1 Layer 2) Maximum real tire wear (%) — only if the addon
+    /// publishes it (iniBuilds). It is the source of tire wear when it exists.
     pub peak_tire_wear_pct: Option<f64>,
-    /// Aterrizaje más duro (FPM, negativo).
+    /// Hardest landing (FPM, negative).
     pub worst_landing_fpm: Option<i64>,
 }
 
@@ -88,10 +88,10 @@ pub struct AircraftMaint {
     pub registration: String,
     pub model: Option<String>,
     pub flights: i64,
-    /// Peor componente — para ordenar la flota y pintar la zona roja.
+    /// Worst component — to sort the fleet and paint the red zone.
     pub overall_wear: f64,
     pub components: Vec<MaintComponent>,
-    /// (v6.1) Telemetría real del sim que respalda el desgaste de arriba.
+    /// (v6.1) Real sim telemetry backing the wear above.
     pub telemetry: RealTelemetry,
 }
 
@@ -101,7 +101,7 @@ fn parse_dt(s: &str) -> Option<DateTime<Utc>> {
         .map(|d| d.with_timezone(&Utc))
 }
 
-/// Último servicio por (matrícula, componente).
+/// Last service per (registration, component).
 async fn last_services(pool: &SqlitePool) -> Result<HashMap<(String, String), DateTime<Utc>>> {
     let rows = sqlx::query(
         r#"SELECT registration, component, MAX(serviced_at) AS last
@@ -121,18 +121,18 @@ async fn last_services(pool: &SqlitePool) -> Result<HashMap<(String, String), Da
     Ok(map)
 }
 
-/// Picos de telemetría REAL de un vuelo (de `flight_log_track`). `None`/0 cuando
-/// el vuelo no tuvo muestras (vuelos viejos, imports VAS, sim desconectado): el
-/// modelo cae con elegancia al desgaste por conteo de vuelos/horas.
+/// REAL telemetry peaks of a flight (from `flight_log_track`). `None`/0 when
+/// the flight had no samples (old flights, VAS imports, sim disconnected): the
+/// model falls back gracefully to wear by flight/hour count.
 #[derive(Default, Clone, Copy)]
 struct FlightStress {
     peak_egt_c: f64,
     peak_oil_temp_c: f64,
 }
 
-/// Agrega, por `flight_id`, los picos de EGT y temperatura de aceite reales que
-/// el watcher persistió muestra a muestra en `flight_log_track`. Una sola
-/// query para toda la DB; el resto del cálculo es en memoria.
+/// Aggregates, per `flight_id`, the real EGT and oil temperature peaks that
+/// the watcher persisted sample by sample in `flight_log_track`. A single
+/// query for the whole DB; the rest of the calculation is in memory.
 async fn flight_stress(pool: &SqlitePool) -> Result<HashMap<i64, FlightStress>> {
     let rows = sqlx::query(
         r#"SELECT flight_id,
@@ -161,28 +161,28 @@ async fn flight_stress(pool: &SqlitePool) -> Result<HashMap<i64, FlightStress>> 
     Ok(map)
 }
 
-/// Dureza del aterrizaje 0..2 derivada del FPM real de touchdown: suave
-/// (≤150 fpm)→0, ~300→1, ≥450→2. Reemplaza el binario "hard" por algo continuo.
+/// Landing hardness 0..2 derived from the real touchdown FPM: soft
+/// (≤150 fpm)→0, ~300→1, ≥450→2. Replaces the binary "hard" with something continuous.
 fn landing_firmness(fpm: Option<i64>) -> f64 {
     let abs = fpm.unwrap_or(0).unsigned_abs() as f64;
     ((abs - 150.0) / 150.0).clamp(0.0, 2.0)
 }
 
-/// Calcula el desgaste de un componente para una matrícula desde su último
-/// servicio (o desde siempre si nunca se sirvió). El desgaste ESCALA con la
-/// telemetría real del sim cuando existe: aterrizar duro gasta más neumáticos,
-/// frenar caliente gasta más frenos, EGT/aceite altos gastan más motor/aceite.
-/// Sin telemetría, cae al modelo por conteo (idéntico para vuelos viejos).
+/// Computes the wear of a component for a registration since its last
+/// service (or since forever if it was never serviced). Wear SCALES with
+/// the sim's real telemetry when it exists: a hard landing wears tires more,
+/// hot braking wears brakes more, high EGT/oil wears the engine/oil more.
+/// Without telemetry, it falls back to the count model (identical for old flights).
 fn wear_for(
     spec: &CompSpec,
     reg_flights: &[&FlightLogEntry],
     last_service: Option<&DateTime<Utc>>,
     telemetry: &HashMap<i64, FlightStress>,
 ) -> f64 {
-    // (v6.1 Layer 2) Neumáticos: si el addon publicó su PROPIO desgaste real
-    // (iniBuilds `INI_TIREx_WEAR`), úsalo directamente — es un valor absoluto
-    // 0-100, no incremental. Tomamos el peor de los vuelos posteriores al último
-    // servicio. Sin dato real, cae al modelo sintético de abajo.
+    // (v6.1 Layer 2) Tires: if the addon published its OWN real wear
+    // (iniBuilds `INI_TIREx_WEAR`), use it directly — it is an absolute
+    // 0-100 value, not incremental. We take the worst of the flights after the last
+    // service. Without real data, it falls back to the synthetic model below.
     if spec.id == "tires" {
         let mut real_max: Option<f64> = None;
         for f in reg_flights {
@@ -220,9 +220,9 @@ fn wear_for(
         let st = telemetry.get(&f.id).copied().unwrap_or_default();
 
         wear += match spec.id {
-            // Neumáticos: un set por aterrizaje, multiplicado por la dureza real.
+            // Tires: one set per landing, multiplied by the real hardness.
             "tires" => spec.per_flight * (1.0 + firmness),
-            // Frenos: por aterrizaje + energía de frenada (dureza) + temp real.
+            // Brakes: per landing + braking energy (hardness) + real temperature.
             "brakes" => {
                 let bt = f.max_brake_temp_c.unwrap_or(0.0);
                 let bt_factor = if bt > 0.0 {
@@ -232,7 +232,7 @@ fn wear_for(
                 };
                 spec.per_flight * (1.0 + firmness * 0.5 + bt_factor)
             }
-            // EGT: por hora, agravado cuando el pico real supera la línea roja.
+            // EGT: per hour, aggravated when the real peak exceeds the redline.
             "egt" => {
                 let f2 = if st.peak_egt_c > 0.0 {
                     ((st.peak_egt_c - 750.0) / 150.0).clamp(0.0, 1.5)
@@ -241,7 +241,7 @@ fn wear_for(
                 };
                 spec.per_flight + spec.per_hour * hours * (1.0 + f2)
             }
-            // Aceite: por hora, agravado por temperatura de aceite real alta.
+            // Oil: per hour, aggravated by high real oil temperature.
             "engine_oil" => {
                 let f2 = if st.peak_oil_temp_c > 0.0 {
                     ((st.peak_oil_temp_c - 120.0) / 60.0).clamp(0.0, 1.0)
@@ -250,8 +250,8 @@ fn wear_for(
                 };
                 spec.per_flight + spec.per_hour * hours * (1.0 + f2)
             }
-            // Resto (hidráulica, IDG, botellas, oxígeno): modelo por conteo/horas
-            // + extra por aterrizaje duro (recibirán LVars dedicados en Layer 2).
+            // The rest (hydraulics, IDG, bottles, oxygen): count/hours model
+            // + extra for hard landings (they will receive dedicated LVars in Layer 2).
             _ => {
                 let hard = if f.landing_fpm.map(|v| v < -600).unwrap_or(false) {
                     spec.hard_extra
@@ -265,8 +265,8 @@ fn wear_for(
     wear.clamp(0.0, 100.0)
 }
 
-/// Agrega la telemetría real de una matrícula para mostrarla en el panel EFB
-/// (la prueba de que el desgaste viene de datos del sim).
+/// Aggregates the real telemetry of a registration to show it in the EFB panel
+/// (proof that the wear comes from sim data).
 fn real_telemetry(
     reg_flights: &[&FlightLogEntry],
     telemetry: &HashMap<i64, FlightStress>,
@@ -335,18 +335,18 @@ fn status_of(wear: f64) -> &'static str {
     }
 }
 
-/// Multiplicador del COSTE de servicio según el nivel de mantenimiento de la
-/// aerolínea: premium usa repuestos/talleres mejores (más caro), básico más
-/// barato. Así premium ≠ standard ≠ básico, como pidió el usuario.
-/// (19/10) Multiplicador de coste del nivel de mantenimiento de la aerolínea
-/// que opera una matrícula (premium/standard/básico). Lo usa la sincronía con
-/// TechLog para cobrar su mantenimiento al precio de esa aerolínea.
+/// Multiplier of the service COST according to the airline's maintenance
+/// level: premium uses better parts/shops (more expensive), basic is
+/// cheaper. This way premium ≠ standard ≠ basic, as the user asked.
+/// (19/10) Cost multiplier of the maintenance level of the airline
+/// that operates a registration (premium/standard/basic). The TechLog sync uses
+/// it to charge its maintenance at that airline's price.
 pub(crate) async fn level_mult_for_registration(pool: &SqlitePool, registration: &str) -> f64 {
     level_cost_mult(airline_for_registration(pool, registration).await.0)
 }
 
-/// (19/10) Nivel de mantenimiento (0 básico, 1 estándar, 2 premium) y
-/// aerolínea (clave, nombre) que opera una matrícula, por sus vuelos.
+/// (19/10) Maintenance level (0 basic, 1 standard, 2 premium) and
+/// airline (key, name) that operates a registration, from its flights.
 pub(crate) async fn airline_for_registration(
     pool: &SqlitePool,
     registration: &str,
@@ -388,8 +388,8 @@ fn level_cost_mult(level: i64) -> f64 {
     }
 }
 
-/// Calcula los componentes (desgaste + coste) de una matrícula. `mult` escala
-/// el coste de servicio por el nivel de mantenimiento.
+/// Computes the components (wear + cost) of a registration. `mult` scales
+/// the service cost by the maintenance level.
 fn components_for(
     reg: &str,
     reg_flights: &[&FlightLogEntry],
@@ -414,13 +414,13 @@ fn components_for(
     (comps, overall)
 }
 
-/// Mantenimiento de TODA la flota de una aerolínea (matrículas que ha volado).
+/// Maintenance of an airline's WHOLE fleet (registrations it has flown).
 pub async fn fleet_maintenance(pool: &SqlitePool, airline_key: &str) -> Result<Vec<AircraftMaint>> {
     let flights = flight_log::list_entries(pool).await?;
     let learned = airline_economy::learn_airline_icaos(&flights);
     let services = last_services(pool).await?;
     let telemetry = flight_stress(pool).await?;
-    // El nivel de mantenimiento de la aerolínea escala el coste de servicio.
+    // The airline's maintenance level scales the service cost.
     let mult = level_cost_mult(
         airline_economy::get_policy(pool, airline_key)
             .await
@@ -428,10 +428,10 @@ pub async fn fleet_maintenance(pool: &SqlitePool, airline_key: &str) -> Result<V
             .unwrap_or(1),
     );
 
-    // Agrupa los vuelos de ESTA aerolínea por matrícula.
+    // Groups THIS airline's flights by registration.
     let mut by_reg: HashMap<String, Vec<&FlightLogEntry>> = HashMap::new();
     let mut model_of: HashMap<String, Option<String>> = HashMap::new();
-    // Matrícula ORIGINAL (con guion) para mostrar — el match es por normalizada.
+    // ORIGINAL registration (with hyphen) for display — the match is by normalized.
     let mut orig_of: HashMap<String, String> = HashMap::new();
     for f in &flights {
         let Some(canon) = airline_economy::canonical_airline(
@@ -475,39 +475,39 @@ pub async fn fleet_maintenance(pool: &SqlitePool, airline_key: &str) -> Result<V
             telemetry: real_telemetry(&reg_flights, &telemetry),
         });
     }
-    // Peor desgaste primero (los que necesitan atención arriba).
+    // Worst wear first (those needing attention on top).
     out.sort_by(|a, b| b.overall_wear.partial_cmp(&a.overall_wear).unwrap_or(std::cmp::Ordering::Equal));
     Ok(out)
 }
 
-/// (v6.2.19) Alerta de mantenimiento para la campanita: matrícula con algún
-/// componente cerca del servicio (>=75%) o vencido (>=80%).
+/// (v6.2.19) Maintenance alert for the bell: a registration with a
+/// component near service (>=75%) or overdue (>=80%).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MaintAlert {
     pub registration: String,
     pub model: Option<String>,
-    /// Aerolínea a la que se imputa (para el deep-link a Finanzas).
+    /// Airline it is attributed to (for the deep link to Finanzas).
     pub airline_key: Option<String>,
     pub airline_name: Option<String>,
-    /// Peor componente y su desgaste — lo que se muestra en la tarjeta.
+    /// Worst component and its wear — what is shown on the card.
     pub component: String,
     pub wear_pct: f64,
     /// "due" (>=80) o "soon" (75-80).
     pub severity: String,
-    /// Nº de componentes en estado "due" de esta matrícula.
+    /// Number of components in the "due" state for this registration.
     pub due_count: i64,
-    /// (19/10) Texto ya listo (avisos del Tech Log). `None` en los del
-    /// sistema viejo, que se etiquetan con `component`.
+    /// (19/10) Ready-made text (Tech Log warnings). `None` for those of the
+    /// old system, which are labeled with `component`.
     pub label: Option<String>,
 }
 
-/// (v6.2.19) Escanea TODAS las matrículas voladas y devuelve las que tienen
-/// componentes próximos a mantenimiento (>=75%). Una alerta por matrícula,
-/// con su peor componente. Alimenta la campanita de notificaciones.
+/// (v6.2.19) Scans ALL flown registrations and returns those with
+/// components close to maintenance (>=75%). One alert per registration,
+/// with its worst component. Feeds the notifications bell.
 pub async fn maintenance_alerts(pool: &SqlitePool) -> Result<Vec<MaintAlert>> {
-    // (19/10) Etapa 3: el sistema viejo está retirado; los avisos salen del
-    // Tech Log de SimFleet y de Fenix/PMDG TechLog.
+    // (19/10) Stage 3: the old system is retired; warnings come from
+    // SimFleet's Tech Log and from Fenix/PMDG TechLog.
     if !crate::mx::LEGACY_WEAR_ENABLED {
         return crate::mx::store::alerts(pool).await;
     }
@@ -517,8 +517,8 @@ pub async fn maintenance_alerts(pool: &SqlitePool) -> Result<Vec<MaintAlert>> {
     let services = last_services(pool).await?;
     let telemetry = flight_stress(pool).await?;
 
-    // Agrupa por matrícula (todas las aerolíneas) y recuerda la aerolínea
-    // más reciente que voló cada avión (para el deep-link).
+    // Groups by registration (all airlines) and remembers the most recent
+    // airline that flew each aircraft (for the deep link).
     let mut by_reg: HashMap<String, Vec<&FlightLogEntry>> = HashMap::new();
     let mut orig_of: HashMap<String, String> = HashMap::new();
     let mut model_of: HashMap<String, Option<String>> = HashMap::new();
@@ -541,7 +541,7 @@ pub async fn maintenance_alerts(pool: &SqlitePool) -> Result<Vec<MaintAlert>> {
                 .or(f.aircraft_atc_type.as_deref())
                 .map(flight_log::normalize_model)
         });
-        // list_entries viene DESC por fecha → el primero es el más reciente.
+        // list_entries comes sorted DESC by date → the first is the most recent.
         if !airline_of.contains_key(&reg) {
             if let Some(canon) = airline_economy::canonical_airline(
                 f.airline_icao.as_deref(),
@@ -599,15 +599,15 @@ pub async fn maintenance_alerts(pool: &SqlitePool) -> Result<Vec<MaintAlert>> {
     Ok(out)
 }
 
-/// (v6.2.19) AUTO-MANTENIMIENTO — economía autosostenible: como en la vida
-/// real, un componente al 100% no puede seguir volando. Cuando el desgaste
-/// llega a 100, la aerolínea hace el servicio AUTOMÁTICAMENTE: se inserta en
-/// `maintenance_log` (resetea el desgaste) y su coste — a la tarifa del nivel
-/// de mantenimiento de esa aerolínea — entra en las cuentas de Finanzas.
-/// Corre al inicio de cada `recompute()` (cada vez que se abre Finanzas).
+/// (v6.2.19) AUTO-MAINTENANCE — self-sustaining economy: as in real
+/// life, a component at 100% cannot keep flying. When wear
+/// reaches 100, the airline performs the service AUTOMATICALLY: it is inserted into
+/// `maintenance_log` (resets the wear) and its cost — at the rate of that
+/// airline's maintenance level — enters Finanzas' accounts.
+/// Runs at the start of each `recompute()` (every time Finanzas is opened).
 pub async fn auto_service_worn(pool: &SqlitePool) -> Result<u64> {
-    // (19/10) Etapa 3: el auto-servicio viejo ya no cobra; el mantenimiento
-    // lo llevan el Tech Log de SimFleet (`mx`) y Fenix/PMDG TechLog.
+    // (19/10) Stage 3: the old auto-service no longer charges; maintenance
+    // is handled by SimFleet's Tech Log (`mx`) and Fenix/PMDG TechLog.
     if !crate::mx::LEGACY_WEAR_ENABLED {
         return Ok(0);
     }
@@ -640,11 +640,11 @@ pub async fn auto_service_worn(pool: &SqlitePool) -> Result<u64> {
         }
     }
 
-    // (19/10) Los aviones con TechLog los mantiene TechLog (fuente de
-    // verdad): nada de auto-servicio de SimFleet para ellos.
+    // (19/10) Aircraft with TechLog are maintained by TechLog (source of
+    // truth): no SimFleet auto-service for them.
     let managed = crate::techlog::managed_registrations().await;
     by_reg.retain(|reg, _| !managed.contains_key(reg));
-    // Multiplicador de coste por aerolínea (cacheado — una query por aerolínea).
+    // Cost multiplier per airline (cached — one query per airline).
     let mut mult_of: HashMap<String, f64> = HashMap::new();
     let mut count = 0u64;
     let now = Utc::now().to_rfc3339();
@@ -694,7 +694,7 @@ pub async fn auto_service_worn(pool: &SqlitePool) -> Result<u64> {
     Ok(count)
 }
 
-/// Una entrada del historial de mantenimiento (servicios hechos por el jugador).
+/// An entry of the maintenance history (services done by the player).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MaintRecord {
@@ -703,9 +703,9 @@ pub struct MaintRecord {
     pub serviced_at: String,
 }
 
-/// Historial de mantenimiento REAL de una matrícula (lo que se hizo en
-/// Finanzas) — para que el Hangar (Mantenimiento/Historial/Documentos) muestre
-/// lo mismo. Más reciente primero.
+/// REAL maintenance history of a registration (what was done in
+/// Finanzas) — so that the Hangar (Maintenance/History/Documents) shows
+/// the same. Most recent first.
 pub async fn maintenance_history(pool: &SqlitePool, registration: &str) -> Result<Vec<MaintRecord>> {
     let reg = normalize_reg(registration);
     let rows = sqlx::query(
@@ -727,8 +727,8 @@ pub async fn maintenance_history(pool: &SqlitePool, registration: &str) -> Resul
         .collect())
 }
 
-/// Coste de mantenimiento acumulado por matrícula — lo usa la economía para
-/// sumar lo gastado en servicios a la aerolínea correspondiente.
+/// Accumulated maintenance cost per registration — the economy uses it to
+/// add what was spent on services to the corresponding airline.
 pub async fn maintenance_cost_by_reg(pool: &SqlitePool) -> Result<HashMap<String, f64>> {
     let rows = sqlx::query(
         r#"SELECT registration, SUM(cost) AS total

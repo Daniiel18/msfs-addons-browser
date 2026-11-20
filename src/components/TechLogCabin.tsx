@@ -10,12 +10,12 @@ import { TechLogPageNotice } from "./TechLogTabs";
 import { DetailModal } from "./DetailModal";
 
 /**
- * (01/11) Etapa 5a — página «Cabin» de Fenix/PMDG TechLog en SimFleet:
- * plano de asientos coloreado por la vida que les queda, galleys, baños y
- * sistemas de cabina con sus barras de vida y sus órdenes (reparar /
- * reemplazar, las mismas que las piezas, cobradas en Finanzas). «Sistemas»
- * es la cabina en vivo del Fenix que antes estaba en Estado. El plano es un
- * dibujo propio de SimFleet.
+ * (01/11) Stage 5a — Fenix/PMDG TechLog «Cabin» page in SimFleet:
+ * seat map colored by their remaining life, galleys, lavatories and
+ * cabin systems with their life bars and their orders (repair /
+ * replace, the same as parts, charged in Finanzas). «Systems»
+ * is the Fenix's live cabin that used to be in Status. The map is
+ * SimFleet's own drawing.
  */
 
 type SeatTone = "good" | "worn" | "low" | "end" | "defect" | "blocked";
@@ -38,7 +38,7 @@ const SEAT_FILL: Record<SeatTone, string> = {
 
 type Spot = { type: "galley" | "lav" | "crew" | "zone" | "other"; end: "FWD" | "MID" | "AFT" | null };
 
-/** Dónde va cada equipo en el plano (por su clave y su posición). */
+/** Where each piece of equipment goes on the map (by its key and position). */
 function spotOf(f: TechLogFitting): Spot {
   const k = f.key.toUpperCase();
   const type = /^(GALLEY|OVEN|COFFEE|WATER_BOILER|CHILLER|BAR_TROLLEY|TROLLEY)/.test(k)
@@ -176,7 +176,7 @@ function PlanView({
   const withDefects = plan.seats.filter((s) => s.broken.length > 0).length;
   const failed = plan.fittings.filter((f) => f.status === "Failed").length;
   const seat = sel?.kind === "seat" ? plan.seats.find((s) => s.seat === sel.seat) ?? null : null;
-  // (03/11) Limpieza de vistas: el plano a la vista; el resto, en un modal.
+  // (03/11) View cleanup: the map in view; the rest, in a modal.
   const [detail, setDetail] = useState<"condition" | "fittings" | null>(null);
   const tab = sel?.kind === "spot" ? "fittings" : detail;
   const condition = (
@@ -296,7 +296,7 @@ function PlanView({
   );
 }
 
-/** Reparar / reemplazar (las órdenes de piezas de siempre, con su cola). */
+/** Repair / replace (the usual part orders, with their queue). */
 function OrderButton({
   k,
   label,
@@ -380,7 +380,7 @@ function FittingsList({
                   const inWork = f.work != null;
                   const canRepair =
                     !inWork && f.kind.toLowerCase() !== "wear" && f.status !== "Failed" && (f.status !== "Ok" || f.worn) && (f.repairsLeft ?? 1) > 0;
-                  // La traducción puede dejar fuera la posición ("AFT L"): se añade.
+                  // The translation may leave out the position ("AFT L"): it is added.
                   const label = f.position && !f.name.toUpperCase().includes(f.position.toUpperCase()) ? `${f.name} ${f.position}` : f.name;
                   return (
                     <li key={f.id} className="flex items-center gap-2 py-1.5">
@@ -455,7 +455,7 @@ function SeatDetail({
   run: RunFn;
   onClose: () => void;
 }) {
-  // Los defectos del asiento (lo roto) son defectos de TechLog con su posición.
+  // The seat's defects (what is broken) are TechLog defects with their position.
   const defects = data.defects.filter((d) => (d.position ?? "").toUpperCase() === seat.seat.toUpperCase());
   const tone = seatTone(seat);
   return (
@@ -474,7 +474,7 @@ function SeatDetail({
         </button>
       </header>
       {seat.items && seat.items.length > 0 ? (
-        // (02/11) Cabina propia: cada pieza con su vida y su orden.
+        // (02/11) Own cabin: each part with its life and its order.
         <ul className="mt-2 divide-y divide-sf-border/40">
           {seat.items.map((it) => (
             <li key={it.id} className="flex items-center gap-2 py-1.5">
@@ -536,7 +536,7 @@ function SeatDetail({
   );
 }
 
-/** Pasillos según los asientos por fila (3-3, 2-4-2, 3-3-3, 3-4-3…). */
+/** Aisles according to the seats per row (3-3, 2-4-2, 3-3-3, 3-4-3…). */
 function aisleBreaks(n: number): number[] {
   if (n <= 4) return [Math.ceil(n / 2)];
   if (n <= 6) return [Math.ceil(n / 2)];
@@ -547,9 +547,9 @@ function aisleBreaks(n: number): number[] {
 }
 
 /**
- * Plano propio de la cabina visto desde arriba, morro a la izquierda: fila 1
- * delante, la letra A abajo (lado izquierdo del avión). Delante y detrás, los
- * galleys (G) y baños (L) se pueden tocar para filtrar sus equipos.
+ * Own cabin map seen from above, nose to the left: row 1
+ * in front, letter A at the bottom (the aircraft's left side). At the front and rear, the
+ * galleys (G) and lavatories (L) can be tapped to filter their equipment.
  */
 function SeatMap({
   plan,
@@ -571,7 +571,7 @@ function SeatMap({
   const AISLE = 11;
   const X0 = 74;
   const Y0 = 22;
-  // Letra A abajo: el índice crece hacia arriba.
+  // Letter A at the bottom: the index grows upward.
   const yOf = (li: number) => {
     const fromTop = letters.length - 1 - li;
     const aislesAbove = breaks.filter((b) => letters.length - b <= fromTop).length;
@@ -610,13 +610,13 @@ function SeatMap({
   return (
     <div className="overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto min-w-[560px] w-full" aria-label={t("techlog.plan.map")}>
-        {/* Fuselaje: morro a la izquierda, cola a la derecha */}
+        {/* Fuselage: nose on the left, tail on the right */}
         <path
           d={`M ${X0 - 34} ${Y0 - 10} L ${W - 52} ${Y0 - 10} Q ${W - 8} ${midY - cabinH / 4} ${W - 4} ${midY} Q ${W - 8} ${midY + cabinH / 4} ${W - 52} ${H - Y0 + 10} L ${X0 - 34} ${H - Y0 + 10} Q 6 ${H - Y0 + 4} 4 ${midY} Q 6 ${Y0 - 4} ${X0 - 34} ${Y0 - 10} Z`}
           style={{ fill: "rgb(var(--sf-bg) / 0.5)", stroke: line }}
           strokeWidth="1.3"
         />
-        {/* Puertas (1L/1R delante, 2L/2R detrás) */}
+        {/* Doors (1L/1R at the front, 2L/2R at the rear) */}
         {[
           [X0 - 30, Y0 - 13],
           [X0 - 30, H - Y0 + 7],
@@ -625,14 +625,14 @@ function SeatMap({
         ].map(([x, y]) => (
           <rect key={`${x}-${y}`} x={x} y={y} width={16} height={6} rx={1.5} style={{ fill: "#38bdf8", opacity: 0.55 }} />
         ))}
-        {/* Salidas sobre las alas */}
+        {/* Exits over the wings */}
         {[exitRow, exitRow + 1].map((r) => (
           <g key={r}>
             <line x1={X0 + (r - 1) * CW + 2} x2={X0 + r * CW - 3} y1={Y0 - 9} y2={Y0 - 9} stroke="#34d399" strokeWidth="2" />
             <line x1={X0 + (r - 1) * CW + 2} x2={X0 + r * CW - 3} y1={H - Y0 + 9} y2={H - Y0 + 9} stroke="#34d399" strokeWidth="2" />
           </g>
         ))}
-        {/* Galleys y baños delante y detrás */}
+        {/* Galleys and lavatories at the front and rear */}
         <Spot type="galley" end="FWD" x={X0 - 30} y={midY - 14} w={20} h={28} label="G" />
         <Spot type="lav" end="FWD" x={X0 - 30} y={Y0 - 2} w={20} h={18} label="L" />
         <Spot type="crew" end="FWD" x={X0 - 30} y={H - Y0 - 16} w={20} h={14} label="FA" />
@@ -676,7 +676,7 @@ function SeatMap({
             )}
           </g>
         ))}
-        {/* Letras de cada fila */}
+        {/* Letters of each row */}
         {letters.map((l, li) => (
           <text key={l} x={X0 - 6} y={yOf(li) + CH / 2 + 2} textAnchor="end" fontSize="7.5" style={{ fill: "rgb(var(--sf-muted))" }}>
             {l}

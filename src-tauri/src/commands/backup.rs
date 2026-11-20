@@ -1,16 +1,16 @@
-//! Backup y export de la carpeta Community.
+//! Backup and export of the Community folder.
 //!
-//! · `backup_community` — comprime la carpeta Community en un .zip
-//!   con timestamp en el nombre, en una ruta que el usuario elige.
-//!   Útil antes de actualizar MSFS o instalar packs experimentales.
+//! · `backup_community` — compresses the Community folder into a .zip
+//!   with a timestamp in the name, at a path the user chooses.
+//!   Useful before updating MSFS or installing experimental packs.
 //!
-//! · `export_addons_list` — exporta el inventario de
-//!   `community_packages` a CSV / TXT / JSON. Para que el usuario
-//!   pueda hacer share de "qué tengo instalado" o auditar lo que
-//!   ocupa disco.
+//! · `export_addons_list` — exports the `community_packages`
+//!   inventory to CSV / TXT / JSON. So the user
+//!   can share "what I have installed" or audit what
+//!   takes up disk space.
 //!
-//! Ambos comandos hacen el trabajo pesado en `spawn_blocking` para
-//! no bloquear el reactor de Tauri durante el zip o la I/O.
+//! Both commands do the heavy work in `spawn_blocking` so as not
+//! to block Tauri's reactor during the zip or the I/O.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -29,9 +29,9 @@ pub struct BackupResult {
     pub elapsed_ms: u128,
 }
 
-/// Comprime la carpeta Community en `dest_path`. Si `dest_path` es
-/// un directorio, generamos un nombre `community-backup-YYYYMMDD-HHMMSS.zip`
-/// dentro. Si es un archivo concreto (.zip), respetamos el nombre.
+/// Compresses the Community folder into `dest_path`. If `dest_path` is
+/// a directory, we generate a name `community-backup-YYYYMMDD-HHMMSS.zip`
+/// inside it. If it is a specific file (.zip), we respect the name.
 #[tauri::command]
 pub async fn backup_community(
     dest_path: String,
@@ -54,8 +54,8 @@ pub async fn backup_community(
         dest
     };
 
-    // El zip puede tardar minutos en una Community grande — fuera
-    // del reactor.
+    // The zip can take minutes on a large Community — off
+    // the reactor.
     let started = std::time::Instant::now();
     let output_clone = final_path.clone();
     let result = tokio::task::spawn_blocking(move || {
@@ -66,7 +66,7 @@ pub async fn backup_community(
     .map_err(|e| e.to_string())?;
     let elapsed_ms = started.elapsed().as_millis();
 
-    // Conteo de paquetes — por curiosidad para mostrar al usuario.
+    // Package count — out of curiosity, to show the user.
     let pkg_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM community_packages")
         .fetch_one(&state.db)
         .await
@@ -80,15 +80,15 @@ pub async fn backup_community(
     })
 }
 
-/// (v6.2.30 / R7) Escribe bytes (base64) a `path`. Lo usa el export de
-/// las tarjetas compartibles y el Wrapped: el frontend rasteriza el SVG
-/// a PNG en un canvas y nos manda el data-URL en base64. Genérico y
-/// reutilizable para cualquier "guardar imagen/binario a disco".
+/// (v6.2.30 / R7) Writes bytes (base64) to `path`. Used by the export of
+/// shareable cards and the Wrapped: the frontend rasterizes the SVG
+/// to PNG in a canvas and sends us the data-URL in base64. Generic and
+/// reusable for any "save image/binary to disk".
 #[tauri::command]
 pub async fn save_binary_file(path: String, base64: String) -> Result<(), String> {
     use base64::Engine;
-    // Aceptamos tanto un data-URL completo (`data:image/png;base64,AAAA`)
-    // como el base64 pelado.
+    // We accept both a full data-URL (`data:image/png;base64,AAAA`)
+    // and bare base64.
     let payload = base64
         .split_once("base64,")
         .map(|(_, b)| b)
@@ -104,8 +104,8 @@ pub async fn save_binary_file(path: String, base64: String) -> Result<(), String
     Ok(())
 }
 
-/// Comprime recursivamente `src` en `dest`. Devuelve los bytes
-/// totales escritos. Usa `zip` con compresión Deflate.
+/// Recursively compresses `src` into `dest`. Returns the total
+/// bytes written. Uses `zip` with Deflate compression.
 fn zip_directory(src: &Path, dest: &Path) -> anyhow::Result<u64> {
     use zip::write::SimpleFileOptions;
     use zip::CompressionMethod;
@@ -117,17 +117,17 @@ fn zip_directory(src: &Path, dest: &Path) -> anyhow::Result<u64> {
         .unix_permissions(0o755);
 
     let mut total: u64 = 0;
-    // (fix) Backup ROBUSTO: un archivo bloqueado por MSFS/antivirus (sharing
-    // violation) o sin permiso NO debe abortar el backup entero ni dejar un
-    // .zip corrupto. Se saltan los que fallan (logueados) y se sigue. Justo el
-    // momento del backup suele ser con MSFS abierto bloqueando scenery.
+    // (fix) ROBUST backup: a file locked by MSFS/antivirus (sharing
+    // violation) or without permission must NOT abort the whole backup or leave a
+    // corrupt .zip. Failing ones are skipped (logged) and we carry on. The
+    // very moment of the backup is usually with MSFS open locking scenery.
     let mut skipped: u64 = 0;
-    // (v7) `follow_links(true)`: muchos usuarios enlazan addons a Community con
-    // junctions/symlinks (el propio cross-link de la app). Sin esto walkdir los
-    // ve como un "link" y NO desciende → el backup omitiría esos addons en
-    // silencio. Siguiendo links, se respaldan sus archivos reales.
+    // (v7) `follow_links(true)`: many users link addons into Community with
+    // junctions/symlinks (the app's own cross-link). Without this walkdir sees
+    // them as a "link" and does NOT descend → the backup would silently omit those
+    // addons. By following links, their real files are backed up.
     for entry in walkdir::WalkDir::new(src).follow_links(true) {
-        // Una entrada ilegible (permiso en una subcarpeta) → saltar, no abortar.
+        // An unreadable entry (permission in a subfolder) → skip, do not abort.
         let entry = match entry {
             Ok(e) => e,
             Err(e) => {
@@ -145,8 +145,8 @@ fn zip_directory(src: &Path, dest: &Path) -> anyhow::Result<u64> {
             continue;
         }
         if entry.file_type().is_file() {
-            // Leemos ANTES de empezar la entrada del zip: si falla, saltamos
-            // limpio sin dejar una entrada vacía/corrupta.
+            // We read BEFORE starting the zip entry: if it fails, we skip
+            // cleanly without leaving an empty/corrupt entry.
             let bytes = match std::fs::read(path) {
                 Ok(b) => b,
                 Err(e) => {
@@ -197,12 +197,12 @@ pub struct ExportResult {
     pub row_count: usize,
 }
 
-/// Exporta el inventario de Community al fichero indicado, en el
-/// formato indicado.
+/// Exports the Community inventory to the indicated file, in the
+/// indicated format.
 ///
-///   · CSV — abre limpio en Excel/Numbers/Sheets.
-///   · TXT — formato tabular legible, columnas alineadas.
-///   · JSON — para scripts / integraciones.
+///   · CSV — opens cleanly in Excel/Numbers/Sheets.
+///   · TXT — readable tabular format, aligned columns.
+///   · JSON — for scripts / integrations.
 #[tauri::command]
 pub async fn export_addons(
     dest_path: String,

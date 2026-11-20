@@ -1,12 +1,12 @@
 import { t } from "./i18n";
 
 /**
- * (19/10) Nombre legible de un componente de `maintenance_log`. Los cobros
- * del mantenimiento hecho en TechLog llegan como `techlog:<tipo>:<detalle>`
- * (ver `techlog::sync_charges`); el resto son ids de SimFleet.
+ * (19/10) Readable name of a `maintenance_log` component. The charges
+ * for maintenance done in TechLog arrive as `techlog:<type>:<detail>`
+ * (see `techlog::sync_charges`); the rest are SimFleet ids.
  */
-/** (8.4.x) Reembolso de un servicio (agua, baños, catering) que GSX cobró en
- *  la misma escala: `refund:gsx:<componente del cobro original>`. */
+/** (8.4.x) Refund of a service (water, toilets, catering) that GSX charged on
+ *  the same scale: `refund:gsx:<component of the original charge>`. */
 const REFUND_PREFIX = "refund:gsx:";
 
 export function isRefundComponent(component: string): boolean {
@@ -20,8 +20,8 @@ export function maintComponentLabel(component: string): string {
     const known = ["WATER", "WASTE", "CATERING"].includes(svc);
     return t("economy.refund_gsx", { name: known ? t(`economy.refund_svc.${svc}`) : svc });
   }
-  // (19/10) Etapa 3: los cobros del Tech Log de SimFleet llegan como
-  // `mx:<tipo>:<detalle>` (mismo formato que los de TechLog).
+  // (19/10) Stage 3: the charges of SimFleet's Tech Log arrive as
+  // `mx:<type>:<detail>` (same format as those of TechLog).
   const own = component.startsWith("mx:");
   if (!own && !component.startsWith("techlog:")) return t(`economy.comp.${component}`);
   const [, kind, ...rest] = component.split(":");

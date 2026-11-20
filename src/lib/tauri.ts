@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { openPath, openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
-// `open` (file picker) viene del plugin-dialog. Lo importamos
-// dinámicamente cuando lo necesitamos para no romper el modo demo
-// (donde el bundle del plugin no está disponible al ejecutarse en un
-// navegador puro).
+// `open` (file picker) comes from plugin-dialog. We import it
+// dynamically when we need it so as not to break demo mode
+// (where the plugin's bundle is not available when running in a
+// pure browser).
 import type {
   FstoAccountStatus,
   Addon,
@@ -151,17 +151,17 @@ interface StartDownloadInput {
   addonTitle: string;
   source: string;
   method: DownloadMethod;
-  /** (v6 #1 fix) Etiqueta de compatibilidad de simulador del addon
-   *  ("MSFS 2020/2024" | "MSFS 2020" | "MSFS 2024"). El backend la usa
-   *  para ofrecer el cross-link tras instalar — el título limpio no
-   *  menciona los años. Opcional por retro-compatibilidad. */
+  /** (v6 #1 fix) Addon simulator compatibility label
+   *  ("MSFS 2020/2024" | "MSFS 2020" | "MSFS 2024"). The backend uses it
+   *  to offer the cross-link after installing; the clean title does not
+   *  mention the years. Optional for backward compatibility. */
   addonSimulator?: string;
-  /** (04/11) Carpeta de Community que esta descarga sustituye. Sigue
-   *  instalada hasta que lo nuevo termine de instalarse. */
+  /** (04/11) Community folder that this download replaces. It stays
+   *  installed until the new one finishes installing. */
   replaces?: string | null;
 }
 
-/** (v6.2.15) Diagnóstico de memoria — un proceso del árbol de SimFleet. */
+/** (v6.2.15) Memory diagnostics: a process of the SimFleet tree. */
 export interface DiagProcInfo {
   pid: number;
   parentPid: number | null;
@@ -176,7 +176,7 @@ export interface DiagProcReport {
   processes: DiagProcInfo[];
 }
 
-/** (v6.2.19) Avión próximo a mantenimiento (campanita). */
+/** (v6.2.19) Aircraft due for maintenance (bell). */
 export interface MaintAlert {
   registration: string;
   model: string | null;
@@ -186,11 +186,11 @@ export interface MaintAlert {
   wearPct: number;
   severity: "due" | "soon";
   dueCount: number;
-  /** (19/10) Texto listo de los avisos del Tech Log (`component` = "techlog"). */
+  /** (19/10) Ready-made text of the Tech Log notices (`component` = "techlog"). */
   label?: string | null;
 }
 
-/** (v6.2.16) Actividad de los subsistemas internos (backend). */
+/** (v6.2.16) Activity of the internal subsystems (backend). */
 export interface DiagAppMetrics {
   simconnectConnected: boolean;
   simconnectEmits: number;
@@ -206,11 +206,11 @@ export interface DiagAppMetrics {
 
 interface Api {
   listSources: () => Promise<SourceDescriptor[]>;
-  /** (v6.2.38) Skybound (catálogo MSFS2024, requiere login). */
+  /** (v6.2.38) Skybound (MSFS2024 catalog, requires login). */
   skyboundSetCredentials: (username: string, password: string) => Promise<void>;
   skyboundStatus: () => Promise<{ hasCredentials: boolean; loggedIn: boolean }>;
-  /** (v6.2.38) Estado remoto de GSX (descubrimiento por sondeo en la LAN,
-   *  puerto 8744). `connected=false` si no se encontró. */
+  /** (v6.2.38) Remote GSX state (discovery by probing the LAN,
+   *  port 8744). `connected=false` if it was not found. */
   gsxRemoteStatus: () => Promise<{
     connected: boolean;
     host: string | null;
@@ -218,18 +218,18 @@ interface Api {
     percent: number | null;
     raw: string | null;
   }>;
-  /** `kind`: (26/10) filtro por tipo de aerohub (`plane`, `helicopter`,
-   *  `scenery`, `utility`); las demás fuentes lo ignoran. */
+  /** `kind`: (26/10) aerohub type filter (`plane`, `helicopter`,
+   *  `scenery`, `utility`); the other sources ignore it. */
   search: (query: string, sourceId: string, kind?: string | null) => Promise<Addon[]>;
-  /** Lista paginada del catálogo (sin query). Page 1-based. */
+  /** Paginated catalog list (no query). Page 1-based. */
   browseSource: (sourceId: string, page: number, kind?: string | null) => Promise<BrowsePage>;
-  /** (25/10) Un addon concreto del catálogo (modal de updates/campanita):
-   *  sólo ese, con sus enlaces; si su fuente ya no lo lista, lo encontrado. */
+  /** (25/10) A specific catalog addon (updates modal/bell):
+   *  only that one, with its links; if its source no longer lists it, what was found. */
   catalogAddon: (addonId: string) => Promise<Addon[]>;
   openExternal: (url: string) => Promise<void>;
-  /** Abre un path local con la app por defecto del SO (Explorer en
-   *  Windows, Finder en macOS). Lo usamos para «Abrir carpeta» desde
-   *  la pestaña «Instalados». */
+  /** Opens a local path with the OS default app (Explorer on
+   *  Windows, Finder on macOS). We use it for «Open folder» from
+   *  the «Installed» tab. */
   openLocalPath: (path: string) => Promise<void>;
 
   // Downloads
@@ -243,65 +243,65 @@ interface Api {
 
   // Install / environment
   communityFolder: () => Promise<CommunityInfo | null>;
-  /** Abre el selector nativo y, si el usuario elige un .zip/.rar/.7z,
-   *  lanza la instalación. Devuelve `null` si el usuario canceló el
-   *  picker — la UI distingue ese caso del error real. */
+  /** Opens the native picker and, if the user chooses a .zip/.rar/.7z,
+   *  launches the installation. Returns `null` if the user cancelled the
+   *  picker; the UI distinguishes that case from a real error. */
   installFromFile: () => Promise<InstallResult | null>;
   /** Lista persistente de paquetes instalados (torrent + manuales). */
   listInstalled: () => Promise<InstalledAddon[]>;
-  /** Quita una fila del historial. No toca el disco. */
+  /** Removes a row from the history. It does not touch the disk. */
   forgetInstall: (id: string) => Promise<void>;
 
   // GSX
-  /** Devuelve los perfiles GSX Pro publicados para `icao` (puede estar
-   *  vacío). El backend cachea ~24h en SQLite, así que llamarlo por
-   *  cada resultado de búsqueda es barato después del primer barrido. */
+  /** Returns the GSX Pro profiles published for `icao` (may be
+   *  empty). The backend caches ~24h in SQLite, so calling it for
+   *  each search result is cheap after the first sweep. */
   gsxLookup: (icao: string) => Promise<GsxProfile[]>;
-  /** (v1.1.4) Lista los ICAOs que tienen al menos un perfil GSX
-   *  instalado en `%APPDATA%\Virtuali\GSX\MSFS`. La frontend usa esto
-   *  para mostrar un check en cada card de escenario. */
+  /** (v1.1.4) Lists the ICAOs that have at least one GSX profile
+   *  installed in `%APPDATA%\Virtuali\GSX\MSFS`. The frontend uses this
+   *  to show a check on each scenery card. */
   gsxListInstalledIcaos: () => Promise<string[]>;
-  /** (05/11) Perfiles del disco, con su autor y el escenario que nombran. */
+  /** (05/11) Profiles on disk, with their author and the scenery they name. */
   gsxLocalProfiles: () => Promise<GsxLocalProfile[]>;
-  /** (05/11) Aeropuertos que trae el propio simulador. */
+  /** (05/11) Airports that the simulator itself brings. */
   simAirports: () => Promise<SimAirport[]>;
   techlogAircraft: (registration: string) => Promise<TechLogAircraft | null>;
   techlogManagedRegistrations: () => Promise<string[]>;
-  /** (19/10) Etapa 3 — Tech Log propio de SimFleet (aviones sin TechLog). */
+  /** (19/10) Stage 3: SimFleet's own Tech Log (aircraft without TechLog). */
   mxAircraft: (registration: string, title?: string | null) => Promise<TechLogAircraft | null>;
   mxAction: (request: TechLogActionRequest) => Promise<TechLogActionResult>;
   mxFlight: (flightId: number) => Promise<TechLogFlight | null>;
   mxGetWearRates: () => Promise<[number, number]>;
   mxSetWearRates: (life: number, cabin: number) => Promise<void>;
-  /** (14/11) Fallos que el Tech Log de SimFleet pone en el avión (Fenix sin TechLog). */
+  /** (14/11) Failures that SimFleet's Tech Log puts on the aircraft (Fenix without TechLog). */
   mxFailuresStatus: () => Promise<MxFailuresStatus>;
   mxFailuresSetEnabled: (enabled: boolean) => Promise<void>;
-  /** (16/11) Arreglo de AMD Adrenalin para MSFS (antes un script con su tarea programada). */
+  /** (16/11) AMD Adrenalin fix for MSFS (before, a script with its scheduled task). */
   adrenalinStatus: () => Promise<AdrenalinStatus>;
   adrenalinRuns: (limit?: number) => Promise<AdrenalinRun[]>;
   adrenalinSetEnabled: (enabled: boolean) => Promise<void>;
   adrenalinRunNow: () => Promise<AdrenalinRun>;
-  /** Guarda los ajustes gráficos de MSFS que tiene ahora Adrenalin: [ok, líneas]. */
+  /** Saves the MSFS graphics settings that Adrenalin has now: [ok, lines]. */
   adrenalinSaveProfile: () => Promise<[boolean, AdrenalinLine[]]>;
-  /** Quita la tarea programada del script (Windows pide permiso). `true` si ya no está. */
+  /** Removes the script's scheduled task (Windows asks for permission). `true` if it is gone. */
   adrenalinRemoveOldTask: () => Promise<boolean>;
-  /** Permiso para corregir: la tarea de SimFleet que solo cierra Adrenalin (Windows pide permiso). */
+  /** Permission to fix: SimFleet's task that only closes Adrenalin (Windows asks for permission). */
   adrenalinGrantPermission: () => Promise<boolean>;
   adrenalinRevokePermission: () => Promise<boolean>;
-  /** (16/11) EULA de PMDG: leída del PMDG instalado, y aceptarla. */
+  /** (16/11) PMDG's EULA: read from the installed PMDG, and accepting it. */
   pmdgEula: () => Promise<PmdgEula | null>;
   pmdgEulaAccept: () => Promise<void>;
-  /** (20/10) Abre TechLog si está cerrado; si no deja elegir el avión, la deja en cola. */
+  /** (20/10) Opens TechLog if it is closed; if it doesn't let you choose the aircraft, it queues it. */
   techlogAction: (request: TechLogActionRequest) => Promise<TechLogActionResult>;
   techlogPending: (registration: string) => Promise<TechLogPendingOrder[]>;
   techlogCancelPending: (id: number) => Promise<void>;
-  /** Abre la app TechLog minimizada; `false` si ya estaba abierta. */
+  /** Opens the TechLog app minimized; `false` if it was already open. */
   techlogLaunch: (source: TechLogSource) => Promise<boolean>;
-  /** (23/10) Cabina del Fenix cargado (TechLog 2.1); `null` si no es el avión activo. */
+  /** (23/10) Cabin of the loaded Fenix (TechLog 2.1); `null` if it is not the active aircraft. */
   techlogCabin: (registration: string) => Promise<TechLogCabin | null>;
-  /** (23/10) Lecturas en vivo del Fenix (TechLog 2.2); `null` si no es el avión activo. */
+  /** (23/10) Live readings of the Fenix (TechLog 2.2); `null` if it is not the active aircraft. */
   techlogReadings: (registration: string) => Promise<TechLogReadings | null>;
-  /** (23/10) Luces de cabina o pre-select de agua (0–100, pasos de 25). */
+  /** (23/10) Cabin lights or water pre-select (0–100, in steps of 25). */
   techlogCabinSet: (
     registration: string,
     control: "lights" | "preselect",
@@ -312,19 +312,19 @@ interface Api {
     startedAt: string,
     endedAt: string | null,
   ) => Promise<TechLogFlight | null>;
-  /** (01/11) Etapa 5a: cockpit (perfiles) en vivo si es el avión activo. */
+  /** (01/11) Stage 5a: live cockpit (profiles) if it is the active aircraft. */
   techlogCockpit: (registration: string) => Promise<TechLogCockpitPage>;
   techlogCockpitAction: (request: TechLogCockpitRequest) => Promise<TechLogActionResult>;
-  /** (01/11) Plano de cabina; el último visto si no es el avión activo. */
+  /** (01/11) Cabin layout; the last one seen if it is not the active aircraft. */
   techlogCabinPlan: (registration: string) => Promise<TechLogCabinPage>;
-  /** (01/11) Plazas y asientos bloqueados (aviso del pre-vuelo). */
+  /** (01/11) Seats and blocked seats (pre-flight notice). */
   techlogSeatInfo: (registration: string) => Promise<TechLogSeatInfo | null>;
-  /** (01/11) Vuelos del avión en su TechLog (también con TechLog cerrado). */
+  /** (01/11) The aircraft's flights in its TechLog (also with TechLog closed). */
   techlogFlights: (registration: string, limit?: number) => Promise<TechLogFlightsPage | null>;
   techlogFlightDetail: (registration: string, flightId: number) => Promise<TechLogFlightDetail | null>;
-  /** (01/11) Guarda el registro de texto o el JSON de un vuelo en `path`. */
+  /** (01/11) Saves a flight's text log or JSON to `path`. */
   techlogFlightSave: (registration: string, flightId: number, kind: "log" | "json", path: string) => Promise<void>;
-  /** (01/11) Borra un vuelo en TechLog (irreversible). */
+  /** (01/11) Deletes a flight in TechLog (irreversible). */
   techlogFlightDelete: (registration: string, flightId: number) => Promise<TechLogActionResult>;
   /** (02/11) Etapa 6 — secuencias de arranque. */
   launchSequences: () => Promise<LaunchSequence[]>;
@@ -338,7 +338,7 @@ interface Api {
   dispatchSetKeep: (folder: string, keep: boolean) => Promise<string[]>;
   dispatchLiveries: () => Promise<LiveryEntry[]>;
   dispatchSetAlternate: (on: boolean) => Promise<void>;
-  /** (05/11) Sin carpeta y sin ignorar, olvida el aeropuerto. */
+  /** (05/11) With no folder and not ignored, forgets the airport. */
   dispatchSetScenery: (icao: string, folder: string | null, ignored: boolean) => Promise<SceneryChoice[]>;
   dispatchSetTrip: (trip: DispatchTrip | null) => Promise<DispatchTrip | null>;
   addonDocs: () => Promise<AddonDoc[]>;
@@ -351,274 +351,274 @@ interface Api {
   contentSetDelete: (id: number) => Promise<DispatchState>;
   launchStatus: () => Promise<LaunchRun | null>;
   launchCancel: () => Promise<void>;
-  /** «Seguir ya»: deja de esperar en el paso actual. */
+  /** «Continue now»: stops waiting at the current step. */
   launchSkipWait: () => Promise<void>;
-  /** «Probar»: abre sólo ese paso. */
+  /** «Test»: opens only that step. */
   launchTestStep: (step: LaunchStep) => Promise<"opened" | "already">;
   launchScriptsPending: (steps: LaunchStep[]) => Promise<LaunchScriptPermission[]>;
   launchScriptsApprove: (hashes: string[]) => Promise<void>;
-  /** (19/10) Gates y parkings del perfil GSX instalado de un aeropuerto
-   *  (Scenery map). `null` si no hay perfil para ese ICAO. */
+  /** (19/10) Gates and parking spots of an airport's installed GSX profile
+   *  (Scenery map). `null` if there is no profile for that ICAO. */
   gsxAirportParkings: (icao: string) => Promise<GsxAirportParkings | null>;
-  /** (v6.2.44) Revisa updates de los perfiles GSX instalados. (v6.2.58)
-   *  Detección por línea base: sólo marca cuando el catálogo avanza más allá
-   *  de lo que se vio la primera vez (sin falsos positivos). */
+  /** (v6.2.44) Checks for updates of the installed GSX profiles. (v6.2.58)
+   *  Baseline detection: it only flags when the catalog moves beyond
+   *  what was seen the first time (no false positives). */
   gsxCheckProfileUpdates: () => Promise<GsxProfileUpdate[]>;
-  /** (v6.2.58) Marca un update GSX como manejado: avanza el baseline para que
-   *  el badge no reaparezca (se llama al pulsar el badge). */
+  /** (v6.2.58) Marks a GSX update as handled: advances the baseline so
+   *  the badge does not reappear (called when the badge is pressed). */
   gsxAckUpdate: (icao: string) => Promise<void>;
-  /** (v6.2.60) Revisa updates de addons descargados de flightsim.to por el
-   *  embebido (compara el updatedAt actual vs el baseline al instalar). */
+  /** (v6.2.60) Checks for updates of addons downloaded from flightsim.to via the
+   *  embedded browser (compares the current updatedAt vs the baseline at install). */
   flightsimCheckUpdates: () => Promise<FlightsimUpdate[]>;
-  /** (v6.2.60) Marca un addon de flightsim.to como manejado: avanza su
-   *  baseline para que el badge no reaparezca (se llama al pulsar el badge). */
+  /** (v6.2.60) Marks a flightsim.to addon as handled: advances its
+   *  baseline so the badge does not reappear (called when the badge is pressed). */
   flightsimAckUpdate: (folderName: string) => Promise<void>;
-  /** (v7) Progreso de todos los logros, calculado del historial de vuelos. */
+  /** (v7) Progress of all achievements, computed from the flight history. */
   listAchievements: () => Promise<AchievementProgress[]>;
-  /** (v6.2.74) Compatibilidad 2020/2024 de una descarga del embebido (por su
-   *  path temporal). null si ese path no vino de una descarga de flightsim.to. */
+  /** (v6.2.74) 2020/2024 compatibility of an embedded download (by its
+   *  temp path). null if that path did not come from a flightsim.to download. */
   flightsimDownloadMeta: (path: string) => Promise<FlightsimMeta | null>;
-  /** (v6.2.74) Destinos Community por versión de MSFS + la versión activa. */
+  /** (v6.2.74) Community destinations per MSFS version + the active version. */
   communityTargets: () => Promise<CommunityTargets>;
-  /** (v6.2.55) Abre el navegador EMBEBIDO de flightsim.to (ya arreglado el
-   *  render con disable_drag_drop_handler). Inicias sesión ahí con tu cuenta,
-   *  descargas y la descarga se intercepta e instala sola. */
+  /** (v6.2.55) Opens flightsim.to's EMBEDDED browser (rendering already fixed
+   *  with disable_drag_drop_handler). You sign in there with your account,
+   *  download, and the download is intercepted and installs itself. */
   openLiveryBrowser: (url?: string) => Promise<void>;
-  /** (19/10) flightsim.to DENTRO de Explore (webview hijo de la ventana). */
+  /** (19/10) flightsim.to INSIDE Explore (child webview of the window). */
   fstoEmbedShow: (
     bounds: { x: number; y: number; width: number; height: number },
     url?: string,
   ) => Promise<void>;
   fstoEmbedBounds: (bounds: { x: number; y: number; width: number; height: number }) => Promise<void>;
   fstoEmbedHide: () => Promise<void>;
-  /** (26/10) Lectura de la cuenta de flightsim.to (sin red). */
+  /** (26/10) Reading of the flightsim.to account (no network). */
   fstoAccountStatus: () => Promise<FstoAccountStatus>;
-  /** (26/10) Vuelve a leer la cuenta de flightsim.to ahora. */
+  /** (26/10) Reads the flightsim.to account again now. */
   fstoAccountRefresh: () => Promise<FstoAccountStatus>;
-  /** (25/10) Foto (data URL) de flightsim.to tal como se ve, para enseñarla
-   *  mientras un panel o modal tapa el hueco. `null` si no se pudo. */
+  /** (25/10) Photo (data URL) of flightsim.to as it looks, to show it
+   *  while a panel or modal covers the gap. `null` if it could not be taken. */
   fstoEmbedSnapshot: () => Promise<string | null>;
   fstoEmbedNav: (action: string) => Promise<void>;
-  /** (v2.0.0) Instala perfil(es) GSX desde un archivo. Acepta
-   *  `.ini`/`.py` sueltos o `.zip`/`.rar` con varios perfiles dentro.
-   *  Devuelve el reporte con cuántos archivos se instalaron y cuáles
-   *  se ignoraron por extensión. */
+  /** (v2.0.0) Installs GSX profile(s) from a file. Accepts loose
+   *  `.ini`/`.py` files or `.zip`/`.rar` with several profiles inside.
+   *  Returns the report with how many files were installed and which
+   *  were ignored by extension. */
   gsxInstallProfile: (sourcePath: string) => Promise<GsxInstallReport>;
-  /** (v1.1.4) Lee un archivo de texto local. Cap interno 10MB. */
+  /** (v1.1.4) Reads a local text file. Internal cap 10MB. */
   readTextFile: (path: string) => Promise<string>;
-  /** (v6.2.3) URL de la foto del avión (planespotters, por matrícula). Se hace
-   *  desde Rust porque la API exige un User-Agent con contacto que el webview
-   *  no puede fijar. Devuelve `null` si no hay foto. */
+  /** (v6.2.3) Aircraft photo URL (planespotters, by registration). Done
+   *  from Rust because the API requires a User-Agent with contact info that the webview
+   *  cannot set. Returns `null` if there is no photo. */
   aircraftPhoto: (registration: string) => Promise<string | null>;
-  /** (v6.2.4) Comprueba si hay update de GSX (FSDreamTeam couatl). */
+  /** (v6.2.4) Checks whether there is a GSX update (FSDreamTeam couatl). */
   gsxCheckUpdate: () => Promise<GsxUpdateInfo>;
-  /** (v6.2.4) Marca una versión de GSX como instalada (tras actualizar). */
+  /** (v6.2.4) Marks a GSX version as installed (after updating). */
   gsxSetInstalledVersion: (version: string) => Promise<void>;
-  /** (v6.2.8) Comprueba el ciclo AIRAC vigente vs el instalado. */
+  /** (v6.2.8) Checks the current AIRAC cycle vs the installed one. */
   airacCheckUpdate: () => Promise<AiracUpdateInfo>;
-  /** (v6.2.8) Marca un ciclo AIRAC como instalado (tras actualizar). */
+  /** (v6.2.8) Marks an AIRAC cycle as installed (after updating). */
   airacSetInstalledCycle: (cycle: string) => Promise<void>;
-  /** (v6.2.8) Ruta del actualizador (Navigraph Hub) o null si no se halla. */
+  /** (v6.2.8) Path of the updater (Navigraph Hub) or null if not found. */
   airacUpdaterPath: () => Promise<string | null>;
 
-  // (v2.0.0) Sincronización con Google Drive
-  /** Estado actual de la integración con Google. */
+  // (v2.0.0) Google Drive sync
+  /** Current state of the Google integration. */
   cloudGetConfig: () => Promise<CloudConfig>;
-  /** Inicia el flow OAuth: abre listener loopback, devuelve la URL
-   *  para que la UI la abra en el navegador. Al completarse el flow,
-   *  el backend emite `cloud://oauth-completed`. */
+  /** Starts the OAuth flow: opens a loopback listener, returns the URL
+   *  for the UI to open in the browser. When the flow completes,
+   *  the backend emits `cloud://oauth-completed`. */
   cloudStartOauth: () => Promise<CloudOauthStart>;
-  /** Borra refresh_token + email guardados (conserva las credentials
-   *  para reconectar sin re-pegarlas). */
+  /** Deletes the saved refresh_token + email (keeps the credentials
+   *  to reconnect without pasting them again). */
   cloudDisconnect: () => Promise<void>;
-  /** (v3.5.0 F3) Sube TODO el contenido local a la nube — sobreescribe
-   *  el snapshot remoto con el estado actual. */
+  /** (v3.5.0 F3) Uploads ALL the local content to the cloud: overwrites
+   *  the remote snapshot with the current state. */
   cloudUploadAll: () => Promise<CloudUploadReport>;
-  /** (v3.5.0 F3) Baja SOLO los vuelos que no existan localmente. Los
-   *  existentes NO se sobreescriben. Auto-cierra ended_at=null. */
+  /** (v3.5.0 F3) Downloads ONLY the flights that do not exist locally. Existing
+   *  ones are NOT overwritten. Auto-closes ended_at=null. */
   cloudDownloadMissing: () => Promise<CloudDownloadReport>;
-  /** (v2.0.2) Diagnóstico paso a paso. Prueba credenciales locales,
-   *  refresh token, identidad, Drive API alcanzable, scope correcta. */
+  /** (v2.0.2) Step-by-step diagnostics. Tests local credentials,
+   *  refresh token, identity, Drive API reachable, correct scope. */
   cloudTestConnection: () => Promise<CloudTestReport>;
-  /** (v3.5.0) Purga el snapshot del cloud. Borra el archivo de Drive
-   *  y resetea `last_sync_at`. Los vuelos locales NO se tocan. */
+  /** (v3.5.0) Purges the cloud snapshot. Deletes the Drive file
+   *  and resets `last_sync_at`. Local flights are NOT touched. */
   cloudPurge: () => Promise<CloudPurgeReport>;
-  /** (F2) Importa el logbook de VAS-ACARS (Virtual Airlines System).
-   *  Recorre `%LOCALAPPDATA%\VASystem\VAS-ACARS\flights\*.bin` y agrega
-   *  cada vuelo nuevo (dedup por UUID = filename) al `flight_log`.
-   *  V1 incluye origen + aircraft + fechas; destino queda NULL. */
+  /** (F2) Imports the VAS-ACARS logbook (Virtual Airlines System).
+   *  Walks `%LOCALAPPDATA%\VASystem\VAS-ACARS\flights\*.bin` and adds
+   *  each new flight (dedup by UUID = filename) to the `flight_log`.
+   *  V1 includes origin + aircraft + dates; destination stays NULL. */
   vasAcarsImport: () => Promise<VasImportReport>;
-  /** (F2) Borra todos los vuelos de una fuente específica
-   *  (ej. "vas-acars", "msfs-logbook"). NO toca SimConnect captures
-   *  a menos que se le pase explícitamente. */
+  /** (F2) Deletes all the flights from a specific source
+   *  (e.g. "vas-acars", "msfs-logbook"). Does NOT touch SimConnect captures
+   *  unless explicitly asked. */
   deleteFlightsBySource: (source: string) => Promise<DeleteBySourceReport>;
-  /** Subscribe al evento de fin de OAuth. */
+  /** Subscribes to the OAuth end event. */
   onCloudOauthCompleted: (
     cb: (event: CloudOauthCompletedEvent) => void,
   ) => Promise<() => void>;
-  /** (v4.14.0 #2) Subscribe al progreso de subida/bajada cloud. El backend
-   *  emite `cloud://progress` mientras transfiere el snapshot. */
+  /** (v4.14.0 #2) Subscribes to cloud upload/download progress. The backend
+   *  emits `cloud://progress` while it transfers the snapshot. */
   onCloudProgress: (
     cb: (event: CloudProgress) => void,
   ) => Promise<() => void>;
 
 
   // (v2.1.0) Drag-and-drop universal
-  /** Inspecciona un archivo dropeado y devuelve la lista de items
-   *  detectados (perfiles GSX, paquetes Community, etc). Crea una
-   *  sesión que mantiene el tempdir hasta el commit/cancel. */
+  /** Inspects a dropped file and returns the list of detected
+   *  items (GSX profiles, Community packages, etc). Creates a
+   *  session that keeps the tempdir until commit/cancel. */
   dropInspect: (
     archivePath: string,
     password?: string | null,
   ) => Promise<DropInspection>;
-  /** Instala los items seleccionados (por `sourcePath`) de la sesión. */
+  /** Installs the selected items (by `sourcePath`) of the session. */
   dropCommit: (
     sessionId: string,
     selectedPaths: string[],
     communityPath: string | null,
   ) => Promise<DropCommitReport>;
-  /** Libera la sesión sin instalar nada. */
+  /** Releases the session without installing anything. */
   dropCancel: (sessionId: string) => Promise<void>;
-  /** (v8.3) Guarda un item `external_content` / `external_rest` en la carpeta
-   *  elegida (nunca en Community). `name` = nombre de la carpeta a crear. */
+  /** (v8.3) Saves an `external_content` / `external_rest` item in the chosen
+   *  folder (never in Community). `name` = name of the folder to create. */
   dropSaveExternal: (
     sessionId: string,
     sourcePath: string,
     destFolder: string,
     name: string | null,
   ) => Promise<SavedExternal>;
-  /** (v8.3) Abre en el Explorador: la carpeta, o la carpeta con el archivo
-   *  seleccionado si `isFile`. */
+  /** (v8.3) Opens in Explorer: the folder, or the folder with the file
+   *  selected if `isFile`. */
   revealPath: (path: string, isFile: boolean) => Promise<void>;
-  /** (v8.3) Estado del procesado de una descarga ya bajada en su job del panel
-   *  de Descargas. `key`: ventana de hoster (`hoster-dl-<job>`) o id del job. */
+  /** (v8.3) State of the processing of an already-downloaded download in its Downloads
+   *  panel job. `key`: hoster window (`hoster-dl-<job>`) or the job's id. */
   downloadJobStatus: (
     key: string,
     status: "processing" | "ready" | "installed" | "saved" | "failed" | "cancelled",
     message?: string | null,
-    /** (02/11) Con «installed»: carpetas que quedaron en Community. */
+    /** (02/11) With «installed»: folders that ended up in Community. */
     packages?: string[],
   ) => Promise<void>;
-  /** (v4.7.0) Borra el archivo comprimido original arrastrado, tras una
-   *  instalación exitosa y con confirmación del usuario. */
+  /** (v4.7.0) Deletes the original dragged compressed file, after a
+   *  successful installation and with the user's confirmation. */
   deleteDroppedArchive: (archivePath: string) => Promise<void>;
 
   // Actualizaciones
-  /** Verifica contra GitHub Releases si hay una versión mayor que la
-   *  instalada. Devuelve `null` cuando estamos al día o cuando la
-   *  consulta falló (offline, GitHub caído, etc.). */
+  /** Checks against GitHub Releases whether there is a version greater than the
+   *  installed one. Returns `null` when we are up to date or when the
+   *  query failed (offline, GitHub down, etc.). */
   checkForUpdate: () => Promise<UpdateInfo | null>;
-  /** Baja el instalador del asset indicado a `%TEMP%`, lo lanza en
-   *  modo silent (`/S` NSIS · `/quiet` MSI), y cierra la app actual
-   *  para que el installer pueda reemplazar los archivos en disco.
-   *  Si todo va bien la app no retorna — el `exit(0)` la mata. Si
-   *  falla la descarga o el spawn devuelve un error. */
+  /** Downloads the installer of the given asset to `%TEMP%`, launches it in
+   *  silent mode (`/S` NSIS · `/quiet` MSI), and closes the current app
+   *  so the installer can replace the files on disk.
+   *  If all goes well the app does not return: `exit(0)` kills it. If
+   *  the download or the spawn fails, it returns an error. */
   installUpdate: (assetUrl: string, autoRestart?: boolean) => Promise<void>;
   checkRollback: () => Promise<{ available: boolean; version: string; releaseUrl: string }>;
   rollbackToPrevious: () => Promise<void>;
-  /** Listener del progreso de descarga del installer. Se suscribe
-   *  durante `installUpdate` y se llama cada chunk con bytes
-   *  descargados + total (puede ser `null` si el servidor no envió
-   *  Content-Length). Devuelve unsubscribe. */
+  /** Listener of the installer's download progress. It subscribes
+   *  during `installUpdate` and is called on each chunk with bytes
+   *  downloaded + total (may be `null` if the server did not send
+   *  Content-Length). Returns unsubscribe. */
   onUpdateProgress: (
     cb: (p: { downloadedBytes: number; totalBytes: number | null }) => void,
   ) => Promise<() => void>;
 
-  /** (v4.11.0) Resuelve nombre/ciudad/país de uno o varios ICAO. */
+  /** (v4.11.0) Resolves name/city/country of one or several ICAOs. */
   lookupAirports: (icaos: string[]) => Promise<AirportBrief[]>;
-  /** (06/11) Tarjeta, ajustes de MSFS, cachés y consejos de Windows. */
+  /** (06/11) Card, MSFS settings, caches and Windows tips. */
   contentReport: (user: string | null) => Promise<ContentReport>;
   contentApply: (user: string, stamp: string, changes: ContentChange[]) => Promise<number>;
   contentRestore: (user: string, file: string) => Promise<void>;
   optimizerReport: () => Promise<OptimizerReport>;
-  /** (06/11) Vacía las cachés marcadas, por id. */
+  /** (06/11) Empties the marked caches, by id. */
   optimizerClean: (ids: string[]) => Promise<CleanedCache[]>;
-  /** (06/11) METAR del pin señalado; `null` si ese aeropuerto no publica. */
+  /** (06/11) METAR of the pointed pin; `null` if that airport does not publish one. */
   airportMetar: (icao: string) => Promise<AirportMetar | null>;
-  /** (06/11) Tipo de unos addons; `null` vuelve al detectado. */
+  /** (06/11) Type of some addons; `null` goes back to the detected one. */
   setAddonsUserType: (folders: string[], userType: AddonUserType | null) => Promise<void>;
   /** (06/11) Pone y quita etiquetas en unos addons. */
   editAddonsTags: (folders: string[], add: string[], remove: string[]) => Promise<void>;
-  /** (24/10) Tarjeta de aeropuerto del FlightBook. */
-  /** (26/10) `flightIds`: sólo esos vuelos (filtro de aerolínea). */
+  /** (24/10) FlightBook airport card. */
+  /** (26/10) `flightIds`: only those flights (airline filter). */
   airportCard: (icao: string, flightIds?: number[] | null) => Promise<AirportCardData>;
-  /** (24/10) Foto del aeropuerto (ruta local en caché) o null. */
+  /** (24/10) Airport photo (local cached path) or null. */
   airportPhoto: (icao: string, name: string | null) => Promise<string | null>;
   /** (26/10) Pistas y helipuertos del aeropuerto (OurAirports). */
   airportRunways: (icao: string) => Promise<AirportRunway[]>;
 
   // Community
-  /** Escanea el folder Community + sincroniza con DB. */
+  /** Scans the Community folder + syncs with the DB. */
   scanCommunity: () => Promise<ScanReport>;
-  /** (v5.3.4) Versiones de MSFS instaladas — el splash pregunta si hay ambas. */
+  /** (v5.3.4) Installed MSFS versions: the splash asks whether both are present. */
   getInstalledSims: () => Promise<{ has2020: boolean; has2024: boolean }>;
-  /** (v6) `true` si corre en MODO SEGURO (2ª instancia sin SimConnect/cloud). */
+  /** (v6) `true` if it runs in SAFE MODE (2nd instance without SimConnect/cloud). */
   isSafeMode: () => Promise<boolean>;
-  /** (v6) `true` si el watcher de SimConnect está activo (forzado en safe). */
+  /** (v6) `true` if the SimConnect watcher is active (forced in safe mode). */
   isWatcherActive: () => Promise<boolean>;
-  /** (v7.4.2) Dir de datos del entorno de pruebas (`null` en la principal). */
+  /** (v7.4.2) Data dir of the test environment (`null` in the main one). */
   testEnvDataDir: () => Promise<string | null>;
-  /** (v6.2.15) Árbol de procesos de SimFleet + RAM por proceso (diagnóstico). */
+  /** (v6.2.15) SimFleet process tree + RAM per process (diagnostics). */
   diagnosticsProcessTree: () => Promise<DiagProcReport>;
-  /** (v6.2.16) Actividad de los subsistemas internos (SimConnect, tracking…). */
+  /** (v6.2.16) Activity of the internal subsystems (SimConnect, tracking…). */
   diagnosticsAppMetrics: () => Promise<DiagAppMetrics>;
-  /** (v6.2.19) Aviones próximos a mantenimiento (>=75% en algún componente). */
+  /** (v6.2.19) Aircraft due for maintenance (>=75% on some component). */
   maintenanceAlerts: () => Promise<MaintAlert[]>;
-  /** (v6 #1) Crea junctions NTFS de `packages` en la Community de la otra
-   *  versión de MSFS (cross-link 2020 ↔ 2024). */
+  /** (v6 #1) Creates NTFS junctions of `packages` in the other MSFS
+   *  version's Community (2020 ↔ 2024 cross-link). */
   crossLinkCreate: (
     otherCommunity: string,
     packages: CrossLinkPkg[],
   ) => Promise<CrossLinkResult>;
-  /** (v6 #1) Oferta de cross-link emitida tras instalar un escenario doble-compat. */
+  /** (v6 #1) Cross-link offer emitted after installing a dual-compat scenery. */
   onCrossLinkOffer: (cb: (offer: CrossLinkOffer) => void) => Promise<UnlistenFn>;
-  /** Lista todos los paquetes en Community (ya escaneados). */
+  /** Lists all the packages in Community (already scanned). */
   listCommunityPackages: () => Promise<CommunityPackage[]>;
-  /** (v6.1) Liveries dentro de un pack (parsea sus aircraft.cfg). */
+  /** (v6.1) Liveries inside a pack (parses its aircraft.cfg). */
   packLiveries: (installPath: string) => Promise<PackLivery[]>;
   /** Devuelve las updates conocidas (compara cache vs instalado). */
   listAvailableUpdates: () => Promise<AvailableUpdate[]>;
-  /** Hace barrido activo: queries por cada ICAO instalado. */
+  /** Does an active sweep: queries for each installed ICAO. */
   refreshUpdatesForInstalled: () => Promise<RefreshSummary>;
-  /** Borra el directorio del paquete en TODAS las Community detectadas
-   *  (Steam 2020, MS Store 2020, Steam 2024, MS Store 2024) + carpetas
-   *  extras (Documents\MSFS Sceneries\…) + filas de DB. Devuelve un
-   *  reporte con los paths borrados, los que fallaron y cuántas filas
-   *  de DB se limpiaron. */
-  /** `deleteTarget`: si es un enlace, borra también su carpeta real. */
+  /** Deletes the package's directory in ALL the detected Communities
+   *  (Steam 2020, MS Store 2020, Steam 2024, MS Store 2024) + extra folders
+   *  (Documents\MSFS Sceneries\…) + DB rows. Returns a
+   *  report with the paths deleted, the ones that failed and how many DB
+   *  rows were cleaned. */
+  /** `deleteTarget`: if it is a link, it also deletes its real folder. */
   uninstallCommunityPackage: (folderName: string, deleteTarget?: boolean) => Promise<UninstallReport>;
 
-  /** Data URL `data:image/<mime>;base64,...` con el thumbnail del
-   *  paquete, o `null` si no encontró ninguno. El backend lee y
-   *  encodea el archivo — evita el problema de scope del asset
-   *  protocol con paths arbitrarios fuera de la carpeta de la app. */
+  /** Data URL `data:image/<mime>;base64,...` with the package's
+   *  thumbnail, or `null` if none was found. The backend reads and
+   *  encodes the file; this avoids the asset protocol's scope problem
+   *  with arbitrary paths outside the app folder. */
   packageThumbnail: (folderName: string) => Promise<string | null>;
 
-  /** (v3.0.0) Escanea liveries de PMDG en la carpeta Community.
-   *  Parsea cada `aircraft.cfg` dentro de paquetes con prefijo
-   *  `pmdg-aircraft-*-liveries` y devuelve título, tail number,
-   *  airline y thumbnail (path absoluto). */
+  /** (v3.0.0) Scans PMDG liveries in the Community folder.
+   *  Parses each `aircraft.cfg` inside packages with the prefix
+   *  `pmdg-aircraft-*-liveries` and returns title, tail number,
+   *  airline and thumbnail (absolute path). */
   listPmdgLiveries: () => Promise<PmdgLivery[]>;
 
-  /** (v4.25.0) Enciende/apaga un paquete renombrando su layout.json.
-   *  Con cascade=true propaga a los addons enlazados en el Link Map
-   *  (transitivo y cycle-safe). */
+  /** (v4.25.0) Turns a package on/off by renaming its layout.json.
+   *  With cascade=true it propagates to the addons linked in the Link Map
+   *  (transitive and cycle-safe). */
   setPackageEnabled: (
     folderName: string,
     enabled: boolean,
     cascade: boolean,
   ) => Promise<ToggleReport>;
-  /** (v4.25.0) Toggle masivo — Enable All / Disable All. La lista de
-   *  folders define el scope exacto (el backend no decide). */
+  /** (v4.25.0) Bulk toggle: Enable All / Disable All. The list of
+   *  folders defines the exact scope (the backend does not decide). */
   setPackagesEnabled: (
     folderNames: string[],
     enabled: boolean,
   ) => Promise<ToggleReport>;
-  /** (v4.25.0) Aristas del Link Map (auto del manifest + manuales). */
+  /** (v4.25.0) Link Map edges (auto from the manifest + manual). */
   listAddonLinks: () => Promise<AddonLink[]>;
   /** (v4.25.0) Crea una arista manual source → target. */
   addAddonLink: (sourceFolder: string, targetFolder: string) => Promise<void>;
-  /** (05/11) Pone o quita la condición de un enlace manual. */
+  /** (05/11) Sets or removes the condition of a manual link. */
   setAddonLinkConditions: (
     sourceFolder: string,
     targetFolder: string,
@@ -629,42 +629,42 @@ interface Api {
     sourceFolder: string,
     targetFolder: string,
   ) => Promise<void>;
-  /** (v4.25.0) Posiciones persistidas de los nodos del Link Map. */
+  /** (v4.25.0) Persisted positions of the Link Map nodes. */
   listAddonNodePositions: () => Promise<AddonNodePosition[]>;
   /** (v4.25.0) Guarda posiciones tras un drag (upsert masivo). */
   saveAddonNodePositions: (positions: AddonNodePosition[]) => Promise<void>;
-  /** (v5.0.0) Lee/genera el manifiesto de rendimiento (FPS) del addon.
-   *  `null` si el escenario no tiene objetos opcionales detectables. */
+  /** (v5.0.0) Reads/generates the addon's performance (FPS) manifest.
+   *  `null` if the scenery has no detectable optional objects. */
   perfReadConfig: (
     installPath: string,
     folderName: string,
     icao: string | null,
   ) => Promise<PerfConfig | null>;
-  /** (v5.0.0) Activa/desactiva una opción de rendimiento (renombra los
-   *  `.bgl`↔`.bgl.off` de la opción de forma atómica). */
+  /** (v5.0.0) Enables/disables a performance option (renames the
+   *  option's `.bgl`↔`.bgl.off` files atomically). */
   perfToggleOption: (
     installPath: string,
     optionId: string,
     enable: boolean,
   ) => Promise<PerfToggleResult>;
-  /** (v5.0.0) Enriquece el manifiesto con la nota "Optional Configuration"
-   *  del DEV instalado. El backend resuelve la página por creator+folder. */
+  /** (v5.0.0) Enriches the manifest with the "Optional Configuration" note
+   *  from the installed DEV. The backend resolves the page by creator+folder. */
   perfEnrichFromSource: (
     installPath: string,
     folderName: string,
     icao: string | null,
     creator: string | null,
   ) => Promise<PerfConfig | null>;
-  /** (v5.0.0) Devuelve los folderName que SÍ tienen objetos opcionales
-   *  (para el badge de optimizable). Escanea el installPath → cubre
-   *  escenarios locales. */
+  /** (v5.0.0) Returns the folderNames that DO have optional objects
+   *  (for the optimizable badge). Scans the installPath → covers
+   *  local sceneries. */
   perfListOptimizable: (
     items: { folderName: string; installPath: string }[],
   ) => Promise<string[]>;
-  /** (v5.0.0) Escáner masivo: por cada aeropuerto instalado busca su
-   *  página en SceneryAddons, baja la nota "Optional Configuration" y
-   *  escribe la config si la tiene. Devuelve los folderName que quedaron
-   *  optimizables (para sus badges). */
+  /** (v5.0.0) Bulk scanner: for each installed airport it looks up its
+   *  page on SceneryAddons, downloads the "Optional Configuration" note and
+   *  writes the config if it has one. Returns the folderNames that ended up
+   *  optimizable (for their badges). */
   perfScanAllFromSource: (
     items: {
       folderName: string;
@@ -673,11 +673,11 @@ interface Api {
       creator: string | null;
     }[],
   ) => Promise<string[]>;
-  /** (v4.26.0) El backend bajó imágenes nuevas de Wikipedia para
-   *  aeropuertos sin thumbnail — el frontend debe invalidar su cache. */
+  /** (v4.26.0) The backend downloaded new images from Wikipedia for
+   *  airports without a thumbnail; the frontend must invalidate its cache. */
   onThumbsUpdated: (cb: (count: number) => void) => Promise<UnlistenFn>;
 
-  /** Scrape el changelog desde la página de detalle del addon. */
+  /** Scrape the changelog from the addon's detail page. */
   fetchChangelog: (pageUrl: string) => Promise<Changelog>;
 
   // SimBrief
@@ -686,20 +686,20 @@ interface Api {
   refreshSimbrief: () => Promise<SimBriefRefreshResult>;
   listSimbriefFlights: () => Promise<SimBriefFlight[]>;
   deleteSimbriefFlight: (ofpId: string) => Promise<void>;
-  /** (19/10) Marca un OFP como "No es mío" (cuenta SimBrief compartida). */
+  /** (19/10) Marks an OFP as "Not mine" (shared SimBrief account). */
   simbriefExcludeOfp: (ofpId: string) => Promise<void>;
-  /** (19/10) Bloqueo de inicio con la cuenta de Windows. */
+  /** (19/10) Startup lock with the Windows account. */
   lockInfo: () => Promise<{ helloAvailable: boolean; username: string }>;
   lockVerifyHello: (
     message: string,
   ) => Promise<"verified" | "canceled" | "unavailable" | "retriesExhausted" | "failed">;
   lockVerifyPassword: (password: string) => Promise<boolean>;
-  /** (19/10) Todos los OFP de la cuenta (sólo para el rival de Crew VS). */
+  /** (19/10) All the account's OFPs (only for the Crew VS rival). */
   listSimbriefFlightsAll: () => Promise<SimBriefFlight[]>;
 
   // Dismiss de updates
-  /** (v6.2.22) `latestVersion` acota el descarte a ESA versión — si sale
-   *  una más nueva el aviso reaparece. */
+  /** (v6.2.22) `latestVersion` scopes the dismissal to THAT version: if a newer
+   *  one comes out the notice reappears. */
   dismissUpdate: (folderName: string, latestVersion?: string) => Promise<void>;
   dismissAllUpdates: () => Promise<void>;
   clearDismissedUpdates: () => Promise<void>;
@@ -713,127 +713,127 @@ interface Api {
   // Settings
   getAppSettings: () => Promise<AppSettings>;
   setAppSetting: (key: string, value: string) => Promise<void>;
-  /** (v7.1) Empuja el locale ("es"/"en") al backend para sus mensajes. */
+  /** (v7.1) Pushes the locale ("es"/"en") to the backend for its messages. */
   setBackendLocale: (locale: string) => Promise<void>;
   setAutostart: (enabled: boolean) => Promise<boolean>;
   clearCaches: () => Promise<number>;
   resetSettings: () => Promise<number>;
-  /** Comprime la carpeta Community en un .zip. `destPath` puede ser
-   *  un directorio (la app pone el nombre con timestamp) o un .zip
-   *  concreto. */
+  /** Compresses the Community folder into a .zip. `destPath` can be
+   *  a directory (the app names it with a timestamp) or a specific
+   *  .zip. */
   backupCommunity: (destPath: string) => Promise<BackupResult>;
   /** Exporta el inventario a CSV / TXT / JSON. */
   exportAddons: (destPath: string, format: ExportFormat) => Promise<ExportResult>;
-  /** Diálogo nativo «save as» — devuelve la ruta elegida o null si
-   *  el usuario canceló. */
+  /** Native «save as» dialog: returns the chosen path or null if
+   *  the user cancelled. */
   pickSavePath: (defaultName: string, filters?: { name: string; extensions: string[] }[]) => Promise<string | null>;
-  /** (v6.2.30 / R7) Escribe un data-URL/base64 a disco. Usado por las
-   *  tarjetas compartibles y el Wrapped para guardar el PNG rasterizado. */
+  /** (v6.2.30 / R7) Writes a data-URL/base64 to disk. Used by the
+   *  shareable cards and the Wrapped to save the rasterized PNG. */
   saveBinaryFile: (path: string, base64: string) => Promise<void>;
-  /** Diálogo nativo «select folder». */
-  /** (v8.3) `title`/`defaultPath` opcionales (diálogo de guardar externo). */
+  /** Native «select folder» dialog. */
+  /** (v8.3) Optional `title`/`defaultPath` (external save dialog). */
   pickFolderPath: (opts?: { title?: string; defaultPath?: string }) => Promise<string | null>;
-  /** (v1.1.4) Abre el file picker nativo. Devuelve la ruta o null si
-   *  el usuario canceló. Acepta filtros opcionales `[{name, extensions}]`
-   *  igual que `pickSavePath`. Multi=false. */
+  /** (v1.1.4) Opens the native file picker. Returns the path or null if
+   *  the user cancelled. Accepts optional filters `[{name, extensions}]`
+   *  like `pickSavePath`. Multi=false. */
   pickFilePath: (
     filters?: { name: string; extensions: string[] }[],
   ) => Promise<string | null>;
-  /** (v1.1.4) Multi-select de archivos. Util para "Importar inventario"
-   *  donde el usuario puede seleccionar varios exports a la vez. */
+  /** (v1.1.4) Multi-select of files. Useful for "Import inventory"
+   *  where the user can select several exports at once. */
   pickFilePaths: (
     filters?: { name: string; extensions: string[] }[],
   ) => Promise<string[]>;
 
   // Flight log (SimConnect)
   listFlightLog: () => Promise<FlightLogEntry[]>;
-  /** Polyline real (puntos cada ~10s) de un vuelo. Lo pinta la
-   *  vista detalle en el mapa de FlightBook. */
+  /** Real polyline (points every ~10s) of a flight. The detail
+   *  view draws it on the FlightBook map. */
   getFlightTrack: (flightId: number) => Promise<FlightTrackPoint[]>;
-  /** (v4.23.0) Vuelos interrumpidos (apagón/cierre abrupto) pendientes
-   *  de revisión — el modal pregunta mantener o eliminar. */
+  /** (v4.23.0) Interrupted flights (blackout/abrupt close) pending
+   *  review: the modal asks whether to keep or delete. */
   listIncompleteFlights: () => Promise<FlightLogEntry[]>;
-  /** (v4.23.0) Mantener un vuelo incompleto: pasa a completed. */
+  /** (v4.23.0) Keep an incomplete flight: it becomes completed. */
   keepPartialFlight: (id: number) => Promise<void>;
-  /** (v3.26.0 P7.10) Veredicto de daños/forzado del vuelo. */
+  /** (v3.26.0 P7.10) Flight damage/stress verdict. */
   analyzeFlightDamage: (flightId: number) => Promise<DamageReport>;
-  /** Edita campos manualmente — `null` deja sin tocar la columna.
-   *  Usado por el modal "Editar" del panel de detalle. */
+  /** Edits fields manually: `null` leaves the column untouched.
+   *  Used by the "Edit" modal of the detail panel. */
   updateFlightLogEntry: (id: number, input: UpdateFlightInput) => Promise<void>;
   deleteFlightLogEntry: (id: number) => Promise<void>;
-  /** Suscribe un callback a cambios en el flight_log (emit del
-   *  watcher cuando empieza o termina un vuelo). */
+  /** Subscribes a callback to flight_log changes (emitted by the
+   *  watcher when a flight starts or ends). */
   onFlightLogChange: (cb: () => void) => Promise<UnlistenFn>;
-  /** Estado actual del watcher de vuelo (MSFS proceso + OFP). */
+  /** Current state of the flight watcher (MSFS process + OFP). */
   getFlightStatus: () => Promise<FlightStatus>;
-  /** Suscribe un callback a cambios en el estado de vuelo —
-   *  el watcher emite `flight://current` cuando cambia. */
+  /** Subscribes a callback to flight state changes:
+   *  the watcher emits `flight://current` when it changes. */
   onFlightStatus: (cb: (status: FlightStatus) => void) => Promise<UnlistenFn>;
 
-  /** Devuelve el score persistido (rápido — no recomputa salvo que esté
-   *  vacío). Lo usa el ChecklistWidget al abrir. */
+  /** Returns the persisted score (fast: it does not recompute unless it is
+   *  empty). Used by the ChecklistWidget on open. */
   scoreGetReport: (flightId: number) => Promise<ScoreReport>;
-  /** Lista de aerolíneas distintas en el historial (chips de filter). */
+  /** List of distinct airlines in the history (filter chips). */
   listAirlines: () => Promise<AirlineTag[]>;
-  /** (v6 #2a) Analítica del Hangar — top aviones, aeropuertos, salud FPM. */
+  /** (v6 #2a) Hangar analytics: top aircraft, airports, FPM health. */
   hangarAnalytics: () => Promise<HangarAnalytics>;
-  /** (26/10) Ficha de un tipo de avión, aerolínea o destinos del Hangar. */
+  /** (26/10) Sheet of an aircraft type, airline or Hangar destinations. */
   hangarInsight: (filter: HangarInsightFilter) => Promise<HangarInsight>;
-  /** (v6.1) Economía por aerolínea — valor base, ingresos vs costes, saldo.
-   *  Recalcula consumiendo los vuelos actuales (+ recibos GSX). Sin pantalla
-   *  aún; el contrato queda listo para cuando se construya la UI. */
+  /** (v6.1) Economy per airline: base value, revenue vs costs, balance.
+   *  Recalculates consuming the current flights (+ GSX receipts). No screen
+   *  yet; the contract is ready for when the UI gets built. */
   airlineEconomy: () => Promise<AirlineLedger[]>;
-  /** (v6.1) Serie temporal del saldo de una aerolínea (gráfica del detalle). */
+  /** (v6.1) Time series of an airline's balance (detail chart). */
   airlineBalanceHistory: (key: string) => Promise<BalancePoint[]>;
-  /** (v8.3 · Etapa 6.1) Dónde está un avión (último aterrizaje o traslado). */
+  /** (v8.3 · Stage 6.1) Where an aircraft is (last landing or transfer). */
   aircraftLocation: (registration: string) => Promise<AircraftLocation>;
-  /** (v8.3) Costo y duración de un traslado entre dos aeropuertos. */
+  /** (v8.3) Cost and duration of a transfer between two airports. */
   ferryQuote: (fromIcao: string, toIcao: string, model?: string | null) => Promise<FerryQuote>;
-  /** (v8.3) Pide un traslado del avión a `toIcao` (se cobra a su aerolínea). */
+  /** (v8.3) Requests a transfer of the aircraft to `toIcao` (charged to its airline). */
   ferryRequest: (registration: string, toIcao: string, model?: string | null) => Promise<Ferry>;
-  /** (v8.3) Cancela un traslado pedido que aún no llegó (no se cobra). */
+  /** (v8.3) Cancels a requested transfer that has not arrived yet (not charged). */
   ferryCancel: (id: number) => Promise<void>;
-  /** (v8.3 · 6.2d) Reserva el avión: al aterrizar queda para el usuario. */
+  /** (v8.3 · 6.2d) Reserves the aircraft: on landing it stays for the user. */
   aircraftReserve: (registration: string) => Promise<Reservation>;
   /** (v8.3 · 6.2d) Cancela una reserva activa. */
   aircraftReservationCancel: (id: number) => Promise<void>;
-  /** (v8.3 · Etapa 6.2a) Estado de los vuelos reales de OpenSky. */
+  /** (v8.3 · Stage 6.2a) State of the OpenSky real flights. */
   openskyStatus: () => Promise<OpenSkyStatus>;
-  /** (v8.3) Baja ya las ventanas de OpenSky pendientes. */
+  /** (v8.3) Downloads the pending OpenSky windows now. */
   openskySyncNow: () => Promise<OpenSkySyncReport>;
-  /** (v8.3) Prueba y guarda el código de activación de las claves de OpenSky. */
+  /** (v8.3) Tests and saves the activation code for the OpenSky keys. */
   openskySetActivation: (code: string) => Promise<OpenSkyStatus>;
-  /** (v8.3 · Etapa 6.2b) Flota real de una aerolínea (por ICAO). */
+  /** (v8.3 · Stage 6.2b) Real fleet of an airline (by ICAO). */
   airlineFleet: (airlineIcao: string) => Promise<AirlineFleet>;
-  /** (v6.1) Política de gestión de una aerolínea (mantenimiento + servicios). */
+  /** (v6.1) An airline's management policy (maintenance + services). */
   airlinePolicy: (key: string) => Promise<AirlinePolicy>;
-  /** (v6.1) Guarda la política y recalcula el ledger. */
+  /** (v6.1) Saves the policy and recalculates the ledger. */
   setAirlinePolicy: (key: string, policy: AirlinePolicy) => Promise<void>;
-  /** (v6.1) Mantenimiento de la flota de una aerolínea (desgaste por avión). */
+  /** (v6.1) Maintenance of an airline's fleet (wear per aircraft). */
   airlineFleetMaintenance: (key: string) => Promise<AircraftMaint[]>;
-  /** (v6.1) Historial de mantenimiento real de una matrícula. */
+  /** (v6.1) Real maintenance history of a registration. */
   aircraftMaintenanceHistory: (registration: string) => Promise<MaintRecord[]>;
   /** (v6 #2a) Perfil del piloto + nivel/XP. */
   pilotProfile: () => Promise<PilotProfile>;
-  /** (v6 #2b) Config de grabación de Best Landings. */
+  /** (v6 #2b) Best Landings recording config. */
   recordingConfig: () => Promise<RecordingConfig>;
-  /** (v6 #2b) Estado del motor de grabación (integrado, sin descargas). */
+  /** (v6 #2b) State of the recording engine (built-in, no downloads). */
   recordingEngineStatus: () => Promise<EngineStatus>;
-  /** (v6 #2b) Emite un evento OSD de prueba (sin volar). */
+  /** (v6 #2b) Emits a test OSD event (without flying). */
   osdTest: () => Promise<void>;
-  /** (v6 #2b) Log desde la ventana OSD (diagnóstico). */
+  /** (v6 #2b) Log from the OSD window (diagnostics). */
   osdDebug: (msg: string) => Promise<void>;
-  /** (v6.2.5) Muestra el OSD y lo fuerza al tope del z-order (sobre el sim). */
+  /** (v6.2.5) Shows the OSD and forces it to the top of the z-order (above the sim). */
   osdShowTopmost: () => Promise<void>;
-  /** (v6 #2b) Lista los clips de aterrizaje guardados. */
+  /** (v6 #2b) Lists the saved landing clips. */
   listLandingClips: () => Promise<LandingClip[]>;
-  /** (v6 #2b) Marca/desmarca un clip como favorito. */
+  /** (v6 #2b) Marks/unmarks a clip as a favorite. */
   setLandingFavorite: (id: string, favorite: boolean) => Promise<void>;
-  /** (v6 #2b) Borra un clip (archivo + manifiesto). */
+  /** (v6 #2b) Deletes a clip (file + manifest). */
   deleteLandingClip: (id: string) => Promise<void>;
-  /** (16/11) Miniatura del clip (la que da Windows), `data:` URL o null. */
+  /** (16/11) Clip thumbnail (the one Windows provides), `data:` URL or null. */
   landingClipThumbnail: (id: string) => Promise<string | null>;
-  /** Eventos emitidos por el watcher al auto-puntuar un vuelo. */
+  /** Events emitted by the watcher when auto-scoring a flight. */
   onScoreDone: (cb: (report: ScoreReport) => void) => Promise<UnlistenFn>;
   onScoreUploadSuccess: (cb: (report: unknown) => void) => Promise<UnlistenFn>;
   onScoreUploadError: (
@@ -853,13 +853,13 @@ const realApi: Api = {
   browseSource: (sourceId, page, kind) =>
     invoke<BrowsePage>("browse_source", { sourceId, page, kind: kind ?? null }),
   catalogAddon: (addonId) => invoke<Addon[]>("catalog_addon", { addonId }),
-  // `tauri-plugin-opener` reemplaza al viejo `plugin-shell` para
-  // abrir paths y URLs. Diferencia clave: `openPath` invoca al
-  // shell del sistema (Explorer en Windows, Finder en macOS) sin
-  // exigir que el path esté declarado en `tauri.conf.json` —
-  // `plugin-shell.open` rechazaba paths que no machearan el scope
-  // y por eso "Abrir carpeta" fallaba en silencio para los addons
-  // instalados.
+  // `tauri-plugin-opener` replaces the old `plugin-shell` for
+  // opening paths and URLs. Key difference: `openPath` invokes the
+  // system shell (Explorer on Windows, Finder on macOS) without
+  // requiring the path to be declared in `tauri.conf.json`;
+  // `plugin-shell.open` rejected paths that didn't match the scope
+  // and that is why "Open folder" failed silently for the installed
+  // addons.
   openExternal: (url) => openUrl(url),
   openLocalPath: (path) => openPath(path),
 
@@ -882,8 +882,8 @@ const realApi: Api = {
 
   communityFolder: () => invoke<CommunityInfo | null>("community_folder"),
   async installFromFile() {
-    // Import dinámico: el plugin no existe en modo demo (browser puro)
-    // y no queremos que ese build falle por una dep ausente.
+    // Dynamic import: the plugin does not exist in demo mode (pure browser)
+    // and we don't want that build to fail because of a missing dep.
     const { open } = await import("@tauri-apps/plugin-dialog");
     const selected = await open({
       multiple: false,
@@ -894,8 +894,8 @@ const realApi: Api = {
       ],
     });
     if (selected === null) return null;
-    // El plugin devuelve `string | string[]` — `multiple:false` ya
-    // garantiza el primer caso, pero aplastamos por seguridad.
+    // The plugin returns `string | string[]`; `multiple:false` already
+    // guarantees the first case, but we flatten for safety.
     const path = Array.isArray(selected) ? selected[0] : selected;
     if (!path) return null;
     return invoke<InstallResult>("install_archive", {
@@ -1061,11 +1061,11 @@ const realApi: Api = {
   deleteDroppedArchive: (archivePath) =>
     invoke<void>("delete_dropped_archive", { archivePath }),
 
-  // (v7.4.2) Cuatro componentes consultan esto (splash, banner, badge de la
-  // titlebar y campanita) y dos lo repiten cada 15 min + en cada `focus` →
-  // en los logs cada chequeo salía DOBLE y alternar sim↔app gastaba el cupo
-  // de la API de GitHub (60 req/h sin auth). Compartimos la misma promesa
-  // durante 60 s: una sola petición real por ráfaga.
+  // (v7.4.2) Four components query this (splash, banner, titlebar
+  // badge and bell) and two repeat it every 15 min + on every `focus` →
+  // in the logs each check came out TWICE and switching sim↔app burned
+  // GitHub's API quota (60 req/h unauthenticated). We share the same promise
+  // for 60 s: a single real request per burst.
   checkForUpdate: (() => {
     let last: { at: number; p: Promise<UpdateInfo | null> } | null = null;
     return () => {
@@ -1073,7 +1073,7 @@ const realApi: Api = {
       if (last && now - last.at < 60_000) return last.p;
       const p = invoke<UpdateInfo | null>("check_for_update");
       last = { at: now, p };
-      // Un fallo no se cachea: el siguiente intento vuelve a consultar.
+      // A failure is not cached: the next attempt queries again.
       p.catch(() => {
         if (last?.p === p) last = null;
       });
@@ -1086,8 +1086,8 @@ const realApi: Api = {
     invoke<{ available: boolean; version: string; releaseUrl: string }>("check_rollback"),
   rollbackToPrevious: () => invoke<void>("rollback_to_previous"),
   onUpdateProgress: async (cb) => {
-    // Lazy-import del evento — los entornos non-Tauri (vitest, demo
-    // mode) no traen `@tauri-apps/api/event` con un canal real.
+    // Lazy-import of the event: non-Tauri environments (vitest, demo
+    // mode) do not ship `@tauri-apps/api/event` with a real channel.
     const { listen } = await import("@tauri-apps/api/event");
     const unlisten = await listen<{
       downloadedBytes: number;
@@ -1336,7 +1336,7 @@ const realApi: Api = {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-// (02/11) Demo de la secuencia de arranque.
+// (02/11) Demo of the startup sequence.
 const demoLaunchApps: LaunchDetectedApp[] = [
   { key: "activesky", name: "Active Sky FS", target: "B:\\Program Files\\HiFi\\AS_FS\\AS_FS.exe", args: "", process: [], open: "normal", wait: "seconds", waitSeconds: 2, close: "exit" },
   { key: "navigraph-simlink", name: "Navigraph Simlink", target: "B:\\Program Files\\Navigraph\\Simlink\\NavigraphSimlink.exe", args: "", process: [], open: "minimized", wait: "seconds", waitSeconds: 2, close: "stay" },
@@ -1491,7 +1491,7 @@ const demoAddons: Addon[] = [
 type DemoListener = (job: DownloadJob) => void;
 const demoJobs = new Map<string, DownloadJob>();
 const demoListeners = new Set<DemoListener>();
-/** (v6.1) Políticas de aerolínea en memoria para el modo demo (navegador). */
+/** (v6.1) In-memory airline policies for demo mode (browser). */
 const demoPolicies = new Map<string, AirlinePolicy>();
 
 function demoEmit(job: DownloadJob) {
@@ -1545,8 +1545,8 @@ const demoApi: Api = {
     window.open(url, "_blank", "noopener,noreferrer");
   },
   async openLocalPath(path) {
-    // En modo demo no hay sistema de archivos al que abrir; lo
-    // logueamos para que sea obvio durante el desarrollo de UI.
+    // In demo mode there is no file system to open; we
+    // log it so it is obvious during UI development.
     console.info("[demo] openLocalPath:", path);
   },
 
@@ -1647,8 +1647,8 @@ const demoApi: Api = {
     return null;
   },
   async installFromFile() {
-    // Sin diálogo nativo — devolvemos un resultado simulado para que
-    // la UI pueda probar el camino feliz.
+    // No native dialog: we return a simulated result so the
+    // UI can test the happy path.
     await sleep(400);
     return {
       packages: [
@@ -1671,9 +1671,9 @@ const demoApi: Api = {
   },
 
   async gsxLookup(icao) {
-    // En modo demo simulamos que sólo LFPG y KJFK tienen perfil GSX
-    // — alcanza para validar las dos ramas (badge sí / badge no) en
-    // el navegador sin tocar la red.
+    // In demo mode we simulate that only LFPG and KJFK have a GSX profile;
+    // that is enough to validate both branches (badge yes / badge no)
+    // in the browser without touching the network.
     await sleep(150);
     const upper = icao.trim().toUpperCase();
     if (upper === "LFPG") {
@@ -1718,7 +1718,7 @@ const demoApi: Api = {
   async techlogManagedRegistrations() {
     return ["N321US"];
   },
-  // (19/10) Demo: el resto de aviones usa el Tech Log de SimFleet.
+  // (19/10) Demo: the rest of the aircraft use SimFleet's Tech Log.
   async mxAircraft(registration) {
     const a = demoTechLogAircraft();
     return {
@@ -1737,7 +1737,7 @@ const demoApi: Api = {
     return { ok: true, message: "Demo: en la app real esto lo registra SimFleet." };
   },
   async mxFlight(flightId: number) {
-    // (26/10) Demo: registro del Tech Log de SimFleet de un vuelo.
+    // (26/10) Demo: SimFleet Tech Log record of a flight.
     return {
       source: "simfleet", appName: "SimFleet Tech Log", flightId, status: "Completed", score: 88, scoreNotes: [],
       summary: "Normal flight. Usual wear.",
@@ -1793,7 +1793,7 @@ const demoApi: Api = {
     return null;
   },
   async pmdgEulaAccept() {},
-  // (20/10) Demo: sin TechLog de verdad, las órdenes quedan en cola.
+  // (20/10) Demo: without a real TechLog, the orders stay queued.
   async techlogAction(request) {
     const reg = request.registration.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
     demoTlQueue.push({
@@ -1817,7 +1817,7 @@ const demoApi: Api = {
   async techlogLaunch() {
     return false;
   },
-  // (23/10) Demo: cabina de ejemplo para ver el panel sin el sim.
+  // (23/10) Demo: sample cabin to see the panel without the sim.
   async techlogCabin() {
     return { ...demoCabin, values: { ...demoCabin.values } };
   },
@@ -1844,7 +1844,7 @@ const demoApi: Api = {
   async techlogFlight() {
     return null;
   },
-  // (01/11) Demo: sin TechLog, las pantallas nuevas dicen que está cerrado.
+  // (01/11) Demo: without TechLog, the new screens say it is closed.
   async techlogCockpit() {
     return { state: "closed", source: "fenix", activeRegistration: null, cockpit: null } as TechLogCockpitPage;
   },
@@ -1918,7 +1918,7 @@ const demoApi: Api = {
       closing: [],
     };
   },
-  // (03/11) Demo: modos y conjuntos en memoria; no se toca ningún addon.
+  // (03/11) Demo: modes and sets in memory; no addon is touched.
   async dispatchState() {
     return demoDispatch;
   },
@@ -2172,8 +2172,8 @@ const demoApi: Api = {
   },
 
   async checkForUpdate() {
-    // En modo demo simulamos siempre que hay una versión nueva — así
-    // se puede iterar sobre el banner sin levantar la app real.
+    // In demo mode we always simulate that there is a new version, so
+    // the banner can be iterated on without starting the real app.
     await sleep(120);
     return {
       currentVersion: "0.1.0",
@@ -2195,8 +2195,8 @@ const demoApi: Api = {
     console.info("[demo] rollbackToPrevious llamado (no-op)");
   },
   async onUpdateProgress() {
-    // En demo no llega ningún evento, sólo devolvemos un unsubscribe
-    // vacío para que el caller pueda hacer cleanup sin chequeos extra.
+    // In demo no event arrives, we only return an empty unsubscribe
+    // so the caller can clean up without extra checks.
     return async () => {};
   },
 
@@ -2495,7 +2495,7 @@ const demoApi: Api = {
       communityPath: "C:/Demo/Community",
       logsPath: null,
       appDataPath: null,
-      simVersion: "msfs2020", // demo: skip el modal de elección
+      simVersion: "msfs2020", // demo: skip the choice modal
       vsSupabaseUrl: "",
       vsSupabaseKey: "",
       discordRpcEnabled: true,
@@ -2611,7 +2611,7 @@ const demoApi: Api = {
     return [];
   },
   async hangarInsight(_filter: HangarInsightFilter) {
-    // (26/10) Demo: una ficha de ejemplo.
+    // (26/10) Demo: a sample sheet.
     await sleep(60);
     return {
       flights: 12, totalNm: 8420, totalTimeS: 86400 + 3600 * 7, passengers: 1820, avgFpm: -214, bestFpm: -86,
@@ -2801,7 +2801,7 @@ const demoApi: Api = {
       mk("FDX", "FDX", "FedEx Express", false, 60e9, 1_840_000, 1_520_000, 6, 0, -210, true),
     ];
   },
-  // (v8.3) Demo: el avión está donde terminó su último vuelo de ejemplo.
+  // (v8.3) Demo: the aircraft is where its last sample flight ended.
   async aircraftLocation(registration) {
     return {
       registration: registration.replace(/[^A-Za-z0-9]/g, "").toUpperCase(),
@@ -2859,7 +2859,7 @@ const demoApi: Api = {
     };
   },
   async aircraftReservationCancel() {},
-  // (v8.3) Demo: sin claves de OpenSky.
+  // (v8.3) Demo: no OpenSky keys.
   async openskyStatus() {
     return {
       configured: false,
@@ -2904,7 +2904,7 @@ const demoApi: Api = {
     if (!led) return [];
     const n = Math.max(led.flights, 1);
     const purchase = led.lowcost ? 55e6 : 120e6;
-    // PRNG determinista por key → la curva es estable entre recargas.
+    // Deterministic PRNG per key → the curve is stable across reloads.
     let seed = 0;
     for (const c of key) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
     const rnd = () => {
@@ -2944,7 +2944,7 @@ const demoApi: Api = {
       const [o, d] = routes[i % routes.length];
       pts.push({ t, balance: bal, operating: op, delta, label: `${o} → ${d}`, kind: "flight" });
     }
-    // Aterriza exacto en el balance de la tarjeta (absorbe el jitter).
+    // It lands exactly on the card's balance (absorbs the jitter).
     const last = pts[pts.length - 1];
     const adj = led.balance - last.balance;
     last.balance += adj;
@@ -3186,9 +3186,9 @@ const demoApi: Api = {
   },
 };
 
-// Datos que pinta la sidebar del mapa en modo demo. Mezclamos
-// paquetes con coords (aeropuertos) y sin coords (sound pack) para
-// poder validar ambos render paths en el navegador.
+// Data the map sidebar draws in demo mode. We mix
+// packages with coords (airports) and without coords (sound pack) to
+// be able to validate both render paths in the browser.
 const demoCommunity: CommunityPackage[] = [
   {
     folderName: "bravoairspace-airport-mdsd-las-americas",
@@ -3279,11 +3279,11 @@ const demoCommunity: CommunityPackage[] = [
 
 export const api: Api = isTauri ? realApi : demoApi;
 
-// (19/10) Avión de ejemplo del modo demo para el panel TechLog del Hangar.
-/** (20/10) Demo: cola de órdenes de TechLog (en memoria). */
+// (19/10) Demo mode sample aircraft for the Hangar's TechLog panel.
+/** (20/10) Demo: TechLog order queue (in memory). */
 const demoTlQueue: TechLogPendingOrder[] = [];
 
-/** (23/10) Demo: cabina del Fenix (valores típicos en el gate). */
+/** (23/10) Demo: Fenix cabin (typical values at the gate). */
 const demoCabin: TechLogCabin = {
   live: true,
   utc: null,
@@ -3303,7 +3303,7 @@ const demoCabin: TechLogCabin = {
   },
 };
 
-/** (26/10) Demo: todas las piezas del avión de ejemplo (vista de estado). */
+/** (26/10) Demo: all the parts of the sample aircraft (status view). */
 function demoAllParts(): TechLogPart[] {
   let id = 200;
   const part = (key: string, name: string, ata: number, system: string, pct: number, position: string | null = null, status = "Ok", kind = "life"): TechLogPart => ({

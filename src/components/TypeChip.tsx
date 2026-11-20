@@ -1,6 +1,6 @@
 /**
- * (v4.25.0) Píldora de filtro por tipo (página de Addons). (26/10) Compartida
- * con los filtros de AeroHub en Explorar; el contador es opcional.
+ * (v4.25.0) Filter-by-type pill (Addons page). (26/10) Shared
+ * with the AeroHub filters in Explore; the counter is optional.
  */
 export function TypeChip({
   active,

@@ -1,15 +1,15 @@
 import { create } from "zustand";
 
 /**
- * (v6.2.25) Recuerda qué optimizaciones FPS (ids de opción) tenías APLICADAS
- * por escenario (folderName). Cuando un update reinstala el escenario y borra
- * los renombrados de .bgl, esta memoria permite ofrecer "restaurar como estaba"
- * en un clic — el .bgl vuelve a default en el reinstall pero SimFleet sabe qué
- * tenías puesto.
+ * (v6.2.25) Remembers which FPS optimizations (option ids) you had APPLIED
+ * per scenery (folderName). When an update reinstalls the scenery and wipes the
+ * renamed .bgl files, this memory lets us offer "restore as it was"
+ * in one click: the .bgl goes back to default on reinstall but SimFleet knows what
+ * you had set.
  *
- * Fuente de verdad: se sincroniza en cada lectura de config que muestre
- * opciones aplicadas, y en cada toggle del usuario. NO se sobrescribe con "0
- * aplicadas" (que es justo el estado post-update), para no perder la memoria.
+ * Source of truth: it is synced on every config read that shows
+ * applied options, and on every user toggle. It is NOT overwritten with "0
+ * applied" (which is exactly the post-update state), so the memory is not lost.
  */
 
 const KEY = "simfleet.fps.applied.v1";
@@ -36,8 +36,8 @@ function persist(map: AppliedMap) {
 interface FpsAppliedState {
   applied: AppliedMap;
   get: (folder: string) => string[];
-  /** Sincroniza el set aplicado desde una config recién leída/togglada. Solo
-   *  sobrescribe si hay ≥1 aplicada (evita borrar la memoria tras un update). */
+  /** Syncs the applied set from a freshly read/toggled config. It only
+   *  overwrites if there is ≥1 applied (avoids wiping the memory after an update). */
   syncFromConfig: (folder: string, appliedIds: string[]) => void;
 }
 
@@ -46,8 +46,8 @@ export const useFpsAppliedStore = create<FpsAppliedState>((set, get) => ({
   get: (folder) => get().applied[folder] ?? [],
   syncFromConfig: (folder, appliedIds) => {
     set((s) => {
-      // Si el escenario acaba de reinstalarse (0 aplicadas) conservamos la
-      // memoria anterior para poder ofrecer restaurar.
+      // If the scenery has just been reinstalled (0 applied) we keep the
+      // previous memory so we can offer to restore.
       if (appliedIds.length === 0 && (s.applied[folder]?.length ?? 0) > 0) {
         return s;
       }

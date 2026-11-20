@@ -1,28 +1,28 @@
-//! (19/10) Etapa 2 — Sincronía de SimFleet con Fenix TechLog y PMDG TechLog.
+//! (19/10) Stage 2 — SimFleet synchronization with Fenix TechLog and PMDG TechLog.
 //!
-//! Para los aviones que tienen TechLog, TechLog es la FUENTE DE VERDAD del
-//! mantenimiento (decisión del usuario): SimFleet muestra su estado en el
-//! Hangar, deja de aplicarles su propio desgaste y cobra en Finanzas lo que
-//! TechLog hace (servicios, reparaciones, reemplazos, defectos, checks).
+//! For aircraft that have TechLog, TechLog is the SOURCE OF TRUTH for
+//! maintenance (the user's decision): SimFleet shows its state in the
+//! Hangar, stops applying its own wear to them and charges in Finanzas what
+//! TechLog does (services, repairs, replacements, defects, checks).
 //!
-//! (06/11) TechLog 1.2 une las dos apps en una (`localhost:7720`, una sola base
-//! con la `family` de cada avión). `TlSource` sigue siendo la familia: con el
-//! unificado instalado todas las fuentes apuntan a esa app y cada una filtra
-//! sus aviones. Las apps antiguas quedan de respaldo.
+//! (06/11) TechLog 1.2 merges the two apps into one (`localhost:7720`, a single
+//! database with each aircraft's `family`). `TlSource` is still the family: with
+//! the unified app installed all sources point to that app and each one filters
+//! its own aircraft. The old apps remain as a fallback.
 //!
-//! Dos caminos de lectura:
-//!   · EN VIVO (TechLog abierto): su API local (`localhost:7733` Fenix,
-//!     `localhost:7755` PMDG). Desde loopback no pide PIN; las acciones (POST)
-//!     exigen la cabecera `X-TechLog: 1`. La API actúa sobre el avión ACTIVO
-//!     de TechLog, así que SimFleet sólo ofrece acciones para ese avión.
-//!   · SIN TECHLOG: su `techlog.db` en SOLO LECTURA. Nunca abrimos el archivo
-//!     original: copiamos `techlog.db` + `-wal` a una carpeta temporal y
-//!     leemos la copia (cero riesgo de bloquear o corromper su base). Las
-//!     cifras derivadas (vida restante, checks) usan las mismas fórmulas que
-//!     TechLog (ver `SimFleet-capturas/techlog-analisis/ANALISIS-TECHLOG.md`).
+//! Two ways of reading:
+//!   · LIVE (TechLog open): its local API (`localhost:7733` Fenix,
+//!     `localhost:7755` PMDG). From loopback it asks for no PIN; actions (POST)
+//!     require the `X-TechLog: 1` header. The API acts on TechLog's ACTIVE
+//!     aircraft, so SimFleet only offers actions for that aircraft.
+//!   · WITHOUT TECHLOG: its `techlog.db` in READ-ONLY mode. We never open the
+//!     original file: we copy `techlog.db` + `-wal` to a temporary folder and
+//!     read the copy (zero risk of locking or corrupting its database). The
+//!     derived figures (remaining life, checks) use the same formulas as
+//!     TechLog (see `SimFleet-capturas/techlog-analisis/ANALISIS-TECHLOG.md`).
 //!
-//! Eventos en vivo: un hilo por app escucha `GET /api/events` (SSE) y, ante un
-//! evento `state`, avisa al front (`techlog://changed`) y sincroniza cobros.
+//! Live events: one thread per app listens to `GET /api/events` (SSE) and, on
+//! a `state` event, notifies the front end (`techlog://changed`) and syncs charges.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -46,9 +46,9 @@ use tauri::Emitter;
 pub enum TlSource {
     Fenix,
     Pmdg,
-    /// (19/10) Etapa 3: Tech Log propio de SimFleet (resto de aviones).
+    /// (19/10) Stage 3: SimFleet's own Tech Log (rest of the aircraft).
     Simfleet,
-    /// (06/11) Otra familia del TechLog unificado (FSL y las que vengan).
+    /// (06/11) Another family of the unified TechLog (FSL and any that follow).
     Other,
 }
 
@@ -63,7 +63,7 @@ impl TlSource {
             TlSource::Other => "other",
         }
     }
-    /// Familia de un avión del TechLog unificado (`fenix-a32x`, `pmdg-737`…).
+    /// Family of a unified-TechLog aircraft (`fenix-a32x`, `pmdg-737`…).
     pub fn of_family(family: &str) -> TlSource {
         let family = family.trim().to_ascii_lowercase();
         if family.starts_with("fenix") {
@@ -74,7 +74,7 @@ impl TlSource {
             TlSource::Other
         }
     }
-    /// Nombre de la app de esta familia antes de unificarse.
+    /// Name of this family's app before they were unified.
     fn legacy_name(self) -> &'static str {
         match self {
             TlSource::Fenix => "Fenix TechLog",
@@ -116,10 +116,10 @@ impl TlSource {
     }
 }
 
-/// (20/10) Sólo en el entorno de pruebas: `SIMFLEET_TECHLOG_<FENIX|PMDG>_DIR`,
-/// `_PORT` y `_ARGS` apuntan a una COPIA de TechLog (otra carpeta, otro
-/// puerto, p. ej. `--offline`) para probar sin tocar la instalación real.
-/// La instancia principal los ignora. (06/11) Con el unificado en pruebas,
+/// (20/10) Test environment only: `SIMFLEET_TECHLOG_<FENIX|PMDG>_DIR`,
+/// `_PORT` and `_ARGS` point to a COPY of TechLog (another folder, another
+/// port, e.g. `--offline`) to test without touching the real installation.
+/// The main instance ignores them. (06/11) With the unified app in testing,
 /// `SIMFLEET_TECHLOG_UNIFIED_*`.
 fn test_override(source: TlSource, what: &str) -> Option<String> {
     if !crate::test_env::is_active() {
@@ -138,21 +138,21 @@ fn test_var(who: &str, what: &str) -> Option<String> {
 const UNIFIED_NAME: &str = "TechLog";
 const UNIFIED_PORT: u16 = 7720;
 
-/// ¿Es la carpeta del TechLog unificado? Sólo él separa el catálogo por
-/// familias, con lo común en `catalog/common`.
+/// Is it the unified TechLog's folder? Only it splits the catalog by
+/// family, with the shared part in `catalog/common`.
 fn is_unified(dir: &Path) -> bool {
     dir.join("catalog").join("common").is_dir()
 }
 
-/// (06/11) Carpeta del TechLog unificado, si está instalado. Manda sobre las
-/// apps antiguas. Se mira cada minuto: lo pregunta cada `port()` y `app_name()`.
+/// (06/11) Folder of the unified TechLog, if installed. It takes precedence
+/// over the old apps. Checked every minute: every `port()` and `app_name()` asks for it.
 fn unified_dir() -> Option<PathBuf> {
-    // Las pruebas de Rust nunca dependen de lo instalado en el PC.
+    // Rust tests never depend on what is installed on the PC.
     if cfg!(test) {
         return None;
     }
-    // En el entorno de pruebas, sólo una COPIA en otro puerto: la app real no
-    // se toca nunca desde ahí.
+    // In the test environment, only a COPY on another port: the real app is
+    // never touched from there.
     if crate::test_env::is_active() {
         let dir = PathBuf::from(test_var("UNIFIED", "DIR")?);
         let port: u16 = test_var("UNIFIED", "PORT")?.parse().ok()?;
@@ -196,18 +196,18 @@ fn unified_port(dir: &Path) -> u16 {
         .unwrap_or(UNIFIED_PORT)
 }
 
-/// El unificado, para las fuentes que atiende (no el Tech Log de SimFleet).
+/// The unified app, for the sources it serves (not SimFleet's Tech Log).
 fn unified_for(source: TlSource) -> Option<PathBuf> {
     (source != TlSource::Simfleet).then(unified_dir).flatten()
 }
 
-/// Ejecutable del TechLog unificado (secuencias de arranque).
+/// Executable of the unified TechLog (startup sequences).
 pub(crate) fn unified_exe() -> Option<PathBuf> {
     exe_path(TlSource::Fenix, &unified_dir()?)
 }
 
-/// Carpeta de instalación de una app TechLog: la del desinstalador de Windows
-/// (si el usuario eligió otra) o la de por defecto.
+/// Installation folder of a TechLog app: the one from the Windows uninstaller
+/// (if the user chose another) or the default one.
 pub fn install_dir(source: TlSource) -> Option<PathBuf> {
     if let Some(dir) = unified_for(source) {
         return Some(dir);
@@ -230,8 +230,8 @@ pub fn install_dir(source: TlSource) -> Option<PathBuf> {
     p.join("catalog").is_dir().then_some(p)
 }
 
-/// `techlog.db`: en la carpeta de instalación (`data\`) o, en builds antiguas
-/// de PMDG TechLog, en `%LOCALAPPDATA%\PMDG TechLog\data`.
+/// `techlog.db`: in the installation folder (`data\`) or, in old builds
+/// of PMDG TechLog, in `%LOCALAPPDATA%\PMDG TechLog\data`.
 pub(crate) fn db_path(source: TlSource, dir: &Path) -> Option<PathBuf> {
     let p = dir.join("data").join("techlog.db");
     if p.is_file() {
@@ -335,7 +335,7 @@ pub fn airframe_reg(reg: &str) -> String {
     crate::airline_economy::normalize_reg(&base)
 }
 
-/// Matrícula para mostrar: la de TechLog sin el sufijo de tipo
+/// Registration to display: TechLog's without the type suffix
 /// (`G-FENX-A320-CFM` → `G-FENX`).
 pub fn display_reg(reg: &str) -> String {
     let parts: Vec<&str> = reg.trim().split('-').collect();
@@ -347,7 +347,7 @@ pub fn display_reg(reg: &str) -> String {
     .to_uppercase()
 }
 
-/// (21/10) Un avión de Fenix/PMDG TechLog (para el Hangar).
+/// (21/10) A Fenix/PMDG TechLog aircraft (for the Hangar).
 #[derive(Debug, Clone)]
 pub struct TlAirframeInfo {
     pub registration: String,
@@ -356,8 +356,8 @@ pub struct TlAirframeInfo {
     pub last_seen_utc: Option<String>,
 }
 
-/// (21/10) Todos los aviones de las apps TechLog, desde su base en solo
-/// lectura: el Hangar muestra también los que aún no tienen vuelos en SimFleet.
+/// (21/10) All the aircraft of the TechLog apps, from their read-only
+/// database: the Hangar also shows those that have no flights in SimFleet yet.
 pub async fn airframe_list() -> Vec<TlAirframeInfo> {
     let mut out = Vec::new();
     for source in TlSource::ALL {
@@ -379,11 +379,11 @@ pub async fn airframe_list() -> Vec<TlAirframeInfo> {
 }
 
 // ---------------------------------------------------------------------------
-// Catálogo (sólo lo que hace falta para leer la base sin TechLog)
+// Catalog (only what is needed to read the database without TechLog)
 // ---------------------------------------------------------------------------
 
-/// (06/11) Datos del TechLog unificado. Los que sólo da su API llegan con el
-/// avión activo y TechLog abierto.
+/// (06/11) Data from the unified TechLog. The ones only its API provides
+/// arrive with the active aircraft and TechLog open.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TlExtras {
@@ -392,43 +392,43 @@ pub struct TlExtras {
     /// "pilot" | "airline".
     pub maintenance_by: Option<String>,
     pub fuel_factor_pct: Option<f64>,
-    /// Código para SimBrief ("P02").
+    /// Code for SimBrief ("P02").
     pub simbrief_factor: Option<String>,
     pub systems_fh_per_failure: Option<f64>,
     pub cabin_fh_per_failure: Option<f64>,
-    /// (13/11) TechLog 1.3.5: avión carguero.
+    /// (13/11) TechLog 1.3.5: freighter aircraft.
     pub freighter: bool,
     /// (13/11) "new" | "used".
     pub origin: Option<String>,
-    /// (13/11) Total de vuelos del avión.
+    /// (13/11) Total flights of the aircraft.
     pub flight_count: Option<i64>,
-    /// (13/11) Ciclos restantes de piezas con vida limitada (LLP).
+    /// (13/11) Remaining cycles of life-limited parts (LLP).
     pub llp_cycles: Option<f64>,
-    /// (13/11) % de pérdida de empuje por motor.
+    /// (13/11) % thrust loss per engine.
     pub thrust_loss_pct: Vec<f64>,
     /// (13/11) Ciclo AIRAC activo ("2611 (ends 2026-11-25)").
     pub nav_cycle: Option<String>,
-    /// (13/11) Capacidades del avión cargado.
+    /// (13/11) Capacities of the loaded aircraft.
     pub capabilities: Vec<String>,
-    /// (13/11) Condiciones activas (daño, motor, etc.).
+    /// (13/11) Active conditions (damage, engine, etc.).
     pub conditions: Vec<Value>,
     /// (13/11) Carga de motores.
     pub engine_load: Option<TlEngineLoad>,
 }
 
-/// (13/11) TechLog 1.3.5: carga de motores (desgaste acumulado por vuelos).
+/// (13/11) TechLog 1.3.5: engine load (wear accumulated per flight).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TlEngineLoad {
-    /// % de vida gastada por motor (carga acumulada).
+    /// % of life used per engine (accumulated load).
     pub charged_pct: Vec<f64>,
     pub last_flight_id: Option<i64>,
     pub last_takeoff: Option<String>,
-    /// Piezas más cargadas del último vuelo.
+    /// Most heavily loaded parts of the last flight.
     pub last_flight_parts: Vec<TlEngineLoadPart>,
 }
 
-/// (13/11) Una pieza con su % de desgaste en el último vuelo.
+/// (13/11) A part with its wear % in the last flight.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TlEngineLoadPart {
@@ -436,7 +436,7 @@ pub struct TlEngineLoadPart {
     pub pct: f64,
 }
 
-/// Nombre de la familia con TechLog cerrado (abierto, lo da su API).
+/// Name of the family with TechLog closed (when open, its API provides it).
 fn family_label(family: &str) -> Option<String> {
     let f = family.to_ascii_lowercase();
     let label = match f.as_str() {
@@ -574,12 +574,12 @@ impl Catalog {
     fn component(&self, key: &str) -> Option<&CompDef> {
         self.components.iter().find(|c| c.key == key)
     }
-    /// ATA de una pieza a partir de su nombre visible ("Brake 3", "Pack 1
-    /// flow control"): los registros de servicio de TechLog guardan el nombre.
+    /// ATA of a part from its visible name ("Brake 3", "Pack 1
+    /// flow control"): TechLog's service records store the name.
     fn ata_by_name(&self, name: &str) -> Option<i64> {
         self.by_name(name).map(|c| c.ata)
     }
-    /// (24/10) Clave de catálogo de una pieza por su nombre visible.
+    /// (24/10) Catalog key of a part by its visible name.
     fn key_by_name(&self, name: &str) -> Option<String> {
         self.by_name(name).map(|c| c.key.clone())
     }
@@ -594,10 +594,10 @@ impl Catalog {
     }
 }
 
-/// JSON con comentarios (`//`, `/* */`) y comas finales → JSON.
-/// Recorre BYTES y copia bytes: los delimitadores son ASCII y en UTF-8 un byte
-/// ASCII nunca forma parte de un carácter multibyte, así que "°", "—" o "ñ"
-/// pasan intactos (antes se copiaba cada byte como `char` y salía "Â°").
+/// JSON with comments (`//`, `/* */`) and trailing commas → JSON.
+/// It walks BYTES and copies bytes: the delimiters are ASCII and in UTF-8 an ASCII
+/// byte is never part of a multibyte character, so "°", "—" or "ñ"
+/// pass through intact (before, each byte was copied as a `char` and "Â°" came out).
 fn strip_jsonc(src: &str) -> String {
     let b = src.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(b.len());
@@ -641,17 +641,17 @@ fn strip_jsonc(src: &str) -> String {
         out.push(b[i]);
         i += 1;
     }
-    // Sólo se quitaron tramos delimitados por ASCII → sigue siendo UTF-8
-    // válido (el `lossy` es sólo defensa).
+    // Only ASCII-delimited spans were removed → it is still valid
+    // UTF-8 (`lossy` is only a safeguard).
     let out = String::from_utf8(out).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
-    // Comas finales antes de } o ].
+    // Trailing commas before } or ].
     let re = regex::Regex::new(r",(\s*[}\]])").expect("regex");
     re.replace_all(&out, "$1").into_owned()
 }
 
 fn read_jsonc<T: for<'de> Deserialize<'de> + Default>(path: &Path) -> T {
-    // Los .json de TechLog son UTF-8; `from_utf8_lossy` por si acaso: así un
-    // byte raro no rompe el parse de todo el catálogo.
+    // TechLog's .json files are UTF-8; `from_utf8_lossy` just in case: this way a
+    // stray byte does not break the parse of the whole catalog.
     match std::fs::read(path) {
         Ok(bytes) => {
             let text = String::from_utf8_lossy(&bytes);
@@ -664,13 +664,13 @@ fn read_jsonc<T: for<'de> Deserialize<'de> + Default>(path: &Path) -> T {
     }
 }
 
-/// (23/10) Fenix TechLog 2.2+: el aceite de motor lo lleva el Fenix y TechLog
-/// lo lee (`oil1Qt` con dataref en su catálogo); rellenarlo no hace nada.
+/// (23/10) Fenix TechLog 2.2+: Fenix itself tracks the engine oil and TechLog
+/// reads it (`oil1Qt` with a dataref in its catalog); filling it in does nothing.
 fn oil_follows_sim(source: TlSource, dir: &Path) -> bool {
     if source != TlSource::Fenix {
         return false;
     }
-    // (06/11) El unificado lo lleva en la carpeta de la familia.
+    // (06/11) The unified app keeps it in the family's folder.
     let root = dir.join("catalog");
     let path = [root.join("fenix").join("fenix-datarefs.json"), root.join("fenix-datarefs.json")]
         .into_iter()
@@ -681,22 +681,22 @@ fn oil_follows_sim(source: TlSource, dir: &Path) -> bool {
         .is_some_and(|s| !s.trim().is_empty())
 }
 
-/// (25/10) ¿Es un 777? PMDG TechLog 0.2 lleva el 777 ("777-200" … "777F").
+/// (25/10) Is it a 777? PMDG TechLog 0.2 carries the 777 ("777-200" … "777F").
 fn is_777(variant: &str) -> bool {
     variant.trim().starts_with("777")
 }
 
-/// (06/11) ¿Es un A340 o un A350? TechLog 1.2 prepara esas familias y sólo
-/// trae el catálogo del A350.
+/// (06/11) Is it an A340 or an A350? TechLog 1.2 is preparing those families and
+/// only ships the A350 catalog.
 fn is_wide_airbus(variant: &str) -> bool {
     let v = variant.trim().to_ascii_uppercase();
     v.starts_with("A34") || v.starts_with("A35")
 }
 
-/// Carpeta de catálogo de un avión: PMDG TechLog 0.2 trae el del 777 aparte
-/// (`catalog/b777`: sus piezas, MEL, límites y fallos). (06/11) El unificado
-/// tiene una carpeta por familia; las apps antiguas lo llevan en la raíz. FSL
-/// no trae catálogo propio en 1.2.0: se lee con el de la familia A320.
+/// Catalog folder of an aircraft: PMDG TechLog 0.2 ships the 777's separately
+/// (`catalog/b777`: its parts, MEL, limits and failures). (06/11) The unified app
+/// has one folder per family; the old apps keep it in the root. FSL
+/// has no catalog of its own in 1.2.0: it is read with the A320 family's.
 fn catalog_dir(dir: &Path, source: TlSource, family: Option<&str>, variant: &str) -> PathBuf {
     let root = dir.join("catalog");
     // TechLog 2.x: one folder per family. Without it (pack not unpacked yet,
@@ -788,8 +788,8 @@ fn catalog_for(dir: &Path, source: TlSource, family: Option<&str>, variant: &str
     let comps: ComponentsFile = read_jsonc(&cat_dir.join("components.json"));
     let limits: LimitsFile = read_jsonc(&file("limits.json"));
     let mel: MelFile = read_jsonc(&file("mel.json"));
-    // El del 777 no trae repuestos propios: los del catálogo general
-    // (`catalog/common` en el unificado).
+    // The 777 has no spares of its own: it uses the general catalog's
+    // (`catalog/common` in the unified app).
     let root = dir.join("catalog");
     let spares = [cat_dir.clone(), root.clone(), root.join("common")]
         .into_iter()
@@ -811,7 +811,7 @@ fn catalog_for(dir: &Path, source: TlSource, family: Option<&str>, variant: &str
 }
 
 // ---------------------------------------------------------------------------
-// Copia de solo lectura de techlog.db
+// Read-only copy of techlog.db
 // ---------------------------------------------------------------------------
 
 fn file_sig(p: &Path) -> Option<(u64, SystemTime)> {
@@ -828,21 +828,21 @@ async fn open_copy(copy: &Path) -> Result<SqliteConnection, sqlx::Error> {
         .await
 }
 
-/// Copia `techlog.db` (+ `-wal`) a `%TEMP%\simfleet-techlog\<fuente>\` si
-/// cambió desde la última copia, y abre la COPIA. El `-shm` no se copia:
-/// SQLite lo reconstruye y así nunca arrastramos un índice a medio escribir.
+/// Copies `techlog.db` (+ `-wal`) to `%TEMP%\simfleet-techlog\<source>\` if it
+/// changed since the last copy, and opens the COPY. The `-shm` is not copied:
+/// SQLite rebuilds it, so we never carry over a half-written index.
 pub(crate) async fn open_snapshot(source: TlSource, db: &Path) -> Result<SqliteConnection> {
-    // Copia vigente de cada fuente y el estado de la base del que salió.
+    // Current copy of each source and the database state it came from.
     static CURRENT: OnceLock<Mutex<HashMap<TlSource, (String, PathBuf)>>> = OnceLock::new();
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    // Una copia a la vez.
+    // One copy at a time.
     static BUSY: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
     let _busy = BUSY.get_or_init(|| tokio::sync::Mutex::new(())).lock().await;
     let wal = PathBuf::from(format!("{}-wal", db.display()));
     let sig = format!("{:?}|{:?}", file_sig(db), file_sig(&wal));
-    // En tests, carpeta propia: no pisar la copia que use la app abierta. Y una
-    // por base: las pruebas corren a la vez en el mismo proceso (una con una
-    // base de prueba, otra leyendo qué matrículas lleva TechLog).
+    // In tests, its own folder: do not overwrite the copy used by the open app. And one
+    // per database: tests run at the same time in the same process (one with a
+    // test database, another reading which registrations TechLog has).
     let base = if cfg!(test) {
         let tag = db.display().to_string().bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32));
         std::env::temp_dir().join(format!("simfleet-techlog-test-{}-{tag:08x}", std::process::id()))
@@ -860,10 +860,10 @@ pub(crate) async fn open_snapshot(source: TlSource, db: &Path) -> Result<SqliteC
     if let Some(copy) = cached {
         return Ok(open_copy(&copy).await?);
     }
-    // (07/11) Cada copia va a su carpeta: la anterior puede seguir abierta y
-    // sobrescribirla le rompía la lectura. Además la base y su WAL se copian en
-    // dos pasos y, si TechLog escribe entre uno y otro, sale incoherente: se
-    // comprueba antes de usarla y se repite.
+    // (07/11) Each copy goes to its own folder: the previous one may still be open
+    // and overwriting it broke its reading. Also the database and its WAL are copied in
+    // two steps and, if TechLog writes between them, the result is inconsistent: it is
+    // checked before use and repeated.
     const TRIES: u32 = 5;
     for attempt in 1..=TRIES {
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -893,8 +893,8 @@ pub(crate) async fn open_snapshot(source: TlSource, db: &Path) -> Result<SqliteC
     Err(anyhow!("copia de {} incoherente", db.display()))
 }
 
-/// Las copias anteriores. Las más recientes se dejan: alguien puede seguir
-/// leyéndolas y caen en una pasada siguiente.
+/// The previous copies. The most recent ones are kept: someone may still be
+/// reading them and they get removed in a later pass.
 fn drop_old_copies(base: &Path, keep: &Path) {
     let Ok(entries) = std::fs::read_dir(base) else { return };
     for entry in entries.flatten() {
@@ -908,7 +908,7 @@ fn drop_old_copies(base: &Path, keep: &Path) {
 }
 
 // ---------------------------------------------------------------------------
-// Vista unificada que consume el front (Hangar / FlightBook)
+// Unified view consumed by the front end (Hangar / FlightBook)
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize)]
@@ -934,7 +934,7 @@ pub struct TlDefect {
     pub position: Option<String>,
     pub raised_utc: Option<String>,
     pub deferred_until: Option<String>,
-    /// Última fecha a la que se puede diferir (sólo en vivo).
+    /// Latest date it can be deferred to (live only).
     pub latest_deferral: Option<String>,
     pub can_defer: bool,
     pub failure: Option<String>,
@@ -942,7 +942,7 @@ pub struct TlDefect {
     pub restrictions: Option<String>,
     /// (06/11) TechLog 1.2: informe escrito del defecto.
     pub report: Option<String>,
-    /// (06/11) TechLog 1.2: cuándo llega el repuesto (sólo en vivo).
+    /// (06/11) TechLog 1.2: when the spare part arrives (live only).
     pub parts_expected_utc: Option<String>,
     /// (13/11) TechLog 1.3.5: "Performance" | "Non-performance" | "Cabin".
     pub label: Option<String>,
@@ -963,11 +963,11 @@ pub struct TlPart {
     /// "Ok" | "Degraded" | "Failed"
     pub status: String,
     pub repairs: i64,
-    /// (26/10) Bajo el umbral de "gastada" del catálogo.
+    /// (26/10) Below the catalog's "worn" threshold.
     pub worn: bool,
 }
 
-/// (26/10) Contadores del avión para la vista de estado (motores y APU).
+/// (26/10) Aircraft counters for the status view (engines and APU).
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct TlStats {
@@ -1004,14 +1004,14 @@ pub struct TlCondition {
     pub good: usize,
     pub low: usize,
     pub failed: usize,
-    /// (20/10) Vida media restante de TODAS las piezas (una fallada cuenta 0 %).
+    /// (20/10) Average remaining life of ALL parts (a failed one counts as 0%).
     pub avg_remaining_pct: f64,
     #[serde(skip)]
     rem_sum: f64,
 }
 
 impl TlCondition {
-    /// Cuenta una pieza: su estado y su vida restante para la media.
+    /// Counts a part: its state and its remaining life for the average.
     pub fn count(&mut self, status: &str, low: bool, remaining_pct: f64) {
         if status == "Failed" {
             self.failed += 1;
@@ -1043,8 +1043,8 @@ pub struct TlConsumable {
     /// Valor para `POST /api/service`.
     pub service_kind: String,
     pub service_label: String,
-    /// (23/10) El nivel lo lleva el avión del sim y TechLog sólo lo sigue
-    /// (Fenix TechLog 2.2: aceite de motor): no hay nada que rellenar.
+    /// (23/10) The level is tracked by the sim's aircraft and TechLog only follows it
+    /// (Fenix TechLog 2.2: engine oil): there is nothing to fill in.
     pub follows_sim: bool,
 }
 
@@ -1057,17 +1057,17 @@ pub struct TlCheck {
     pub due_utc: Option<String>,
     pub overdue: bool,
     pub hours_left: Option<f64>,
-    /// (13/11) TechLog 1.3.5: es un chequeo pesado (A-check, C-check).
+    /// (13/11) TechLog 1.3.5: it is a heavy check (A-check, C-check).
     pub heavy: bool,
-    /// (13/11) Horas de trabajo que lleva el chequeo.
+    /// (13/11) Labor hours the check takes.
     pub work_hours: Option<f64>,
-    /// (13/11) Intervalo en horas de vuelo.
+    /// (13/11) Interval in flight hours.
     pub interval_fh: Option<f64>,
     /// (13/11) Intervalo en ciclos.
     pub interval_fc: Option<f64>,
-    /// (13/11) Intervalo en días.
+    /// (13/11) Interval in days.
     pub interval_days: Option<i64>,
-    /// (13/11) Vencimiento por horas de vuelo.
+    /// (13/11) Due by flight hours.
     pub due_fh: Option<f64>,
     /// (13/11) Vencimiento por ciclos.
     pub due_fc: Option<f64>,
@@ -1078,11 +1078,11 @@ pub struct TlCheck {
 pub struct TechLogAircraft {
     pub source: TlSource,
     pub app_name: String,
-    /// Página de tablet de TechLog (abrir en el navegador).
+    /// TechLog tablet page (open in the browser).
     pub tablet_url: String,
-    /// TechLog está abierto (API respondiendo).
+    /// TechLog is open (API responding).
     pub running: bool,
-    /// Este avión es el ACTIVO en TechLog y está abierto → acciones posibles.
+    /// This aircraft is the ACTIVE one in TechLog and it is open → actions possible.
     pub active: bool,
     pub airframe_id: i64,
     pub registration: String,
@@ -1094,9 +1094,9 @@ pub struct TechLogAircraft {
     pub egt_margin_c: Vec<f64>,
     pub dispatch: TlDispatch,
     pub defects: Vec<TlDefect>,
-    /// Sólo las piezas gastadas (bajo el umbral "worn"), degradadas o falladas.
+    /// Only worn parts (below the "worn" threshold), degraded or failed.
     pub parts: Vec<TlPart>,
-    /// (26/10) Todas las piezas (vista de estado: motores, ruedas, sistemas).
+    /// (26/10) All parts (status view: engines, wheels, systems).
     pub all_parts: Vec<TlPart>,
     /// (26/10) Horas, ciclos y arranques por motor; APU, bloque, aterrizajes.
     pub stats: TlStats,
@@ -1104,19 +1104,19 @@ pub struct TechLogAircraft {
     pub consumables: Vec<TlConsumable>,
     pub checks: Vec<TlCheck>,
     pub last_seen_utc: Option<String>,
-    /// (24/10) Por qué una orden ahora quedaría en cola: `sim_closed` |
-    /// `not_loaded` | `not_parked`. `None`: las órdenes salen ya.
+    /// (24/10) Why an order would now be queued: `sim_closed` |
+    /// `not_loaded` | `not_parked`. `None`: orders go out right away.
     pub order_wait: Option<String>,
-    /// (24/10) Trabajo en curso en TechLog (tiempos realistas): se cobra al
-    /// terminar.
+    /// (24/10) Work in progress in TechLog (realistic times): it is charged when
+    /// it finishes.
     pub pending_work: Option<String>,
-    /// (06/11) Lo que añade el TechLog unificado. `None` en las apps antiguas
-    /// y en el Tech Log de SimFleet.
+    /// (06/11) What the unified TechLog adds. `None` in the old apps
+    /// and in SimFleet's Tech Log.
     pub extras: Option<TlExtras>,
 }
 
 // ---------------------------------------------------------------------------
-// Lectura desde la base (TechLog cerrado o avión no activo)
+// Reading from the database (TechLog closed or aircraft not active)
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -1137,7 +1137,7 @@ struct Counters {
 }
 
 impl Counters {
-    /// Igual que `Counters.WearValue` de TechLog.
+    /// Same as TechLog's `Counters.WearValue`.
     fn wear_value(&self, basis: &str, engine: usize, now: DateTime<Utc>) -> f64 {
         let e = engine.clamp(1, 2) - 1;
         let at = |v: &Vec<f64>| v.get(e).copied().unwrap_or(0.0);
@@ -1211,10 +1211,10 @@ fn parse_utc(s: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(s).ok().map(|d| d.with_timezone(&Utc))
 }
 
-/// Registro de avión leído de la base.
+/// Aircraft record read from the database.
 struct DbAirframe {
     id: i64,
-    /// (06/11) `fenix-a32x`, `pmdg-737`… Las apps antiguas no la llevan.
+    /// (06/11) `fenix-a32x`, `pmdg-737`… The old apps do not have it.
     family: Option<String>,
     created_utc: Option<String>,
     registration: String,
@@ -1264,8 +1264,8 @@ async fn db_airframes(conn: &mut SqliteConnection) -> Result<Vec<DbAirframe>> {
         .collect())
 }
 
-/// (06/11) Texto del informe de un defecto. TechLog lo guarda como JSON y no
-/// documenta su forma: se muestran sus textos, sea cual sea la estructura.
+/// (06/11) Text of a defect report. TechLog stores it as JSON and does not
+/// document its shape: its texts are shown, whatever the structure.
 fn report_text(report: &Value) -> Option<String> {
     fn collect<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
         match v {
@@ -1280,8 +1280,8 @@ fn report_text(report: &Value) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-/// (06/11) Los aviones de una fuente: el unificado guarda todas las familias
-/// en una base; en una app antigua son todos suyos.
+/// (06/11) The aircraft of a source: the unified app stores all families
+/// in one database; in an old app they are all its own.
 async fn airframes_of(conn: &mut SqliteConnection, source: TlSource) -> Result<Vec<DbAirframe>> {
     let mut all = db_airframes(conn).await?;
     all.retain(|a| a.family.as_deref().is_none_or(|f| TlSource::of_family(f) == source));
@@ -1383,7 +1383,7 @@ async fn aircraft_from_db(
         })
         .collect();
 
-    // Piezas: % restante con la fórmula de TechLog.
+    // Parts: % remaining using TechLog's formula.
     let part_rows = sqlx::query("SELECT * FROM component WHERE airframe_id = ?1")
         .bind(a.id)
         .fetch_all(&mut conn)
@@ -1456,8 +1456,8 @@ async fn aircraft_from_db(
             let cap = c.capacity(&a.engine);
             let level = a.consumables.get(&ck).copied().unwrap_or(if c.fills { 0.0 } else { cap });
             let (min, low) = (c.min_dispatch(&a.engine), c.low(&a.engine));
-            // Mismos umbrales que TechLog: en los tanques que se LLENAN
-            // (residuos) el NO-GO es superar su máximo de despacho.
+            // Same thresholds as TechLog: for tanks that FILL UP
+            // (waste) the NO-GO is exceeding their dispatch maximum.
             let status = if c.fills {
                 if min > 0.0 && level >= min {
                     "below_min"
@@ -1594,7 +1594,7 @@ pub(crate) async fn api_get(source: TlSource, path: &str) -> Result<Value> {
     Ok(r.json().await?)
 }
 
-/// (01/11) Texto plano de la API (registro de un vuelo).
+/// (01/11) Plain text from the API (a flight's log).
 pub(crate) async fn api_get_text(source: TlSource, path: &str) -> Result<String> {
     let r = http()
         .get(format!("{}{path}", source.base_url()))
@@ -1625,8 +1625,8 @@ pub(crate) async fn api_post(source: TlSource, path: &str, body: Option<Value>) 
     Ok((ok, msg))
 }
 
-/// (06/11) La ventana del unificado contesta `{"engine":false}` mientras su
-/// motor no ha arrancado: sin él aún no hay estado, órdenes ni eventos.
+/// (06/11) The unified app's window answers `{"engine":false}` while its
+/// engine has not started: without it there is no state, orders or events yet.
 fn ping_ready(ping: &Value) -> bool {
     ping.get("engine").and_then(|x| x.as_bool()) != Some(false)
 }
@@ -1645,7 +1645,7 @@ fn f(v: &Value, k: &str) -> f64 {
     v.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0)
 }
 
-/// Estado del avión ACTIVO desde la API (cifras exactas de TechLog).
+/// State of the ACTIVE aircraft from the API (TechLog's exact figures).
 async fn aircraft_live(source: TlSource, state: &Value) -> Result<TechLogAircraft> {
     let af = state.get("airframe").cloned().unwrap_or(Value::Null);
     let comps = api_get(source, "/api/components").await.unwrap_or(Value::Null);
@@ -1659,7 +1659,7 @@ async fn aircraft_live(source: TlSource, state: &Value) -> Result<TechLogAircraf
             ata: d.get("ata").and_then(|x| x.as_i64()).unwrap_or(0),
             title: s(d, "title").unwrap_or_default(),
             detail: s(d, "detail"),
-            // La API da "NO-GO" o la letra ("A".."D"); la base, "NoGo" o la letra.
+            // The API gives "NO-GO" or the letter ("A".."D"); the database, "NoGo" or the letter.
             category: match s(d, "category").unwrap_or_default().as_str() {
                 "NO-GO" | "NoGo" => "NoGo".to_string(),
                 other => other.to_string(),
@@ -1702,8 +1702,8 @@ async fn aircraft_live(source: TlSource, state: &Value) -> Result<TechLogAircraf
     }
     all_parts.sort_by(|x, y| x.remaining_pct.total_cmp(&y.remaining_pct));
     let parts: Vec<TlPart> = all_parts.iter().filter(|p| p.status != "Ok" || p.worn).cloned().collect();
-    // Contadores: el airframe de la API trae los de la base (`counters`) o
-    // sueltos en él; lo que falte queda a 0.
+    // Counters: the API's airframe carries those from the database (`counters`) or
+    // loose in it; whatever is missing stays at 0.
     let counters: Counters = af
         .get("counters")
         .and_then(|c| serde_json::from_value(c.clone()).ok())
@@ -1865,7 +1865,7 @@ async fn aircraft_live(source: TlSource, state: &Value) -> Result<TechLogAircraf
     })
 }
 
-/// (26/10) Contadores de un avión desde la base de TechLog (solo lectura).
+/// (26/10) Counters of an aircraft from TechLog's database (read-only).
 async fn db_stats(source: TlSource, dir: &Path, reg_norm: &str) -> Option<TlStats> {
     let db = db_path(source, dir)?;
     let mut conn = open_snapshot(source, &db).await.ok()?;
@@ -1887,8 +1887,8 @@ async fn db_stats(source: TlSource, dir: &Path, reg_norm: &str) -> Option<TlStat
     ))
 }
 
-/// Matrícula (normalizada) del avión activo de TechLog, si es de esta fuente:
-/// el unificado da uno solo para todas las familias.
+/// Registration (normalized) of TechLog's active aircraft, if it belongs to this source:
+/// the unified app gives a single one for all families.
 fn active_reg(source: TlSource, state: &Value) -> Option<String> {
     let af = state.get("airframe")?;
     if s(af, "family").is_some_and(|f| TlSource::of_family(&f) != source) {
@@ -1897,9 +1897,9 @@ fn active_reg(source: TlSource, state: &Value) -> Option<String> {
     s(af, "registration").map(|r| airframe_reg(&r))
 }
 
-/// Estado TechLog de una matrícula (en vivo si es el avión activo de un
-/// TechLog abierto; si no, desde su base en solo lectura). `None` si ninguna
-/// app TechLog conoce ese avión.
+/// TechLog state of a registration (live if it is the active aircraft of an
+/// open TechLog; otherwise, from its read-only database). `None` if no
+/// TechLog app knows that aircraft.
 pub async fn aircraft(registration: &str) -> Result<Option<TechLogAircraft>> {
     let reg = airframe_reg(registration);
     if reg.is_empty() {
@@ -1913,7 +1913,7 @@ pub async fn aircraft(registration: &str) -> Result<Option<TechLogAircraft>> {
             if let Ok(state) = api_get(source, "/api/state").await {
                 if active_reg(source, &state).as_deref() == Some(reg.as_str()) {
                     let mut a = aircraft_live(source, &state).await?;
-                    // (26/10) Sin contadores en la API: los de su base.
+                    // (26/10) No counters in the API: use those from its database.
                     if a.stats.eng_hours.is_empty() {
                         if let Some(st) = db_stats(source, &dir, &reg).await {
                             a.stats = st;
@@ -1938,17 +1938,17 @@ pub async fn aircraft(registration: &str) -> Result<Option<TechLogAircraft>> {
 }
 
 // ---------------------------------------------------------------------------
-// (23/10) Cabina del Fenix — página "Cabin" de Fenix TechLog 2.1
+// (23/10) Fenix cabin — "Cabin" page of Fenix TechLog 2.1
 // ---------------------------------------------------------------------------
 
-/// Estado de cabina que TechLog lee del Fenix CARGADO en el sim (agua y
-/// residuos, puertas y toboganes, baños, temperatura, presión, luces y
-/// señales). `values` lleva las claves de TechLog (`cabWaterPct`,
-/// `cabDoorD1L`…): las booleanas llegan como 0/1.
+/// Cabin state that TechLog reads from the Fenix LOADED in the sim (water and
+/// waste, doors and slides, lavatories, temperature, pressure, lights and
+/// signs). `values` carries TechLog's keys (`cabWaterPct`,
+/// `cabDoorD1L`…): booleans arrive as 0/1.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TlCabin {
-    /// `false` mientras el Fenix aún no entrega valores (~15 s tras cargar).
+    /// `false` while the Fenix does not yet deliver values (~15 s after loading).
     pub live: bool,
     pub utc: Option<String>,
     /// "Bright" | "Dim1" | "Dim2" | "Off".
@@ -1983,8 +1983,8 @@ fn parse_cabin(v: &Value) -> TlCabin {
     }
 }
 
-/// App TechLog abierta cuyo avión ACTIVO es esta matrícula (la cabina es la
-/// del avión cargado en el sim: nunca se cambia de avión para esto).
+/// Open TechLog app whose ACTIVE aircraft is this registration (the cabin is
+/// that of the aircraft loaded in the sim: the aircraft is never switched for this).
 pub(crate) async fn active_source_for(reg: &str) -> Option<TlSource> {
     for source in TlSource::ALL {
         if install_dir(source).is_none() || !is_running(source).await {
@@ -1998,8 +1998,8 @@ pub(crate) async fn active_source_for(reg: &str) -> Option<TlSource> {
     None
 }
 
-/// Cabina de una matrícula. `None` si no es el avión activo de un TechLog
-/// abierto o si esa versión de TechLog no tiene la página (antes de 2.1).
+/// Cabin of a registration. `None` if it is not the active aircraft of an open
+/// TechLog or if that TechLog version does not have the page (before 2.1).
 pub async fn cabin(registration: &str) -> Result<Option<TlCabin>> {
     let reg = airframe_reg(registration);
     let Some(source) = active_source_for(&reg).await else {
@@ -2014,8 +2014,8 @@ pub async fn cabin(registration: &str) -> Result<Option<TlCabin>> {
     }
 }
 
-/// (23/10) Lecturas en vivo del Fenix (TechLog 2.2, `/api/fenix-readings`):
-/// grupos con etiqueta, valor, unidad y decimales, tal como los da TechLog.
+/// (23/10) Live Fenix readings (TechLog 2.2, `/api/fenix-readings`):
+/// groups with label, value, unit and decimals, as TechLog provides them.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TlReadingItem {
@@ -2035,7 +2035,7 @@ pub struct TlReadingGroup {
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TlReadings {
-    /// `false` mientras el Fenix no da ningún valor.
+    /// `false` while the Fenix gives no value.
     pub live: bool,
     pub groups: Vec<TlReadingGroup>,
 }
@@ -2070,8 +2070,8 @@ fn parse_readings(v: &Value) -> TlReadings {
     TlReadings { live, groups }
 }
 
-/// Lecturas del Fenix cargado. `None` si esa matrícula no es el avión activo
-/// de un TechLog abierto o si esa versión no tiene la página (antes de 2.2).
+/// Readings of the loaded Fenix. `None` if that registration is not the active
+/// aircraft of an open TechLog or if that version does not have the page (before 2.2).
 pub async fn readings(registration: &str) -> Result<Option<TlReadings>> {
     let reg = airframe_reg(registration);
     let Some(source) = active_source_for(&reg).await else {
@@ -2086,8 +2086,8 @@ pub async fn readings(registration: &str) -> Result<Option<TlReadings>> {
     }
 }
 
-/// Luces de cabina ("Bright"/"Dim1"/"Dim2"/"Off") o pre-select de agua
-/// (0–100 en pasos de 25) del Fenix cargado. Sólo con ese avión activo.
+/// Cabin lights ("Bright"/"Dim1"/"Dim2"/"Off") or water pre-select
+/// (0–100 in steps of 25) of the loaded Fenix. Only with that aircraft active.
 pub async fn cabin_set(registration: &str, control: &str, value: &Value) -> Result<TlActionResult> {
     let reg = airframe_reg(registration);
     let source = active_source_for(&reg)
@@ -2112,13 +2112,13 @@ pub async fn cabin_set(registration: &str, control: &str, value: &Value) -> Resu
 }
 
 // ---------------------------------------------------------------------------
-// Matrículas gestionadas por TechLog ("manda TechLog")
+// Registrations managed by TechLog ("TechLog rules")
 // ---------------------------------------------------------------------------
 
 static MANAGED: OnceLock<RwLock<(Option<Instant>, HashMap<String, TlSource>)>> = OnceLock::new();
 
-/// Matrículas (normalizadas) que tienen avión en algún TechLog → SimFleet no
-/// les aplica su propio desgaste. Cacheado 60 s.
+/// Registrations (normalized) that have an aircraft in any TechLog → SimFleet does not
+/// apply its own wear to them. Cached for 60 s.
 pub async fn managed_registrations() -> HashMap<String, TlSource> {
     let cell = MANAGED.get_or_init(|| RwLock::new((None, HashMap::new())));
     if let Ok(g) = cell.read() {
@@ -2157,16 +2157,16 @@ fn invalidate_managed() {
 }
 
 // ---------------------------------------------------------------------------
-// Acciones
+// Actions
 // ---------------------------------------------------------------------------
 //
-// La API de TechLog actúa sobre su avión ACTIVO. (24/10) Una orden sólo va a
-// TechLog con ESE avión cargado en el simulador y estacionado: con el sim
-// cerrado TechLog la apuntaba en su base, el avión no la recibía y SimFleet
-// la cobraba igual. Si no, queda en cola (`techlog_pending`) y sale sola
-// cuando cargues el avión. Se cobra lo que TechLog termina (con tiempos
-// realistas, cuando acaba su `pendingWork`). SimFleet ya no abre TechLog ni
-// le cambia el avión para una orden.
+// TechLog's API acts on its ACTIVE aircraft. (24/10) An order only goes to
+// TechLog with THAT aircraft loaded in the simulator and parked: with the sim
+// closed TechLog recorded it in its database, the aircraft never received it and
+// SimFleet charged for it anyway. Otherwise it is queued (`techlog_pending`) and goes
+// out by itself when you load the aircraft. What TechLog finishes is charged (with
+// realistic times, when its `pendingWork` ends). SimFleet no longer opens TechLog nor
+// switches its aircraft for an order.
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -2179,9 +2179,9 @@ pub struct TlActionRequest {
     pub ids: Option<Vec<i64>>,
     /// Fecha `AAAA-MM-DD` para diferir.
     pub until: Option<String>,
-    /// `serviceKind` del consumible o clave del check.
+    /// `serviceKind` of the consumable or key of the check.
     pub key: Option<String>,
-    /// (20/10) Texto de la orden para la cola ("Reparar · Brake 3").
+    /// (20/10) Order text for the queue ("Repair · Brake 3").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
 }
@@ -2191,11 +2191,11 @@ pub struct TlActionRequest {
 pub struct TlActionResult {
     pub ok: bool,
     pub message: String,
-    /// (20/10) La orden quedó en cola (el sim tiene otro avión cargado).
+    /// (20/10) The order was queued (the sim has another aircraft loaded).
     pub queued: bool,
 }
 
-/// Ejecutable de la app (el mismo que lanza su `.bat`).
+/// The app's executable (the same one its `.bat` launches).
 fn exe_path(source: TlSource, dir: &Path) -> Option<PathBuf> {
     let name = match source {
         TlSource::Simfleet => return None,
@@ -2205,16 +2205,16 @@ fn exe_path(source: TlSource, dir: &Path) -> Option<PathBuf> {
     [dir.join("app").join(name), dir.join(name)].into_iter().find(|p| p.is_file())
 }
 
-/// Abre TechLog minimizado y espera a que su API responda. `Ok(false)` si ya
-/// estaba abierto. Sólo puede haber uno: si después el simulador lo arranca,
-/// esa segunda copia se cierra sola (TechLog usa un mutex por puerto).
+/// Opens TechLog minimized and waits for its API to respond. `Ok(false)` if it was
+/// already open. There can only be one: if the simulator starts it afterwards,
+/// that second copy closes by itself (TechLog uses a mutex per port).
 pub async fn launch(source: TlSource) -> Result<bool> {
     if is_running(source).await {
         return Ok(false);
     }
     let dir = install_dir(source).ok_or_else(|| anyhow!("not_installed"))?;
     let exe = exe_path(source, &dir).ok_or_else(|| anyhow!("not_installed"))?;
-    // Como un doble clic: sin argumentos (salvo la copia del entorno de pruebas).
+    // Like a double click: no arguments (except for the test environment's copy).
     let mut args = String::new();
     if let Some(p) = test_override(source, "PORT") {
         args.push_str(&format!(" --port {p}"));
@@ -2240,7 +2240,7 @@ pub async fn launch(source: TlSource) -> Result<bool> {
 fn spawn_minimized(exe: &Path, dir: &Path, args: &str) -> Result<()> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    // `start /MIN` abre su consola minimizada; la de cmd ni se ve.
+    // `start /MIN` opens its console minimized; cmd's own is not even visible.
     std::process::Command::new("cmd")
         .raw_arg(format!("/C start \"\" /MIN \"{}\"{args}", exe.display()))
         .current_dir(dir)
@@ -2255,17 +2255,17 @@ fn spawn_minimized(_exe: &Path, _dir: &Path, _args: &str) -> Result<()> {
     Err(anyhow!("not_installed"))
 }
 
-/// (24/10) ¿Puede TechLog hacer ya una orden para un avión?
+/// (24/10) Can TechLog already carry out an order for an aircraft?
 #[derive(Debug, PartialEq)]
 enum Readiness {
     Ready,
-    /// Por qué espera: `sim_closed` | `not_loaded` | `not_parked`.
+    /// Why it waits: `sim_closed` | `not_loaded` | `not_parked`.
     Waiting(&'static str),
 }
 
-/// Lista sólo si el simulador está conectado con ESE avión cargado
-/// (`sim.registration`: TechLog sólo lo da cuando el avión cargado es suyo y
-/// manda sobre el activo) y estacionado, como pide TechLog para mantenimiento.
+/// Ready only if the simulator is connected with THAT aircraft loaded
+/// (`sim.registration`: TechLog only gives it when the loaded aircraft is its own and
+/// it rules over the active one) and parked, as TechLog requires for maintenance.
 fn readiness_of(state: &Value, reg: &str) -> Readiness {
     let sim = state.get("sim");
     let flag = |k: &str| sim.and_then(|x| x.get(k)).and_then(|x| x.as_bool()).unwrap_or(false);
@@ -2308,10 +2308,10 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
     }
     let (ok, message) = perform(source, &req).await?;
     tracing::info!(target: "techlog", "{} {} {}: ok={ok} {message}", source.id(), reg, req.action);
-    // Con el avión en el sim, de paso, lo que tuviera en cola.
+    // With the aircraft in the sim, while at it, whatever it had queued.
     let applied = apply_queued(pool, source, &reg).await.len();
     if ok || applied > 0 {
-        // Se cobra lo que TechLog ya terminó (con trabajo en curso, al acabar).
+        // What TechLog has already finished is charged (with work in progress, when it ends).
         if let Err(e) = sync_charges(pool, source).await {
             tracing::warn!(target: "techlog", "cobros tras acción: {e}");
         }
@@ -2319,7 +2319,7 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
     Ok(TlActionResult { ok, message, queued: false })
 }
 
-/// Manda una orden al avión ACTIVO de TechLog.
+/// Sends an order to TechLog's ACTIVE aircraft.
 async fn perform(source: TlSource, req: &TlActionRequest) -> Result<(bool, String)> {
     let id = || req.id.ok_or_else(|| anyhow!("falta id"));
     Ok(match req.action.as_str() {
@@ -2360,7 +2360,7 @@ async fn perform(source: TlSource, req: &TlActionRequest) -> Result<(bool, Strin
 }
 
 // ---------------------------------------------------------------------------
-// Cola de órdenes (avión que TechLog no deja elegir en ese momento)
+// Order queue (aircraft that TechLog does not let us pick at that moment)
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize)]
@@ -2374,7 +2374,7 @@ pub struct TlPendingOrder {
     pub created_at: String,
 }
 
-/// Una orden de la cola ya aplicada (para avisar al usuario).
+/// An already applied order from the queue (to notify the user).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TlPendingResult {
@@ -2410,7 +2410,7 @@ async fn enqueue(pool: &SqlitePool, source: TlSource, reg: &str, req: &TlActionR
     Ok(())
 }
 
-/// Órdenes en cola de una matrícula.
+/// Queued orders of a registration.
 pub async fn pending(pool: &SqlitePool, registration: &str) -> Result<Vec<TlPendingOrder>> {
     let rows = sqlx::query(
         "SELECT id, source, registration, action, label, created_at FROM techlog_pending
@@ -2452,7 +2452,7 @@ async fn mark(pool: &SqlitePool, id: i64, status: &str, message: &str) {
     }
 }
 
-/// Aplica la cola de `reg`, que ya debe ser el avión activo.
+/// Applies the queue of `reg`, which must already be the active aircraft.
 async fn apply_queued(pool: &SqlitePool, source: TlSource, reg: &str) -> Vec<TlPendingResult> {
     let rows = sqlx::query(
         "SELECT id, action, label, request FROM techlog_pending
@@ -2480,8 +2480,8 @@ async fn apply_queued(pool: &SqlitePool, source: TlSource, reg: &str) -> Vec<TlP
     out
 }
 
-/// Con TechLog abierto: aplica la cola del avión que está cargado y
-/// estacionado en el simulador (las demás esperan a que lo cargues).
+/// With TechLog open: applies the queue of the aircraft that is loaded and
+/// parked in the simulator (the others wait until you load them).
 pub async fn process_pending(pool: &SqlitePool, source: TlSource) -> Vec<TlPendingResult> {
     let regs: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT registration FROM techlog_pending WHERE status = 'pending' AND source = ?1",
@@ -2510,7 +2510,7 @@ pub async fn process_pending(pool: &SqlitePool, source: TlSource) -> Vec<TlPendi
     out
 }
 
-/// Aplica la cola y avisa al front si algo se hizo.
+/// Applies the queue and notifies the front end if anything was done.
 async fn drain_queue(app: &tauri::AppHandle, pool: &SqlitePool, source: TlSource) {
     let done = process_pending(pool, source).await;
     if !done.is_empty() {
@@ -2523,17 +2523,17 @@ async fn drain_queue(app: &tauri::AppHandle, pool: &SqlitePool, source: TlSource
 // Cobros en Finanzas
 // ---------------------------------------------------------------------------
 
-// (24/10) Los precios salen de `maint_prices` (piezas a precio de intercambio,
-// mano de obra de la región del aeropuerto, checks por horas-hombre). Aquí
-// sólo queda el precio por ATA de antes, como red para piezas sin tabla.
+// (24/10) Prices come from `maint_prices` (parts at exchange price,
+// labor from the airport's region, checks by man-hours). Only the
+// old per-ATA price remains here, as a fallback for parts without a table.
 
 fn part_cost(cat: &Catalog, ata: Option<i64>) -> f64 {
     part_cost_by_ata(ata, &cat.spares.common_ata, &cat.spares.rare_ata)
 }
 
-/// (19/10) Coste de una pieza nueva según su ATA (repuesto común / normal /
-/// raro o de motor). (24/10) Sólo para piezas que no están en la tabla de
-/// precios. Compartido con el Tech Log propio (`mx`).
+/// (19/10) Cost of a new part according to its ATA (common / normal /
+/// rare spare or engine). (24/10) Only for parts that are not in the
+/// price table. Shared with the own Tech Log (`mx`).
 pub(crate) fn part_cost_by_ata(ata: Option<i64>, common: &[i64], rare: &[i64]) -> f64 {
     match ata {
         Some(a) if rare.contains(&a) || a == 72 => 60_000.0,
@@ -2542,9 +2542,9 @@ pub(crate) fn part_cost_by_ata(ata: Option<i64>, common: &[i64], rare: &[i64]) -
     }
 }
 
-/// (24/10) Flota de precios de un avión de TechLog. (25/10) PMDG TechLog
-/// 0.2 lleva también el 777: precios de fuselaje ancho. (06/11) Igual el A340
-/// y el A350 del unificado; FSL es de pasillo único, como el A320.
+/// (24/10) Price fleet of a TechLog aircraft. (25/10) PMDG TechLog
+/// 0.2 also carries the 777: widebody prices. (06/11) Likewise the A340
+/// and A350 of the unified app; FSL is single-aisle, like the A320.
 fn fleet_of(source: TlSource, family: Option<&str>, variant: &str) -> crate::maint_prices::Fleet {
     use crate::maint_prices::Fleet;
     // TechLog 2.x families first: the 757 and the 737 MAX price like a 737,
@@ -2567,8 +2567,8 @@ fn fleet_of(source: TlSource, family: Option<&str>, variant: &str) -> crate::mai
     }
 }
 
-/// (24/10) De qué sale un cobro. El importe se calcula sólo para lo nuevo,
-/// con la tarifa del aeropuerto donde está el avión.
+/// (24/10) What a charge comes from. The amount is only calculated for new items,
+/// using the rate of the airport where the aircraft is.
 enum Basis {
     Free,
     Part { key: Option<String>, ata: Option<i64>, repair: bool },
@@ -2578,7 +2578,7 @@ enum Basis {
 }
 
 impl Basis {
-    /// USD, antes del multiplicador del nivel de mantenimiento.
+    /// USD, before the maintenance level multiplier.
     fn cost(&self, cat: &Catalog, fleet: crate::maint_prices::Fleet, rate: f64) -> f64 {
         use crate::maint_prices as mp;
         match self {
@@ -2600,11 +2600,11 @@ impl Basis {
     }
 }
 
-/// Qué cobra un defecto rectificado de TechLog (`None`: reemplazado por
-/// otro). Si se arregló cambiando o reparando la pieza, haciendo el check o
-/// sirviendo el consumible ("Servicing required: …"), eso ya se cobra (la
-/// pieza con su mano de obra, el check o el servicio): aquí no se cobra dos
-/// veces. Un "finding" lleva su material.
+/// What a rectified TechLog defect charges (`None`: replaced by
+/// another). If it was fixed by replacing or repairing the part, doing the check or
+/// serving the consumable ("Servicing required: …"), that is already charged (the
+/// part with its labor, the check or the service): it is not charged twice
+/// here. A "finding" carries its material.
 fn defect_basis(cat: &Catalog, r: &sqlx::sqlite::SqliteRow) -> Option<Basis> {
     let how = opt_str(r, "rectified_how").unwrap_or_default();
     if how.contains("superseded") {
@@ -2628,7 +2628,7 @@ fn defect_basis(cat: &Catalog, r: &sqlx::sqlite::SqliteRow) -> Option<Basis> {
     })
 }
 
-/// Qué cobra y con qué etiqueta un registro de `servicing` de TechLog.
+/// What a TechLog `servicing` record charges, and with which label.
 fn servicing_charge(cat: &Catalog, kind: &str, before: f64, after: f64) -> (Basis, String) {
     for (prefix, repair, label) in [("Replaced: ", false, "part_replace"), ("Repaired: ", true, "part_repair")] {
         if let Some(name) = kind.strip_prefix(prefix) {
@@ -2637,14 +2637,14 @@ fn servicing_charge(cat: &Catalog, kind: &str, before: f64, after: f64) -> (Basi
         }
     }
     let key = kind.split(':').next().unwrap_or(kind).to_string();
-    // Lavado de motor: uno por motor (`ENGINE_WASH:1`), precio fijo.
+    // Engine wash: one per engine (`ENGINE_WASH:1`), fixed price.
     let amount = if key == "ENGINE_WASH" { 1.0 } else { (after - before).abs() };
     (Basis::Consumable { key, amount }, format!("techlog:service:{kind}"))
 }
 
-/// (24/10) Servicios de TechLog que GSX factura con su propio recibo (y
-/// SimFleet cobra por ahí): catering, agua potable y baños ("Potable water",
-/// "Lavatory service" en el recibo de handling).
+/// (24/10) TechLog services that GSX bills with its own receipt (and
+/// SimFleet charges through that): catering, potable water and lavatories ("Potable water",
+/// "Lavatory service" on the handling receipt).
 fn gsx_bills(kind: &str) -> bool {
     kind.split(':')
         .next()
@@ -2658,14 +2658,14 @@ struct ChargeEvent {
     at: String,
 }
 
-/// Lee los eventos de mantenimiento de TechLog y cobra en Finanzas los que
-/// SimFleet aún no había visto. La primera vez por avión sólo registra el
-/// historial (sin cobrar). Devuelve cuántos cobró.
+/// Reads TechLog's maintenance events and charges in Finanzas those that
+/// SimFleet had not yet seen. The first time per aircraft it only records the
+/// history (without charging). Returns how many it charged.
 pub async fn sync_charges(pool: &SqlitePool, source: TlSource) -> Result<u64> {
     let Some(dir) = install_dir(source) else { return Ok(0) };
     let Some(db) = db_path(source, &dir) else { return Ok(0) };
-    // (24/10) Trabajo en curso (tiempos realistas): se cobra cuando TechLog
-    // lo termine, no al empezar.
+    // (24/10) Work in progress (realistic times): it is charged when TechLog
+    // finishes it, not when it starts.
     let mut busy_reg: Option<String> = None;
     if is_running(source).await {
         if let Ok(state) = api_get(source, "/api/state").await {
@@ -2682,14 +2682,14 @@ pub async fn sync_charges(pool: &SqlitePool, source: TlSource) -> Result<u64> {
     sync_charges_at(pool, source, &dir, &db, busy_reg.as_deref()).await
 }
 
-/// (24/10) Un evento con fecha futura es trabajo que TechLog guardó con su
-/// hora de fin: aún no está hecho ni se cobra (ni se marca como visto).
+/// (24/10) An event with a future date is work that TechLog stored with its
+/// end time: it is not done yet and is not charged (nor marked as seen).
 fn not_done_yet(at: &str) -> bool {
     DateTime::parse_from_rfc3339(at).is_ok_and(|t| t.with_timezone(&Utc) > Utc::now() + chrono::Duration::minutes(1))
 }
 
-/// (06/11) Cuándo trajo TechLog el historial de las apps antiguas: la fecha
-/// de su último `data/import-done-*.json`. `None`: nunca importó nada.
+/// (06/11) When TechLog brought in the history of the old apps: the date
+/// of its latest `data/import-done-*.json`. `None`: it never imported anything.
 fn import_cutoff(dir: &Path) -> Option<DateTime<Utc>> {
     std::fs::read_dir(dir.join("data"))
         .ok()?
@@ -2719,7 +2719,7 @@ async fn sync_charges_at(pool: &SqlitePool, source: TlSource, dir: &Path, db: &P
         if skip_reg.is_some_and(|sr| sr == reg) {
             continue;
         }
-        // (25/10) Cada avión con el catálogo y los precios de su tipo (777).
+        // (25/10) Each aircraft with the catalog and prices of its type (777).
         let cat = catalog_for(dir, source, a.family.as_deref(), &a.variant);
         let fleet = fleet_of(source, a.family.as_deref(), &a.variant);
         let mut events: Vec<ChargeEvent> = Vec::new();
@@ -2737,10 +2737,10 @@ async fn sync_charges_at(pool: &SqlitePool, source: TlSource, dir: &Path, db: &P
                 r.try_get("after").unwrap_or(0.0),
             );
             let at = opt_str(&r, "utc").unwrap_or_else(|| now.clone());
-            // (24/10) Catering hecho por GSX: lo cobra el recibo de GSX (que
-            // se reparte por vuelo). TechLog sólo lo registra ("%, by GSX");
-            // cobrarlo aquí también era pagarlo dos veces. Y se borra el
-            // cobro doble que hubiera quedado de antes (idempotente).
+            // (24/10) Catering done by GSX: it is charged by the GSX receipt (which
+            // is split per flight). TechLog only records it ("%, by GSX");
+            // charging it here too meant paying it twice. And any
+            // double charge left from before is deleted (idempotent).
             let by_gsx = opt_str(&r, "unit").is_some_and(|u| u.to_ascii_lowercase().contains("by gsx"));
             if by_gsx && gsx_bills(&kind) {
                 let removed = sqlx::query(
@@ -2758,7 +2758,7 @@ async fn sync_charges_at(pool: &SqlitePool, source: TlSource, dir: &Path, db: &P
                         .bind(&key)
                         .execute(pool)
                         .await?;
-                    // Que la nube tampoco lo devuelva.
+                    // So that the cloud does not return it either.
                     let mk = crate::ledger_sync::maint_key(&reg, &component, &at);
                     if let Err(e) = crate::ledger_sync::record(pool, crate::ledger_sync::KIND_MAINT, &mk).await {
                         tracing::warn!(target: "techlog", "anotar cobro quitado: {e:#}");
@@ -2816,8 +2816,8 @@ async fn sync_charges_at(pool: &SqlitePool, source: TlSource, dir: &Path, db: &P
                 .await?;
         let first_time = has_baseline.is_none();
         let mult = crate::aircraft_maintenance::level_mult_for_registration(pool, &reg).await;
-        // (07/11) Un avión creado después de importar estrena sus checks con su
-        // fecha de creación: eso no es trabajo hecho, su historial llega hasta ahí.
+        // (07/11) An aircraft created after the import starts its checks with its
+        // creation date: that is not work done, its history extends up to there.
         let history_until = cutoff.map(|c| {
             let born = a.created_utc.as_deref().and_then(parse_utc);
             born.map_or(c, |b| c.max(b + chrono::Duration::minutes(1)))
@@ -2828,11 +2828,11 @@ async fn sync_charges_at(pool: &SqlitePool, source: TlSource, dir: &Path, db: &P
             .await?
             .into_iter()
             .collect();
-        // Tarifa de la región donde está el avión: sólo si hay algo nuevo.
+        // Rate of the region where the aircraft is: only if there is something new.
         let mut rate: Option<f64> = None;
         for e in &events {
-            // Historial: lo que la primera pasada apunta sin cobrar. Con el
-            // unificado, sólo hasta la importación: lo posterior es trabajo real.
+            // History: what the first pass records without charging. With the
+            // unified app, only up to the import: anything later is real work.
             let history = first_time && history_until.is_none_or(|c| parse_utc(&e.at).is_none_or(|t| t <= c));
             if seen.contains(&e.key) || (!history && not_done_yet(&e.at)) {
                 continue;
@@ -2899,9 +2899,9 @@ async fn sync_charges_at(pool: &SqlitePool, source: TlSource, dir: &Path, db: &P
     Ok(charged)
 }
 
-/// Un defecto cobrado que ya no está rectificado en la base de TechLog (se
-/// volvió a abrir o se reinició el avión): se deduce de su título y de lo que
-/// costó con la tarifa vieja (horas del MEL × 115 USD/h × nivel).
+/// A charged defect that is no longer rectified in TechLog's database (it was
+/// reopened or the aircraft was reset): it is deducted from its title and from what it
+/// cost with the old rate (MEL hours × 115 USD/h × level).
 fn defect_basis_from_charge(title: &str, old: f64, mult: f64) -> Basis {
     let t = title.to_ascii_lowercase();
     if t.starts_with("servicing required") || t.ends_with("check overdue") {
@@ -2911,10 +2911,10 @@ fn defect_basis_from_charge(title: &str, old: f64, mult: f64) -> Basis {
     Basis::Defect { hours: hours.max(0.5), material: 0.0 }
 }
 
-/// (24/10) Recalcula una vez, con los precios reales, los cobros ya hechos de
-/// Fenix/PMDG TechLog: checks, piezas y defectos (tarifa de donde está hoy el
-/// avión, nivel de mantenimiento actual). Los servicios de consumibles no
-/// guardan la cantidad servida: quedan como estaban.
+/// (24/10) Recalculates once, with the real prices, the charges already made for
+/// Fenix/PMDG TechLog: checks, parts and defects (rate of where the aircraft
+/// is today, current maintenance level). Consumable services do not
+/// store the quantity served: they stay as they were.
 pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
     let rows = sqlx::query("SELECT id, registration, component, cost, serviced_at FROM maintenance_log WHERE component LIKE 'techlog:%'")
         .fetch_all(pool)
@@ -2923,7 +2923,7 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
         return Ok(0);
     }
     let managed = managed_registrations().await;
-    // Por app TechLog: su base abierta y la variante de cada avión (777).
+    // Per TechLog app: its open database and each aircraft's variant (777).
     /// Open snapshot and, per registration, (family, variant).
     type Open = (Option<SqliteConnection>, HashMap<String, (Option<String>, String)>);
     let mut cats: HashMap<TlSource, Open> = HashMap::new();
@@ -2997,8 +2997,8 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
             continue;
         }
         if new <= 0.0 {
-            // Ya se cobraba por otro lado (servicio, check, pieza): fuera, y
-            // que la nube tampoco lo devuelva.
+            // It was already charged elsewhere (service, check, part): out, and
+            // so that the cloud does not return it either.
             sqlx::query("DELETE FROM maintenance_log WHERE id = ?1").bind(id).execute(pool).await?;
             let key = crate::ledger_sync::maint_key(&reg, &component, &at);
             crate::ledger_sync::record(pool, crate::ledger_sync::KIND_MAINT, &key).await?;
@@ -3051,12 +3051,12 @@ pub struct TechLogFlight {
     pub summary: Option<String>,
     pub events: Vec<TlFlightEvent>,
     pub wear: Vec<TlFlightWear>,
-    /// (19/10) Despegó con ítems NO-GO abiertos (violación de despacho).
+    /// (19/10) Took off with open NO-GO items (dispatch violation).
     pub dispatch_violation: bool,
 }
 
-/// Vuelo de TechLog que corresponde a un vuelo del FlightBook: mismo avión y
-/// apertura dentro de la ventana del vuelo (±45 min).
+/// TechLog flight that matches a FlightBook flight: same aircraft and
+/// opening within the flight's window (±45 min).
 pub async fn flight_for(
     registration: &str,
     started_at: &str,
@@ -3118,7 +3118,7 @@ pub async fn flight_for(
         let score_notes = opt_str(&r, "score_notes")
             .and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
             .unwrap_or_default();
-        // TechLog marca la violación con el flag "dispatch-violation".
+        // TechLog marks the violation with the "dispatch-violation" flag.
         let dispatch_violation = opt_str(&r, "flags")
             .and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok())
             .is_some_and(|f| f.iter().any(|x| x == "dispatch-violation"));
@@ -3163,7 +3163,7 @@ pub struct TlAppStatus {
 pub async fn status() -> Vec<TlAppStatus> {
     let managed = managed_registrations().await;
     let mut out = Vec::new();
-    // El unificado es una sola app; las antiguas, una por familia.
+    // The unified app is a single app; the old ones, one per family.
     let unified = unified_dir().is_some();
     let sources = if unified { &TlSource::ALL[..1] } else { &TlSource::ALL[..2] };
     for &source in sources {
@@ -3180,8 +3180,8 @@ pub async fn status() -> Vec<TlAppStatus> {
     out
 }
 
-/// Fuentes que atiende el hilo de `source`: con el unificado sólo hay una app
-/// y un `/api/events`, así que el primer hilo las lleva todas y los demás esperan.
+/// Sources served by the thread of `source`: with the unified app there is only one app
+/// and one `/api/events`, so the first thread handles them all and the others wait.
 fn watched_by(source: TlSource) -> Vec<TlSource> {
     match unified_for(source) {
         Some(_) if source == TlSource::ALL[0] => TlSource::ALL.to_vec(),
@@ -3201,10 +3201,10 @@ async fn sync_all(pool: &SqlitePool, sources: &[TlSource]) -> u64 {
     charged
 }
 
-/// Hilo de fondo por app TechLog: cuando está abierta escucha su SSE
-/// (`/api/events`); ante cambios avisa al front y sincroniza cobros. Cada
-/// minuto (abierta o no) revisa también la base por si TechLog cambió algo
-/// mientras SimFleet no escuchaba.
+/// Background thread per TechLog app: when it is open it listens to its SSE
+/// (`/api/events`); on changes it notifies the front end and syncs charges. Every
+/// minute (open or not) it also checks the database in case TechLog changed something
+/// while SimFleet was not listening.
 pub fn spawn_watchers(app: tauri::AppHandle, pool: SqlitePool) {
     for source in TlSource::ALL {
         let app = app.clone();
@@ -3229,7 +3229,7 @@ pub fn spawn_watchers(app: tauri::AppHandle, pool: SqlitePool) {
                     tokio::time::sleep(Duration::from_secs(15)).await;
                     continue;
                 }
-                // TechLog abierto: escuchamos sus eventos hasta que se cierre.
+                // TechLog open: we listen to its events until it closes.
                 if let Err(e) = listen_events(&app, &pool, source, &sources, &mut last_sync).await {
                     tracing::debug!(target: "techlog", "SSE {} cerrado: {e}", source.id());
                 }
@@ -3246,8 +3246,8 @@ async fn listen_events(
     sources: &[TlSource],
     last_sync: &mut Instant,
 ) -> Result<()> {
-    // Sin timeout global: el stream es largo. Cliente propio para no heredar
-    // el timeout de 6 s del cliente de consultas.
+    // No global timeout: the stream is long. Own client so as not to inherit
+    // the 6 s timeout of the query client.
     let client = reqwest::Client::builder().no_proxy().build()?;
     let mut resp = client
         .get(format!("{}/api/events", source.base_url()))
@@ -3258,7 +3258,7 @@ async fn listen_events(
     tracing::info!(target: "techlog", "{} abierto: sincronía en vivo", source.app_name());
     let _ = app.emit("techlog://changed", source.id());
     invalidate_managed();
-    // (20/10) Al abrirse, lo que hubiera en cola.
+    // When it opens, whatever was queued.
     for &s in sources {
         drain_queue(app, pool, s).await;
     }
@@ -3281,7 +3281,7 @@ async fn listen_events(
             }
             Ok(Ok(None)) => return Err(anyhow!("fin del stream")),
             Ok(Err(e)) => return Err(e.into()),
-            // 30 s sin datos (ni siquiera `tick`): ¿sigue vivo?
+            // 30 s without data (not even `tick`): is it still alive?
             Err(_) => {
                 if !is_running(source).await {
                     return Err(anyhow!("TechLog cerrado"));
@@ -3296,7 +3296,7 @@ async fn listen_events(
                 *last_sync = Instant::now();
                 sync_all(pool, sources).await;
             }
-            // Puede haber cambiado el avión activo (cargaste el de una orden en cola).
+            // The active aircraft may have changed (you loaded the one from a queued order).
             queue_due = true;
         }
         if queue_due && last_queue.elapsed() >= Duration::from_secs(20) {
@@ -3313,7 +3313,7 @@ async fn listen_events(
 mod tests {
     use super::*;
 
-    /// (25/10) PMDG TechLog 0.2: el 777 con su catálogo y precios de ancho.
+    /// (25/10) PMDG TechLog 0.2: the 777 with its catalog and widebody prices.
     #[test]
     fn a_pmdg_777_gets_its_own_catalog_and_widebody_prices() {
         use crate::maint_prices::Fleet;
@@ -3333,8 +3333,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Con el PMDG TechLog instalado (sólo lee su catálogo): el del 777
-    /// carga con su MEL y límites, y cada pieza tiene precio de ancho.
+    /// With PMDG TechLog installed (it only reads its catalog): the 777's
+    /// loads with its MEL and limits, and each part has a widebody price.
     #[test]
     #[ignore]
     fn pmdg_777_real_catalog() {
@@ -3373,7 +3373,7 @@ mod tests {
         assert_eq!(c("Captain's map light dim", 58.0), Some(0.5));
     }
 
-    /// (24/10) Una orden sólo sale con ESE avión cargado y estacionado.
+    /// (24/10) An order only goes out with THAT aircraft loaded and parked.
     #[test]
     fn orders_wait_for_the_aircraft_loaded_and_parked_in_the_sim() {
         let state = |connected: bool, loaded: Option<&str>, parked: bool| {
@@ -3421,7 +3421,7 @@ mod tests {
         let v: Value = serde_json::from_str(&strip_jsonc(src)).unwrap();
         assert_eq!(v["name"], "Válvula 2 °C — ñ \"ü\"");
         assert_eq!(v["x"], serde_json::json!(["日本"]));
-        // Comentario sin cerrar al final: se descarta sin romper el UTF-8.
+        // Unclosed comment at the end: it is discarded without breaking UTF-8.
         assert_eq!(strip_jsonc("{\"a\": \"°\"} /* ñ"), "{\"a\": \"°\"} ");
     }
 
@@ -3439,8 +3439,8 @@ mod tests {
         assert_eq!(c.wear_value("engHours", 1, now), 10.0);
     }
 
-    /// Cobros: la 1ª pasada registra el historial sin cobrar; lo nuevo se
-    /// cobra una sola vez con la tarifa de cada tipo de evento.
+    /// Charges: the 1st pass records the history without charging; new items are
+    /// charged only once at the rate of each event type.
     #[tokio::test]
     async fn charges_once_after_baseline() {
         let root = std::env::temp_dir().join(format!("simfleet-tl-charges-{}", std::process::id()));
@@ -3499,13 +3499,13 @@ mod tests {
             "INSERT INTO servicing (airframe_id, utc, kind, before, after) VALUES (1, '2026-10-02T10:05:00Z', 'ENG_OIL:1', 15, 20)",
             "INSERT INTO defect (airframe_id, title, mel_id, rectified_utc, rectified_how) VALUES (1, 'Hard landing inspection', '05-51-01', '2026-10-02T11:00:00Z', 'fixed')",
             "UPDATE check_record SET last_done_utc = '2026-10-02T12:00:00Z' WHERE key = 'DAILY'",
-            // (24/10) Catering hecho por GSX: lo cobra el recibo de GSX.
+            // (24/10) Catering done by GSX: it is charged by the GSX receipt.
             "INSERT INTO servicing (airframe_id, utc, kind, before, after, unit) VALUES (1, '2026-10-02T10:10:00Z', 'CATERING', 100, 100, '%, by GSX')",
         ] {
             sqlx::query(sql).execute(&mut tl).await.unwrap();
         }
         tl.close().await.unwrap();
-        // Un cobro doble de antes (versión vieja) que debe desaparecer.
+        // A double charge from before (old version) that must disappear.
         sqlx::query("INSERT INTO maintenance_log (registration, component, cost, serviced_at) VALUES ('ECTST', 'techlog:service:CATERING', 900, '2026-10-02T10:10:00Z')")
             .execute(&pool)
             .await
@@ -3516,9 +3516,9 @@ mod tests {
                 .fetch_all(&pool)
                 .await
                 .unwrap();
-        // (24/10) Precios reales, tarifa por defecto (110 USD/h, sin ubicación):
-        // Daily 2,5 h × 1,36 de material; inspección 2 h; freno de carbono
-        // del 737 por intercambio 48.000 + 3 h; 5 qt de aceite a 23,31 + 0,25 h.
+        // (24/10) Real prices, default rate (110 USD/h, no location):
+        // Daily 2.5 h × 1.36 material; inspection 2 h; the 737's carbon brake
+        // by exchange 48,000 + 3 h; 5 qt of oil at 23.31 + 0.25 h.
         assert_eq!(
             rows,
             vec![
@@ -3528,13 +3528,13 @@ mod tests {
                 ("techlog:service:ENG_OIL:1".to_string(), 144.0),
             ]
         );
-        // 3ª pasada: nada nuevo → nada cobrado.
+        // 3rd pass: nothing new → nothing charged.
         assert_eq!(sync_charges_at(&pool, TlSource::Pmdg, &root, &db, None).await.unwrap(), 0);
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// (06/11) TechLog unificado: una carpeta por familia, lo común aparte, y
-    /// el historial importado no se vuelve a cobrar.
+    /// (06/11) Unified TechLog: one folder per family, the shared part separate, and
+    /// the imported history is not charged again.
     #[test]
     fn the_unified_techlog_splits_families_and_catalogs() {
         use crate::maint_prices::Fleet;
@@ -3570,7 +3570,7 @@ mod tests {
         assert_eq!(key(TlSource::Fenix, "A320"), "FENIX");
         assert_eq!(key(TlSource::Pmdg, "737-800"), "B737");
         assert_eq!(key(TlSource::Pmdg, "777-300ER"), "B777");
-        // FSL no trae catálogo propio: el de la familia A320.
+        // FSL has no catalog of its own: the A320 family's.
         assert_eq!(key(TlSource::Other, "A321neo"), "FENIX");
         assert_eq!(catalog_for(&root, TlSource::Fenix, None, "A320").spares.common_ata, vec![32]);
         assert!(oil_follows_sim(TlSource::Fenix, &root));
@@ -3606,14 +3606,14 @@ mod tests {
         let state = serde_json::json!({ "airframe": { "registration": "PH-BCL", "family": "pmdg-737" } });
         assert_eq!(active_reg(TlSource::Pmdg, &state).as_deref(), Some("PHBCL"));
         assert_eq!(active_reg(TlSource::Fenix, &state), None);
-        // Las apps antiguas no dicen la familia: su avión activo es suyo.
+        // The old apps do not state the family: their active aircraft is their own.
         let old = serde_json::json!({ "airframe": { "registration": "G-FBIG" } });
         assert_eq!(active_reg(TlSource::Fenix, &old).as_deref(), Some("GFBIG"));
     }
 
-    /// (06/11) Al pasar al unificado: lo importado queda como historial sin
-    /// cobrar aunque tenga ids nuevos, lo hecho después se cobra una vez y cada
-    /// familia ve sólo sus aviones.
+    /// (06/11) On moving to the unified app: what was imported stays as history without
+    /// charging even if it has new ids, what was done afterwards is charged once and each
+    /// family sees only its own aircraft.
     #[tokio::test]
     async fn the_unified_techlog_charges_from_the_import_on() {
         let root = std::env::temp_dir().join(format!("simfleet-tl-import-{}", std::process::id()));
@@ -3650,10 +3650,10 @@ mod tests {
             "CREATE TABLE defect (id INTEGER PRIMARY KEY, airframe_id INTEGER, title TEXT, mel_id TEXT, rectified_utc TEXT, rectified_how TEXT)",
             "CREATE TABLE check_record (airframe_id INTEGER, key TEXT, last_done_utc TEXT, last_done_fh REAL, last_done_fc REAL)",
             "INSERT INTO airframe (id, family, registration, variant, engine) VALUES (1, 'fenix-a32x', 'EC-FNX', 'A320', 'CFM'), (7, 'pmdg-737', 'PH-BCL', '737-800', 'CFM')",
-            // Importado: ids distintos a los que SimFleet ya vio.
+            // Imported: ids different from those SimFleet already saw.
             "INSERT INTO servicing (id, airframe_id, utc, kind, before, after) VALUES (40, 1, '2026-10-01T10:00:00Z', 'Replaced: Brake 1', 0, 100)",
             "INSERT INTO servicing (id, airframe_id, utc, kind, before, after) VALUES (41, 7, '2026-10-01T11:00:00Z', 'Replaced: Brake 1', 0, 100)",
-            // Hecho después de importar, antes de que SimFleet lo vea.
+            // Done after importing, before SimFleet sees it.
             "INSERT INTO servicing (id, airframe_id, utc, kind, before, after) VALUES (42, 1, '2026-10-12T10:00:00Z', 'Replaced: Brake 2', 0, 100)",
         ] {
             sqlx::query(sql).execute(&mut tl).await.unwrap();
@@ -3667,7 +3667,7 @@ mod tests {
         for sql in [
             "CREATE TABLE techlog_seen (event_key TEXT PRIMARY KEY, source TEXT NOT NULL, registration TEXT NOT NULL, cost REAL NOT NULL, seen_at TEXT NOT NULL)",
             "CREATE TABLE maintenance_log (id INTEGER PRIMARY KEY, registration TEXT, component TEXT, cost REAL, serviced_at TEXT)",
-            // Lo que SimFleet ya llevaba de la app antigua.
+            // What SimFleet already had from the old app.
             "INSERT INTO techlog_seen VALUES ('baseline:fenix:ECFNX', 'fenix', 'ECFNX', 0, '2026-10-01T00:00:00Z')",
             "INSERT INTO techlog_seen VALUES ('svc:fenix:1:3', 'fenix', 'ECFNX', 48000, '2026-10-01T00:00:00Z')",
         ] {
@@ -3678,7 +3678,7 @@ mod tests {
         let rows: Vec<(String, String)> =
             sqlx::query_as("SELECT registration, component FROM maintenance_log").fetch_all(&pool).await.unwrap();
         assert_eq!(rows, vec![("ECFNX".to_string(), "techlog:part_replace:Brake 2".to_string())]);
-        // Otra pasada, y la familia PMDG: nada más que cobrar.
+        // Another pass, and the PMDG family: nothing more to charge.
         assert_eq!(sync_charges_at(&pool, TlSource::Fenix, &root, &db, None).await.unwrap(), 0);
         assert_eq!(sync_charges_at(&pool, TlSource::Pmdg, &root, &db, None).await.unwrap(), 0);
         assert_eq!(sync_charges_at(&pool, TlSource::Other, &root, &db, None).await.unwrap(), 0);
@@ -3689,9 +3689,9 @@ mod tests {
                 .unwrap();
         assert_eq!(baselines, vec!["baseline:u1-fenix:ECFNX", "baseline:u1-pmdg:PHBCL"]);
 
-        // Y a partir de ahí, como siempre: lo nuevo se cobra una vez. Un avión
-        // creado después de importar estrena sus checks sin cobrarlos; lo que
-        // se le hace más tarde sí se cobra, aunque SimFleet lo vea por primera vez.
+        // And from then on, as always: new items are charged once. An aircraft
+        // created after the import starts its checks without charging them; what
+        // is done to it later is charged, even if SimFleet sees it for the first time.
         let mut tl = SqliteConnectOptions::new().filename(&db).connect().await.unwrap();
         for sql in [
             "INSERT INTO servicing (id, airframe_id, utc, kind, before, after) VALUES (43, 7, '2026-10-13T10:00:00Z', 'Replaced: Brake 2', 0, 100)",
@@ -3714,8 +3714,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// (07/11) Una copia incoherente no llega a leerse: se repite con la base
-    /// sana y, si no se puede, se avisa en vez de devolver datos rotos.
+    /// (07/11) An inconsistent copy is never read: it is repeated with a healthy
+    /// database and, if that is not possible, a warning is given instead of returning broken data.
     #[tokio::test]
     async fn a_torn_copy_is_not_used() {
         let root = std::env::temp_dir().join(format!("simfleet-tl-torn-{}", std::process::id()));
@@ -3729,7 +3729,7 @@ mod tests {
         let mut conn = open_snapshot(TlSource::Other, &db).await.unwrap();
         let reg: String = sqlx::query_scalar("SELECT registration FROM airframe").fetch_one(&mut conn).await.unwrap();
         assert_eq!(reg, "EC-TST");
-        // Renovar la copia no toca a quien sigue leyendo la anterior.
+        // Renewing the copy does not affect whoever is still reading the previous one.
         let mut tl = SqliteConnectOptions::new().filename(&db).connect().await.unwrap();
         sqlx::query("UPDATE airframe SET registration = 'EC-NEW'").execute(&mut tl).await.unwrap();
         tl.close().await.unwrap();
@@ -3740,7 +3740,7 @@ mod tests {
         assert_eq!(reg, "EC-TST");
         newer.close().await.unwrap();
         conn.close().await.unwrap();
-        // Una base dañada (cabecera bien, páginas pisadas) no se da por buena.
+        // A damaged database (header fine, pages overwritten) is not accepted as good.
         let mut bytes = std::fs::read(&db).unwrap();
         bytes[100..].fill(0xFF);
         std::fs::write(&db, bytes).unwrap();
@@ -3748,7 +3748,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Sin marca de importación (instalación nueva) todo es historial.
+    /// With no import mark (fresh installation) everything is history.
     #[tokio::test]
     async fn no_import_means_everything_is_history() {
         let root = std::env::temp_dir().join(format!("simfleet-tl-noimport-{}", std::process::id()));
@@ -3795,8 +3795,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// Con el TechLog unificado instalado (sólo lee): sus catálogos cargan con
-    /// las estructuras de SimFleet y cada pieza tiene precio.
+    /// With the unified TechLog installed (it only reads): its catalogs load with
+    /// SimFleet's structures and each part has a price.
     #[test]
     #[ignore]
     fn unified_real_catalogs() {
@@ -3870,7 +3870,7 @@ mod tests {
 
     #[test]
     fn parses_fenix_readings() {
-        // Forma real de GET /api/fenix-readings (TechLog 2.2.0), sin y con valores.
+        // Real shape of GET /api/fenix-readings (TechLog 2.2.0), without and with values.
         let idle = parse_readings(&serde_json::json!({ "groups": [
             { "name": "Engine oil", "items": [{ "label": "Quantity 1", "value": null, "unit": "qt", "digits": 1 }] }
         ]}));
@@ -3889,7 +3889,7 @@ mod tests {
 
     #[test]
     fn parses_techlog_cabin_page() {
-        // Forma real de GET /api/cabin-systems (TechLog 2.1.2), sin y con Fenix.
+        // Real shape of GET /api/cabin-systems (TechLog 2.1.2), without and with Fenix.
         let idle = parse_cabin(&serde_json::json!({
             "live": false, "utc": null, "lights": null, "values": {},
             "canSetLights": false, "canSetPreselect": false

@@ -1,26 +1,26 @@
-//! Drag & Drop universal (v2.1.0).
+//! Universal Drag & Drop (v2.1.0).
 //!
-//! Reemplaza el flujo anterior de `install_archive`-only por uno que
-//! soporta:
+//! Replaces the previous `install_archive`-only flow with one that
+//! supports:
 //!
-//!   · **Perfiles GSX** (`.ini` / `.py` sueltos o dentro de `.zip`/`.rar`).
-//!   · **Paquetes Community** (carpetas con `manifest.json` dentro de
-//!     `.zip`/`.rar` o `.7z`).
-//!   · **Mixtos** — un archivo puede tener perfiles GSX + escenarios.
+//!   · **GSX profiles** (loose `.ini` / `.py` or inside `.zip`/`.rar`).
+//!   · **Community packages** (folders with `manifest.json` inside
+//!     `.zip`/`.rar` or `.7z`).
+//!   · **Mixed** — one file can have GSX profiles + sceneries.
 //!
-//! Flujo:
+//! Flow:
 //!
-//!   1. **Inspect** — el frontend llama `drop_inspect(path)`. Extraemos
-//!      a un tempdir persistente (vive en `AppState::drop_sessions`) y
-//!      clasificamos cada item. Devolvemos `DropInspection` con la
-//!      lista de items + `session_id` para referenciar el tempdir.
-//!   2. **Commit** — el frontend muestra modal de selección si hay
-//!      >1 item. Después llama `drop_commit(session_id, selected_ids)`
-//!      que copia cada item a su destino real (GSX folder / Community
+//!   1. **Inspect** — the frontend calls `drop_inspect(path)`. We extract
+//!      to a persistent tempdir (it lives in `AppState::drop_sessions`) and
+//!      classify each item. We return `DropInspection` with the
+//!      list of items + `session_id` to reference the tempdir.
+//!   2. **Commit** — the frontend shows a selection modal if there is
+//!      >1 item. Then it calls `drop_commit(session_id, selected_ids)`
+//!      which copies each item to its real destination (GSX folder / Community
 //!      folder).
-//!   3. **Cleanup** — al cerrar el modal el frontend llama
-//!      `drop_cancel(session_id)` para liberar el tempdir.
-//!      Auto-cleanup tras 10 min sin commit como red de seguridad.
+//!   3. **Cleanup** — when the modal closes the frontend calls
+//!      `drop_cancel(session_id)` to release the tempdir.
+//!      Auto-cleanup after 10 min without a commit as a safety net.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -29,20 +29,20 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tempfile::TempDir;
 
-/// Sesión de drop pendiente. Mantenemos el `TempDir` vivo hasta el
-/// commit/cancel — al dropear el TempDir, sus archivos se borran.
+/// Pending drop session. We keep the `TempDir` alive until
+/// commit/cancel — when the TempDir is dropped, its files are deleted.
 pub struct DropSession {
     pub _tempdir: Option<TempDir>,
     pub archive_path: String,
     pub items: Vec<DropItem>,
     pub created_at: std::time::Instant,
-    /// (v8.3) Contraseña con la que se pudo extraer (la recibida o una de las
-    /// conocidas). `save_external` re-extrae el original con ella.
+    /// (v8.3) Password with which extraction succeeded (the one received or one of the
+    /// known ones). `save_external` re-extracts the original with it.
     pub password: Option<String>,
 }
 
-/// Holder en AppState. Mutex sync porque sólo se toca desde comandos
-/// tauri sync (cortos), no se hace I/O dentro del lock.
+/// Holder in AppState. Sync Mutex because it is only touched from sync tauri
+/// commands (short ones), no I/O is done inside the lock.
 #[derive(Default)]
 pub struct DropSessions(pub Mutex<HashMap<String, DropSession>>);
 
@@ -50,40 +50,40 @@ pub struct DropSessions(pub Mutex<HashMap<String, DropSession>>);
 #[serde(rename_all = "camelCase")]
 pub struct DropItem {
     /// "gsx_profile" | "community_package" | "pmdg_livery" | "ifly_livery" |
-    /// "pmdg_config" | "ifly_config" | (v8.3) "external_content" (nada va a
-    /// MSFS: todo se guarda en la carpeta que elija el usuario) |
-    /// "external_rest" (lo que sobra junto a contenido de MSFS: exe, readme…).
+    /// "pmdg_config" | "ifly_config" | (v8.3) "external_content" (nothing goes to
+    /// MSFS: everything is saved in the folder the user chooses) |
+    /// "external_rest" (what is left over alongside MSFS content: exe, readme…).
     pub kind: String,
     /// Texto humano enriquecido: "EDDF · Aerosoft (VDGS · python handler)".
     pub label: String,
-    /// ICAO detectado (sólo para gsx_profile y community_package).
+    /// Detected ICAO (only for gsx_profile and community_package).
     pub icao: Option<String>,
-    /// (v2.1.1) Variantes detectadas: ["vdgs", "novdgs", "handler",
-    /// "es", "v2", ...]. Sirve para que la UI muestre chips diferenciados
-    /// cuando un .zip trae varias copias del mismo perfil.
+    /// (v2.1.1) Detected variants: ["vdgs", "novdgs", "handler",
+    /// "es", "v2", ...]. It lets the UI show differentiated chips
+    /// when a .zip brings several copies of the same profile.
     pub variants: Vec<String>,
-    /// Path absoluto del archivo extraído (o el original si no se
-    /// extrajo). Lo usa el commit.
+    /// Absolute path of the extracted file (or the original if it
+    /// was not extracted). The commit uses it.
     pub source_path: String,
-    /// Path relativo dentro del archivo original — para mostrar al
-    /// usuario, no para abrir.
+    /// Relative path inside the original archive — to show to the
+    /// user, not to open.
     pub relative_path: String,
-    /// Tamaño en bytes — para mostrar al usuario.
+    /// Size in bytes — to show to the user.
     pub size_bytes: u64,
-    /// (v2.1.1) Primeras líneas relevantes del .ini (comentarios,
-    /// secciones) — útil para distinguir variantes que sólo difieren
-    /// en el contenido pero comparten nombre.
+    /// (v2.1.1) First relevant lines of the .ini (comments,
+    /// sections) — useful to tell apart variants that only differ
+    /// in content but share a name.
     pub description: Option<String>,
-    /// (v8.3) Marcado por defecto en el modal. Todo sí, salvo un
-    /// `external_rest` sin ejecutables (p.ej. sólo un readme).
+    /// (v8.3) Checked by default in the modal. Everything yes, except an
+    /// `external_rest` without executables (e.g. only a readme).
     pub preselect: bool,
 }
 
-/// (v8.3) Resultado de guardar contenido externo en la carpeta del usuario.
+/// (v8.3) Result of saving external content in the user's folder.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedExternal {
-    /// Carpeta creada (o archivo copiado, si `is_file`).
+    /// Folder created (or file copied, if `is_file`).
     pub path: String,
     pub is_file: bool,
 }
@@ -92,15 +92,15 @@ pub struct SavedExternal {
 #[serde(rename_all = "camelCase")]
 pub struct DropInspection {
     pub session_id: String,
-    /// Path original del archivo dropeado.
+    /// Original path of the dropped file.
     pub archive_path: String,
-    /// Lista de items detectados. Vacía → el archivo no es válido.
+    /// List of detected items. Empty → the file is not valid.
     pub items: Vec<DropItem>,
-    /// True si el archivo era un .ini/.py suelto. El frontend puede
-    /// skip el modal e instalar directo.
+    /// True if the file was a loose .ini/.py. The frontend can
+    /// skip the modal and install directly.
     pub is_single: bool,
-    /// (v5.2.0) True si lo dropeado era una CARPETA (no un archivo). El
-    /// frontend NO ofrece "borrar el original" en este caso.
+    /// (v5.2.0) True if what was dropped was a FOLDER (not a file). The
+    /// frontend does NOT offer "delete the original" in this case.
     #[serde(default)]
     pub is_folder: bool,
 }
@@ -110,24 +110,24 @@ pub struct DropInspection {
 pub struct DropCommitReport {
     pub installed_gsx: Vec<String>,
     pub installed_packages: Vec<String>,
-    /// (v6.1) Configs de avión (iFly/PMDG) instaladas en su carpeta `work`.
+    /// (v6.1) Aircraft configs (iFly/PMDG) installed in their `work` folder.
     #[serde(default)]
     pub installed_configs: Vec<String>,
     /// (v6.2.45) Liveries PMDG/iFly instaladas en Community (formato abierto).
     #[serde(default)]
     pub installed_liveries: Vec<String>,
-    /// (v7.2.0) Rutas absolutas de los PAQUETES Community creados para las
-    /// liveries (`pmdg-livery-*` / `ifly-livery-*`), una por paquete tocado.
-    /// A diferencia de `installed_liveries` (labels humanos), esto trae la
-    /// carpeta real → lo usa el tracking de updates de flightsim.to para
-    /// registrar cada livery por su `folder_name` (igual que installed_packages).
+    /// (v7.2.0) Absolute paths of the Community PACKAGES created for the
+    /// liveries (`pmdg-livery-*` / `ifly-livery-*`), one per touched package.
+    /// Unlike `installed_liveries` (human labels), this carries the real
+    /// folder → the flightsim.to update tracking uses it to
+    /// register each livery by its `folder_name` (same as installed_packages).
     #[serde(default)]
     pub installed_livery_packages: Vec<String>,
     pub errors: Vec<String>,
 }
 
-/// Inspecciona el archivo dropeado y devuelve la lista de items
-/// instalables dentro. Crea una sesión que mantiene el tempdir.
+/// Inspects the dropped file and returns the list of installable items
+/// inside. It creates a session that keeps the tempdir.
 pub fn inspect(
     archive_path: &Path,
     password: Option<&str>,
@@ -142,9 +142,9 @@ pub fn inspect(
     let session_id = uuid::Uuid::new_v4().to_string();
     let archive_str = archive_path.to_string_lossy().into_owned();
 
-    // (v5.2.0) CARPETA arrastrada: la escaneamos directamente (sin
-    // extraer) y enrutamos sus paquetes a Community y/o perfiles a GSX.
-    // Igual para MSFS 2020 y 2024.
+    // (v5.2.0) Dragged FOLDER: we scan it directly (without
+    // extracting) and route its packages to Community and/or profiles to GSX.
+    // Same for MSFS 2020 and 2024.
     if archive_path.is_dir() {
         let mut items = scan_extracted(archive_path)?;
         if items.is_empty() {
@@ -185,10 +185,10 @@ pub fn inspect(
         .to_ascii_lowercase();
     tracing::info!(target: "drop", "extension detectada: .{}", ext);
 
-    // .ini / .py sueltos → un solo item, sin extracción.
+    // Loose .ini / .py → a single item, without extraction.
     if ext == "ini" || ext == "py" {
-        // Para archivos sueltos no hay extract_root real — usamos el
-        // padre del archivo como referencia para calcular relative.
+        // For loose files there is no real extract_root — we use the
+        // file's parent as a reference to compute relative.
         let root = archive_path.parent().unwrap_or(Path::new(""));
         let item = classify_gsx_file(archive_path, root)?;
         let session = DropSession {
@@ -217,8 +217,8 @@ pub fn inspect(
         });
     }
 
-    // (v6.2.56) App / instalador SUELTO (.exe/.msi/...) → NO va a Community; el
-    // front pedirá carpeta. Un solo item, sin extracción.
+    // (v6.2.56) LOOSE app / installer (.exe/.msi/...) → does NOT go to Community; the
+    // front end will ask for a folder. A single item, without extraction.
     if is_executable(archive_path) {
         let item = external_file_item(archive_path);
         let session = DropSession {
@@ -256,15 +256,15 @@ pub fn inspect(
         ext, temp_path.display()
     );
 
-    // (v7) Chequeo de ESPACIO en disco ANTES de extraer. Un addon de alta
-    // fidelidad puede pesar >12 GB descomprimido (p.ej. el TFDi MD-11); si no
-    // cabe, la extracción muere a mitad con un críptico "rar extract: Write
-    // error". Estimamos el tamaño real (suma sin comprimir, sólo lee headers)
-    // y, si falta espacio, avisamos claro con un sentinela que el frontend
-    // formatea a GB. Sólo RAR/ZIP se estiman barato; .7z se salta el proactivo.
+    // (v7) Disk SPACE check BEFORE extracting. A high-fidelity addon
+    // can weigh >12 GB uncompressed (e.g. the TFDi MD-11); if it does not
+    // fit, extraction dies halfway with a cryptic "rar extract: Write
+    // error". We estimate the real size (uncompressed sum, only reads headers)
+    // and, if there is not enough space, we warn clearly with a sentinel that the frontend
+    // formats as GB. Only RAR/ZIP are estimated cheaply; .7z skips the proactive check.
     if let Some(needed) = estimate_uncompressed(archive_path, &ext, password) {
         if let Some(free) = free_disk_bytes(&temp_path) {
-            let margin: u64 = 1024 * 1024 * 1024; // 1 GB de colchón (FS + copia a Community)
+            let margin: u64 = 1024 * 1024 * 1024; // 1 GB cushion (FS + copy to Community)
             if free < needed.saturating_add(margin) {
                 tracing::warn!(
                     target: "drop",
@@ -288,21 +288,21 @@ pub fn inspect(
         _ => unreachable!(),
     };
     let mut extract_result = do_extract(password);
-    // (v8.3) La clave que funcionó (la recibida o una conocida) queda en la
-    // sesión: `save_external` re-extrae el original con ella.
+    // (v8.3) The key that worked (the one received or a known one) stays in the
+    // session: `save_external` re-extracts the original with it.
     let mut used_password = password.map(str::to_string);
-    // (v6.2.42 / v7) Si falló por contraseña, probamos AUTOMÁTICAMENTE las
-    // contraseñas conocidas (p.ej. la de Skybound, "https://skybound.cx") antes
-    // de pedirla. Ahora corre TAMBIÉN cuando ya vino una `password` (la que
-    // Skybound lee de la ficha): si esa falla, la lista conocida es el fallback
-    // — así una descarga del navegador embebido se instala sin pedir clave.
+    // (v6.2.42 / v7) If it failed because of a password, we AUTOMATICALLY try the known
+    // passwords (e.g. Skybound's, "https://skybound.cx") before asking
+    // for it. Now it also runs when a `password` already came (the one
+    // Skybound reads from the entry): if that fails, the known list is the fallback
+    // — so a download from the embedded browser installs without asking for a key.
     if extract_result.is_err() {
         for pw in crate::install::known_archive_passwords() {
-            // No re-intentes la MISMA clave que ya falló.
+            // Do not retry the SAME key that already failed.
             if password == Some(pw) {
                 continue;
             }
-            // Limpia lo extraído a medias antes de reintentar.
+            // Clean up what was half-extracted before retrying.
             if let Ok(rd) = std::fs::read_dir(&temp_path) {
                 for e in rd.flatten() {
                     let p = e.path();
@@ -324,16 +324,16 @@ pub fn inspect(
     }
     if let Err(e) = extract_result {
         let msg = e.to_string().to_lowercase();
-        // (v7) Fallo de escritura a mitad de extracción → backstop del chequeo
-        // proactivo (que se salta .7z o si no pudo listar, como el MD-11). Cubre
-        // unrar ("Write error"), y el io StorageFull de Windows que emiten zip/7z
-        // ("not enough space" / "os error 112"). CLAVE: sólo lo llamamos "disco
-        // lleno" si el espacio libre AHORA es realmente insuficiente — así un
-        // fallo de escritura por OTRA causa (antivirus que bloquea un archivo
-        // recién escrito, permiso, IO transitorio) con disco de sobra NO se
-        // reporta como falta de espacio (evita el mensaje contradictorio
-        // "necesita 3 GB y tienes 200 GB"). Al llenarse el disco, `free` ≈ 0 en
-        // el momento del fallo, así que el gate lo distingue de forma fiable.
+        // (v7) Write failure midway through extraction → backstop of the proactive
+        // check (which skips .7z or when it could not list, like the MD-11). It covers
+        // unrar ("Write error"), and Windows' StorageFull io that zip/7z emit
+        // ("not enough space" / "os error 112"). KEY: we only call it "disk
+        // full" if the free space NOW is really insufficient — so a
+        // write failure from ANOTHER cause (antivirus blocking a freshly
+        // written file, permission, transient IO) with plenty of disk is NOT
+        // reported as lack of space (avoids the contradictory message
+        // "needs 3 GB and you have 200 GB"). When the disk fills up, `free` ≈ 0 at
+        // the moment of failure, so the gate tells them apart reliably.
         let looks_write = msg.contains("write error")
             || msg.contains("write failed")
             || msg.contains("no space")
@@ -345,18 +345,18 @@ pub fn inspect(
             let free = free_disk_bytes(&temp_path);
             let needed = estimate_uncompressed(archive_path, &ext, password);
             let margin: u64 = 1024 * 1024 * 1024; // 1 GB
-            // Confirma disco lleno: libre < necesario+margen. Con needed=None
-            // (no se pudo estimar) colapsa a libre < 1 GB, que sólo se cumple
-            // cuando el disco está de verdad lleno. Si no pudimos leer el disco
-            // (free=None) NO afirmamos "sin espacio".
+            // Confirm disk full: free < needed+margin. With needed=None
+            // (could not be estimated) it collapses to free < 1 GB, which only holds
+            // when the disk is truly full. If we could not read the disk
+            // (free=None) we do NOT claim "no space".
             let is_full = free.map_or(false, |f| f < needed.unwrap_or(0).saturating_add(margin));
             if is_full {
                 tracing::warn!(target: "drop", "extracción falló por disco lleno: {}", msg);
                 anyhow::bail!("NO_SPACE:{}:{}", needed.unwrap_or(0), free.unwrap_or(0));
             }
         }
-        // (v5.2.0) Si el fallo es por contraseña, devolvemos un sentinela
-        // que el frontend reconoce para pedirla (o avisar que es errónea).
+        // (v5.2.0) If the failure is due to a password, we return a sentinel
+        // that the frontend recognizes to ask for it (or warn that it is wrong).
         let pw_related = msg.contains("password")
             || msg.contains("encrypted")
             || msg.contains("decrypt")
@@ -371,9 +371,9 @@ pub fn inspect(
     }
     tracing::info!(target: "drop", "extracción completada");
 
-    // (v6.2.46) Aplanar archivos anidados (zip-of-zips): los packs de liveries
-    // de flightsim.to vienen como un .zip contenedor con un .zip por matrícula.
-    // Solo sobre el TEMP (nunca sobre carpetas del usuario).
+    // (v6.2.46) Flatten nested archives (zip-of-zips): flightsim.to
+    // livery packs come as a container .zip with one .zip per registration.
+    // Only on the TEMP (never on user folders).
     flatten_nested_archives(&temp_path);
 
     let mut items = scan_extracted(&temp_path)?;
@@ -412,19 +412,19 @@ pub fn inspect(
     })
 }
 
-/// Instala los items seleccionados. `selected_paths` debe contener
-/// los `source_path` (absolutos) de los items a instalar.
+/// Installs the selected items. `selected_paths` must contain
+/// the (absolute) `source_path`s of the items to install.
 ///
-/// (v2.2.0) Al terminar (con o sin errores), ELIMINA la sesión y su
-/// tempdir asociado. Antes el tempdir se quedaba colgado hasta el
-/// timeout de 10min o un drop_cancel explícito, lo cual no siempre
-/// pasaba si la UI hacía algo inesperado.
+/// (v2.2.0) When finished (with or without errors), it DELETES the session and its
+/// associated tempdir. Before, the tempdir hung around until the
+/// 10-min timeout or an explicit drop_cancel, which did not always
+/// happen if the UI did something unexpected.
 pub fn commit(
     session_id: &str,
     selected_paths: &[String],
     community_path: &Path,
-    // (v6.1) Versión de MSFS activa del usuario (`pref_sim_version` contiene
-    // "2024"). Decide la carpeta de estado `work` de los configs iFly/PMDG.
+    // (v6.1) User's active MSFS version (`pref_sim_version` contains
+    // "2024"). It decides the `work` state folder of the iFly/PMDG configs.
     prefer_2024: bool,
     sessions: &DropSessions,
 ) -> anyhow::Result<DropCommitReport> {
@@ -454,9 +454,9 @@ pub fn commit(
         errors: Vec::new(),
     };
 
-    // (v6.2.45) Paquetes manager de liveries tocados en este commit → al
-    // final regeneramos su `layout.json` UNA sola vez (aunque se instalen
-    // varias liveries en el mismo paquete).
+    // (v6.2.45) Livery manager packages touched in this commit → at the
+    // end we regenerate their `layout.json` ONCE (even if
+    // several liveries are installed in the same package).
     let mut livery_pkgs_to_relayout: Vec<PathBuf> = Vec::new();
 
     for path_str in selected_paths {
@@ -552,8 +552,8 @@ pub fn commit(
         }
     }
 
-    // (v6.2.45) Regenerar layout.json de cada paquete manager tocado, una
-    // vez, tras copiar todas las liveries seleccionadas.
+    // (v6.2.45) Regenerate the layout.json of each touched manager package, once,
+    // after copying all the selected liveries.
     for pkg in &livery_pkgs_to_relayout {
         if let Err(e) = crate::pmdg_install::regenerate_layout(pkg) {
             tracing::error!(target: "drop", "layout.json falló ({}): {}", pkg.display(), e);
@@ -563,18 +563,18 @@ pub fn commit(
         }
     }
 
-    // (v7.2.0) Exponemos las carpetas de paquete de las liveries (ya
-    // deduplicadas en `livery_pkgs_to_relayout`) para que el tracking de
-    // updates de flightsim.to las registre por `folder_name`.
+    // (v7.2.0) We expose the liveries' package folders (already
+    // deduplicated in `livery_pkgs_to_relayout`) so the flightsim.to update
+    // tracking registers them by `folder_name`.
     report.installed_livery_packages = livery_pkgs_to_relayout
         .iter()
         .map(|p| p.to_string_lossy().to_string())
         .collect();
 
-    // (v2.2.0) Cleanup explícito del tempdir + sesión tras commit.
-    // El TempDir se elimina del filesystem cuando hacemos drop() de él
-    // (lo trae `tempfile::TempDir`). Quitarlo del HashMap libera la
-    // memoria + dispara el cleanup en cascada.
+    // (v2.2.0) Explicit cleanup of the tempdir + session after commit.
+    // The TempDir is removed from the filesystem when we drop() it
+    // (it comes from `tempfile::TempDir`). Removing it from the HashMap frees
+    // memory + triggers the cascading cleanup.
     if let Ok(mut map) = sessions.0.lock() {
         if let Some(removed) = map.remove(session_id) {
             tracing::info!(
@@ -595,8 +595,8 @@ pub fn cancel(session_id: &str, sessions: &DropSessions) {
     }
 }
 
-/// Limpia sesiones que llevan > 10 min sin commit/cancel. Llamado
-/// periódicamente desde un timer en lib.rs (best-effort, no crítico).
+/// Cleans up sessions that have gone > 10 min without commit/cancel. Called
+/// periodically from a timer in lib.rs (best-effort, not critical).
 #[allow(dead_code)]
 pub fn cleanup_stale(sessions: &DropSessions) {
     if let Ok(mut map) = sessions.0.lock() {
@@ -606,7 +606,7 @@ pub fn cleanup_stale(sessions: &DropSessions) {
 }
 
 // =============================================================================
-// Extracción
+// Extraction
 // =============================================================================
 
 fn extract_zip(src: &Path, dest: &Path, password: Option<&str>) -> anyhow::Result<()> {
@@ -617,7 +617,7 @@ fn extract_zip(src: &Path, dest: &Path, password: Option<&str>) -> anyhow::Resul
             .extract(dest)
             .map_err(|e| anyhow::anyhow!("zip extract: {e}"))?,
         Some(pw) => {
-            // Extracción manual con descifrado por entrada (ZipCrypto/AES).
+            // Manual extraction with per-entry decryption (ZipCrypto/AES).
             for i in 0..archive.len() {
                 let mut entry = archive
                     .by_index_decrypt(i, pw.as_bytes())
@@ -639,9 +639,9 @@ fn extract_zip(src: &Path, dest: &Path, password: Option<&str>) -> anyhow::Resul
     Ok(())
 }
 
-/// Bytes libres en el volumen donde vive `path`. El path puede no existir aún
-/// (subimos al ancestro existente — lo que importa es el volumen). `None` si no
-/// se pudo consultar (no bloqueamos la extracción por eso).
+/// Free bytes on the volume where `path` lives. The path may not exist yet
+/// (we go up to the existing ancestor — what matters is the volume). `None` if
+/// it could not be queried (we do not block extraction for that).
 #[cfg(windows)]
 fn free_disk_bytes(path: &Path) -> Option<u64> {
     use std::os::windows::ffi::OsStrExt;
@@ -659,8 +659,8 @@ fn free_disk_bytes(path: &Path) -> Option<u64> {
         .chain(std::iter::once(0))
         .collect();
     let mut free_avail: u64 = 0;
-    // SAFETY: `wide` es NUL-terminado y vive durante la llamada; `free_avail`
-    // es un u64 válido en el stack.
+    // SAFETY: `wide` is NUL-terminated and lives for the duration of the call; `free_avail`
+    // is a valid u64 on the stack.
     unsafe { GetDiskFreeSpaceExW(PCWSTR(wide.as_ptr()), Some(&mut free_avail), None, None).ok()? };
     Some(free_avail)
 }
@@ -669,10 +669,10 @@ fn free_disk_bytes(_path: &Path) -> Option<u64> {
     None
 }
 
-/// Tamaño TOTAL sin comprimir del archivo (para chequear espacio antes de
-/// extraer). RAR y ZIP se listan barato (sólo headers, sin descomprimir); .7z
-/// no expone la suma fácilmente → `None` (se salta el chequeo proactivo, pero
-/// el backstop reactivo sobre "Write error" igual cubre el disco lleno).
+/// TOTAL uncompressed size of the archive (to check space before
+/// extracting). RAR and ZIP are listed cheaply (headers only, no decompression); .7z
+/// does not easily expose the sum → `None` (the proactive check is skipped, but
+/// the reactive backstop on "Write error" still covers a full disk).
 fn estimate_uncompressed(archive: &Path, ext: &str, password: Option<&str>) -> Option<u64> {
     match ext {
         "rar" => {
@@ -685,8 +685,8 @@ fn estimate_uncompressed(archive: &Path, ext: &str, password: Option<&str>) -> O
             for e in opened {
                 match e {
                     Ok(h) => total = total.saturating_add(h.unpacked_size),
-                    // Un header ilegible corta el conteo; devolvemos lo sumado
-                    // (mejor una estimación parcial que ninguna).
+                    // An unreadable header stops the count; we return what was summed
+                    // (better a partial estimate than none).
                     Err(_) => break,
                 }
             }
@@ -763,8 +763,8 @@ fn extract_rar(src: &Path, dest: &Path, password: Option<&str>) -> anyhow::Resul
 }
 
 fn extract_7z(src: &Path, dest: &Path, password: Option<&str>) -> anyhow::Result<()> {
-    // (v7) Usa el guard anti "7z-slip" compartido (rechaza entradas `..`/
-    // absolutas/con drive) — el extractor por defecto del crate no valida rutas.
+    // (v7) Uses the shared anti-"7z-slip" guard (rejects `..`/absolute/
+    // drive entries) — the crate's default extractor does not validate paths.
     match password {
         Some(pw) => {
             let file = std::fs::File::open(src).map_err(|e| anyhow::anyhow!("7z open: {e}"))?;
@@ -811,8 +811,8 @@ fn extract_any(src: &Path, dest: &Path) -> anyhow::Result<()> {
     }
 }
 
-/// Directorios que contienen `manifest.json` (paquetes Community). Sus
-/// archivos internos NO se aplanan (podrían ser assets del paquete).
+/// Directories that contain `manifest.json` (Community packages). Their
+/// internal files are NOT flattened (they could be package assets).
 fn collect_manifest_dirs(root: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for entry in walkdir::WalkDir::new(root).into_iter().flatten() {
@@ -825,10 +825,10 @@ fn collect_manifest_dirs(root: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// (v6.2.46) Extrae en sitio cada `.zip/.rar/.7z` anidado que NO esté dentro
-/// de un paquete Community, e itera hasta que no queden (tope de seguridad).
-/// Solo debe llamarse sobre un directorio TEMPORAL — nunca sobre carpetas del
-/// usuario, porque borra los archivos comprimidos tras extraerlos.
+/// (v6.2.46) Extracts in place every nested `.zip/.rar/.7z` that is NOT inside
+/// a Community package, and iterates until none are left (safety cap).
+/// It must only be called on a TEMPORARY directory — never on the
+/// user's folders, because it deletes the compressed files after extracting them.
 fn flatten_nested_archives(root: &Path) {
     let mut failed: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
     for _ in 0..128 {
@@ -883,7 +883,7 @@ fn flatten_nested_archives(root: &Path) {
 
 fn scan_extracted(root: &Path) -> anyhow::Result<Vec<DropItem>> {
     let mut items = Vec::new();
-    // Paso 1 — encontrar TODOS los manifest.json de Community.
+    // Step 1 — find ALL the Community manifest.json files.
     let mut community_dirs: Vec<PathBuf> = Vec::new();
     for entry in walkdir::WalkDir::new(root) {
         let entry = match entry {
@@ -919,9 +919,9 @@ fn scan_extracted(root: &Path) -> anyhow::Result<Vec<DropItem>> {
         }
     }
 
-    // (v6.2.48) Liveries PMDG/iFly detectadas ANTES del scan de `.ini` — para
-    // poder excluir sus `.ini` internos. Excluimos las que viven dentro de un
-    // paquete Community (con manifest): se instalan con él.
+    // (v6.2.48) PMDG/iFly liveries detected BEFORE the `.ini` scan — so
+    // their internal `.ini` files can be excluded. We exclude those that live inside a
+    // Community package (with a manifest): they are installed with it.
     let liveries: Vec<crate::pmdg_install::LiveryInfo> =
         crate::pmdg_install::find_liveries(root)
             .into_iter()
@@ -929,8 +929,8 @@ fn scan_extracted(root: &Path) -> anyhow::Result<Vec<DropItem>> {
             .collect();
     let livery_dirs: Vec<PathBuf> = liveries.iter().map(|l| l.path.clone()).collect();
 
-    // Paso 2 — .ini/.py de GSX. Excluimos los que estén DENTRO de un
-    // community_dir o de una livery.
+    // Step 2 — GSX .ini/.py. We exclude those INSIDE a
+    // community_dir or a livery.
     for entry in walkdir::WalkDir::new(root) {
         let entry = match entry {
             Ok(e) => e,
@@ -948,19 +948,19 @@ fn scan_extracted(root: &Path) -> anyhow::Result<Vec<DropItem>> {
         if ext != "ini" && ext != "py" {
             continue;
         }
-        // (v6.2.48) `.ini` DENTRO de una livery (p.ej. `options.ini`) NO es un
-        // config de `work`: es parte de la livery y se instala CON ella a
-        // Community (PMDG lo lee de ahí). El `.ini` que va a `work\Aircraft` es
-        // el nombrado con la MATRÍCULA, que viene SUELTO (fuera de la livery).
+        // (v6.2.48) An `.ini` INSIDE a livery (e.g. `options.ini`) is NOT a
+        // `work` config: it is part of the livery and is installed WITH it into
+        // Community (PMDG reads it from there). The `.ini` that goes to `work\Aircraft` is
+        // the one named with the REGISTRATION, which comes LOOSE (outside the livery).
         if livery_dirs.iter().any(|d| entry.path().starts_with(d)) {
             continue;
         }
         if community_dirs.iter().any(|d| entry.path().starts_with(d)) {
-            // (v6.1) Las .ini DENTRO de un paquete normalmente van con él a
-            // Community. EXCEPCIÓN: configs de avión iFly/PMDG (por firma de
-            // contenido) — esas SÍ las separamos y enrutamos a la carpeta `work`
-            // del addon. Es el caso de los livery packs que traen el .ini de
-            // iFly dentro: el texturizado va a Community y el config a `work`.
+            // (v6.1) .ini files INSIDE a package normally go with it to
+            // Community. EXCEPTION: iFly/PMDG aircraft configs (by content
+            // signature) — those we DO separate and route to the addon's
+            // `work` folder. This is the case for livery packs that bring the iFly
+            // .ini inside: the texturing goes to Community and the config to `work`.
             if ext == "ini" {
                 let owner = detect_ini_owner(entry.path());
                 if owner == "ifly_config" || owner == "pmdg_config" {
@@ -976,16 +976,16 @@ fn scan_extracted(root: &Path) -> anyhow::Result<Vec<DropItem>> {
         }
     }
 
-    // Paso 3 (v6.2.45) — liveries PMDG/iFly en formato abierto (una por item).
+    // Step 3 (v6.2.45) — PMDG/iFly liveries in open format (one per item).
     for liv in &liveries {
         items.push(livery_to_item(liv, root));
     }
 
-    // Paso 4 (v8.3) — lo que NO va a MSFS (apps, instaladores, navdata,
-    // readmes…). Sin nada de MSFS → UN item `external_content`: todo el archivo
-    // se guarda en la carpeta que elija el usuario. Con contenido de MSFS → un
-    // item `external_rest` con lo que sobra, marcado por defecto sólo si trae
-    // ejecutables (un readme suelto no merece pedir carpeta).
+    // Step 4 (v8.3) — what does NOT go to MSFS (apps, installers, navdata,
+    // readmes…). With no MSFS content → ONE `external_content` item: the whole file
+    // is saved in the folder the user chooses. With MSFS content → one
+    // `external_rest` item with what is left over, checked by default only if it brings
+    // executables (a loose readme does not deserve asking for a folder).
     let has_msfs_content = !items.is_empty();
     let claimed: Vec<PathBuf> = items.iter().map(|i| PathBuf::from(&i.source_path)).collect();
     let leftovers = leftover_files(root, &claimed);
@@ -993,7 +993,7 @@ fn scan_extracted(root: &Path) -> anyhow::Result<Vec<DropItem>> {
         items.push(external_item(root, &leftovers, has_msfs_content));
     }
 
-    // A06: variantes con el mismo destino → sólo preseleccionar la primera.
+    // A06: variants with the same destination → only preselect the first one.
     {
         let mut seen_folders = std::collections::HashSet::new();
         for item in items.iter_mut() {
@@ -1009,18 +1009,18 @@ fn scan_extracted(root: &Path) -> anyhow::Result<Vec<DropItem>> {
         }
     }
 
-    // (v2.1.1) Ordenar items por relative_path para que las variantes
-    // del mismo perfil queden agrupadas visualmente.
+    // (v2.1.1) Sort items by relative_path so the variants
+    // of the same profile are visually grouped.
     items.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
 
     Ok(items)
 }
 
 // =============================================================================
-// (v8.3) Contenido que no va a MSFS → carpeta del usuario
+// (v8.3) Content that does not go to MSFS → user's folder
 // =============================================================================
 
-/// Ejecutable / instalador de Windows (por extensión).
+/// Windows executable / installer (by extension).
 fn is_executable(p: &Path) -> bool {
     matches!(
         p.extension()
@@ -1031,8 +1031,8 @@ fn is_executable(p: &Path) -> bool {
     )
 }
 
-/// Archivos que no aportan nada (metadatos de Windows/macOS, accesos directos
-/// a webs): ni cuentan como "resto" ni se copian.
+/// Files that contribute nothing (Windows/macOS metadata, web shortcuts):
+/// they neither count as "rest" nor get copied.
 fn is_junk(p: &Path) -> bool {
     if p.components().any(|c| c.as_os_str().eq_ignore_ascii_case("__MACOSX")) {
         return true;
@@ -1047,8 +1047,8 @@ fn is_junk(p: &Path) -> bool {
         || name.ends_with(".lnk")
 }
 
-/// Archivos de `root` que no pertenecen a ningún item de MSFS (`claimed` son
-/// sus `source_path`: carpetas de paquete/livery o archivos .ini/.py).
+/// Files in `root` that belong to no MSFS item (`claimed` are
+/// their `source_path`s: package/livery folders or .ini/.py files).
 fn leftover_files(root: &Path, claimed: &[PathBuf]) -> Vec<PathBuf> {
     walkdir::WalkDir::new(root)
         .into_iter()
@@ -1060,13 +1060,13 @@ fn leftover_files(root: &Path, claimed: &[PathBuf]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Item `external_content` / `external_rest` para los archivos sobrantes.
-/// `source_path` es la raíz (clave única en la sesión); el label definitivo
-/// de `external_content` lo pone `label_external` con el nombre del archivo.
+/// `external_content` / `external_rest` item for the leftover files.
+/// `source_path` is the root (unique key in the session); the final label
+/// of `external_content` is set by `label_external` with the file's name.
 fn external_item(root: &Path, files: &[PathBuf], is_rest: bool) -> DropItem {
     let rel = |p: &Path| p.strip_prefix(root).unwrap_or(p).to_string_lossy().replace('\\', "/");
     let mut exes: Vec<&PathBuf> = files.iter().filter(|p| is_executable(p)).collect();
-    // Primero los de menos profundidad y los que parecen instaladores.
+    // First those with the least depth and those that look like installers.
     exes.sort_by_key(|p| {
         let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
         let installer = name.contains("setup") || name.contains("install");
@@ -1111,7 +1111,7 @@ fn external_item(root: &Path, files: &[PathBuf], is_rest: bool) -> DropItem {
     }
 }
 
-/// `external_content` de un ejecutable suelto (.exe/.msi/…): se copia tal cual.
+/// `external_content` of a loose executable (.exe/.msi/…): it is copied as is.
 fn external_file_item(file: &Path) -> DropItem {
     let file_name = file.file_name().and_then(|s| s.to_str()).unwrap_or("app.exe").to_string();
     DropItem {
@@ -1127,7 +1127,7 @@ fn external_file_item(file: &Path) -> DropItem {
     }
 }
 
-/// El `external_content` de un archivo/carpeta se llama como él (sin extensión).
+/// The `external_content` of a file/folder is named after it (without extension).
 fn label_external(items: &mut [DropItem], original: &Path) {
     let stem = if original.is_dir() {
         original.file_name()
@@ -1144,14 +1144,14 @@ fn label_external(items: &mut [DropItem], original: &Path) {
     }
 }
 
-/// Lo que `save_external` necesita de la sesión, copiado para soltar el lock
-/// y trabajar en un hilo aparte (extraer/copiar puede tardar con GB).
+/// What `save_external` needs from the session, copied to release the lock
+/// and work on a separate thread (extracting/copying can take a while with GBs).
 pub struct ExternalJob {
     archive_path: PathBuf,
     password: Option<String>,
     root: PathBuf,
     item: DropItem,
-    /// `source_path` de los demás items (los de MSFS) — fuera del "resto".
+    /// `source_path` of the other items (the MSFS ones) — outside the "rest".
     claimed: Vec<PathBuf>,
 }
 
@@ -1191,16 +1191,16 @@ pub fn external_job(
     Ok(ExternalJob { archive_path, password: s.password.clone(), root, item, claimed })
 }
 
-/// Guarda el contenido externo en `dest_folder` SIN tocar Community:
-///   · ejecutable suelto → se copia tal cual (`is_file`);
-///   · archivo comprimido → se RE-EXTRAE el original (sin abrir los .zip de
-///     dentro: el navdata de Fenix, p.ej., debe quedar como .zip);
-///   · carpeta arrastrada → se copia;
-///   · `external_rest` → se copian los sobrantes de la extracción.
-/// Se trabaja en una carpeta temporal dentro del destino y al final se le da
-/// nombre: si el archivo trae UNA carpeta, se usa la suya (evita
-/// "Addon/Addon/…"); si no (y siempre en el "resto"), `name` (o el label).
-/// Nunca sobrescribe: si el nombre existe se usa "Nombre (2)".
+/// Saves the external content to `dest_folder` WITHOUT touching Community:
+///   · loose executable → copied as is (`is_file`);
+///   · compressed archive → the original is RE-EXTRACTED (without opening the .zip files
+///     inside: Fenix's navdata, e.g., must stay as a .zip);
+///   · dragged folder → copied;
+///   · `external_rest` → the leftovers of the extraction are copied.
+/// It works in a temporary folder inside the destination and at the end it is given a
+/// name: if the archive brings ONE folder, its own is used (avoids
+/// "Addon/Addon/…"); otherwise (and always for the "rest"), `name` (or the label).
+/// It never overwrites: if the name exists, "Name (2)" is used.
 pub fn save_external(
     job: &ExternalJob,
     dest_folder: &Path,
@@ -1244,8 +1244,8 @@ pub fn save_external(
         let _ = std::fs::remove_dir_all(&staging);
         anyhow::bail!("{}", crate::tr!("dropInstall.externalEmpty"));
     }
-    // El "resto" siempre lleva el nombre del addon: su única carpeta suele ser
-    // genérica ("Crack", "Tools").
+    // The "rest" always carries the addon's name: its only folder is usually
+    // generic ("Crack", "Tools").
     let (from, base) = if is_content && entries.len() == 1 && entries[0].is_dir() {
         let n = entries[0].file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         (entries[0].clone(), sanitize_folder_name(&n))
@@ -1265,8 +1265,8 @@ pub fn save_external(
     Ok(SavedExternal { path: target.to_string_lossy().into_owned(), is_file: false })
 }
 
-/// Re-extrae el archivo original tal cual (con la clave de la sesión y, si
-/// falla, las conocidas). Sin aplanar archivos anidados.
+/// Re-extracts the original archive as is (with the session's key and, if
+/// it fails, the known ones). Without flattening nested archives.
 fn extract_original(src: &Path, dest: &Path, password: Option<&str>) -> anyhow::Result<()> {
     let ext = src
         .extension()
@@ -1300,7 +1300,7 @@ fn extract_original(src: &Path, dest: &Path, password: Option<&str>) -> anyhow::
     result
 }
 
-/// Copia el árbol `src` → `dest` saltando basura y lo que cuelgue de `skip`.
+/// Copies the tree `src` → `dest` skipping junk and whatever hangs off `skip`.
 fn copy_filtered(src: &Path, dest: &Path, skip: &[PathBuf]) -> anyhow::Result<()> {
     for path in leftover_files(src, skip) {
         let rel = path.strip_prefix(src).unwrap_or(&path);
@@ -1313,8 +1313,8 @@ fn copy_filtered(src: &Path, dest: &Path, skip: &[PathBuf]) -> anyhow::Result<()
     Ok(())
 }
 
-/// Falla con el sentinela `NO_SPACE:<necesario>:<libre>` (el frontend lo
-/// formatea) si el destino no tiene sitio para `needed` + 256 MB.
+/// Fails with the sentinel `NO_SPACE:<needed>:<free>` (the frontend
+/// formats it) if the destination has no room for `needed` + 256 MB.
 fn check_free_space(dest: &Path, needed: u64) -> anyhow::Result<()> {
     const MARGIN: u64 = 256 * 1024 * 1024;
     if let Some(free) = free_disk_bytes(dest) {
@@ -1325,8 +1325,8 @@ fn check_free_space(dest: &Path, needed: u64) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// `p` si no existe; si no, "nombre (2)", "nombre (3)"… (conserva la extensión
-/// de los archivos).
+/// `p` if it does not exist; otherwise, "name (2)", "name (3)"… (keeps the extension
+/// of files).
 fn unique_path(p: &Path) -> PathBuf {
     if !p.exists() {
         return p.to_path_buf();
@@ -1347,7 +1347,7 @@ fn unique_path(p: &Path) -> PathBuf {
         .expect("rango infinito")
 }
 
-/// Nombre de carpeta válido en Windows.
+/// Valid folder name on Windows.
 fn sanitize_folder_name(s: &str) -> String {
     let cleaned: String = s
         .chars()
@@ -1359,7 +1359,7 @@ fn sanitize_folder_name(s: &str) -> String {
     if trimmed.is_empty() { "SimFleet".to_string() } else { trimmed }
 }
 
-/// (v6.2.45) Convierte una livery detectada en un `DropItem` selectable.
+/// (v6.2.45) Converts a detected livery into a selectable `DropItem`.
 fn livery_to_item(liv: &crate::pmdg_install::LiveryInfo, root: &Path) -> DropItem {
     use crate::pmdg_install::AcType;
     let kind = match liv.ac_type {
@@ -1373,7 +1373,7 @@ fn livery_to_item(liv: &crate::pmdg_install::LiveryInfo, root: &Path) -> DropIte
         .to_string_lossy()
         .into_owned();
     let size_bytes = dir_size(&liv.path);
-    // Chips: avión + variante. La aerolínea (si hay) va en el label.
+    // Chips: aircraft + variant. The airline (if any) goes in the label.
     let mut variants = vec![liv.ac_key.clone()];
     if let Some(v) = &liv.variant_label {
         variants.push(v.clone());
@@ -1395,7 +1395,7 @@ fn livery_to_item(liv: &crate::pmdg_install::LiveryInfo, root: &Path) -> DropIte
     }
 }
 
-/// Tamaño total (bytes) de un directorio, best-effort.
+/// Total size (bytes) of a directory, best-effort.
 fn dir_size(dir: &Path) -> u64 {
     walkdir::WalkDir::new(dir)
         .into_iter()
@@ -1406,24 +1406,24 @@ fn dir_size(dir: &Path) -> u64 {
         .sum()
 }
 
-/// (v2.1.1) Construye un label detallado para un archivo GSX.
-/// Detecta variantes (VDGS / noVDGS / handler / locale) a partir de:
+/// (v2.1.1) Builds a detailed label for a GSX file.
+/// Detects variants (VDGS / noVDGS / handler / locale) from:
 ///   1. Filename suffixes (`-vdgs`, `_novdgs`, `_handler`, `-es`, etc.)
-///   2. Subcarpeta (`novdgs/EDDF.ini` → variant "noVDGS folder")
-///   3. Comentarios al inicio del .ini (`; Variant: VDGS`, etc.)
-/// (v6.1) Dueño real de un `.ini`/`.py` suelto. Antes la app asumía que TODO
-/// `.ini` era un perfil de GSX y lo metía en `%APPDATA%\Virtuali\GSX\MSFS` —
-/// pero a veces son CONFIGS de aviones (iFly, PMDG) que van a la carpeta `work`
-/// del paquete. Detectamos el dueño por la FIRMA de contenido (claves/secciones
-/// propias de cada addon), no por el nombre.
+///   2. Subfolder (`novdgs/EDDF.ini` → variant "noVDGS folder")
+///   3. Comments at the start of the .ini (`; Variant: VDGS`, etc.)
+/// (v6.1) Real owner of a loose `.ini`/`.py`. Before, the app assumed that EVERY
+/// `.ini` was a GSX profile and put it in `%APPDATA%\Virtuali\GSX\MSFS` —
+/// but sometimes they are aircraft CONFIGS (iFly, PMDG) that go to the package's
+/// `work` folder. We detect the owner by the content SIGNATURE (keys/sections
+/// specific to each addon), not by the name.
 ///
 ///   · iFly: `[CabinAnno]`, `JoystickSensitivity`, `IRU_Alignment`,
 ///     `IntelligentCruise…`, `Engine_Type=` → `<pkg ifly>/work/`.
-///   · PMDG: `[Displays]` + `PFD_…`/`Glass_…`, `LastPosValid` → per-matrícula
-///     a `<pkg pmdg>/work/Aircraft/`.
-///   · Resto → perfil de GSX (comportamiento original).
+///   · PMDG: `[Displays]` + `PFD_…`/`Glass_…`, `LastPosValid` → per-registration
+///     to `<pkg pmdg>/work/Aircraft/`.
+///   · The rest → GSX profile (original behavior).
 fn detect_ini_owner(file_path: &Path) -> &'static str {
-    // .py siempre es script de GSX.
+    // .py is always a GSX script.
     if file_path.extension().and_then(|s| s.to_str()).map(|e| e.eq_ignore_ascii_case("py")).unwrap_or(false) {
         return "gsx_profile";
     }
@@ -1457,7 +1457,7 @@ fn detect_ini_owner(file_path: &Path) -> &'static str {
     {
         return "pmdg_config";
     }
-    // GSX — secciones típicas de un perfil de aeropuerto.
+    // GSX — typical sections of an airport profile.
     if c.contains("[departure]")
         || c.contains("[arrival]")
         || c.contains("[refueling]")
@@ -1490,11 +1490,11 @@ fn classify_gsx_file(file_path: &Path, extract_root: &Path) -> anyhow::Result<Dr
     let icao = leading_icao_from_filename(&stem);
     let size = std::fs::metadata(file_path).map(|m| m.len()).unwrap_or(0);
 
-    // (v2.1.1) FIX del bug del relative_path — antes hacía strip_prefix
-    // sobre `archive_path.parent()` que está en otro directorio (Downloads
-    // vs Temp), y siempre fallaba → fallback a file_name solo. Ahora
-    // strip_prefix sobre el extract_root (donde realmente vive el archivo)
-    // y devolvemos el path COMPLETO dentro del archive (e.g.
+    // (v2.1.1) relative_path bug FIX — before it did strip_prefix
+    // on `archive_path.parent()` which is in another directory (Downloads
+    // vs Temp), and always failed → fallback to file_name alone. Now
+    // strip_prefix on the extract_root (where the file really lives)
+    // and we return the FULL path inside the archive (e.g.
     // "novdgs/EDDF-Aerosoft.ini").
     let rel_path: PathBuf = file_path
         .strip_prefix(extract_root)
@@ -1506,7 +1506,7 @@ fn classify_gsx_file(file_path: &Path, extract_root: &Path) -> anyhow::Result<Dr
     let mut variants: Vec<String> = Vec::new();
     let stem_lower = stem.to_ascii_lowercase();
 
-    // Por extensión.
+    // By extension.
     if ext == "py" {
         if stem_lower.contains("handler") {
             variants.push("python handler".to_string());
@@ -1533,7 +1533,7 @@ fn classify_gsx_file(file_path: &Path, extract_root: &Path) -> anyhow::Result<Dr
             break;
         }
     }
-    // Versión inline: -v1, _v2, etc.
+    // Inline version: -v1, _v2, etc.
     if let Some(cap) = regex::Regex::new(r"[-_]v(\d+(?:\.\d+)*)")
         .ok()
         .and_then(|r| r.captures(&stem_lower))
@@ -1543,15 +1543,15 @@ fn classify_gsx_file(file_path: &Path, extract_root: &Path) -> anyhow::Result<Dr
         }
     }
 
-    // Por subfolder en el archive.
+    // By subfolder in the archive.
     if let Some(parent_rel) = rel_path.parent() {
         let parent_str = parent_rel.to_string_lossy().to_ascii_lowercase();
         if !parent_str.is_empty() && parent_str != "/" && parent_str != "." {
-            // Si el subfolder contiene VDGS/noVDGS/etc, ya lo añadimos
-            // arriba via filename — evitamos duplicar.
+            // If the subfolder contains VDGS/noVDGS/etc, we already added it
+            // above via the filename — we avoid duplicating.
             let normalized_parent = parent_str.replace(['/', '_'], "-");
             if !variants.iter().any(|v| normalized_parent.contains(&v.to_ascii_lowercase())) {
-                // Mostramos el subfolder como variant si tiene info útil.
+                // We show the subfolder as a variant if it has useful info.
                 if normalized_parent.contains("vdgs")
                     || normalized_parent.contains("novdgs")
                     || normalized_parent.contains("safedock")
@@ -1566,14 +1566,14 @@ fn classify_gsx_file(file_path: &Path, extract_root: &Path) -> anyhow::Result<Dr
         }
     }
 
-    // ─── Inspect file content (sólo .ini, primeras ~2KB) ────────────
+    // ─── Inspect file content (only .ini, first ~2KB) ────────────
     let description = if ext == "ini" {
         read_ini_header(file_path)
     } else {
         None
     };
 
-    // Si el contenido aporta "Variant: X" lo metemos como variant.
+    // If the content provides "Variant: X" we add it as a variant.
     if let Some(ref desc) = description {
         for line in desc.lines() {
             let lower = line.to_ascii_lowercase();
@@ -1595,12 +1595,12 @@ fn classify_gsx_file(file_path: &Path, extract_root: &Path) -> anyhow::Result<Dr
     // Deduplicate.
     variants.dedup();
 
-    // (v6.1) Detecta el dueño real del .ini (GSX / iFly / PMDG).
+    // (v6.1) Detects the .ini's real owner (GSX / iFly / PMDG).
     let kind = detect_ini_owner(file_path);
 
     // ─── Build label ─────────────────────────────────────────────────
-    // Para configs de avión la matrícula/ICAO de aeropuerto no aplica; el
-    // prefijo deja claro que NO es un perfil de GSX.
+    // For aircraft configs the registration/airport ICAO does not apply; the
+    // prefix makes clear that it is NOT a GSX profile.
     let prefix = match kind {
         "ifly_config" => Some("iFly"),
         "pmdg_config" => Some("PMDG"),
@@ -1620,7 +1620,7 @@ fn classify_gsx_file(file_path: &Path, extract_root: &Path) -> anyhow::Result<Dr
     Ok(DropItem {
         kind: kind.to_string(),
         label,
-        // El ICAO de aeropuerto solo aplica a perfiles GSX.
+        // The airport ICAO only applies to GSX profiles.
         icao: if kind == "gsx_profile" { icao } else { None },
         variants,
         source_path: file_path.to_string_lossy().into_owned(),
@@ -1631,8 +1631,8 @@ fn classify_gsx_file(file_path: &Path, extract_root: &Path) -> anyhow::Result<Dr
     })
 }
 
-/// Lee los primeros bytes del .ini y devuelve hasta 8 líneas no vacías
-/// como descripción para mostrar al usuario.
+/// Reads the first bytes of the .ini and returns up to 8 non-empty lines
+/// as a description to show to the user.
 fn read_ini_header(path: &Path) -> Option<String> {
     use std::io::{BufRead, BufReader};
     let file = std::fs::File::open(path).ok()?;
@@ -1721,18 +1721,18 @@ fn install_gsx(src: &Path) -> anyhow::Result<String> {
     Ok(dest.to_string_lossy().into_owned())
 }
 
-/// (v6.1, ampliado v6.2.45) Instala una config de avión (iFly/PMDG) en la
-/// carpeta `work` de su paquete, dentro del PERFIL DE ESTADO de MSFS (NO en
+/// (v6.1, extended v6.2.45) Installs an aircraft config (iFly/PMDG) into the
+/// `work` folder of its package, inside MSFS's STATE PROFILE (NOT in
 /// Community):
-///   · iFly  → `<root>/ifly-aircraft-*/work/<archivo>`
-///   · PMDG  → `<root>/pmdg-aircraft-*/work/Aircraft/<matrícula>.ini`
-///     (nombramos por `atc_id` del `livery.cfg` adyacente, como la app de
-///     doguer27; con varias variantes PMDG preferimos la que ya tiene la matrícula).
+///   · iFly  → `<root>/ifly-aircraft-*/work/<file>`
+///   · PMDG  → `<root>/pmdg-aircraft-*/work/Aircraft/<registration>.ini`
+///     (we name it by the `atc_id` of the adjacent `livery.cfg`, like doguer27's
+///     app; with several PMDG variants we prefer the one that already has the registration).
 ///
-/// (v6.2.45) Ya NO asumimos una sola raíz: buscamos el paquete en TODAS las
-/// raíces candidatas (`community::addon_work_roots_all` — `Packages`,
-/// `WASM\MSFS2024`, `WASM\MSFS2020`) e instalamos donde el addon la creó
-/// realmente. `prefer_2024` sólo prioriza el orden de búsqueda.
+/// (v6.2.45) We NO longer assume a single root: we look for the package in ALL the
+/// candidate roots (`community::addon_work_roots_all` — `Packages`,
+/// `WASM\MSFS2024`, `WASM\MSFS2020`) and install where the addon actually created it.
+/// `prefer_2024` only prioritizes the search order.
 fn install_addon_config(
     src: &Path,
     kind: &str,
@@ -1748,10 +1748,10 @@ fn install_addon_config(
         other => anyhow::bail!("{}", crate::tr!("dropInstall.unknownConfigKind", kind = other)),
     };
 
-    // (v6.2.46) PMDG con `livery.cfg` adyacente → ruta DETERMINISTA, igual que
-    // la app de doguer27: el avión sale del `required_tags`, y el archivo va a
-    // `<perfil2024>\WASM\MSFS2024\{wasm}\work\Aircraft\{atc_id}.ini`. Así no
-    // dependemos de qué carpetas existan ni de en qué raíz cayó otra matrícula.
+    // (v6.2.46) PMDG with an adjacent `livery.cfg` → DETERMINISTIC path, same as
+    // doguer27's app: the aircraft comes from `required_tags`, and the file goes to
+    // `<profile2024>\WASM\MSFS2024\{wasm}\work\Aircraft\{atc_id}.ini`. This way we do not
+    // depend on which folders exist or on which root another registration landed in.
     if kind == "pmdg_config" {
         if let Some(wasm) = src
             .parent()
@@ -1778,13 +1778,13 @@ fn install_addon_config(
         }
     }
 
-    // (v6.2.54) iFly: la carpeta `work` depende de la VERSIÓN ACTIVA de MSFS:
-    //   · 2024 → `<perfil 2024>\WASM\MSFS2020\ifly-aircraft-*\work`
-    //   · 2020 → `<perfil 2020>\Packages\ifly-aircraft-*\work`
-    // (BUG previo: en 2024 caía en el `Packages` del perfil 2020.) Resolvemos la
-    // raíz por versión con `addon_work_root(prefer_2024)`, tomamos el nombre de
-    // la carpeta iFly de donde exista (es el mismo en ambas versiones) y creamos
-    // la carpeta si aún no está.
+    // (v6.2.54) iFly: the `work` folder depends on the ACTIVE MSFS VERSION:
+    //   · 2024 → `<profile 2024>\WASM\MSFS2020\ifly-aircraft-*\work`
+    //   · 2020 → `<profile 2020>\Packages\ifly-aircraft-*\work`
+    // (Previous BUG: on 2024 it landed in the 2020 profile's `Packages`.) We resolve the
+    // root by version with `addon_work_root(prefer_2024)`, take the iFly folder's
+    // name from wherever it exists (it is the same in both versions) and create
+    // the folder if it is not there yet.
     if kind == "ifly_config" {
         if let Some(vroot) = crate::community::addon_work_root(prefer_2024) {
             let ifly_name = crate::community::addon_work_roots_all()
@@ -1820,22 +1820,22 @@ fn install_addon_config(
         }
     }
 
-    // (v6.2.45) Fallback: buscamos el paquete `{prefix}-*` en TODAS las raíces
-    // candidatas (2020 `Packages`, 2024 `WASM\MSFS2024` —donde PMDG 2024 escribe,
-    // como la app de doguer27— y 2024 `WASM\MSFS2020` —donde deja iFly su work—),
-    // e instalamos donde el addon REALMENTE creó su carpeta. Así no dependemos de
-    // una única suposición de ruta. `prefer_2024` sólo prioriza el orden.
+    // (v6.2.45) Fallback: we look for the `{prefix}-*` package in ALL the candidate
+    // roots (2020 `Packages`, 2024 `WASM\MSFS2024` —where PMDG 2024 writes,
+    // like doguer27's app— and 2024 `WASM\MSFS2020` —where iFly leaves its work—),
+    // and install where the addon REALLY created its folder. This way we do not depend on
+    // a single path assumption. `prefer_2024` only prioritizes the order.
     let mut roots = crate::community::addon_work_roots_all();
     if kind == "pmdg_config" {
-        // PMDG (config suelto, sin livery.cfg): priorizamos SIEMPRE `WASM\MSFS2024`
-        // (donde PMDG 2024 escribe) sobre `Packages` — evita el bug de que dos
-        // matrículas del mismo pack caigan en raíces distintas.
+        // PMDG (loose config, without livery.cfg): we ALWAYS prioritize `WASM\MSFS2024`
+        // (where PMDG 2024 writes) over `Packages` — avoids the bug of two
+        // registrations of the same pack landing in different roots.
         roots.sort_by_key(|p| {
             let s = p.to_string_lossy().to_ascii_lowercase();
             u8::from(!s.contains("msfs2024"))
         });
     } else if !prefer_2024 {
-        // iFly con usuario en 2020: priorizamos las raíces `Packages`.
+        // iFly with a user on 2020: we prioritize the `Packages` roots.
         roots.sort_by_key(|p| {
             let s = p.to_string_lossy().to_ascii_lowercase();
             u8::from(s.contains("wasm"))
@@ -1861,7 +1861,7 @@ fn install_addon_config(
         anyhow::bail!("{}", crate::tr!("dropInstall.packageNotFound", prefix = prefix));
     }
 
-    // PMDG: si varias variantes, preferir la que ya tiene esta matrícula.
+    // PMDG: if there are several variants, prefer the one that already has this registration.
     if kind == "pmdg_config" && candidates.len() > 1 {
         if let Some(owner) = candidates.iter().find(|p| {
             let mut t = (*p).clone();
@@ -1880,9 +1880,9 @@ fn install_addon_config(
         dest_dir = dest_dir.join(s);
     }
     std::fs::create_dir_all(&dest_dir)?;
-    // (v6.2.45) PMDG: si el .ini viene JUNTO a un `livery.cfg` con `atc_id`,
-    // lo instalamos como `{atc_id}.ini` (como hace la app de doguer27) para que
-    // PMDG lo asocie a esa matrícula. Si no, conservamos el nombre original.
+    // (v6.2.45) PMDG: if the .ini comes ALONGSIDE a `livery.cfg` with `atc_id`,
+    // we install it as `{atc_id}.ini` (as doguer27's app does) so that
+    // PMDG associates it with that registration. Otherwise, we keep the original name.
     let dest_name: PathBuf = if kind == "pmdg_config" {
         src.parent()
             .and_then(crate::pmdg_install::atc_id_in_dir)
@@ -1909,9 +1909,9 @@ fn install_community_package(src_dir: &Path, community_path: &Path) -> anyhow::R
         .ok_or_else(|| anyhow::anyhow!("{}", crate::tr!("dropInstall.folderNoName")))?
         .to_string();
 
-    // A05: cuando el paquete está en la raíz del archivo, src_dir es el
-    // tempdir mismo y file_name() devuelve un nombre aleatorio como
-    // ".tmpXYZ". Derivamos un nombre del título del manifest.
+    // A05: when the package is at the archive's root, src_dir is the
+    // tempdir itself and file_name() returns a random name like
+    // ".tmpXYZ". We derive a name from the manifest's title.
     let folder_name = if raw_name.starts_with(".tmp") || raw_name.starts_with("tmp") {
         let manifest = src_dir.join("manifest.json");
         if manifest.exists() {
@@ -1929,9 +1929,9 @@ fn install_community_package(src_dir: &Path, community_path: &Path) -> anyhow::R
         raw_name
     };
     let dest = community_path.join(&folder_name);
-    // (v7) Guard "src == dest": si arrastran una carpeta que YA vive en Community
-    // (o la propia carpeta Community), `src_dir` y `dest` resuelven al MISMO
-    // directorio: copiarla sobre sí misma no tiene sentido. No-op en ese caso.
+    // (v7) "src == dest" guard: if they drag a folder that ALREADY lives in Community
+    // (or the Community folder itself), `src_dir` and `dest` resolve to the SAME
+    // directory: copying it over itself makes no sense. No-op in that case.
     if let (Ok(cs), Ok(cd)) = (
         std::fs::canonicalize(src_dir),
         std::fs::canonicalize(&dest),
@@ -2029,7 +2029,7 @@ mod external_tests {
     use super::*;
     use std::io::Write;
 
-    /// Zip con `(ruta, contenido)`; un contenido `None` crea un .zip anidado.
+    /// Zip with `(path, content)`; a `None` content creates a nested .zip.
     fn make_zip(path: &Path, entries: &[(&str, Option<&[u8]>)]) {
         let file = std::fs::File::create(path).unwrap();
         let mut zw = zip::ZipWriter::new(file);
@@ -2039,7 +2039,7 @@ mod external_tests {
             match data {
                 Some(d) => zw.write_all(d).unwrap(),
                 None => {
-                    // .zip anidado con un archivo dentro.
+                    // nested .zip with a file inside.
                     let mut inner = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
                     inner.start_file("cycle.s3db", opts).unwrap();
                     inner.write_all(b"navdata").unwrap();
@@ -2070,11 +2070,11 @@ mod external_tests {
         let dest = tmp.path().join("Destino");
         let job = external_job(&insp.session_id, &item.source_path, &sessions).unwrap();
         let saved = save_external(&job, &dest, Some("Fenix Navdata")).unwrap();
-        // Una sola carpeta en la raíz → se usa la suya.
+        // A single folder at the root → its own is used.
         assert_eq!(PathBuf::from(&saved.path), dest.join("Navdata"));
         assert!(!saved.is_file);
         assert!(dest.join("Navdata").join("Setup.exe").is_file());
-        // El .zip interno queda como .zip (no se aplana).
+        // The inner .zip stays as a .zip (it is not flattened).
         assert!(dest.join("Navdata").join("2610-r001.zip").is_file());
         assert!(!dest.join("Navdata").join("2610-r001").exists());
 
@@ -2107,7 +2107,7 @@ mod external_tests {
         let job = external_job(&insp.session_id, &rest.source_path, &sessions).unwrap();
         let saved = save_external(&job, &dest, Some("Mi addon: extras")).unwrap();
         let out = PathBuf::from(&saved.path);
-        // Aunque sólo haya UNA carpeta ("Crack"), el resto lleva el nombre dado.
+        // Even if there is only ONE folder ("Crack"), the rest gets the given name.
         assert_eq!(out, dest.join("Mi addon extras"));
         assert!(out.join("Crack").join("Patch.exe").is_file());
         assert!(!out.join("Pkg").exists(), "el paquete va a Community, no aquí");

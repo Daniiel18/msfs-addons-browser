@@ -17,16 +17,16 @@ import { launchError } from "../lib/launchFlow";
 import type { LaunchRunStep } from "../lib/types";
 import { useLaunchStore } from "../stores/useLaunchStore";
 
-/** Al terminar, la tarjeta se va sola a los 15 s. */
+/** When finished, the card goes away by itself after 15 s. */
 const AUTO_HIDE_MS = 15_000;
 
 /**
- * (02/11) Etapa 6 — tarjeta de la secuencia en marcha (abajo al centro, lejos
- * de los avisos): pasos con su estado, cuenta atrás, «Seguir ya» y Cancelar.
+ * (02/11) Stage 6 — card of the running sequence (bottom center, away
+ * from the notices): steps with their state, countdown, «Continue now» and Cancel.
  */
 export function LaunchProgressCard() {
   const run = useLaunchStore((s) => s.run);
-  // Sólo redibuja la cuenta atrás; la hora se lee al pintar.
+  // Only redraws the countdown; the time is read when painting.
   const [, setTick] = useState(0);
   const [hover, setHover] = useState(false);
 
@@ -39,7 +39,7 @@ export function LaunchProgressCard() {
 
   const finished = !!run && run.state !== "running";
   useEffect(() => {
-    // Si un script detuvo el arranque, el motivo se queda hasta que lo cierres.
+    // If a script stopped the startup, the reason stays until you close it.
     if (!finished || hover || run?.state === "stopped") return;
     const id = window.setTimeout(() => useLaunchStore.getState().dismissRun(), AUTO_HIDE_MS);
     return () => window.clearTimeout(id);

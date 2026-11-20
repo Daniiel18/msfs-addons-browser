@@ -1,12 +1,12 @@
-//! (19/10) Etapa 3A — registrador en vuelo del Tech Log propio.
+//! (19/10) Stage 3A — in-flight recorder of the own Tech Log.
 //!
-//! Vive en memoria mientras el vuelo está abierto. El watcher de SimConnect
-//! lo alimenta con cada muestra válida (no replay) y le avisa al abrir y al
-//! cerrar el vuelo. Acumula contadores, momentos de estrés, excedencias (con
-//! antirrebote, como el ExceedanceMonitor de TechLog) y aterrizajes; al
-//! cerrar entrega un `FlightRecord` que `store::commit_flight` aplica.
+//! It lives in memory while the flight is open. The SimConnect watcher
+//! feeds it with every valid sample (not replay) and notifies it when the flight opens and
+//! closes. It accumulates counters, stress moments, exceedances (with
+//! debounce, like TechLog's ExceedanceMonitor) and landings; on
+//! closing it delivers a `FlightRecord` that `store::commit_flight` applies.
 //!
-//! "Solo registro": no toca el avión en ningún momento.
+//! "Record only": it never touches the aircraft.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -15,7 +15,7 @@ use serde::Serialize;
 
 use super::catalog::{catalog, detect_profile, Catalog, Profile};
 
-/// Muestra que construye el watcher con su flujo principal (~4 Hz).
+/// Sample that the watcher builds with its main stream (~4 Hz).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct WatcherSample {
     pub sim_time_s: f64,
@@ -25,7 +25,7 @@ pub struct WatcherSample {
     pub alt_ft: f64,
     pub agl_ft: f64,
     pub vs_fpm: f64,
-    /// Pitch con morro ARRIBA positivo (SimConnect lo da al revés).
+    /// Pitch with nose UP positive (SimConnect gives it the other way around).
     pub pitch_up_deg: f64,
     pub bank_deg: f64,
     pub g: f64,
@@ -39,7 +39,7 @@ pub struct WatcherSample {
     pub precip_state: f64,
 }
 
-/// Flujo extra del Tech Log (definición aparte en el watcher).
+/// Extra Tech Log stream (separate definition in the watcher).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Extra {
     pub valid: bool,
@@ -61,7 +61,7 @@ pub struct Extra {
     pub spoilers_pct: f64,
 }
 
-/// Flujos opcionales (pueden no existir en algún simulador).
+/// Optional streams (may not exist in some simulator).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Optional {
     pub brakes_valid: bool,
@@ -81,23 +81,23 @@ pub struct FlightEvent {
     pub text: String,
 }
 
-/// A qué piezas afecta un abuso.
+/// Which parts an abuse affects.
 #[derive(Debug, Clone)]
 pub enum Target {
     Key(&'static str),
     /// Piezas del tren (GEAR_*, LGCIU, amortiguadores).
     Gear,
-    /// Sección caliente del motor (HPT, NGV, combustor).
+    /// Engine hot section (HPT, NGV, combustor).
     HotSection,
 }
 
 #[derive(Debug, Clone)]
 pub enum Effect {
-    /// Abre un defecto con el ítem MEL dado.
+    /// Opens a defect with the given MEL item.
     Raise { mel: &'static str, pos: Option<String>, detail: String },
-    /// Consume una fracción de vida (0..1).
+    /// Consumes a fraction of life (0..1).
     Abuse { target: Target, pos: Option<String>, share: f64, why: String },
-    /// Daño directo a neumáticos (% de desgaste).
+    /// Direct tire damage (% of wear).
     Tyres { main: bool, pct: f64, why: String },
 }
 
@@ -115,7 +115,7 @@ pub struct LandingRec {
     pub wet: bool,
 }
 
-/// Resultado del vuelo para `store::commit_flight`.
+/// Result of the flight for `store::commit_flight`.
 #[derive(Debug, Clone, Default)]
 pub struct FlightRecord {
     pub flight_id: i64,
@@ -131,19 +131,19 @@ pub struct FlightRecord {
     pub takeoffs: u32,
     pub toga_takeoffs: u32,
     pub landings: Vec<LandingRec>,
-    /// Horas extra de motor por carga (TOGA/ascenso) → piezas calientes.
+    /// Extra engine hours due to load (TOGA/climb) → hot parts.
     pub workload_extra_h: [f64; 2],
     pub taxi_m: f64,
     pub stress: Vec<(String, Option<usize>)>,
     pub effects: Vec<Effect>,
     pub events: Vec<FlightEvent>,
-    /// (16/11) Momentos de estrés ya evaluados en vuelo (los primeros N de `stress`).
+    /// (16/11) Stress moments already evaluated in flight (the first N of `stress`).
     pub live_stress_seen: usize,
-    /// (16/11) Piezas que fallaron o se degradaron en vuelo, con su estado de antes.
+    /// (16/11) Parts that failed or degraded in flight, with their state from before.
     pub live_changes: Vec<LiveChange>,
 }
 
-/// (16/11) Una pieza cambiada en vuelo: lo que era antes, para deshacer el vuelo.
+/// (16/11) A part replaced in flight: what it was before, to undo the flight.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LiveChange {
     pub id: i64,
@@ -184,9 +184,9 @@ struct Session {
     brakes: BrakeThermalModel,
 }
 
-/// Temperatura de frenos calculada a partir de la propia frenada, como el
-/// `BrakeThermalModel` de TechLog. Se usa cuando el simulador no la da
-/// (MSFS 2020, o aviones que dejan las simvars a 0).
+/// Brake temperature computed from the braking itself, like TechLog's
+/// `BrakeThermalModel`. It is used when the simulator does not provide it
+/// (MSFS 2020, or aircraft that leave the simvars at 0).
 #[derive(Debug, Clone, Copy)]
 struct BrakeThermalModel {
     temp_c: [f64; 4],
@@ -201,7 +201,7 @@ impl Default for BrakeThermalModel {
 }
 
 impl BrakeThermalModel {
-    /// Capacidad calorífica de un freno (MJ/°C).
+    /// Heat capacity of a brake (MJ/°C).
     const HEAT_CAPACITY_MJ_PER_C: f64 = 0.075;
 
     fn step(&mut self, s: &WatcherSample, x: &Extra, dt: f64) {
@@ -229,7 +229,7 @@ impl BrakeThermalModel {
                 let mass = if x.weight_lb * LB_TO_KG > 1000.0 { x.weight_lb * LB_TO_KG } else { 60000.0 };
                 let mj = mass * braking * v * dt / 4.0 / 1_000_000.0;
                 for (j, t) in self.temp_c.iter_mut().enumerate() {
-                    // Los frenos interiores (2 y 3) se calientan un poco más.
+                    // The inboard brakes (2 and 3) heat up a bit more.
                     *t += mj / Self::HEAT_CAPACITY_MJ_PER_C * if j == 1 || j == 2 { 1.02 } else { 0.98 };
                 }
             }
@@ -247,8 +247,8 @@ impl BrakeThermalModel {
     }
 }
 
-/// Temperaturas del simulador sólo si son creíbles (misma regla que TechLog:
-/// MSFS 2020 no tiene la simvar y devuelve 0 en las dos).
+/// Simulator temperatures only if they are credible (same rule as TechLog:
+/// MSFS 2020 does not have the simvar and returns 0 on both).
 fn usable_sim_brakes(o: &Optional) -> Option<f64> {
     let [l, r] = o.brake_temp_c;
     let ok = |v: f64| v.is_finite() && v > -70.0 && v < 2000.0;
@@ -298,7 +298,7 @@ pub fn set_speed_warnings(flaps: bool, gear: bool) {
         g.gear_speed_exceeded = gear;
     }
 }
-/// Título / tipo ATC del avión cargado (del flujo de metadatos).
+/// Title / ATC type of the loaded aircraft (from the metadata stream).
 pub fn set_aircraft(title: Option<String>, atc_type: Option<String>) {
     if let Ok(mut g) = AIRCRAFT.lock() {
         *g = Some((title, atc_type));
@@ -311,7 +311,7 @@ fn current_profile() -> Option<Profile> {
     Some(detect_profile(&[t.as_deref(), a.as_deref()]))
 }
 
-/// El watcher abrió un vuelo (OUT u OFF sin OUT).
+/// The watcher opened a flight (OUT or OFF without OUT).
 pub fn flight_opened(flight_id: i64) {
     let rec = FlightRecord {
         flight_id,
@@ -347,7 +347,7 @@ pub fn flight_opened(flight_id: i64) {
     tracing::info!(target: "mx", "registro de mantenimiento abierto (vuelo {flight_id})");
 }
 
-/// Cada muestra válida del watcher (no replay).
+/// Every valid watcher sample (not replay).
 pub fn feed(s: WatcherSample) {
     let extra = EXTRA.lock().map(|g| *g).unwrap_or_default();
     let opt = OPTIONAL.lock().map(|g| *g).unwrap_or_default();
@@ -359,20 +359,20 @@ pub fn feed(s: WatcherSample) {
     sess.step(&s, &extra, &opt);
 }
 
-/// (16/11) El vuelo en curso tal como va (aterrizajes terminados incluidos).
+/// (16/11) The flight in progress as it stands (finished landings included).
 pub fn live_snapshot() -> Option<FlightRecord> {
     let g = SESSION.lock().ok()?;
     g.as_ref().map(|s| s.rec.clone())
 }
 
-/// (16/11) Lo decidido en vuelo para `flight_id`: hasta qué momento de estrés
-/// se evaluó, qué piezas cambiaron y sus eventos.
+/// (16/11) What was decided in flight for `flight_id`: up to which stress moment
+/// it was evaluated, which parts changed and its events.
 pub fn note_live(flight_id: i64, stress_seen: usize, changes: Vec<LiveChange>, events: Vec<FlightEvent>) {
     let Ok(mut g) = SESSION.lock() else { return };
     let Some(sess) = g.as_mut().filter(|s| s.rec.flight_id == flight_id) else { return };
     sess.rec.live_stress_seen = stress_seen.max(sess.rec.live_stress_seen);
     for c in changes {
-        // Si una pieza cambia dos veces (degradada y luego fallada), vale el estado de antes del vuelo.
+        // If a part changes twice (degraded and then failed), the state from before the flight applies.
         if !sess.rec.live_changes.iter().any(|x| x.id == c.id) {
             sess.rec.live_changes.push(c);
         }
@@ -380,7 +380,7 @@ pub fn note_live(flight_id: i64, stress_seen: usize, changes: Vec<LiveChange>, e
     sess.rec.events.extend(events);
 }
 
-/// Cierra el vuelo: entrega el registro (si había sesión para él).
+/// Closes the flight: delivers the record (if there was a session for it).
 pub fn take(flight_id: i64) -> Option<FlightRecord> {
     let mut g = SESSION.lock().ok()?;
     let sess = g.as_mut()?;
@@ -441,7 +441,7 @@ impl Session {
         };
         let dt = gap.min(5.0);
         self.last_t = Some(s.sim_time_s);
-        // Huecos de más de 5 s (pausa, carga) no calientan los frenos.
+        // Gaps longer than 5 s (pause, loading) do not heat the brakes.
         self.brakes.step(s, x, gap);
         let t = s.sim_time_s;
         let cat = self.cat();
@@ -464,8 +464,8 @@ impl Session {
             if s.eng_running[i] {
                 self.rec.eng_h[i] += h;
                 self.rec.eng_ran[i] = true;
-                // Carga del motor: TOGA ×3, ascenso ×1.3 (TechLog: el
-                // despegue gasta varias veces su tiempo, el crucero 1:1).
+                // Engine load: TOGA ×3, climb ×1.3 (TechLog: takeoff
+                // spends several times its time, cruise 1:1).
                 let n1 = s.n1[i];
                 let factor = if n1 >= 95.0 { 3.0 } else if n1 >= 88.0 && !s.on_ground { 1.3 } else { 1.0 };
                 self.rec.workload_extra_h[i] += h * (factor - 1.0);
@@ -528,7 +528,7 @@ impl Session {
             }
         }
         if !s.on_ground && s.agl_ft > 15.0 && !self.airborne {
-            // Rebote: despega de nuevo a los pocos segundos del toque.
+            // Bounce: takes off again a few seconds after touchdown.
             if let (Some(td), Some(tdt)) = (self.td.as_mut(), self.last_td_t) {
                 if t - tdt < 6.0 {
                     td.bounces += 1;
@@ -607,7 +607,7 @@ impl Session {
         // --- Excedencias -----------------------------------------------------
         let airborne = self.airborne;
         let ias = s.ias;
-        // VMO / MMO (o el aviso del simulador si no hay límite).
+        // VMO / MMO (or the simulator's warning if there is no limit).
         if lim.vmo > 0.0 {
             self.check(s, "VMO", airborne && ias - lim.vmo > 2.0, t, ias, lim.vmo, 2.0);
             if lim.mmo > 0.0 && x.valid {
@@ -685,18 +685,18 @@ impl Session {
                 self.check(s, k_egt, !starting && s.eng_running[i] && s.egt[i] > eng.egt_takeoff_c + eng.egt_tolerance_c, t, s.egt[i], eng.egt_takeoff_c, over);
             }
         }
-        // Frenos: los del simulador si son creíbles; si no, el modelo térmico.
+        // Brakes: the simulator's if they are credible; otherwise, the thermal model.
         let hot = usable_sim_brakes(o).unwrap_or_else(|| self.brakes.hottest());
         self.check(s, "HOT_BRAKES_TO", s.on_ground && s.gs > 30.0 && self.td.is_none() && !self.airborne && self.rec.landings.is_empty() && hot > common.brake_takeoff_max_c, t, hot, common.brake_takeoff_max_c, 0.5);
-        // Avisos de operación (sin daño, como el FDM de TechLog)
+        // Operation warnings (no damage, like TechLog's FDM)
         self.check(s, "BANK", airborne && s.bank_deg.abs() > 45.0, t, s.bank_deg.abs(), 45.0, 1.0);
         self.check(s, "SPEED250", airborne && s.alt_ft < 9500.0 && ias > 262.0 && s.agl_ft > 1500.0, t, ias, 250.0, 10.0);
         self.check(s, "FLAPS_ALT", airborne && flaps_idx > 0 && s.alt_ft > 20000.0, t, s.alt_ft, 20000.0, 3.0);
         self.check(s, "STALL", airborne && s.stall_warning, t, ias, 0.0, 1.0);
     }
 
-    /// Antirrebote: abre el episodio con la condición y lo evalúa al cerrarse
-    /// (si duró al menos `debounce` s). El pico se guarda mientras dura.
+    /// Debounce: opens the episode with the condition and evaluates it when it closes
+    /// (if it lasted at least `debounce` s). The peak is kept while it lasts.
     #[allow(clippy::too_many_arguments)]
     fn check(&mut self, s: &WatcherSample, key: &str, cond: bool, t: f64, value: f64, limit: f64, debounce: f64) {
         if cond {
@@ -926,7 +926,7 @@ mod tests {
     fn brake_model_heats_on_a_hard_stop_and_cools_in_the_air() {
         let mut m = BrakeThermalModel::default();
         let x = Extra { valid: true, weight_lb: 140_000.0, oat_c: 15.0, ..Default::default() };
-        // 140 kt → 0 frenando a ~2,5 m/s² (sin reversas), muestras de 0,25 s.
+        // 140 kt → 0 braking at ~2.5 m/s² (no reversers), 0.25 s samples.
         let mut s = WatcherSample { on_ground: true, gs: 140.0, ..Default::default() };
         m.step(&s, &x, 0.0);
         while s.gs > 3.0 {
@@ -935,15 +935,15 @@ mod tests {
         }
         let hot = m.hottest();
         assert!(hot > 150.0 && hot < 600.0, "freno a {hot:.0} °C");
-        // Los interiores se calientan algo más.
+        // The inboard ones heat up somewhat more.
         assert!(m.temp_c[1] > m.temp_c[0]);
-        // Media hora en vuelo con el tren arriba: se enfría hacia la OAT.
+        // Half an hour in flight with the gear up: it cools towards the OAT.
         let air = WatcherSample { on_ground: false, gs: 450.0, ..Default::default() };
         for _ in 0..1800 {
             m.step(&air, &x, 1.0);
         }
         assert!(m.hottest() < hot * 0.5);
-        // Un hueco largo (pausa) no calienta nada.
+        // A long gap (pause) heats nothing.
         let before = m.hottest();
         m.step(&WatcherSample { on_ground: true, gs: 0.0, ..Default::default() }, &x, 30.0);
         assert!((m.hottest() - before).abs() < 1e-9);
@@ -952,7 +952,7 @@ mod tests {
     #[test]
     fn sim_brake_temps_need_to_be_believable() {
         let o = |l: f64, r: f64| Optional { brakes_valid: true, brake_temp_c: [l, r], ..Default::default() };
-        // MSFS 2020: la simvar no existe y llega 0/0 → se usa el modelo.
+        // MSFS 2020: the simvar does not exist and 0/0 arrives → the model is used.
         assert_eq!(usable_sim_brakes(&o(0.0, 0.0)), None);
         assert_eq!(usable_sim_brakes(&o(f64::NAN, 80.0)), None);
         assert_eq!(usable_sim_brakes(&o(2500.0, 80.0)), None);

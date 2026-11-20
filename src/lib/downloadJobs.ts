@@ -1,10 +1,10 @@
 import { api } from "./tauri";
 
 /**
- * (v8.3) Puente entre un archivo descargado DENTRO de SimFleet (hosters,
- * aerohub, flightsim.to) y su job del panel de Descargas, para contar ahí qué
- * pasa al procesarlo: procesando → listo → instalado / guardado / cancelado.
- * Lo usan el overlay de instalación, el modal y la cola de Notificaciones.
+ * (v8.3) Bridge between a file downloaded INSIDE SimFleet (hosters,
+ * aerohub, flightsim.to) and its Downloads panel job, to report there what
+ * happens when processing it: processing → ready → installed / saved / cancelled.
+ * Used by the install overlay, the modal and the Notifications queue.
  */
 
 export type DownloadJobStatus =
@@ -15,7 +15,7 @@ export type DownloadJobStatus =
   | "failed"
   | "cancelled";
 
-/** Ruta del archivo → clave del job (`hoster-dl-<job>` o id del job). */
+/** File path → job key (`hoster-dl-<job>` or the job's id). */
 const keys = new Map<string, string>();
 
 export function rememberJobKey(path: string, key: string) {
@@ -26,12 +26,12 @@ export function hasJobKey(path: string): boolean {
   return keys.has(path);
 }
 
-/** Cuenta el estado al job del archivo (si vino de una descarga interna).
- *  (02/11) Con «installed», `packages` son las carpetas instaladas: SimFleet
- *  apunta qué versión del catálogo quedó en cada una (avisos de updates).
- *  (04/11) Y quita lo que la descarga sustituía: se resuelve cuando ya está.
- *  Con «installed», `message` es el error de lo que no se pudo instalar: en ese
- *  caso lo sustituido se queda, porque podría ser justo lo que faltó. */
+/** Reports the state to the file's job (if it came from an internal download).
+ *  (02/11) With «installed», `packages` are the installed folders: SimFleet
+ *  records which catalog version ended up in each one (update notices).
+ *  (04/11) And it removes what the download replaced: it is resolved when it is done.
+ *  With «installed», `message` is the error of what could not be installed: in that
+ *  case what was replaced stays, because it could be exactly what was missing. */
 export async function jobStatus(
   path: string,
   status: DownloadJobStatus,
@@ -47,16 +47,16 @@ export async function jobStatus(
   await sent;
 }
 
-/** ¿El archivo es una descarga interna de SimFleet (carpeta temporal propia)?
- *  Los que arrastra el usuario NUNCA se borran sin preguntar. */
+/** Is the file an internal SimFleet download (its own temporary folder)?
+ *  Those the user drags are NEVER deleted without asking. */
 export function isInternalDownload(path: string): boolean {
   const p = path.replace(/\\/g, "/");
   return p.includes("simfleet-livery-dl") || p.includes("simfleet-mirror-dl");
 }
 
-/** Instalación cancelada (o imposible) de una descarga interna: el archivo
- *  temporal se BORRA ya (antes esperaba a la purga del siguiente arranque) y
- *  el job queda cancelado / con error en vez de "esperando". */
+/** Cancelled (or impossible) installation of an internal download: the temporary
+ *  file is DELETED right away (before it waited for the next startup's purge) and
+ *  the job is left cancelled / with an error instead of "waiting". */
 export async function discardInternalDownload(
   path: string,
   status: "cancelled" | "failed",

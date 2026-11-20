@@ -1,15 +1,15 @@
-//! (02/11) Etapa 6 — «Secuencia de arranque» (como el Launch Flow de Bob
-//! Dispatcher). Cada secuencia abre en orden apps, webs, carpetas y el
-//! simulador; antes de cada paso se esperan unos segundos o un momento del
-//! simulador (MSFS abierto / avión cargado). El front elige la secuencia por el
-//! tipo de avión del OFP. Al cerrar el simulador se cierran las apps marcadas
-//! «se cierra al salir», sólo las que abrió la secuencia: nunca las que ya
-//! estaban abiertas.
+//! (02/11) Stage 6 — «Startup sequence» (like Bob Dispatcher's Launch Flow).
+//! Each sequence opens apps, websites, folders and the simulator in order;
+//! before each step it waits a few seconds or for a simulator moment
+//! (MSFS open / aircraft loaded). The front end picks the sequence by the
+//! OFP's aircraft type. When the simulator closes, the apps marked
+//! «closes on exit» are closed, only those the sequence opened: never those that
+//! were already open.
 //!
-//! Entorno de pruebas: el simulador NUNCA se abre de verdad. Con
-//! `SIMFLEET_LAUNCH_SIM` (un .exe inofensivo) y `SIMFLEET_LAUNCH_SIM_PROCESS`
-//! (su proceso) hace de simulador: «abierto» a los 3 s y «avión cargado» a
-//! los 8 s de verlo vivo.
+//! Test environment: the simulator is NEVER really opened. With
+//! `SIMFLEET_LAUNCH_SIM` (a harmless .exe) and `SIMFLEET_LAUNCH_SIM_PROCESS`
+//! (its process) it acts as the simulator: «open» after 3 s and «aircraft loaded» after
+//! 8 s of seeing it alive.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -38,24 +38,24 @@ pub struct LaunchStep {
     pub kind: String,
     #[serde(default)]
     pub name: String,
-    /// Ruta del .exe, dirección web o carpeta (vacío en el simulador).
+    /// Path of the .exe, web address or folder (empty for the simulator).
     #[serde(default)]
     pub target: String,
     #[serde(default)]
     pub args: String,
-    /// Procesos de la app cuando se abre con un lanzador (SayIntentions,
-    /// VAS ACARS, Discord…). Vacío = el propio .exe.
+    /// App processes when it is opened with a launcher (SayIntentions,
+    /// VAS ACARS, Discord…). Empty = the .exe itself.
     #[serde(default)]
     pub process: Vec<String>,
-    /// `normal` | `minimized` | `admin` (las webs van al navegador).
+    /// `normal` | `minimized` | `admin` (websites go to the browser).
     #[serde(default = "normal")]
     pub open: String,
-    /// Espera ANTES de este paso: `seconds` | `menu` | `loaded`.
+    /// Wait BEFORE this step: `seconds` | `menu` | `loaded`.
     #[serde(default = "seconds")]
     pub wait: String,
     #[serde(default)]
     pub wait_seconds: u32,
-    /// `stay` | `exit` (se cierra al salir del simulador).
+    /// `stay` | `exit` (closes when the simulator exits).
     #[serde(default = "stay")]
     pub close: String,
 }
@@ -77,22 +77,22 @@ pub struct LaunchSequence {
     #[serde(default)]
     pub id: i64,
     pub name: String,
-    /// Tipos ICAO de avión del OFP que la usan (A20N, B738…).
+    /// ICAO aircraft types from the OFP that use it (A20N, B738…).
     #[serde(default)]
     pub aircraft: Vec<String>,
     #[serde(default)]
     pub is_default: bool,
     #[serde(default)]
     pub steps: Vec<LaunchStep>,
-    /// Pasos cuyo .exe o carpeta ya no existe (sólo lectura).
+    /// Steps whose .exe or folder no longer exists (read-only).
     #[serde(default, skip_deserializing)]
     pub missing: Vec<String>,
 }
 
 const EXAMPLES_KEY: &str = "launch_examples_done";
 
-/// (06/11) TechLog 1.2 reemplaza a las dos apps: un paso que abría una de
-/// ellas pasa a abrirlo a él. Conserva la forma de abrir, la espera y el cierre.
+/// (06/11) TechLog 1.2 replaces the two apps: a step that opened one of
+/// them now opens it instead. It keeps the way of opening, the wait and the close.
 fn swap_techlog(steps: &mut [LaunchStep], exe: &str) -> bool {
     let mut changed = false;
     for step in steps.iter_mut().filter(|s| s.kind == "app") {
@@ -108,7 +108,7 @@ fn swap_techlog(steps: &mut [LaunchStep], exe: &str) -> bool {
     changed
 }
 
-/// Las secuencias guardadas que aún abren una app TechLog antigua.
+/// The saved sequences that still open an old TechLog app.
 async fn migrate_techlog(pool: &SqlitePool) {
     let Some(exe) = crate::techlog::unified_exe() else { return };
     let exe = exe.to_string_lossy();
@@ -127,7 +127,7 @@ async fn migrate_techlog(pool: &SqlitePool) {
     }
 }
 
-/// Las secuencias, en orden. La primera vez crea las de ejemplo.
+/// The sequences, in order. The first time it creates the example ones.
 pub async fn list(pool: &SqlitePool) -> Result<Vec<LaunchSequence>> {
     ensure_examples(pool).await;
     migrate_techlog(pool).await;
@@ -171,7 +171,7 @@ fn is_exe(p: &str) -> bool {
     Path::new(p).extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))
 }
 
-/// (07/11) Etapa F: lo que puede ser un paso de script.
+/// (07/11) Stage F: what a script step can be.
 fn is_script(p: &str) -> bool {
     Path::new(p)
         .extension()
@@ -182,7 +182,7 @@ fn is_web(u: &str) -> bool {
     url::Url::parse(u).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
 }
 
-/// Nombre por defecto de un paso: el archivo, la carpeta o el dominio.
+/// Default name of a step: the file, the folder or the domain.
 fn default_name(s: &LaunchStep) -> String {
     match s.kind.as_str() {
         "web" => url::Url::parse(&s.target)
@@ -198,7 +198,7 @@ fn default_name(s: &LaunchStep) -> String {
     }
 }
 
-/// Valida y normaliza lo que manda el editor.
+/// Validates and normalizes what the editor sends.
 fn clean(mut seq: LaunchSequence) -> Result<LaunchSequence> {
     seq.name = seq.name.trim().chars().take(60).collect();
     if seq.name.is_empty() {
@@ -273,8 +273,8 @@ fn clean(mut seq: LaunchSequence) -> Result<LaunchSequence> {
     Ok(seq)
 }
 
-/// Guarda (crea o cambia) una secuencia. Un tipo de avión sólo puede estar en
-/// una secuencia: si estaba en otra, se le quita allí.
+/// Saves (creates or changes) a sequence. An aircraft type can only be in
+/// one sequence: if it was in another, it is removed from there.
 pub async fn save(pool: &SqlitePool, seq: LaunchSequence) -> Result<i64> {
     let seq = clean(seq)?;
     let aircraft = serde_json::to_string(&seq.aircraft)?;
@@ -376,14 +376,14 @@ impl DetectedApp {
     }
 }
 
-/// Apps de simulación conocidas: cómo encontrarlas en «Programas instalados»
-/// y cómo abrirlas por defecto.
+/// Known simulation apps: how to find them in «Installed programs»
+/// and how to open them by default.
 struct Known {
     key: &'static str,
     name: &'static str,
-    /// DisplayName del desinstalador (empieza por…).
+    /// DisplayName of the uninstaller (starts with…).
     uninstall: &'static str,
-    /// Ejecutable en su carpeta ("" = el del icono del desinstalador).
+    /// Executable in its folder ("" = the one from the uninstaller's icon).
     exe: &'static str,
     args: &'static str,
     process: &'static [&'static str],
@@ -468,7 +468,7 @@ fn uninstall_entries() -> Vec<Uninstall> {
     Vec::new()
 }
 
-/// Primera ruta de una línea del registro: `"C:\x\a.exe",0` o
+/// First path of a registry line: `"C:\x\a.exe",0` or
 /// `C:\x\a.exe --flag` → `C:\x\a.exe`.
 fn first_path(s: &str) -> Option<PathBuf> {
     let s = s.trim();
@@ -485,7 +485,7 @@ fn first_path(s: &str) -> Option<PathBuf> {
     (!raw.is_empty()).then(|| PathBuf::from(raw))
 }
 
-/// Carpetas donde puede estar la app de una entrada del desinstalador.
+/// Folders where the app of an uninstaller entry may be.
 fn dirs_of(e: &Uninstall) -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Some(l) = e.location.as_deref().map(|l| l.trim().trim_matches('"')).filter(|l| !l.is_empty()) {
@@ -500,20 +500,20 @@ fn dirs_of(e: &Uninstall) -> Vec<PathBuf> {
     out
 }
 
-/// `get`, no `[..]`: hay nombres con símbolos (™) y el corte caería a media letra.
+/// `get`, not `[..]`: there are names with symbols (™) and the cut would land mid-character.
 fn starts_ci(s: &str, prefix: &str) -> bool {
     s.get(..prefix.len()).is_some_and(|p| p.eq_ignore_ascii_case(prefix))
 }
 
-/// (06/11) Con el TechLog unificado, las apps antiguas ya no se ofrecen aunque
-/// sigan instaladas: sus datos ya pasaron a él.
+/// (06/11) With the unified TechLog, the old apps are no longer offered even if
+/// they are still installed: their data has already moved to it.
 fn drop_replaced_techlogs(apps: &mut Vec<DetectedApp>) {
     if apps.iter().any(|a| a.key == "techlog") {
         apps.retain(|a| a.key != "fenix-techlog" && a.key != "pmdg-techlog");
     }
 }
 
-/// Apps de simulación instaladas en este PC.
+/// Simulation apps installed on this PC.
 pub fn detect_apps() -> Vec<DetectedApp> {
     let entries = uninstall_entries();
     let mut out: Vec<DetectedApp> = Vec::new();
@@ -540,7 +540,7 @@ pub fn detect_apps() -> Vec<DetectedApp> {
         }
     }
     drop_replaced_techlogs(&mut out);
-    // FS2Crew: una app por avión («FS2Crew Fenix A320 for MSFS»…).
+    // FS2Crew: one app per aircraft («FS2Crew Fenix A320 for MSFS»…).
     let mut seen = HashSet::new();
     for e in entries.iter().filter(|e| starts_ci(&e.display, "FS2Crew") && !starts_ci(&e.display, "FS2Crew Command Center")) {
         for dir in dirs_of(e) {
@@ -587,8 +587,8 @@ fn sim_step() -> LaunchStep {
     }
 }
 
-/// Las tres de ejemplo (decisión del usuario): Fenix A320, PMDG 737 y «Por
-/// defecto», con las apps encontradas. El usuario las ajusta.
+/// The three examples (the user's decision): Fenix A320, PMDG 737 and «Default»,
+/// with the apps found. The user adjusts them.
 fn examples(apps: &[DetectedApp], has_sim: bool) -> Vec<LaunchSequence> {
     let find = |key: &str| apps.iter().find(|a| a.key == key);
     let techlog = |old: &str| find("techlog").or_else(|| find(old));
@@ -654,7 +654,7 @@ async fn ensure_examples(pool: &SqlitePool) {
         .await
         .unwrap_or(0);
     if count == 0 {
-        // Si la detección falla, se reintenta la próxima vez.
+        // If detection fails, it is retried next time.
         let Ok(apps) = tokio::task::spawn_blocking(detect_apps).await else { return };
         let has_sim = sim_target().is_some();
         for s in examples(&apps, has_sim) {
@@ -700,7 +700,7 @@ fn sim_target() -> Option<(String, SimTarget)> {
     let variants = crate::community::installed_variants();
     let is_2024 = |v: &V| matches!(v, V::MsStore2024 | V::Steam2024);
     let want = crate::sim::is_2024();
-    // Dentro de la versión elegida, Steam primero.
+    // Within the chosen version, Steam first.
     let pick = [V::Steam2024, V::MsStore2024, V::Steam2020, V::MsStore2020]
         .into_iter()
         .filter(|v| variants.contains(v))
@@ -735,20 +735,20 @@ pub async fn sim_info() -> SimInfo {
     }
 }
 
-/// -1 = sin datos, 0 = en el menú, 1 = vuelo cargado (evento «Sim»).
+/// -1 = no data, 0 = in the menu, 1 = flight loaded («Sim» event).
 static IN_FLIGHT: AtomicI8 = AtomicI8::new(-1);
 
-/// El watcher: el simulador entró a un vuelo (`true`) o volvió al menú.
+/// The watcher: the simulator entered a flight (`true`) or returned to the menu.
 pub fn sim_event(running: bool) {
     IN_FLIGHT.store(running as i8, Ordering::Relaxed);
 }
 
-/// El watcher perdió SimConnect.
+/// The watcher lost SimConnect.
 pub fn sim_disconnected() {
     IN_FLIGHT.store(-1, Ordering::Relaxed);
 }
 
-/// Simulador de prueba: desde cuándo está vivo su proceso.
+/// Test simulator: since when its process has been alive.
 fn fake_since() -> &'static Mutex<Option<Instant>> {
     static F: OnceLock<Mutex<Option<Instant>>> = OnceLock::new();
     F.get_or_init(|| Mutex::new(None))
@@ -772,7 +772,7 @@ pub(crate) async fn sim_running_now() -> bool {
     running
 }
 
-/// En pruebas con simulador simulado: segundos que lleva vivo.
+/// In tests with a simulated simulator: seconds it has been alive.
 fn fake_age() -> Option<Duration> {
     if !crate::test_env::is_active() || std::env::var_os("SIMFLEET_LAUNCH_SIM_PROCESS").is_none() {
         return None;
@@ -781,7 +781,7 @@ fn fake_age() -> Option<Duration> {
     Some(since.map(|t| t.elapsed()).unwrap_or_default())
 }
 
-/// ¿MSFS ya está abierto (proceso detectado o SimConnect activo)?
+/// Is MSFS already open (process detected or SimConnect active)?
 async fn sim_at_menu(app: &AppHandle) -> bool {
     if fake_age().is_some() {
         sim_running_now().await;
@@ -792,7 +792,7 @@ async fn sim_at_menu(app: &AppHandle) -> bool {
     running
 }
 
-/// ¿Hay un vuelo cargado? (datos de avión fluyendo + simulación activa).
+/// Is a flight loaded? (aircraft data flowing + simulation active).
 async fn sim_loaded(app: &AppHandle) -> bool {
     if fake_age().is_some() {
         sim_running_now().await;
@@ -811,7 +811,7 @@ async fn sim_loaded(app: &AppHandle) -> bool {
 struct Proc {
     pid: u32,
     parent: Option<u32>,
-    /// En minúsculas.
+    /// Lowercase.
     name: String,
     start: u64,
 }
@@ -831,7 +831,7 @@ fn processes() -> Vec<Proc> {
         .collect()
 }
 
-/// Procesos que delatan que el paso ya está abierto.
+/// Processes that reveal the step is already open.
 fn watch_names(step: &LaunchStep) -> Vec<String> {
     if !step.process.is_empty() {
         return step.process.iter().map(|p| p.to_lowercase()).collect();
@@ -846,7 +846,7 @@ fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// Un proceso que abrió la secuencia y que se cierra al salir del simulador.
+/// A process the sequence opened and that is closed when the simulator exits.
 #[derive(Debug, Clone, PartialEq)]
 struct Owned {
     step: String,
@@ -860,14 +860,14 @@ fn closing() -> &'static Mutex<Vec<Owned>> {
     C.get_or_init(|| Mutex::new(Vec::new()))
 }
 
-/// (05/11) Cómo acabó el cierre al salir del simulador.
+/// (05/11) How the close on simulator exit ended.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 struct CloseReport {
     closed: Vec<String>,
     open: Vec<String>,
 }
 
-/// Un paso cuenta como cerrado solo si no le queda ningún proceso vivo.
+/// A step counts as closed only if it has no live process left.
 fn close_report(targets: &[Owned], alive: &[Owned]) -> CloseReport {
     let mut report = CloseReport::default();
     for o in targets {
@@ -879,7 +879,7 @@ fn close_report(targets: &[Owned], alive: &[Owned]) -> CloseReport {
     report
 }
 
-/// Nombres (sin repetir) de lo que se cerrará al salir del simulador.
+/// Names (without repeats) of what will be closed when the simulator exits.
 fn closing_names() -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for o in closing().lock().unwrap_or_else(|e| e.into_inner()).iter() {
@@ -890,8 +890,8 @@ fn closing_names() -> Vec<String> {
     names
 }
 
-/// ¿`p` desciende de `root`? (cadena de padres; el lanzador puede haber
-/// terminado y su PID sigue como padre del hijo).
+/// Does `p` descend from `root`? (parent chain; the launcher may have
+/// finished and its PID is still the child's parent).
 fn descends(p: &Proc, root: u32, by_pid: &HashMap<u32, &Proc>) -> bool {
     let mut cur = p.parent;
     for _ in 0..16 {
@@ -904,7 +904,7 @@ fn descends(p: &Proc, root: u32, by_pid: &HashMap<u32, &Proc>) -> bool {
     false
 }
 
-/// Olvida lo que ya no existe (el usuario lo cerró a mano).
+/// Forgets what no longer exists (the user closed it by hand).
 async fn prune_closing() {
     let procs = tokio::task::spawn_blocking(processes).await.unwrap_or_default();
     closing()
@@ -913,11 +913,11 @@ async fn prune_closing() {
         .retain(|o| procs.iter().any(|p| p.pid == o.pid && (o.start == 0 || p.start == o.start)));
 }
 
-/// Pasadas de cierre hechas: tras una, nadie sigue apuntando lo que se cierra.
+/// Close passes done: after one, nobody is still tracking what is closed.
 static CLOSE_PASS: AtomicU64 = AtomicU64::new(0);
 
-/// Durante un minuto apunta lo que abrió el paso: el proceso lanzado, sus
-/// descendientes y (sin PID) sus procesos que arrancaron después.
+/// For one minute it records what the step opened: the launched process, its
+/// descendants and (without a PID) its processes that started later.
 async fn track(app: AppHandle, step: LaunchStep, pid: Option<u32>, since: u64) {
     let watch = watch_names(&step);
     let admin = step.open == "admin";
@@ -955,8 +955,8 @@ async fn track(app: AppHandle, step: LaunchStep, pid: Option<u32>, since: u64) {
     }
 }
 
-/// Vigila el simulador: cuando se cierra (tras haberlo visto abierto), cierra
-/// lo apuntado en `closing`.
+/// Watches the simulator: when it closes (after having seen it open), it closes
+/// what is recorded in `closing`.
 static EXIT_WATCH: AtomicBool = AtomicBool::new(false);
 
 fn ensure_exit_watch(app: AppHandle) {
@@ -968,7 +968,7 @@ fn ensure_exit_watch(app: AppHandle) {
         let mut gone = 0;
         let mut ticks = 0u32;
         loop {
-            // Cada minuto: fuera lo que el usuario ya cerró a mano.
+            // Every minute: drop what the user has already closed by hand.
             ticks += 1;
             if ticks % 12 == 0 {
                 prune_closing().await;
@@ -1007,11 +1007,11 @@ fn ensure_exit_watch(app: AppHandle) {
     });
 }
 
-/// Cierra lo apuntado: primero con el aviso normal (WM_CLOSE; las de
-/// administrador con `taskkill` elevado), y lo que siga vivo a los 10 s, a la
-/// fuerza. Sólo toca procesos con el mismo PID y la misma hora de arranque.
-/// (05/11) Al final mira qué sigue vivo: terminar a la fuerza puede fallar (una
-/// app que corre como administrador no se deja) y antes contaba como cerrada.
+/// Closes what is recorded: first with the normal notice (WM_CLOSE; those run as
+/// administrator with an elevated `taskkill`), and whatever is still alive after 10 s,
+/// by force. It only touches processes with the same PID and the same start time.
+/// (05/11) At the end it checks what is still alive: forced termination can fail (an
+/// app running as administrator does not allow it) and before it counted as closed.
 async fn close_all(list: Vec<Owned>) -> CloseReport {
     let alive = |list: &[Owned], procs: &[Proc]| -> Vec<Owned> {
         list.iter()
@@ -1062,7 +1062,7 @@ async fn close_all(list: Vec<Owned>) -> CloseReport {
     close_report(&targets, &left)
 }
 
-/// Termina a la fuerza (sólo si PID y hora de arranque coinciden).
+/// Terminates by force (only if PID and start time match).
 fn kill_verified(list: &[Owned]) {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
     let mut sys = System::new();
@@ -1077,8 +1077,8 @@ fn kill_verified(list: &[Owned]) {
     }
 }
 
-/// WM_CLOSE a todas las ventanas de esos procesos (lo que hace `taskkill`
-/// sin /F). Devuelve cuántas ventanas lo recibieron.
+/// WM_CLOSE to all the windows of those processes (what `taskkill` does
+/// without /F). Returns how many windows received it.
 #[cfg(windows)]
 fn post_close(pids: &HashSet<u32>) -> usize {
     use windows::core::BOOL;
@@ -1089,7 +1089,7 @@ fn post_close(pids: &HashSet<u32>) -> usize {
         sent: usize,
     }
     unsafe extern "system" fn each(hwnd: HWND, lp: LPARAM) -> BOOL {
-        // SAFETY: `lp` apunta al `Ctx` vivo de `post_close` durante EnumWindows.
+        // SAFETY: `lp` points to the live `Ctx` of `post_close` during EnumWindows.
         let ctx = unsafe { &mut *(lp.0 as *mut Ctx) };
         let mut pid = 0u32;
         unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid as *mut u32)) };
@@ -1099,7 +1099,7 @@ fn post_close(pids: &HashSet<u32>) -> usize {
         BOOL(1)
     }
     let mut ctx = Ctx { pids, sent: 0 };
-    // SAFETY: callback síncrono; `ctx` vive hasta que EnumWindows vuelve.
+    // SAFETY: synchronous callback; `ctx` lives until EnumWindows returns.
     let _ = unsafe { EnumWindows(Some(each), LPARAM(&mut ctx as *mut Ctx as isize)) };
     ctx.sent
 }
@@ -1131,8 +1131,8 @@ enum Show {
     Hidden,
 }
 
-/// `ShellExecuteExW`: como un doble clic (o «Ejecutar como administrador» con
-/// `runas`). Devuelve el PID de lo que abrió, si hay proceso.
+/// `ShellExecuteExW`: like a double click (or «Run as administrator» with
+/// `runas`). Returns the PID of what it opened, if there is a process.
 #[cfg(windows)]
 fn shell_exec(file: &str, params: &str, dir: Option<&Path>, verb: Option<&str>, show: Show) -> Result<Option<u32>> {
     use windows::core::{HSTRING, PCWSTR};
@@ -1148,12 +1148,12 @@ fn shell_exec(file: &str, params: &str, dir: Option<&Path>, verb: Option<&str>, 
     impl Drop for Com {
         fn drop(&mut self) {
             if self.0 {
-                // SAFETY: empareja el CoInitializeEx que tuvo éxito en este hilo.
+                // SAFETY: pairs with the CoInitializeEx that succeeded on this thread.
                 unsafe { CoUninitialize() };
             }
         }
     }
-    // SAFETY: sin punteros; si el hilo ya tenía otro modo, sigue con ese.
+    // SAFETY: no pointers; if the thread already had another mode, it keeps that one.
     let _com = Com(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.is_ok());
     let file_w = HSTRING::from(file);
     let params_w = HSTRING::from(params);
@@ -1173,9 +1173,9 @@ fn shell_exec(file: &str, params: &str, dir: Option<&Path>, verb: Option<&str>, 
         },
         ..Default::default()
     };
-    // SAFETY: las cadenas viven hasta que la llamada vuelve (SEE_MASK_NOASYNC).
+    // SAFETY: the strings live until the call returns (SEE_MASK_NOASYNC).
     if let Err(e) = unsafe { ShellExecuteExW(&mut info) } {
-        // 1223 = el usuario dijo que no al permiso de Windows; 2/3 = no existe.
+        // 1223 = the user said no to the Windows permission prompt; 2/3 = does not exist.
         bail!(match e.code().0 as u32 & 0xFFFF {
             1223 => "uac_cancelled".to_string(),
             2 | 3 => "not_found".to_string(),
@@ -1185,7 +1185,7 @@ fn shell_exec(file: &str, params: &str, dir: Option<&Path>, verb: Option<&str>, 
     if info.hProcess.is_invalid() {
         return Ok(None);
     }
-    // SAFETY: handle válido devuelto por ShellExecuteExW; lo cerramos aquí.
+    // SAFETY: valid handle returned by ShellExecuteExW; we close it here.
     let pid = unsafe { GetProcessId(info.hProcess) };
     unsafe {
         let _ = CloseHandle(info.hProcess);
@@ -1198,7 +1198,7 @@ fn shell_exec(_file: &str, _params: &str, _dir: Option<&Path>, _verb: Option<&st
     bail!("failed:unsupported")
 }
 
-/// Abre un paso. `Ok(pid)` del proceso que arrancó (si lo hay).
+/// Opens a step. `Ok(pid)` of the process that started (if there is one).
 fn open_step(step: &LaunchStep) -> Result<Option<u32>> {
     match step.kind.as_str() {
         "app" => {
@@ -1241,10 +1241,10 @@ fn open_step(step: &LaunchStep) -> Result<Option<u32>> {
 // Scripts
 // ---------------------------------------------------------------------------
 //
-// (07/11) Etapa F. Un script corre lo que diga su archivo, así que cada versión
-// necesita tu permiso: se guarda la huella del contenido y, si el archivo
-// cambia, se vuelve a pedir. Corre sin ventana, con un límite, y si falla se
-// detiene el arranque.
+// (07/11) Stage F. A script runs whatever its file says, so each version
+// needs your permission: the content's fingerprint is stored and, if the file
+// changes, it is asked for again. It runs without a window, with a limit, and if it fails
+// the startup stops.
 
 const SCRIPTS_OK_KEY: &str = "launch_scripts_ok";
 const SCRIPT_LIMIT: Duration = Duration::from_secs(60);
@@ -1254,7 +1254,7 @@ fn script_hash(path: &str) -> Option<String> {
     Some(sha2::Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// Las primeras líneas, para que veas qué vas a permitir.
+/// The first lines, so you can see what you are going to allow.
 fn script_preview(path: &str) -> String {
     let bytes = std::fs::read(path).unwrap_or_default();
     let text = String::from_utf8_lossy(&bytes);
@@ -1262,7 +1262,7 @@ fn script_preview(path: &str) -> String {
     lines.join("\n").chars().take(600).collect()
 }
 
-/// Un script que aún no tiene tu permiso.
+/// A script that does not have your permission yet.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScriptPermission {
@@ -1282,8 +1282,8 @@ async fn approved_scripts(pool: &SqlitePool) -> HashSet<String> {
     raw.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 
-/// Los scripts de estos pasos sin permiso. Un archivo que no existe no pide
-/// nada: fallará al ejecutarlo con su propio error.
+/// The scripts of these steps without permission. A file that does not exist asks for
+/// nothing: it will fail when run, with its own error.
 pub async fn scripts_pending(pool: &SqlitePool, steps: &[LaunchStep]) -> Vec<ScriptPermission> {
     let ok = approved_scripts(pool).await;
     let mut seen = HashSet::new();
@@ -1313,8 +1313,8 @@ pub async fn approve_scripts(pool: &SqlitePool, hashes: Vec<String>) -> Result<(
     Ok(())
 }
 
-/// El comando del script, sin ventana. `.ps1` con la política saltada sólo para
-/// esta ejecución: el archivo ya tiene tu permiso y Windows no cambia nada.
+/// The script's command, without a window. `.ps1` with the policy bypassed only for
+/// this run: the file already has your permission and Windows changes nothing.
 #[cfg(windows)]
 fn script_command(step: &LaunchStep) -> std::process::Command {
     use std::os::windows::process::CommandExt;
@@ -1344,7 +1344,7 @@ fn script_command(step: &LaunchStep) -> std::process::Command {
     std::process::Command::new(&step.target)
 }
 
-/// Mata el script y lo que haya abierto.
+/// Kills the script and whatever it opened.
 fn kill_script(pid: Option<u32>) {
     let Some(pid) = pid else { return };
     let mut kill = std::process::Command::new("taskkill");
@@ -1357,7 +1357,7 @@ fn kill_script(pid: Option<u32>) {
     let _ = kill.output();
 }
 
-/// Lo último que escribió, para explicar el fallo.
+/// The last thing it wrote, to explain the failure.
 fn script_tail(output: &std::process::Output) -> String {
     let text = if output.stderr.iter().any(|b| !b.is_ascii_whitespace()) { &output.stderr } else { &output.stdout };
     let text = String::from_utf8_lossy(text);
@@ -1366,7 +1366,7 @@ fn script_tail(output: &std::process::Output) -> String {
     text[start..].to_string()
 }
 
-/// Ejecuta el script y espera a que termine. `stop`: lo cancelaste.
+/// Runs the script and waits for it to finish. `stop`: you cancelled it.
 async fn run_script(step: &LaunchStep, limit: Duration, stop: impl Fn() -> bool) -> Result<()> {
     if !Path::new(&step.target).is_file() {
         bail!("not_found");
@@ -1404,7 +1404,7 @@ async fn run_script(step: &LaunchStep, limit: Duration, stop: impl Fn() -> bool)
     }
 }
 
-/// «Probar»: abre sólo este paso, ya. `already` si ya estaba abierto.
+/// «Test»: opens only this step, now. `already` if it was already open.
 pub async fn test_step(pool: &SqlitePool, step: LaunchStep) -> Result<&'static str> {
     if step.kind == "script" {
         if !scripts_pending(pool, std::slice::from_ref(&step)).await.is_empty() {
@@ -1440,17 +1440,17 @@ pub struct LaunchRunStep {
     /// `pending` | `waiting` | `opening` | `opened` | `already` | `skipped` |
     /// `failed` | `cancelled`.
     pub status: String,
-    /// Qué espera (`seconds` | `menu` | `loaded`) mientras `waiting`.
+    /// What it is waiting for (`seconds` | `menu` | `loaded`) while `waiting`.
     pub wait: String,
-    /// Fin de la espera en segundos (epoch ms), para la cuenta atrás.
+    /// End of the wait in seconds (epoch ms), for the countdown.
     pub wait_until_ms: Option<i64>,
-    /// Código del error (`not_found`, `uac_cancelled`, `failed:…`).
+    /// Error code (`not_found`, `uac_cancelled`, `failed:…`).
     pub error: Option<String>,
-    /// (03/11) Resultado del paso de addons.
+    /// (03/11) Result of the addons step.
     pub addons: Option<AddonsDone>,
 }
 
-/// (03/11) Lo que cambió el paso de addons.
+/// (03/11) What the addons step changed.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddonsDone {
@@ -1465,15 +1465,15 @@ pub struct LaunchRun {
     pub run_id: u64,
     pub sequence_id: i64,
     pub name: String,
-    /// «Probar todo»: sin simulador ni esperas, y nada se cierra después.
+    /// «Test all»: without the simulator or waits, and nothing is closed afterwards.
     pub test_all: bool,
     /// `running` | `done` | `cancelled`.
     pub state: String,
     pub current: Option<usize>,
     pub steps: Vec<LaunchRunStep>,
-    /// Apps que se cerrarán al salir del simulador.
+    /// Apps that will be closed when the simulator exits.
     pub closing: Vec<String>,
-    /// (03/11) Se cambiaron addons con el simulador abierto.
+    /// (03/11) Addons were changed with the simulator open.
     pub restart_sim: bool,
 }
 
@@ -1490,7 +1490,7 @@ pub fn status() -> Option<LaunchRun> {
     current().lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-/// Cambia la secuencia en marcha (si hay) y avisa al front.
+/// Changes the running sequence (if any) and notifies the front end.
 fn update(app: &AppHandle, f: impl FnOnce(&mut LaunchRun)) {
     let snapshot = {
         let mut cur = current().lock().unwrap_or_else(|e| e.into_inner());
@@ -1521,7 +1521,7 @@ pub fn skip_wait() {
     SKIP_WAIT.store(true, Ordering::SeqCst);
 }
 
-/// Arranca una secuencia (o «Probar todo»).
+/// Starts a sequence (or «Test all»).
 pub async fn run(
     app: AppHandle,
     pool: &SqlitePool,
@@ -1536,15 +1536,15 @@ pub async fn run(
     if seq.steps.is_empty() {
         bail!("empty");
     }
-    // Antes de tocar nada: un script sin permiso para el arranque aquí.
+    // Before touching anything: a script without permission for the startup here.
     if !scripts_pending(pool, &seq.steps).await.is_empty() {
         bail!("script_permission");
     }
     prune_closing().await;
     let run_id = RUN_SEQ.fetch_add(1, Ordering::SeqCst) + 1;
     let sim_label = sim_target().map(|(l, _)| l);
-    // (03/11) Etapa 7: los addons van antes que nada (el simulador sólo los
-    // lee al arrancar). «Probar todo» nunca los toca.
+    // (03/11) Stage 7: addons go before anything else (the simulator only
+    // reads them at startup). «Test all» never touches them.
     let changes = changes.filter(|c| !test_all && !c.is_empty());
     let addons_step = changes.as_ref().map(|_| LaunchRunStep {
         id: "addons".into(),
@@ -1590,7 +1590,7 @@ fn cancelled(run_id: u64) -> bool {
     CANCEL.load(Ordering::SeqCst) == run_id
 }
 
-/// Espera antes del paso `i`. `false` si se canceló.
+/// Waits before step `i`. `false` if cancelled.
 async fn wait_for(app: &AppHandle, run_id: u64, i: usize, step: &LaunchStep, test_all: bool) -> bool {
     SKIP_WAIT.store(false, Ordering::SeqCst);
     let (kind, secs) = if test_all {
@@ -1641,8 +1641,8 @@ async fn wait_for(app: &AppHandle, run_id: u64, i: usize, step: &LaunchStep, tes
     }
 }
 
-/// (03/11) Paso de addons: aplica lo confirmado y sigue pase lo que pase (lo
-/// que falle se ve en la tarjeta).
+/// (03/11) Addons step: applies what was confirmed and continues no matter what (what
+/// fails shows on the card).
 async fn apply_addons(app: &AppHandle, pool: &SqlitePool, run_id: u64, changes: DispatchChanges) {
     update(app, |r| r.current = Some(0));
     set_step(app, run_id, 0, |s| s.status = "opening".into());
@@ -1679,7 +1679,7 @@ async fn drive(
     test_all: bool,
     changes: Option<DispatchChanges>,
 ) {
-    // El paso de addons es el primero de la tarjeta.
+    // The addons step is the first on the card.
     let first = usize::from(changes.is_some());
     if let Some(changes) = changes {
         apply_addons(&app, &pool, run_id, changes).await;
@@ -1691,7 +1691,7 @@ async fn drive(
         if !wait_for(&app, run_id, i, step, test_all).await {
             break;
         }
-        // Lo que ya está abierto no se vuelve a abrir (y nunca se cierra).
+        // What is already open is not opened again (and is never closed).
         let already = match step.kind.as_str() {
             "sim" => sim_running_now().await,
             "app" => {
@@ -1713,9 +1713,9 @@ async fn drive(
             s.status = "opening".into();
             s.wait_until_ms = None;
         });
-        // (07/11) Etapa F: un script se espera y, si falla, para el arranque.
+        // (07/11) Stage F: a script is waited for and, if it fails, stops the startup.
         if step.kind == "script" {
-            // El archivo pudo cambiar mientras esperaba su turno.
+            // The file may have changed while it waited its turn.
             let outcome = if scripts_pending(&pool, std::slice::from_ref(step)).await.is_empty() {
                 run_script(step, SCRIPT_LIMIT, || cancelled(run_id)).await
             } else {
@@ -1843,7 +1843,7 @@ mod tests {
         let (a, w) = (&c.steps[0], &c.steps[1]);
         assert!(!a.id.is_empty() && a.id != w.id);
         assert_eq!((a.name.as_str(), a.open.as_str(), a.close.as_str(), a.wait_seconds), ("app", "admin", "exit", 600));
-        // Las webs: siempre al navegador y se quedan; nombre = dominio.
+        // Websites: always to the browser and they stay; name = domain.
         assert_eq!((w.name.as_str(), w.open.as_str(), w.close.as_str()), ("simbrief.com", "normal", "stay"));
     }
 
@@ -1891,15 +1891,15 @@ mod tests {
         let fenix: Vec<&str> = ex[0].steps.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(fenix, vec!["Fenix TechLog", "Active Sky FS", "MSFS", "FS2Crew Fenix A320 for MSFS"]);
         assert_eq!(ex[0].steps[0].wait_seconds, 0);
-        // Sin PMDG TechLog: la de PMDG empieza por Active Sky.
+        // Without PMDG TechLog: the PMDG one starts with Active Sky.
         assert_eq!(ex[1].steps[0].name, "Active Sky FS");
         assert!(ex[2].is_default && ex[2].aircraft.is_empty());
-        // Sin nada encontrado y sin simulador, no hay ejemplos.
+        // With nothing found and no simulator, there are no examples.
         assert!(examples(&[], false).is_empty());
     }
 
-    /// (06/11) TechLog 1.2 sustituye a las dos apps, en las secuencias nuevas
-    /// y en las guardadas.
+    /// (06/11) TechLog 1.2 replaces the two apps, in the new sequences
+    /// and in the saved ones.
     #[test]
     fn the_unified_techlog_replaces_the_old_apps() {
         let app = |key: &str, name: &str| DetectedApp {
@@ -1970,7 +1970,7 @@ mod tests {
         assert_eq!(clean(seq(r"C:\x\antes.exe")).unwrap_err().to_string(), "bad_script");
     }
 
-    /// Permiso por contenido: la misma ruta con otro contenido vuelve a pedirlo.
+    /// Permission by content: the same path with other content asks again.
     #[tokio::test]
     async fn a_changed_script_asks_again() {
         let pool = sqlx::sqlite::SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
@@ -2071,7 +2071,7 @@ mod tests {
         let by: HashMap<u32, &Proc> = all.iter().map(|x| (x.pid, x)).collect();
         assert!(descends(&all[2], 10, &by));
         assert!(!descends(&all[3], 10, &by));
-        // El lanzador ya terminó: su PID sigue como padre del hijo.
+        // The launcher already finished: its PID is still the child's parent.
         let orphan = p(50, Some(77));
         assert!(descends(&orphan, 77, &by));
     }

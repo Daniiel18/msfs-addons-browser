@@ -24,7 +24,7 @@ pub async fn search(
         .source(&source_id)
         .ok_or_else(|| format!("unknown source: {}", source_id))?;
 
-    // (26/10) Filtro por tipo (aerohub); las demás fuentes lo ignoran.
+    // (26/10) Filter by type (aerohub); the other sources ignore it.
     let res = match kind.as_deref().filter(|k| !k.is_empty()) {
         Some(k) => source.search_kind(&query, k).await,
         None => source.search(&query).await,
@@ -52,10 +52,10 @@ pub async fn search(
     Ok(addons)
 }
 
-/// (25/10) Abre un addon concreto del catálogo (modal de updates y
-/// campanita): lo busca en su fuente por su nombre (y por su ICAO si el
-/// nombre no lo trae) y devuelve sólo ese, con sus enlaces de descarga. Si
-/// la fuente ya no lo lista, devuelve lo que encontró.
+/// (25/10) Opens a specific catalog addon (updates modal and
+/// bell): it looks it up in its source by its name (and by its ICAO if the
+/// name does not bring it) and returns only that one, with its download links. If
+/// the source no longer lists it, it returns what it found.
 #[tauri::command]
 pub async fn catalog_addon(
     addon_id: String,
@@ -88,11 +88,11 @@ pub async fn catalog_addon(
     Ok(fallback)
 }
 
-/// Recorre el catálogo paginado de un `source` (sin query). Lo usa
-/// la pantalla de inicio para mostrar al usuario los addons más
-/// recientes en lugar de un placeholder vacío. La fuente decide la
-/// cantidad por página — el frontend sólo pinta `addons` y respeta
-/// `hasMore` para decidir si dibuja un botón "Siguiente".
+/// Walks a `source`'s paginated catalog (no query). The home
+/// screen uses it to show the user the most recent addons
+/// instead of an empty placeholder. The source decides the
+/// amount per page — the frontend only paints `addons` and respects
+/// `hasMore` to decide whether to draw a "Next" button.
 #[tauri::command]
 pub async fn browse_source(
     source_id: String,
@@ -122,9 +122,9 @@ pub async fn browse_source(
         result.has_more
     );
 
-    // Persistimos los addons también en cache — así, una update
-    // detector que comparta ICAO con un paquete instalado puede
-    // resolverse incluso sin que el usuario haya tecleado búsqueda.
+    // We also persist the addons in the cache — so an update
+    // detector that shares an ICAO with an installed package
+    // can resolve even without the user having typed a search.
     for a in &result.addons {
         if let Err(e) = repo::upsert_addon(&state.db, a).await {
             tracing::warn!("failed to cache addon {}: {}", a.id, e);

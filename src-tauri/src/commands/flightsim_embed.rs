@@ -1,15 +1,15 @@
-//! (19/10) flightsim.to DENTRO de Explore.
+//! (19/10) flightsim.to INSIDE Explore.
 //!
-//! En vez de abrir la ventana aparte de liveries, Explore muestra la web de
-//! flightsim.to como un webview HIJO de la ventana principal, colocado justo
-//! encima del hueco que reserva el frontend (`FlightsimEmbed.tsx`). El
-//! frontend nos manda ese rectángulo (px lógicos del área cliente) cada vez
-//! que cambia, y lo ocultamos cuando se abre un panel/modal de SimFleet
-//! (el webview nativo queda siempre por encima del HTML de la app).
+//! Instead of opening the separate liveries window, Explore shows the
+//! flightsim.to website as a CHILD webview of the main window, placed right
+//! on top of the gap the frontend reserves (`FlightsimEmbed.tsx`). The
+//! frontend sends us that rectangle (logical px of the client area) every time
+//! it changes, and we hide it when a SimFleet panel/modal opens
+//! (the native webview always sits above the app's HTML).
 //!
-//! Comparte con la ventana de liveries el overlay de descarga, el driver de la
-//! cuenta atrás, el bloqueo de anuncios, el progreso y el tracking de updates
-//! (`livery::handle_flightsim_download`): lo que se baja aquí se instala igual.
+//! It shares with the liveries window the download overlay, the countdown
+//! driver, the ad blocking, the progress and the update tracking
+//! (`livery::handle_flightsim_download`): what is downloaded here is installed the same way.
 
 use std::sync::{Arc, Mutex};
 
@@ -21,11 +21,11 @@ use super::livery;
 const EMBED_LABEL: &str = "fsto-embed";
 const HOME_URL: &str = "https://flightsim.to/";
 
-/// Serializa la CREACIÓN del webview: si el hueco aparece, se oculta y vuelve
-/// mientras se está creando, la segunda llamada espera y reutiliza el primero.
+/// Serializes the webview CREATION: if the gap appears, hides and comes back
+/// while it is being created, the second call waits and reuses the first.
 static CREATE_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Rectángulo del hueco de Explore, en px lógicos del área cliente.
+/// Rectangle of the Explore gap, in logical px of the client area.
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct EmbedBounds {
     pub x: f64,
@@ -39,7 +39,7 @@ fn apply_bounds(webview: &tauri::Webview, b: EmbedBounds) {
     let _ = webview.set_size(LogicalSize::new(b.width.max(1.0), b.height.max(1.0)));
 }
 
-/// Muestra (o crea) flightsim.to en el rectángulo dado.
+/// Shows (or creates) flightsim.to in the given rectangle.
 #[tauri::command]
 pub async fn fsto_embed_show(
     app: tauri::AppHandle,
@@ -73,7 +73,7 @@ pub async fn fsto_embed_show(
     let _ = std::fs::create_dir_all(&dl_dir);
     let last_file_page: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let lfp_nav = last_file_page.clone();
-    // (v8.3) Descargas → jobs del panel de Descargas (la web no se bloquea).
+    // (v8.3) Downloads → jobs of the Downloads panel (the site is not blocked).
     let url_jobs: livery::ExternalJobs = Arc::new(Mutex::new(std::collections::HashMap::new()));
     let url_jobs_dl = url_jobs.clone();
     let app_emit = app.clone();
@@ -82,13 +82,13 @@ pub async fn fsto_embed_show(
 
     let mut builder = tauri::webview::WebviewBuilder::new(EMBED_LABEL, WebviewUrl::External(parsed))
         .initialization_script(init.as_str())
-        // Mismo motivo que en la ventana de liveries: el handler de
-        // drag&drop de Tauri deja en blanco algunas webs en WebView2.
+        // Same reason as in the liveries window: Tauri's drag&drop
+        // handler leaves some sites blank in WebView2.
         .disable_drag_drop_handler()
         .on_navigation(move |url| {
             let us = url.as_str();
-            // Botón "Cancelar" del overlay de descarga: cerramos el webview
-            // (cancela la descarga) y el front lo vuelve a crear.
+            // "Cancel" button of the download overlay: we close the webview
+            // (this cancels the download) and the front end recreates it.
             if us.contains("cancel.simfleet.invalid") {
                 if let Some(wv) = app_nav.get_webview(EMBED_LABEL) {
                     let _ = wv.close();
@@ -121,8 +121,8 @@ pub async fn fsto_embed_show(
             LogicalSize::new(bounds.width.max(1.0), bounds.height.max(1.0)),
         )
         .map_err(|e| e.to_string())?;
-    // El webview principal debe seguir llenando la ventana al redimensionar
-    // ahora que la ventana tiene más de un webview.
+    // The main webview must keep filling the window on resize
+    // now that the window has more than one webview.
     if let Some(main_wv) = app.get_webview("main") {
         let _ = main_wv.set_auto_resize(true);
     }
@@ -136,7 +136,7 @@ pub async fn fsto_embed_show(
     Ok(())
 }
 
-/// Recoloca el webview (cambio de tamaño de ventana / layout).
+/// Repositions the webview (window resize / layout).
 #[tauri::command]
 pub fn fsto_embed_bounds(app: tauri::AppHandle, bounds: EmbedBounds) {
     if let Some(wv) = app.get_webview(EMBED_LABEL) {
@@ -144,10 +144,10 @@ pub fn fsto_embed_bounds(app: tauri::AppHandle, bounds: EmbedBounds) {
     }
 }
 
-/// (25/10) Foto PNG (data URL) de flightsim.to tal como se ve ahora. Mientras
-/// un panel o modal de SimFleet tapa el hueco, el webview nativo se oculta
-/// (quedaría por encima) y el hueco enseña esta foto: la página no
-/// "desaparece". `None` si no hay webview o la captura falla.
+/// (25/10) PNG snapshot (data URL) of flightsim.to as it looks right now. While
+/// a SimFleet panel or modal covers the gap, the native webview is hidden
+/// (it would sit on top) and the gap shows this snapshot: the page does not
+/// "disappear". `None` if there is no webview or the capture fails.
 #[tauri::command]
 pub async fn fsto_embed_snapshot(app: tauri::AppHandle) -> Result<Option<String>, String> {
     #[cfg(target_os = "windows")]
@@ -168,8 +168,8 @@ pub async fn fsto_embed_snapshot(app: tauri::AppHandle) -> Result<Option<String>
             use windows::Win32::Foundation::HGLOBAL;
             use windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal;
             use windows::Win32::System::Com::{STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
-            // SAFETY: COM de WebView2 en el hilo de UI (mismo patrón que
-            // `livery::install_web_guards`); el stream vive en este hilo.
+            // SAFETY: WebView2 COM on the UI thread (same pattern as
+            // `livery::install_web_guards`); the stream lives on this thread.
             unsafe {
                 let Ok(core) = w.controller().CoreWebView2() else {
                     send(&tx, None);
@@ -221,7 +221,7 @@ pub async fn fsto_embed_snapshot(app: tauri::AppHandle) -> Result<Option<String>
     }
 }
 
-/// Oculta el webview (fuera de Explore o con un panel de SimFleet abierto).
+/// Hides the webview (outside Explore or with a SimFleet panel open).
 #[tauri::command]
 pub fn fsto_embed_hide(app: tauri::AppHandle) {
     if let Some(wv) = app.get_webview(EMBED_LABEL) {
@@ -229,8 +229,8 @@ pub fn fsto_embed_hide(app: tauri::AppHandle) {
     }
 }
 
-/// Navegación desde la barra de Explore: "back" | "forward" | "reload" |
-/// "home" o una URL de flightsim.to.
+/// Navigation from the Explore bar: "back" | "forward" | "reload" |
+/// "home" or a flightsim.to URL.
 #[tauri::command]
 pub fn fsto_embed_nav(app: tauri::AppHandle, action: String) -> Result<(), String> {
     let Some(wv) = app.get_webview(EMBED_LABEL) else {

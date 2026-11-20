@@ -64,9 +64,9 @@ function Block({ block }: { block: MdBlock }): ReactNode {
 }
 
 /**
- * (07/11) Etapa F — vista previa de un documento dentro de SimFleet: el PDF con
- * el visor de WebView2 y el texto o Markdown aquí mismo. Lo que no se puede
- * mostrar se abre con su programa, como antes.
+ * (07/11) Stage F — preview of a document inside SimFleet: the PDF with
+ * the WebView2 viewer and the text or Markdown right here. What cannot be
+ * shown is opened with its program, as before.
  */
 export function DocPreviewModal({ doc, onClose }: { doc: AddonDoc; onClose: () => void }) {
   const [preview, setPreview] = useState<AddonDocPreview | null>(null);

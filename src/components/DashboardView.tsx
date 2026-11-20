@@ -65,22 +65,22 @@ import { usePendingUpdatesCount, usePendingUpdatesModal } from "./PendingUpdates
 
 const RADAR_THROTTLE_MS = 30 * 60 * 1000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-/** Un OFP de SimBrief cuenta como "próximo vuelo" durante 36 h. */
+/** A SimBrief OFP counts as the "next flight" for 36 h. */
 
 /**
- * Inicio (antes "Dashboard de Community").
+ * Home (formerly "Community Dashboard").
  *
- * (Rediseño F2) Estructura de arriba abajo:
- *   1. Bienvenida + tarjeta de vuelo (en curso → próximo OFP → último).
- *   2. Accesos rápidos (Explorar, Instalados, FlightBook, Preparar vuelo).
- *   3. KPIs: addons instalados, espacio ocupado, updates, vuelos.
- *   4. Últimos vuelos + Avisos y actualizaciones (GSX, AIRAC, radar de
- *      escenarios, pre-vuelo, salud, Wrapped) — antes eran banners
- *      apilados a todo el ancho.
- *   5. Datos de Community: desglose por tipo, top desarrolladores, más
- *      pesados, añadidos recientemente y centro de salud.
+ * (Redesign F2) Structure from top to bottom:
+ *   1. Welcome + flight card (in progress → next OFP → last).
+ *   2. Quick links (Explore, Installed, FlightBook, Plan flight).
+ *   3. KPIs: installed addons, space used, updates, flights.
+ *   4. Latest flights + Notices and updates (GSX, AIRAC, scenery
+ *      radar, pre-flight, health, Wrapped) — before they were
+ *      full-width stacked banners.
+ *   5. Community data: breakdown by type, top developers, heaviest,
+ *      recently added and health center.
  */
-/** (26/10) Cuántas novedades del radar hay por catálogo, en orden de aparición. */
+/** (26/10) How many radar novelties there are per catalog, in order of appearance. */
 function freshBySource(fresh: { source: string }[]): [string, number][] {
   const m = new Map<string, number>();
   for (const a of fresh) m.set(a.source, (m.get(a.source) ?? 0) + 1);
@@ -93,35 +93,35 @@ export function DashboardView() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const setView = useAppStore((s) => s.setView);
-  // (03/11) Limpieza de vistas: lo que alargaba Inicio va en «Tu biblioteca».
+  // (03/11) View cleanup: what made Home longer goes in «Your library».
   const [library, setLibrary] = useState<LibraryTab | null>(null);
 
-  // (v6.2.4) Aviso de update de GSX (FSDreamTeam) — el chequeo horario vive en
-  // App.tsx; aquí leemos el resultado compartido.
+  // (v6.2.4) GSX (FSDreamTeam) update notice — the hourly check lives in
+  // App.tsx; here we read the shared result.
   const gsxInfo = useGsxUpdateStore((s) => s.info);
   const gsxRequestInstall = useGsxUpdateStore((s) => s.requestInstall);
   const showGsx = gsxUpdateVisible(gsxInfo);
-  // (v6.2.8) Aviso de update de AIRAC.
+  // (v6.2.8) AIRAC update notice.
   const airacInfo = useAiracUpdateStore((s) => s.info);
   const airacOpenUpdater = useAiracUpdateStore((s) => s.openUpdater);
   const showAirac = airacUpdateVisible(airacInfo);
 
-  // Recalculamos automáticamente cuando termina un scan de Community
-  // — el usuario no necesita pulsar "refrescar". `scanning` flipa
-  // false → true → false en cada scan; observamos la transición a
-  // false para recargar las stats.
+  // We recalculate automatically when a Community scan finishes
+  // — the user does not need to press "refresh". `scanning` flips
+  // false → true → false on each scan; we watch the transition to
+  // false to reload the stats.
   const scanning = useCommunityStore((s) => s.scanning);
   const packages = useCommunityStore((s) => s.packages);
-  // (25/10) Lo que lista el modal de updates (catálogos + flightsim.to; no
-  // el conteo del último cálculo de estadísticas): número y lista cuadran.
+  // (25/10) What the updates modal lists (catalogs + flightsim.to; not
+  // the count from the last stats calculation): the number and the list match.
   const pendingCount = usePendingUpdatesCount();
   const openPendingUpdates = () => usePendingUpdatesModal.getState().setOpen(true);
   const packagesCount = packages.length;
 
-  // (v6.2.26 / R3, v6.2.34) Chequeo pre-vuelo "¿Listo para volar?" +
-  // radar. El resultado es compartido (usePreflight) para que el badge
-  // del Dashboard y la campanita coincidan; el modal se abre a nivel App
-  // vía usePreflightStore.
+  // (v6.2.26 / R3, v6.2.34) "Ready to fly?" pre-flight check +
+  // radar. The result is shared (usePreflight) so the Dashboard's
+  // badge and the bell match; the modal opens at App level
+  // via usePreflightStore.
   const [showCleanup, setShowCleanup] = useState(false);
   const [showWrapped, setShowWrapped] = useState(false);
   const [pilot, setPilot] = useState<PilotProfile | null>(null);
@@ -135,8 +135,8 @@ export function DashboardView() {
   const openPreflight = usePreflightStore((s) => s.setOpen);
   const preflightIssues = usePreflight().result.issues;
 
-  // Radar: navega el catálogo al montar el Dashboard, con throttle para
-  // no golpear la red al ir y volver de vista.
+  // Radar: browses the catalog on mounting the Dashboard, with a throttle so as
+  // not to hit the network when going back and forth between views.
   useEffect(() => {
     if (radarLastChecked && Date.now() - radarLastChecked < RADAR_THROTTLE_MS) {
       return;
@@ -146,14 +146,14 @@ export function DashboardView() {
 
   const preflightBadge = preflightIssues + freshScenery.length;
 
-  // (v6.2.30 / R7) Wrapped anual — perfil del piloto para personalizar
-  // la tarjeta + tarjeta SVG lista para compartir.
+  // (v6.2.30 / R7) Annual Wrapped — pilot profile to personalize
+  // the card + SVG card ready to share.
   useEffect(() => {
     api.pilotProfile().then(setPilot).catch(() => {});
   }, []);
-  // (v6.2.33) El Wrapped es del AÑO YA TERMINADO (el natural que pasó),
-  // no del año en curso — el usuario no lo quiere "siempre presente".
-  // Se muestra sólo si hay vuelos de ese año y hasta que se descarta.
+  // (v6.2.33) The Wrapped is for the YEAR THAT HAS ENDED (the calendar one that passed),
+  // not the current year — the user does not want it "always present".
+  // It is shown only if there are flights from that year and until it is dismissed.
   const wrappedYear = new Date().getFullYear() - 1;
   const wrappedDismissKey = `simfleet.wrapped.dismissed.${wrappedYear}`;
   const [wrappedDismissed, setWrappedDismissed] = useState<boolean>(() => {
@@ -196,11 +196,11 @@ export function DashboardView() {
     [logEntries, wrappedYear],
   );
 
-  // (v6 hotfix) Conteo de aviones/liveries con el MISMO clasificador
-  // (`derivedType`) que usan Addons y el Mapa. El backend de `stats` los
-  // contaba crudo (solo content_type=="AIRCRAFT") y subcontaba: liveries con
-  // manifest mínimo o aviones de 3rd-party caían en "Otros". Así el KPI del
-  // Dashboard coincide con la pestaña Addons.
+  // (v6 hotfix) Count of aircraft/liveries with the SAME classifier
+  // (`derivedType`) that Addons and the Map use. The `stats` backend
+  // counted them raw (only content_type=="AIRCRAFT") and undercounted: liveries with
+  // a minimal manifest or 3rd-party aircraft fell into "Other". This way the
+  // Dashboard KPI matches the Addons tab.
   const { aircraftCount, liveriesCount } = useMemo(() => {
     let ac = 0;
     let lv = 0;
@@ -212,20 +212,20 @@ export function DashboardView() {
     return { aircraftCount: ac, liveriesCount: lv };
   }, [packages]);
 
-  // (Rediseño F2) Paquetes cuya carpeta cambió en los últimos 7 días
-  // (instalados o actualizados esta semana).
+  // (Redesign F2) Packages whose folder changed in the last 7 days
+  // (installed or updated this week).
   const addonsThisWeek = useMemo(() => {
     const now = Date.now();
     return packages.filter((p) => {
-      // (04/11) `folderModifiedAt` también se mueve al encender o apagar.
+      // (04/11) `folderModifiedAt` also moves when turning on or off.
       const date = p.lastUpdate ?? p.folderModifiedAt;
       const ts = date ? Date.parse(date) : NaN;
       return Number.isFinite(ts) && now - ts < WEEK_MS;
     }).length;
   }, [packages]);
 
-  // (Rediseño F2) Vuelos completados (los que muestra el FlightBook),
-  // del más reciente al más antiguo.
+  // (Redesign F2) Completed flights (those the FlightBook shows),
+  // from most recent to oldest.
   const completedFlights = useMemo(
     () =>
       logEntries
@@ -257,13 +257,13 @@ export function DashboardView() {
     load();
   }, []);
 
-  // Recarga cuando termina un scan o cambia el inventario.
+  // Reloads when a scan finishes or the inventory changes.
   useEffect(() => {
     if (!scanning) load();
   }, [scanning, packagesCount]);
 
-  // (Rediseño F2) Avisos que antes eran banners sueltos. Cada uno conserva
-  // la misma acción que tenía.
+  // (Redesign F2) Notices that used to be loose banners. Each one keeps
+  // the same action it had.
   const notices: Notice[] = [];
   if (pendingCount > 0) {
     notices.push({
@@ -303,7 +303,7 @@ export function DashboardView() {
       icon: <Package className="h-4 w-4" />,
       tone: "brand",
       title: t("home.notices.fresh"),
-      // (26/10) Desglose por catálogo: "3 en AeroHub · 2 en Simplaza".
+      // (26/10) Breakdown by catalog: "3 in AeroHub · 2 in Simplaza".
       desc: freshBySource(freshScenery)
         .map(([src, n]) => t("home.notices.fresh_in", { n: String(n), source: sourceLabel(src) }))
         .join(" · "),
@@ -403,8 +403,8 @@ export function DashboardView() {
           >
             <StatCard
               icon={<HardDrive className="h-5 w-5" />}
-              // (v7.4.2) Es lo que OCUPAN los addons de la Community, no el
-              // espacio libre del disco.
+              // (v7.4.2) It is what the Community addons TAKE UP, not the
+              // disk's free space.
               label={t("home.kpi.disk")}
               value={formatBytes(stats.totalSizeBytes)}
               hint={t("home.kpi.disk_hint")}
@@ -478,12 +478,12 @@ export function DashboardView() {
 }
 
 // ----------------------------------------------------------------------------
-// (03/11) «Tu biblioteca»: el detalle de los addons, fuera de Inicio
+// (03/11) «Your library»: the addon detail, out of Home
 // ----------------------------------------------------------------------------
 
 type LibraryTab = "types" | "creators" | "largest" | "health";
 
-/** Barra de entrada: el reparto en una línea y un clic para ver el detalle. */
+/** Entry bar: the breakdown on one line and a click to see the detail. */
 function LibraryBar({
   stats,
   health,
@@ -602,7 +602,7 @@ function LibraryModal({
 }
 
 // ----------------------------------------------------------------------------
-// (Rediseño F2) Bienvenida + tarjeta de vuelo
+// (Redesign F2) Welcome + flight card
 // ----------------------------------------------------------------------------
 
 function WelcomeHero({
@@ -612,8 +612,8 @@ function WelcomeHero({
   pilotName: string | null;
   lastFlight: FlightLogEntry | null;
 }) {
-  // (Ajustes 19/10) Foto real del avión del plan (matrícula de SimBrief →
-  // planespotters) de fondo, con degradado para que el texto se lea.
+  // (Settings 19/10) Real photo of the plan's aircraft (SimBrief registration →
+  // planespotters) as the background, with a gradient so the text reads.
   const registration = useHeroRegistration(lastFlight);
   const photo = useAircraftPhoto(registration);
   return (
@@ -652,9 +652,9 @@ function WelcomeHero({
 }
 
 
-/** (Ajustes 19/10) Matrícula para la foto del saludo, en el mismo orden que
- *  la tarjeta de vuelo: vuelo en curso (OFP enlazado o la del sim) → próximo
- *  OFP de SimBrief → último vuelo. */
+/** (Settings 19/10) Registration for the greeting's photo, in the same order as
+ *  the flight card: flight in progress (linked OFP or the sim's) → next
+ *  SimBrief OFP → last flight. */
 function useHeroRegistration(lastFlight: FlightLogEntry | null): string | null {
   const status = useFlightLogStore((s) => s.status);
   const ofps = useSimBriefStore((s) => s.flights);
@@ -671,7 +671,7 @@ function useHeroRegistration(lastFlight: FlightLogEntry | null): string | null {
   return lastFlight?.aircraftRegistration ?? null;
 }
 
-/** Trazos de rutas decorativos (SVG puro, sin imágenes). */
+/** Decorative route strokes (pure SVG, no images). */
 function RouteArt({ className }: { className?: string }) {
   return (
     <svg
@@ -702,11 +702,11 @@ function RouteArt({ className }: { className?: string }) {
 }
 
 /**
- * Tarjeta de vuelo del hero, por prioridad:
- *   1. Vuelo en curso (SimConnect conectado).
- *   2. Próximo vuelo: el OFP de SimBrief más reciente (< 36 h).
- *   3. Último vuelo completado del FlightBook.
- * Sin ninguno de los tres no se muestra.
+ * Hero flight card, by priority:
+ *   1. Flight in progress (SimConnect connected).
+ *   2. Next flight: the most recent SimBrief OFP (< 36 h).
+ *   3. Last completed flight in the FlightBook.
+ * With none of the three it is not shown.
  */
 function FlightCard({ lastFlight }: { lastFlight: FlightLogEntry | null }) {
   const status = useFlightLogStore((s) => s.status);
@@ -781,8 +781,8 @@ function FlightCard({ lastFlight }: { lastFlight: FlightLogEntry | null }) {
   return (
     <div className="w-full shrink-0 lg:w-[22rem]">
     <button
-      // (19/10) "Último vuelo" abre el FlightBook con ese vuelo enfocado.
-      // (8.4.x) "Vuelo actual" y "Próximo vuelo" → la pantalla «En vuelo».
+      // (19/10) "Last flight" opens the FlightBook with that flight focused.
+      // (8.4.x) "Current flight" and "Next flight" → the «In flight» screen.
       onClick={() =>
         kind === "last" && lastFlight
           ? useAppStore.getState().requestFlightFocus(lastFlight.id)
@@ -837,7 +837,7 @@ function FlightCard({ lastFlight }: { lastFlight: FlightLogEntry | null }) {
 }
 
 // ----------------------------------------------------------------------------
-// (Rediseño F2) Accesos rápidos
+// (Redesign F2) Quick links
 // ----------------------------------------------------------------------------
 
 function QuickActions({
@@ -946,7 +946,7 @@ function QuickAction({
 }
 
 // ----------------------------------------------------------------------------
-// (Rediseño F2) Últimos vuelos
+// (Redesign F2) Latest flights
 // ----------------------------------------------------------------------------
 
 function RecentFlights({
@@ -956,11 +956,11 @@ function RecentFlights({
 }: {
   entries: FlightLogEntry[];
   onOpenFlightBook: () => void;
-  /** (19/10) Abre el FlightBook con ESE vuelo enfocado. */
+  /** (19/10) Opens the FlightBook with THAT flight focused. */
   onOpenFlight: (flightId: number) => void;
 }) {
   const u = useUnits();
-  // (03/11) Tantas filas como quepan: 5 como mínimo, más en ventanas altas.
+  // (03/11) As many rows as fit: 5 at minimum, more in tall windows.
   const [fit, setFit] = useState(5);
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -1045,7 +1045,7 @@ function RecentFlights({
 }
 
 // ----------------------------------------------------------------------------
-// (Rediseño F2) Avisos y actualizaciones
+// (Redesign F2) Notices and updates
 // ----------------------------------------------------------------------------
 
 type NoticeTone = "brand" | "amber" | "cyan" | "indigo" | "rose" | "fuchsia";
@@ -1130,7 +1130,7 @@ function NoticesPanel({ notices }: { notices: Notice[] }) {
 }
 
 // ----------------------------------------------------------------------------
-// (Rediseño F2) Formato
+// (Redesign F2) Format
 // ----------------------------------------------------------------------------
 
 function aircraftLabel(e: FlightLogEntry): string {
@@ -1157,7 +1157,7 @@ function formatDuration(seconds: number | null | undefined): string {
   return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
 }
 
-/** Badge de calificación del vuelo — mismo código de color que el FlightBook. */
+/** Flight rating badge — same color code as the FlightBook. */
 function gradeClass(grade: string): string {
   switch (grade) {
     case "A":
@@ -1174,7 +1174,7 @@ function gradeClass(grade: string): string {
 }
 
 // ----------------------------------------------------------------------------
-// (v7.3.0) Centro de salud de addons
+// (v7.3.0) Addon health center
 // ----------------------------------------------------------------------------
 
 type HealthTone = "rose" | "amber" | "violet";
@@ -1282,7 +1282,7 @@ function HealthRow({
   );
 }
 
-/** Botón de acción con confirmación inline (se transforma en ✓ / ✗). */
+/** Action button with inline confirmation (it turns into ✓ / ✗). */
 function RowAction({
   label,
   danger,
@@ -1537,10 +1537,10 @@ function HealthCenter({
 }
 
 // ----------------------------------------------------------------------------
-// Helpers de presentación
+// Presentation helpers
 // ----------------------------------------------------------------------------
 
-/** (Rediseño F2) KPI: icono en baldosa + etiqueta, valor y pista. */
+/** (Redesign F2) KPI: icon in a tile + label, value and hint. */
 function StatCard({
   icon,
   label,
@@ -1615,18 +1615,18 @@ function Card({
             <span className="truncate text-xs text-sf-muted">{hint}</span>
           ))}
       </header>
-      {/* `flex-1` consume el espacio sobrante; el contenido se
-          estira para llenar la card cuando hay otra card más alta
-          al lado. */}
+      {/* `flex-1` takes the leftover space; the content
+          stretches to fill the card when there is a taller card
+          beside it. */}
       <div className="flex min-h-0 flex-1 flex-col p-4 pt-2.5">{children}</div>
     </div>
   );
 }
 
-/** (v3.4.x) Traduce las labels que vienen del backend Rust
- *  (`stats.byType[].label`). El Rust las emite en español hardcoded
- *  ("Aeropuertos", "Aviones"…); las mapeamos al i18n del frontend
- *  para que la pantalla respete el idioma elegido. */
+/** (v3.4.x) Translates the labels that come from the Rust backend
+ *  (`stats.byType[].label`). Rust emits them in hardcoded Spanish
+ *  ("Aeropuertos", "Aviones"…); we map them to the frontend's i18n
+ *  so the screen respects the chosen language. */
 function translateTypeLabel(label: string): string {
   switch (label) {
     case "Aeropuertos":
@@ -1646,11 +1646,11 @@ function translateTypeLabel(label: string): string {
   }
 }
 
-/** Distribución por tipo: barra apilada arriba + grid de leyenda
- *  con cuatro columnas claras (color · etiqueta · count · tamaño · %).
- *  Colores fijos para que la leyenda y la barra siempre concuerden.
- *  Las claves del map son las labels CRUDAS (en español) que vienen
- *  del backend; el render usa `translateTypeLabel()` al mostrar.
+/** Distribution by type: stacked bar on top + legend grid
+ *  with four clear columns (color · label · count · size · %).
+ *  Fixed colors so the legend and the bar always agree.
+ *  The map's keys are the RAW labels (in Spanish) that come
+ *  from the backend; the render uses `translateTypeLabel()` when displaying.
  */
 function TypeBreakdown({ stats }: { stats: DashboardStats }) {
   const total = stats.byType.reduce((acc, t) => acc + t.count, 0) || 1;
@@ -1707,9 +1707,9 @@ function TypeBreakdown({ stats }: { stats: DashboardStats }) {
   );
 }
 
-/** Tabla de top creators con cabecera explícita ("Paquetes" / "Tamaño")
- *  y columnas alineadas. El peso queda en su propia columna numérica
- *  para no confundir con el conteo. */
+/** Top creators table with an explicit header ("Packages" / "Size")
+ *  and aligned columns. The weight stays in its own numeric column
+ *  so as not to be confused with the count. */
 function CreatorsTable({
   creators,
 }: {
@@ -1758,9 +1758,9 @@ function CreatorsTable({
   );
 }
 
-/** Tabla de top 10 más grandes — mismo patrón columnar. La barra
- *  representa proporción contra el más grande (no contra total),
- *  para que sea intuitivo "este pesa la mitad del top". */
+/** Top 10 largest table — same columnar pattern. The bar
+ *  represents proportion against the largest (not against the total),
+ *  so it is intuitive "this one weighs half of the top". */
 function LargestTable({
   rows,
   maxBytes,

@@ -4,16 +4,16 @@ import type { GsxUpdateInfo } from "../lib/types";
 import { useFlightLogStore } from "./useFlightLogStore";
 
 /**
- * (v6.2.4) Estado de actualización de GSX (FSDreamTeam couatl). El backend
- * `gsx_check_update` parsea las notas de FSDT y compara con la versión
- * instalada. La app consulta cada hora; el resultado se comparte aquí para
- * pintarlo en Notificaciones y en el Dashboard.
+ * (v6.2.4) GSX (FSDreamTeam couatl) update state. The backend
+ * `gsx_check_update` parses FSDT's notes and compares them with the installed
+ * version. The app checks every hour; the result is shared here to
+ * display it in Notifications and on the Dashboard.
  *
- * Al actualizar (clic en la notificación) abrimos el "FSDT Installer" y marcamos
- * la última versión como instalada, para no volver a avisar por la misma.
+ * On updating (click on the notification) we open the "FSDT Installer" and mark
+ * the latest version as installed, so we don't warn again for the same one.
  */
 
-// Acceso directo del menú inicio al instalador de FSDT (Windows).
+// Start menu shortcut to the FSDT installer (Windows).
 const FSDT_INSTALLER_LNK =
   "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\FSDreamTeam\\FSDT Installer.lnk";
 
@@ -32,22 +32,22 @@ function loadDismissed(): string | null {
 interface GsxUpdateState {
   info: GsxUpdateInfo | null;
   dismissedVersion: string | null;
-  /** (v6.2.6) `true` mientras esperamos a que el usuario CIERRE el sim para
-   *  poder actualizar GSX. Mientras tanto el gate (warning) está visible y NO
-   *  se abre el instalador ni se borra la notificación. */
+  /** (v6.2.6) `true` while we wait for the user to CLOSE the sim so
+   *  GSX can be updated. In the meantime the gate (warning) is visible and the
+   *  installer is NOT opened nor is the notification deleted. */
   pendingInstall: boolean;
-  /** Consulta el backend (llamado al arranque y cada hora). */
+  /** Queries the backend (called at startup and every hour). */
   check: () => Promise<void>;
-  /** (v6.2.6) Intenta actualizar. Si el sim está ABIERTO → activa el gate
-   *  (warning) y espera; si está cerrado → abre el instalador directamente. */
+  /** (v6.2.6) Tries to update. If the sim is OPEN → activates the gate
+   *  (warning) and waits; if it is closed → opens the installer directly. */
   requestInstall: () => void;
-  /** Abre el FSDT Installer, marca la versión como instalada y borra el aviso.
-   *  Lo llama el gate al detectar el sim cerrado (o `requestInstall` si no había
-   *  sim abierto). */
+  /** Opens the FSDT Installer, marks the version as installed and deletes the notice.
+   *  Called by the gate when it detects the sim closed (or `requestInstall` if no
+   *  sim was open). */
   performInstall: () => Promise<void>;
-  /** Cancela el gate (mantiene la notificación para reintentar). */
+  /** Cancels the gate (keeps the notification to retry). */
   cancelInstall: () => void;
-  /** Oculta el aviso para la versión actual (no vuelve hasta una más nueva). */
+  /** Hides the notice for the current version (it does not come back until a newer one). */
   dismiss: () => void;
 }
 
@@ -66,10 +66,10 @@ export const useGsxUpdateStore = create<GsxUpdateState>((set, get) => ({
   },
 
   requestInstall: () => {
-    // (v6.2.6) GSX NO se puede actualizar con el sim abierto (couatl está en
-    // uso). Si lo detectamos corriendo, abrimos el gate (warning) y esperamos a
-    // que el usuario lo cierre; el GsxUpdateGate dispara performInstall cuando
-    // `simRunning` pase a false.
+    // (v6.2.6) GSX CANNOT be updated with the sim open (couatl is in
+    // use). If we detect it running, we open the gate (warning) and wait for
+    // the user to close it; GsxUpdateGate triggers performInstall when
+    // `simRunning` turns false.
     const simRunning =
       useFlightLogStore.getState().status?.simRunning ?? false;
     if (simRunning) {
@@ -87,8 +87,8 @@ export const useGsxUpdateStore = create<GsxUpdateState>((set, get) => ({
     } catch (e) {
       console.warn("no pude abrir FSDT Installer:", e);
     }
-    // El usuario va a actualizar GSX → marcamos la última como instalada y
-    // BORRAMOS el aviso (no re-avisar por la misma versión).
+    // The user is going to update GSX → we mark the latest as installed and
+    // DELETE the notice (do not warn again for the same version).
     if (info?.latestVersion) {
       const v = info.latestVersion;
       try {
@@ -96,9 +96,9 @@ export const useGsxUpdateStore = create<GsxUpdateState>((set, get) => ({
       } catch {
         /* ignore */
       }
-      // El aviso se borra al poner hasUpdate=false; NO tocamos el flag de
-      // "descartado" (ese es sólo para la X) → así el próximo chequeo, ya con
-      // installed=última, tampoco avisa, y se puede re-testear sin bloqueos.
+      // The notice is deleted by setting hasUpdate=false; we do NOT touch the
+      // "dismissed" flag (that is only for the X) → so the next check, already with
+      // installed=latest, does not warn either, and it can be re-tested without blocks.
       set({ info: { ...info, installedVersion: v, hasUpdate: false } });
     }
   },
@@ -118,11 +118,11 @@ export const useGsxUpdateStore = create<GsxUpdateState>((set, get) => ({
 }));
 
 /**
- * Helper: ¿hay update de GSX que mostrar? (v6.2.6) La notificación PERSISTE hasta
- * que el usuario actualice GSX — no es descartable (su intención: "siempre que me
- * salga, voy a actualizar"). Por eso ya NO se filtra por un flag de "descartado":
- * se muestra puramente según `hasUpdate` (que el backend pone false cuando la
- * versión instalada alcanza a la última). El parámetro queda por compatibilidad.
+ * Helper: is there a GSX update to show? (v6.2.6) The notification PERSISTS until
+ * the user updates GSX; it is not dismissible (their intent: "whenever it
+ * shows up, I'll update"). That is why it is NO longer filtered by a "dismissed" flag:
+ * it is shown purely according to `hasUpdate` (which the backend sets to false when the
+ * installed version reaches the latest). The parameter stays for compatibility.
  */
 export function gsxUpdateVisible(
   info: GsxUpdateInfo | null,

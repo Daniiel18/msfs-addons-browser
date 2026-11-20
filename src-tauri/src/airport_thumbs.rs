@@ -1,22 +1,22 @@
-//! (v4.26.0) Descarga de imágenes para aeropuertos sin thumbnail.
+//! (v4.26.0) Image download for airports without a thumbnail.
 //!
-//! Muchos packs de scenery traen el PNG "PLACEHOLDER" del SDK o
-//! directamente ninguna imagen. Este módulo busca una foto real en
-//! **Wikipedia** (REST API `page/summary`, que resuelve redirects:
-//! "SUMU" → artículo del Aeropuerto de Carrasco) y la guarda como
-//! `simfleet-thumbnail.jpg` EN LA RAÍZ del paquete — exactamente
-//! donde `find_thumbnail` busca primero, así el card/popover la usan
-//! sin tocar nada más.
+//! Many scenery packs carry the SDK's "PLACEHOLDER" PNG or
+//! no image at all. This module looks for a real photo on
+//! **Wikipedia** (REST API `page/summary`, which resolves redirects:
+//! "SUMU" → Carrasco Airport article) and saves it as
+//! `simfleet-thumbnail.jpg` AT THE ROOT of the package — exactly
+//! where `find_thumbnail` looks first, so the card/popover use it
+//! without touching anything else.
 //!
-//! Reglas:
-//!   · Solo SCENERY con ICAO resuelto y que no sea library pack.
-//!   · Se salta paquetes que ya tienen `simfleet-thumbnail.jpg` o un
-//!     thumbnail "real" (no llamado placeholder y ≥30 KB).
-//!   · Si Wikipedia no tiene foto, escribe un marcador
-//!     `simfleet-thumbnail.none` para no re-consultar en cada scan.
-//!   · Secuencial con pausa de 250 ms — amable con la API.
-//!   · Al terminar emite `thumbs://updated` con el conteo para que el
-//!     frontend invalide su cache de thumbnails.
+//! Rules:
+//!   · Only SCENERY with a resolved ICAO that isn't a library pack.
+//!   · Skips packages that already have `simfleet-thumbnail.jpg` or a
+//!     "real" thumbnail (not named placeholder and ≥30 KB).
+//!   · If Wikipedia has no photo, it writes a marker
+//!     `simfleet-thumbnail.none` so as not to re-query on every scan.
+//!   · Sequential with a 250 ms pause — gentle on the API.
+//!   · On finishing it emits `thumbs://updated` with the count so the
+//!     frontend invalidates its thumbnail cache.
 
 use std::path::Path;
 
@@ -25,12 +25,12 @@ use tauri::Emitter;
 use crate::commands::community::find_thumbnail;
 use crate::db::repo;
 
-/// Punto de entrada — best-effort, pensado para correr en background
-/// después de cada scan. Sólo descarga imágenes de AEROPUERTOS sin
-/// thumbnail (de Wikipedia, por ICAO/nombre). Aviones y liveries usan
-/// su thumbnail NATIVO (ContentInfo/Thumbnail.jpg), que el scanner
-/// resuelve — una foto de internet para una livery concreta saldría
-/// incorrecta.
+/// Entry point — best-effort, meant to run in the background
+/// after each scan. It only downloads images for AIRPORTS without a
+/// thumbnail (from Wikipedia, by ICAO/name). Aircraft and liveries use
+/// their NATIVE thumbnail (ContentInfo/Thumbnail.jpg), which the scanner
+/// resolves — an internet photo for a specific livery would come out
+/// wrong.
 pub async fn fetch_missing(
     pool: &sqlx::SqlitePool,
     http: &reqwest::Client,
@@ -43,16 +43,16 @@ pub async fn fetch_missing(
             .map(|c| c.trim().eq_ignore_ascii_case("SCENERY"))
             .unwrap_or(false)
     };
-    // (v5.0.0 N6) TODOS los addons sin thumbnail nativo (no library):
-    //   · Aeropuertos → foto de Wikipedia (por ICAO/nombre).
-    //   · Resto (aviones, liveries, mods) → imagen de su ficha en
-    //     flightsim.to (su `og:image`). Cubre freeware + liveries. El
-    //     payware (Fenix/PMDG) no está en flightsim.to → cae a la silueta.
+    // (v5.0.0 N6) ALL addons without a native thumbnail (not library):
+    //   · Airports → Wikipedia photo (by ICAO/name).
+    //   · Rest (aircraft, liveries, mods) → image from their listing on
+    //     flightsim.to (its `og:image`). Covers freeware + liveries. Payware
+    //     (Fenix/PMDG) isn't on flightsim.to → falls back to the silhouette.
     let candidates: Vec<_> = pkgs.iter().filter(|p| !p.is_library_pack).collect();
 
-    // Tope de descargas web por scan para no martillar a flightsim.to;
-    // el resto se resuelve en scans siguientes (marcador `.none` evita
-    // reintentos infinitos).
+    // Cap on web downloads per scan so as not to hammer flightsim.to;
+    // the rest is resolved in later scans (the `.none` marker avoids
+    // endless retries).
     let mut web_budget = 40usize;
     let mut downloaded = 0usize;
     for pkg in candidates {
@@ -68,7 +68,7 @@ pub async fn fetch_missing(
             (fetch_one(http, icao, name, "airport").await, "Wikipedia")
         } else {
             if web_budget == 0 {
-                continue; // se procesa en el próximo scan
+                continue; // processed in the next scan
             }
             web_budget -= 1;
             let creator = pkg.creator.as_deref().unwrap_or_default();
@@ -94,14 +94,14 @@ pub async fn fetch_missing(
                 }
             }
             Ok(None) => {
-                // Sin artículo/foto — marcador para no reintentar en
-                // cada scan. Se borra a mano si el usuario quiere
-                // forzar otro intento.
+                // No article/photo — marker so as not to retry on
+                // each scan. Deleted by hand if the user wants to
+                // force another attempt.
                 let _ = std::fs::write(root.join("simfleet-thumbnail.none"), b"");
             }
             Err(e) => {
-                // Error transitorio (red caída, rate limit): NO
-                // escribimos marcador — se reintenta al próximo scan.
+                // Transient error (network down, rate limit): we do NOT
+                // write a marker — it is retried on the next scan.
                 tracing::debug!(target: "scan", "thumbs: {} falló: {e:#}", pkg.folder_name);
             }
         }
@@ -114,10 +114,10 @@ pub async fn fetch_missing(
     Ok(downloaded)
 }
 
-/// ¿Hace falta bajar imagen? Sí cuando no hay `simfleet-thumbnail.*`
-/// ni marcador, y el thumbnail local es inexistente o sospechoso de
-/// placeholder (nombre lo delata, o pesa <30 KB — los JPG grises del
-/// SDK comprimen muy chico; una foto real de aeropuerto no).
+/// Is an image download needed? Yes when there is no `simfleet-thumbnail.*`
+/// nor marker, and the local thumbnail is nonexistent or suspected to be a
+/// placeholder (the name gives it away, or it weighs <30 KB — the SDK's gray JPGs
+/// compress very small; a real airport photo doesn't).
 fn needs_thumbnail(root: &Path) -> bool {
     if root.join("simfleet-thumbnail.jpg").is_file()
         || root.join("simfleet-thumbnail.none").is_file()
@@ -141,10 +141,10 @@ fn needs_thumbnail(root: &Path) -> bool {
     }
 }
 
-/// Busca el artículo en Wikipedia y descarga la imagen principal.
-/// `kind` = "airport" → exige keyword de aeropuerto en title/desc;
-/// "aircraft" → exige keyword de avión. Sin guard, "Boeing 777"
-/// podría aterrizar en la página de Boeing the company.
+/// Searches for the article on Wikipedia and downloads the main image.
+/// `kind` = "airport" → requires an airport keyword in title/desc;
+/// "aircraft" → requires an aircraft keyword. Without the guard, "Boeing 777"
+/// could land on the Boeing company page.
 async fn fetch_one(
     http: &reqwest::Client,
     primary: &str,
@@ -154,9 +154,9 @@ async fn fetch_one(
     fetch_sized(http, primary, secondary, kind, None).await
 }
 
-/// (24/10) Foto de un aeropuerto para la tarjeta del FlightBook: la miniatura
-/// de Wikipedia a `px` de ancho (la original pesa hasta 4 MB). Wikimedia sólo
-/// sirve anchos estándar (250, 330, 500, 960…).
+/// (24/10) Photo of an airport for the FlightBook card: the Wikipedia
+/// thumbnail at `px` width (the original weighs up to 4 MB). Wikimedia only
+/// serves standard widths (250, 330, 500, 960…).
 pub(crate) async fn fetch_airport_photo(
     http: &reqwest::Client,
     icao: &str,
@@ -166,16 +166,16 @@ pub(crate) async fn fetch_airport_photo(
     if let Some(bytes) = fetch_sized(http, icao, name, "airport", Some(px)).await? {
         return Ok(Some(bytes));
     }
-    // (26/10) El ICAO suele ser una desambiguación ("KMSP") y el nombre de
-    // OurAirports no siempre es el título del artículo ("… / Wold–Chamberlain
-    // Field"): se busca el artículo con ficha de aeropuerto que cita el ICAO.
+    // (26/10) The ICAO is often a disambiguation ("KMSP") and OurAirports'
+    // name isn't always the article title ("… / Wold–Chamberlain
+    // Field"): we search for the article with an airport infobox that cites the ICAO.
     match search_airport_article(http, icao).await? {
         Some(title) => fetch_sized(http, &title, "", "airport", Some(px)).await,
         None => Ok(None),
     }
 }
 
-/// Título del artículo de Wikipedia (con «Infobox airport») que cita `icao`.
+/// Title of the Wikipedia article (with «Infobox airport») that cites `icao`.
 async fn search_airport_article(http: &reqwest::Client, icao: &str) -> anyhow::Result<Option<String>> {
     if icao.len() != 4 || !icao.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Ok(None);
@@ -227,11 +227,11 @@ async fn fetch_sized(
             Err(e) => return Err(e.into()), // red — transitorio, reintentar luego
         };
         if !resp.status().is_success() {
-            continue; // 404 → probar siguiente término
+            continue; // 404 → try next term
         }
         let body: serde_json::Value = resp.json().await?;
-        // Guard: el redirect debe aterrizar en el tipo de artículo
-        // esperado (aeropuerto / avión), no en una sigla cualquiera.
+        // Guard: the redirect must land on the expected article
+        // type (airport / aircraft), not on an arbitrary abbreviation.
         let hay = format!(
             "{} {}",
             body.get("title").and_then(|v| v.as_str()).unwrap_or(""),
@@ -263,9 +263,9 @@ async fn fetch_sized(
         if !looks_right {
             continue;
         }
-        // Con `thumb_px` (tarjeta del FlightBook): miniatura ".../320px-Foto.jpg"
-        // y sólo FOTOS. (26/10) Si la principal del artículo es un logo, un
-        // mapa o un diagrama, se busca la primera foto real del artículo.
+        // With `thumb_px` (FlightBook card): thumbnail ".../320px-Photo.jpg"
+        // and PHOTOS only. (26/10) If the article's main image is a logo, a
+        // map or a diagram, the first real photo of the article is searched for.
         let thumb = match thumb_px {
             Some(_) => match body.pointer("/thumbnail/source").and_then(|v| v.as_str()).filter(|u| looks_like_photo(u)) {
                 Some(u) => Some(u.to_string()),
@@ -291,12 +291,12 @@ async fn fetch_sized(
                 .map(String::from),
         };
         let Some(img_url) = img_url else {
-            continue; // artículo sin foto
+            continue; // article without a photo
         };
         let get = |u: String| http.get(u).timeout(std::time::Duration::from_secs(20)).send();
         let mut img = get(img_url.clone()).await?;
-        // Original más pequeña que el ancho pedido: Wikimedia no agranda;
-        // vale la miniatura tal cual.
+        // Original smaller than the requested width: Wikimedia doesn't enlarge;
+        // the thumbnail as is will do.
         if !img.status().is_success() {
             if let Some(orig) = thumb.filter(|u| *u != img_url) {
                 img = get(orig).await?;
@@ -324,7 +324,7 @@ async fn fetch_sized(
     Ok(None)
 }
 
-/// ".../thumb/a/ab/Foto.jpg/320px-Foto.jpg" → mismo archivo a `px` de ancho.
+/// ".../thumb/a/ab/Photo.jpg/320px-Photo.jpg" → same file at `px` width.
 fn resize_thumb(url: &str, px: u32) -> String {
     match url.rsplit_once('/') {
         Some((dir, file)) => match file.split_once("px-") {
@@ -335,11 +335,11 @@ fn resize_thumb(url: &str, px: u32) -> String {
     }
 }
 
-/// (26/10) ¿El archivo de Wikimedia parece una FOTO? Sólo JPEG (los logos,
-/// mapas y diagramas suelen ser SVG o PNG) y sin palabras que delaten un
-/// logo, un mapa, un plano, un cartel o una bandera.
+/// (26/10) Does the Wikimedia file look like a PHOTO? Only JPEG (logos,
+/// maps and diagrams are usually SVG or PNG) and without words that give away a
+/// logo, a map, a plan, a poster or a flag.
 fn looks_like_photo(url: &str) -> bool {
-    // Wikimedia añade "?utm_source=…" a las miniaturas.
+    // Wikimedia adds "?utm_source=…" to the thumbnails.
     let url = url.split(['?', '#']).next().unwrap_or(url);
     let file = url.rsplit('/').next().unwrap_or(url);
     let file = urlencoding::decode(file).map(|c| c.into_owned()).unwrap_or_else(|_| file.to_string()).to_lowercase();
@@ -359,8 +359,8 @@ fn looks_like_photo(url: &str) -> bool {
         .any(|w| WORDS.contains(&w) || (w.len() > 4 && w.ends_with("map")))
 }
 
-/// (26/10) Primera foto del artículo (galería de la REST API `media-list`),
-/// en el orden en que aparecen.
+/// (26/10) First photo of the article (REST API `media-list` gallery),
+/// in the order they appear.
 async fn article_photo(http: &reqwest::Client, title: &str) -> anyhow::Result<Option<String>> {
     let url = format!("https://en.wikipedia.org/api/rest_v1/page/media-list/{}", urlencoding::encode(title));
     let resp = http
@@ -382,11 +382,11 @@ async fn article_photo(http: &reqwest::Client, title: &str) -> anyhow::Result<Op
         .find(|src| looks_like_photo(src)))
 }
 
-/// (v5.0.0 N6) Imagen de marketing desde flightsim.to: busca el addon,
-/// abre la primera ficha (`/file/...`) y toma su `og:image` (la imagen
-/// hero del addon). Cubre liveries, aviones freeware y mods. Best-effort:
-/// si no hay ficha o imagen, devuelve `None` (se usa la silueta tipada).
-/// El payware (Fenix/PMDG) no está en flightsim.to → cae a la silueta.
+/// (v5.0.0 N6) Marketing image from flightsim.to: searches for the addon,
+/// opens the first listing (`/file/...`) and takes its `og:image` (the addon's
+/// hero image). Covers liveries, freeware aircraft and mods. Best-effort:
+/// if there is no listing or image, returns `None` (the typed silhouette is used).
+/// Payware (Fenix/PMDG) isn't on flightsim.to → falls back to the silhouette.
 async fn fetch_from_flightsimto(
     http: &reqwest::Client,
     title: &str,
@@ -415,8 +415,8 @@ async fn fetch_from_flightsimto(
         return Ok(None);
     }
     let search_html = resp.text().await?;
-    // Extracción SYNC (scraper no es Send): sacamos el path como String
-    // antes de cruzar cualquier await.
+    // SYNC extraction (scraper is not Send): we pull out the path as a String
+    // before crossing any await.
     let Some(detail_path) = first_file_link(&search_html) else {
         return Ok(None);
     };
@@ -463,8 +463,8 @@ async fn fetch_from_flightsimto(
     Ok(Some(bytes.to_vec()))
 }
 
-/// Limpia el título para buscar en flightsim.to: quita "(branch …)",
-/// la versión, tokens de sim y "&"; recorta a 5 palabras útiles.
+/// Cleans the title to search on flightsim.to: strips "(branch …)",
+/// the version, sim tokens and "&"; trims to 5 useful words.
 fn clean_addon_query(title: &str, creator: &str) -> String {
     let mut t = title.to_string();
     if let Some(i) = t.find('(') {
@@ -491,7 +491,7 @@ fn clean_addon_query(title: &str, creator: &str) -> String {
     }
 }
 
-/// Primer enlace a una ficha de flightsim.to (`/file/...`).
+/// First link to a flightsim.to listing (`/file/...`).
 fn first_file_link(html: &str) -> Option<String> {
     use scraper::{Html, Selector};
     let doc = Html::parse_document(html);
@@ -502,7 +502,7 @@ fn first_file_link(html: &str) -> Option<String> {
         .next()
 }
 
-/// `og:image` (o twitter:image) de una ficha.
+/// `og:image` (or twitter:image) of a listing.
 fn og_image(html: &str) -> Option<String> {
     use scraper::{Html, Selector};
     let doc = Html::parse_document(html);

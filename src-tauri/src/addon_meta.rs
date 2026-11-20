@@ -1,14 +1,14 @@
-//! (06/11) Tipo y etiquetas que el usuario da a sus addons, para editarlos en
-//! lote desde Instalados. Se guarda en SimFleet: nunca toca archivos del addon.
+//! (06/11) Type and labels the user gives their addons, to edit them in
+//! bulk from Installed. It is stored in SimFleet: it never touches addon files.
 
 use anyhow::{bail, Result};
 use sqlx::SqlitePool;
 
-/// Lo que `derivedType` entiende y puede salir en una categoría de Instalados.
+/// What `derivedType` understands and can appear in an Installed category.
 const USER_TYPES: [&str; 4] = ["AIRCRAFT", "LIVERY", "INSTRUMENT", "MISC"];
 const MAX_TAG: usize = 32;
 
-/// Tipo de unos addons. `None` vuelve al que detecta SimFleet.
+/// Type of some addons. `None` goes back to the one SimFleet detects.
 pub async fn set_type(pool: &SqlitePool, folders: &[String], user_type: Option<&str>) -> Result<()> {
     if user_type.is_some_and(|t| !USER_TYPES.contains(&t)) {
         bail!("unknown_type");
@@ -30,7 +30,7 @@ pub async fn set_type(pool: &SqlitePool, folders: &[String], user_type: Option<&
     Ok(())
 }
 
-/// Sin espacios de más, recortada, y con una sola grafía por etiqueta.
+/// Without extra spaces, trimmed, and with a single spelling per label.
 fn clean_tags(tags: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for tag in tags {
@@ -49,7 +49,7 @@ fn merged(current: Vec<String>, add: &[String], remove: &[String]) -> Vec<String
     clean_tags(&out)
 }
 
-/// Pone y quita etiquetas en unos addons; las demás se quedan.
+/// Adds and removes labels on some addons; the others stay.
 pub async fn edit_tags(pool: &SqlitePool, folders: &[String], add: &[String], remove: &[String]) -> Result<()> {
     let add = clean_tags(add);
     let remove = clean_tags(remove);

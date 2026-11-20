@@ -2,15 +2,15 @@ import type { HangarAircraft } from "./types";
 import { t } from "./i18n";
 
 /**
- * (v6.1 #31 #32) Mantenimiento SINTÉTICO del Hangar.
+ * (v6.1 #31 #32) SYNTHETIC maintenance of the Hangar.
  *
- * No hay tracking real de mantenimiento; derivamos un historial y un estado de
- * componentes CREÍBLES a partir del uso real del avión (horas, ciclos = vuelos,
- * aterrizajes duros, salud del tren). Todo es DETERMINISTA por matrícula: el
- * mismo avión muestra siempre el mismo historial entre recargas.
+ * There is no real maintenance tracking; we derive a CREDIBLE history and
+ * component state from the aircraft's real usage (hours, cycles = flights,
+ * hard landings, gear health). Everything is DETERMINISTIC per registration: the
+ * same aircraft always shows the same history across reloads.
  */
 
-// PRNG determinista (mulberry32) sembrado por un hash de la matrícula/modelo.
+// Deterministic PRNG (mulberry32) seeded by a hash of the registration/model.
 function hashSeed(s: string): number {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < s.length; i++) {
@@ -30,7 +30,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-/** Talleres MRO ficticios (nombre + código + color de marca para el logo). */
+/** Fictional MRO shops (name + code + brand color for the logo). */
 const SHOPS = [
   { name: "AeroTech MRO", code: "ATM", color: "#0ea5e9" },
   { name: "SkyWrench Aviation", code: "SWA", color: "#f59e0b" },
@@ -53,7 +53,7 @@ export interface GearComponent {
   /** 0..100 desgaste (100 = nuevo invertido → mostramos salud = 100-wear). */
   healthPct: number;
   status: "good" | "watch" | "alert";
-  /** Horas hasta el próximo servicio (puede ser negativo = vencido). */
+  /** Hours until the next service (can be negative = overdue). */
   nextDueHours: number;
 }
 
@@ -88,7 +88,7 @@ export interface MaintenanceData {
   cycles: number;
   components: GearComponent[];
   reports: MaintenanceReport[];
-  /** Coste total acumulado de mantenimiento (suma de reportes). */
+  /** Accumulated total maintenance cost (sum of reports). */
   lifetimeCost: number;
   nextServiceHours: number;
 }
@@ -96,9 +96,9 @@ export interface MaintenanceData {
 const statusOf = (health: number): GearComponent["status"] =>
   health >= 80 ? "good" : health >= 50 ? "watch" : "alert";
 
-/** Catálogo de piezas por componente (para los reportes). Nombre/razón como
- *  claves i18n — se resuelven al construir el reporte (render-time), no aquí a
- *  nivel de módulo (que corre antes de fijar el locale). */
+/** Parts catalog per component (for the reports). Name/reason as
+ *  i18n keys — resolved when building the report (render-time), not here
+ *  at module level (which runs before the locale is set). */
 interface PartCatalogEntry {
   nameKey: string;
   partNumber: string;
@@ -128,8 +128,8 @@ const PARTS_BY_COMPONENT: Record<string, PartCatalogEntry[]> = {
 };
 
 /**
- * Deriva el estado de componentes + un historial de mantenimiento sintético a
- * partir de las métricas reales del avión.
+ * Derives the component state + a synthetic maintenance history from
+ * the aircraft's real metrics.
  */
 export function deriveMaintenance(ac: HangarAircraft): MaintenanceData {
   const hours = Math.round((ac.totalTimeS ?? 0) / 3600);
@@ -137,7 +137,7 @@ export function deriveMaintenance(ac: HangarAircraft): MaintenanceData {
   const rng = mulberry32(hashSeed(`${ac.registration ?? ac.model ?? ac.key}`));
 
   // ── Componentes ──────────────────────────────────────────────────────────
-  const gearHealth = ac.healthPct; // ya derivado de aterrizajes duros
+  const gearHealth = ac.healthPct; // already derived from hard landings
   const engineHealth = Math.max(20, 100 - Math.round((hours % 4000) / 40));
   const brakesHealth = Math.max(
     15,
@@ -154,9 +154,9 @@ export function deriveMaintenance(ac: HangarAircraft): MaintenanceData {
     { key: "avionics", label: t("hangarMaintenance.componentAvionics"), healthPct: avHealth, status: statusOf(avHealth), nextDueHours: Math.round((avHealth - 25) * 20) },
   ];
 
-  // ── Historial de reportes ────────────────────────────────────────────────
-  // Un evento cada ~120h de vuelo, hasta 6 eventos, repartidos hacia atrás en
-  // el tiempo desde el último vuelo.
+  // ── Report history ────────────────────────────────────────────────
+  // One event every ~120h of flight, up to 6 events, spread backwards in
+  // time from the last flight.
   const eventCount = Math.min(6, Math.max(1, Math.floor(hours / 120) + 1));
   const lastFlight = ac.lastFlightAt ? new Date(ac.lastFlightAt) : new Date();
   const reports: MaintenanceReport[] = [];
@@ -167,7 +167,7 @@ export function deriveMaintenance(ac: HangarAircraft): MaintenanceData {
     const mechanic = MECHANICS[Math.floor(rng() * MECHANICS.length)];
     const hoursAtService = Math.max(0, hours - i * Math.round(80 + rng() * 80));
     const cyclesAtService = Math.max(0, cycles - i * Math.round(8 + rng() * 10));
-    // Elegimos 1-3 componentes "intervenidos" para este evento.
+    // We choose 1-3 "serviced" components for this event.
     const compKeys = Object.keys(PARTS_BY_COMPONENT);
     const picked = compKeys
       .filter(() => rng() > 0.45)
@@ -177,7 +177,7 @@ export function deriveMaintenance(ac: HangarAircraft): MaintenanceData {
     for (const k of useKeys) {
       const pool = PARTS_BY_COMPONENT[k];
       const p = pool[Math.floor(rng() * pool.length)];
-      // pequeña variación de coste determinista
+      // small deterministic cost variation
       parts.push({
         name: t(p.nameKey),
         partNumber: p.partNumber,

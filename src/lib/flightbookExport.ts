@@ -2,11 +2,11 @@ import type { FlightLogEntry } from "./types";
 import { api } from "./tauri";
 
 /**
- * (v6.2.31 / R8) Exporta el FlightBook a un archivo HTML AUTOCONTENIDO
- * y de SOLO LECTURA: se abre en cualquier navegador sin conexión ni
- * SimFleet instalado. Incluye CSS inline, un mapa de rutas SVG en
- * proyección equirectangular (sin depender de tiles online) y la tabla
- * de vuelos. Pensado para compartir tu bitácora con quien quieras.
+ * (v6.2.31 / R8) Exports the FlightBook to a SELF-CONTAINED, READ-ONLY
+ * HTML file: it opens in any browser with no connection or
+ * SimFleet installed. It includes inline CSS, an SVG route map in
+ * equirectangular projection (no dependence on online tiles) and the flight
+ * table. Meant for sharing your logbook with whoever you want.
  */
 
 export interface FlightBookExportLabels {
@@ -55,7 +55,7 @@ function buildRouteMap(entries: FlightLogEntry[]): string {
       continue;
     const [x1, y1] = proj(e.originLat, e.originLon, W, H);
     const [x2, y2] = proj(e.destinationLat, e.destinationLon, W, H);
-    // Curva ligera (control point desplazado) para sensación de arco.
+    // Light curve (offset control point) for an arc feel.
     const mx = (x1 + x2) / 2;
     const my = (y1 + y2) / 2 - Math.min(60, Math.hypot(x2 - x1, y2 - y1) * 0.15);
     lines.push(
@@ -174,8 +174,8 @@ export function buildFlightBookHtml(
 </html>`;
 }
 
-/** Guarda el HTML a disco vía el diálogo nativo + save_binary_file
- *  (codificamos UTF-8 → base64). Devuelve la ruta o null si se canceló. */
+/** Saves the HTML to disk via the native dialog + save_binary_file
+ *  (we encode UTF-8 → base64). Returns the path or null if canceled. */
 export async function saveFlightBookHtml(
   html: string,
   defaultName: string,

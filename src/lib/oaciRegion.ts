@@ -1,18 +1,18 @@
 /**
- * (v5.0.0) Identificadores regionales a partir del código ICAO.
+ * (v5.0.0) Regional identifiers from the ICAO code.
  *
- * El primer carácter del ICAO fija el "continente/zona" OACI; los dos
- * primeros suelen fijar el PAÍS (LE=España, MD=Rep. Dominicana,
- * KMIA=EE.UU., …). Con eso pintamos un micro-badge de color en cada
- * card de aeropuerto (Map, card flotante, Link Map) y agrupamos los
- * aeropuertos por región en el lienzo del Link Map.
+ * The first character of the ICAO sets the ICAO "continent/zone"; the first
+ * two usually set the COUNTRY (LE=Spain, MD=Dominican Rep.,
+ * KMIA=USA, …). With that we paint a color micro-badge on each
+ * airport card (Map, floating card, Link Map) and group the
+ * airports by region on the Link Map canvas.
  *
- * Compartido por LinkMapView, MapView, MapAirportCard y el dashboard
- * para que la clasificación geográfica sea una sola fuente de verdad.
+ * Shared by LinkMapView, MapView, MapAirportCard and the dashboard
+ * so that the geographic classification has a single source of truth.
  *
- * Las etiquetas legibles se guardan como CLAVES i18n (`labelKey`) y se
- * resuelven con `t()` en el momento de leerlas — así el badge respeta
- * el idioma activo sin duplicar la tabla por locale.
+ * The readable labels are stored as i18n KEYS (`labelKey`) and are
+ * resolved with `t()` at read time, so the badge respects the
+ * active language without duplicating the table per locale.
  */
 
 import { t } from "./i18n";
@@ -30,30 +30,30 @@ export type Continent =
   | "other";
 
 export interface AirportRegion {
-  /** Código corto para el badge: país (2 letras) si lo conocemos, si no
-   *  la inicial OACI. Ej. "ES", "DO", "US", "L". */
+  /** Short code for the badge: country (2 letters) if we know it, otherwise
+   *  the ICAO initial. E.g. "ES", "DO", "US", "L". */
   code: string;
-  /** Nombre legible del país/zona ya resuelto al idioma activo.
-   *  Ej. "España", "Rep. Dominicana". */
+  /** Readable country/zone name already resolved to the active language.
+   *  E.g. "Spain", "Dominican Rep.". */
   label: string;
   /** Continente/macro-zona para agrupar y colorear. */
   continent: Continent;
 }
 
-// País por prefijo OACI de 2 letras. Cubre con detalle los destinos más
-// comunes (América + Europa) y deja el resto al fallback de 1 letra.
-// No pretende ser exhaustivo: lo que no esté aquí cae al continente.
-// `labelKey` es una clave i18n resuelta con t() al leer (ver airportRegion).
+// Country by 2-letter ICAO prefix. It covers in detail the most
+// common destinations (Americas + Europe) and leaves the rest to the 1-letter fallback.
+// It does not aim to be exhaustive: what is not here falls to the continent.
+// `labelKey` is an i18n key resolved with t() on read (see airportRegion).
 const COUNTRY_2: Record<string, { code: string; labelKey: string; continent: Continent }> = {
-  // Norteamérica
+  // North America
   KA: { code: "USA", labelKey: "region.country.KA", continent: "north_america" },
-  // (las K* son todas EE.UU.; se resuelven por inicial abajo)
+  // (the K* are all USA; they are resolved by initial below)
   CY: { code: "CA", labelKey: "region.country.CY", continent: "north_america" },
   CZ: { code: "CA", labelKey: "region.country.CZ", continent: "north_america" },
   PA: { code: "USA", labelKey: "region.country.PA", continent: "north_america" },
   PH: { code: "USA", labelKey: "region.country.PH", continent: "north_america" },
   PG: { code: "GU", labelKey: "region.country.PG", continent: "oceania" },
-  // México y Centroamérica
+  // Mexico and Central America
   MM: { code: "MX", labelKey: "region.country.MM", continent: "central_america" },
   MG: { code: "GT", labelKey: "region.country.MG", continent: "central_america" },
   MS: { code: "SV", labelKey: "region.country.MS", continent: "central_america" },
@@ -82,7 +82,7 @@ const COUNTRY_2: Record<string, { code: string; labelKey: string; continent: Con
   TK: { code: "KN", labelKey: "region.country.TK", continent: "caribbean" },
   TV: { code: "VC", labelKey: "region.country.TV", continent: "caribbean" },
   TD: { code: "DM", labelKey: "region.country.TD", continent: "caribbean" },
-  // Sudamérica
+  // South America
   SA: { code: "AR", labelKey: "region.country.SA", continent: "south_america" },
   SC: { code: "CL", labelKey: "region.country.SC", continent: "south_america" },
   SE: { code: "EC", labelKey: "region.country.SE", continent: "south_america" },
@@ -189,7 +189,7 @@ const COUNTRY_2: Record<string, { code: string; labelKey: string; continent: Con
   WS: { code: "SG", labelKey: "region.country.WS", continent: "asia" },
   ZK: { code: "KP", labelKey: "region.country.ZK", continent: "asia" },
   ZM: { code: "MN", labelKey: "region.country.ZM", continent: "asia" },
-  // África
+  // Africa
   FA: { code: "ZA", labelKey: "region.country.FA", continent: "africa" },
   FM: { code: "MG", labelKey: "region.country.FM", continent: "africa" },
   FV: { code: "ZW", labelKey: "region.country.FV", continent: "africa" },
@@ -212,7 +212,7 @@ const COUNTRY_2: Record<string, { code: string; labelKey: string; continent: Con
   DI: { code: "CI", labelKey: "region.country.DI", continent: "africa" },
   GO: { code: "SN", labelKey: "region.country.GO", continent: "africa" },
   GV: { code: "CV", labelKey: "region.country.GV", continent: "africa" },
-  // Oceanía
+  // Oceania
   YM: { code: "AU", labelKey: "region.country.YM", continent: "oceania" },
   YS: { code: "AU", labelKey: "region.country.YM", continent: "oceania" },
   YB: { code: "AU", labelKey: "region.country.YM", continent: "oceania" },
@@ -227,9 +227,9 @@ const COUNTRY_2: Record<string, { code: string; labelKey: string; continent: Con
   AY: { code: "PG", labelKey: "region.country.AY", continent: "oceania" },
 };
 
-// Fallback por inicial OACI cuando el país de 2 letras no está en la
-// tabla. Incluye un `code` corto y legible (p. ej. K* y P* → "USA").
-// `labelKey` es una clave i18n resuelta con t() al leer (ver airportRegion).
+// Fallback by ICAO initial when the 2-letter country is not in the
+// table. It includes a short, readable `code` (e.g. K* and P* → "USA").
+// `labelKey` is an i18n key resolved with t() on read (see airportRegion).
 const REGION_1: Record<string, { code: string; labelKey: string; continent: Continent }> = {
   K: { code: "USA", labelKey: "region.fallback.K", continent: "north_america" },
   C: { code: "CAN", labelKey: "region.fallback.C", continent: "north_america" },
@@ -255,8 +255,8 @@ const REGION_1: Record<string, { code: string; labelKey: string; continent: Cont
   Y: { code: "AUS", labelKey: "region.fallback.Y", continent: "oceania" },
 };
 
-// Clave i18n de la etiqueta legible por continente — resuelta con t()
-// en continentLabel() para respetar el idioma activo.
+// i18n key of the readable label per continent, resolved with t()
+// in continentLabel() to respect the active language.
 const CONTINENT_LABEL_KEY: Record<Continent, string> = {
   north_america: "region.continent.north_america",
   central_america: "region.continent.central_america",
@@ -270,8 +270,8 @@ const CONTINENT_LABEL_KEY: Record<Continent, string> = {
   other: "region.continent.other",
 };
 
-/** Clases Tailwind (texto + fondo + ring) por continente para los badges.
- *  (v5.0.0) Más contraste: texto -100, fondo /30, ring /60. */
+/** Tailwind classes (text + background + ring) per continent for the badges.
+ *  (v5.0.0) More contrast: text -100, background /30, ring /60. */
 const CONTINENT_BADGE: Record<Continent, string> = {
   north_america: "bg-sky-500/30 text-sky-100 ring-sky-400/60",
   central_america: "bg-orange-500/30 text-orange-100 ring-orange-400/60",
@@ -285,7 +285,7 @@ const CONTINENT_BADGE: Record<Continent, string> = {
   other: "bg-slate-600/40 text-slate-100 ring-slate-500/60",
 };
 
-/** Resuelve el país/zona de un ICAO. Nunca lanza; "Otros" si no hay ICAO. */
+/** Resolves the country/zone of an ICAO. Never throws; "Other" if there is no ICAO. */
 export function airportRegion(icao: string | null | undefined): AirportRegion {
   const c = (icao ?? "").trim().toUpperCase();
   if (c.length < 1) {
@@ -303,18 +303,18 @@ export function airportRegion(icao: string | null | undefined): AirportRegion {
   return { code: c[0], label: t("region.continent.other"), continent: "other" };
 }
 
-/** Etiqueta legible de la macro-zona (continente) — para agrupar. */
+/** Readable label of the macro-zone (continent), for grouping. */
 export function continentLabel(cont: Continent): string {
   return t(CONTINENT_LABEL_KEY[cont]);
 }
 
-/** Clases del micro-badge (color por continente). */
+/** Micro-badge classes (color per continent). */
 export function regionBadgeClass(cont: Continent): string {
   return CONTINENT_BADGE[cont];
 }
 
-/** (compat) Etiqueta de zona estilo v4.33 — usada para ordenar/agrupar
- *  los aeropuertos en el Link Map por su continente. */
+/** (compat) v4.33-style zone label, used to sort/group
+ *  the airports in the Link Map by their continent. */
 export function oaciRegionLabel(icao: string | null | undefined): string {
   return continentLabel(airportRegion(icao).continent);
 }

@@ -1,13 +1,13 @@
-//! (v6.2.38) GSX remoto — GSX Pro puede exponer su estado en la LAN por
-//! HTTP en el puerto 8744, pero la IP rota. Por eso lo DESCUBRIMOS por
-//! sondeo: probamos la última IP buena y, si falla, escaneamos la subred
-//! /24 local buscando quién responde en 8744. De ahí sacamos el estado
-//! (fase: boarding/deboarding/…) y el porcentaje para mostrarlo arriba.
+//! (v6.2.38) Remote GSX: GSX Pro can expose its state on the LAN via
+//! HTTP on port 8744, but the IP changes. That is why we DISCOVER it by
+//! probing: we try the last good IP and, if it fails, we scan the local
+//! /24 subnet looking for who answers on 8744. From there we get the state
+//! (phase: boarding/deboarding/…) and the percentage to show it on top.
 //!
-//! El puerto es fijo (8744). El FORMATO de la respuesta se resuelve por
-//! sondeo: intentamos parsear JSON con nombres de campo comunes y, si no,
-//! devolvemos el crudo (`raw`) para poder afinar el parser con una
-//! muestra real.
+//! The port is fixed (8744). The response FORMAT is resolved by
+//! probing: we try to parse JSON with common field names and, if not,
+//! we return the raw one (`raw`) so the parser can be tuned with a
+//! real sample.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -18,25 +18,25 @@ use serde::Serialize;
 
 const GSX_PORT: u16 = 8744;
 
-/// Última IP donde encontramos GSX — se prueba primero para no reescanear.
+/// Last IP where we found GSX: it is tried first to avoid rescanning.
 static LAST_HOST: Lazy<Mutex<Option<String>>> = Lazy::new(|| Mutex::new(None));
 
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct GsxRemoteStatus {
-    /// ¿Respondió algún host en 8744?
+    /// Did any host answer on 8744?
     pub connected: bool,
-    /// IP:puerto donde respondió.
+    /// IP:port where it answered.
     pub host: Option<String>,
     /// Fase/estado detectado (boarding, deboarding, pushback, …).
     pub status: Option<String>,
-    /// Porcentaje 0..100 si se pudo extraer.
+    /// Percentage 0..100 if it could be extracted.
     pub percent: Option<i64>,
-    /// Cuerpo crudo (recortado) — para afinar el parser con datos reales.
+    /// Raw body (trimmed), to tune the parser with real data.
     pub raw: Option<String>,
 }
 
-/// IP IPv4 de la interfaz LAN (truco del UDP connect — no envía nada).
+/// IPv4 IP of the LAN interface (UDP connect trick: it sends nothing).
 fn local_ipv4() -> Option<[u8; 4]> {
     let sock = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
     sock.connect(("8.8.8.8", 80)).ok()?;
@@ -46,7 +46,7 @@ fn local_ipv4() -> Option<[u8; 4]> {
     }
 }
 
-/// ¿Hay algo escuchando en `ip:8744`? Connect TCP con timeout corto.
+/// Is anything listening on `ip:8744`? TCP connect with a short timeout.
 async fn port_open(ip: String) -> Option<String> {
     let addr = format!("{ip}:{GSX_PORT}");
     match tokio::time::timeout(
@@ -60,14 +60,14 @@ async fn port_open(ip: String) -> Option<String> {
     }
 }
 
-/// Escanea la /24 local buscando el primer host con 8744 abierto.
+/// Scans the local /24 looking for the first host with 8744 open.
 async fn discover_host() -> Option<String> {
     let octets = local_ipv4()?;
     let base = [octets[0], octets[1], octets[2]];
     let candidates: Vec<String> =
         (1..=254u16).map(|h| format!("{}.{}.{}.{}", base[0], base[1], base[2], h)).collect();
-    // `collect` no exige `Unpin` (a diferencia de `next`), y a 64 en
-    // paralelo con timeout de 350ms el barrido tarda ~1-1.5 s.
+    // `collect` does not require `Unpin` (unlike `next`), and with 64 in
+    // parallel and a 350ms timeout the sweep takes ~1-1.5 s.
     let results: Vec<Option<String>> = stream::iter(candidates)
         .map(port_open)
         .buffer_unordered(64)
@@ -76,7 +76,7 @@ async fn discover_host() -> Option<String> {
     results.into_iter().flatten().next()
 }
 
-/// Descarga el estado de GSX desde `ip` probando rutas comunes.
+/// Downloads GSX's state from `ip` trying common routes.
 async fn fetch_status(client: &reqwest::Client, ip: &str) -> Option<GsxRemoteStatus> {
     for path in ["/", "/status", "/api/status", "/gsx", "/state"] {
         let url = format!("http://{ip}:{GSX_PORT}{path}");
@@ -105,8 +105,8 @@ async fn fetch_status(client: &reqwest::Client, ip: &str) -> Option<GsxRemoteSta
     None
 }
 
-/// Parser best-effort: intenta JSON con nombres de campo comunes; si no,
-/// busca palabras clave de fase y un número %. Se afinará con datos reales.
+/// Best-effort parser: it tries JSON with common field names; if not,
+/// it looks for phase keywords and a % number. It will be tuned with real data.
 fn parse_status(body: &str) -> (Option<String>, Option<i64>) {
     // 1) JSON.
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(body) {
@@ -123,7 +123,7 @@ fn parse_status(body: &str) -> (Option<String>, Option<i64>) {
             return (status, percent);
         }
     }
-    // 2) Heurística sobre texto plano.
+    // 2) Heuristic over plain text.
     let lower = body.to_lowercase();
     let phase = [
         "deboarding", "boarding", "pushback", "refuel", "refuelling", "catering",
@@ -150,7 +150,7 @@ pub async fn gsx_remote_status(
     state: tauri::State<'_, crate::AppState>,
 ) -> Result<GsxRemoteStatus, String> {
     let client = &state.http;
-    // 1) Prueba la última IP buena.
+    // 1) Try the last good IP.
     let last = LAST_HOST.lock().ok().and_then(|g| g.clone());
     if let Some(ip) = last {
         if port_open(ip.clone()).await.is_some() {
@@ -167,7 +167,7 @@ pub async fn gsx_remote_status(
         if let Some(st) = fetch_status(client, &ip).await {
             return Ok(st);
         }
-        // Puerto abierto pero sin cuerpo parseable — reporta conectado.
+        // Port open but no parseable body: reports connected.
         return Ok(GsxRemoteStatus {
             connected: true,
             host: Some(format!("{ip}:{GSX_PORT}")),

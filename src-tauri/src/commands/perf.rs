@@ -1,13 +1,13 @@
-//! (v5.0.0) Comandos del motor de rendimiento (FPS) por aeropuerto.
+//! (v5.0.0) Commands of the per-airport performance (FPS) engine.
 //!
-//! El frontend pasa `install_path` (la carpeta del addon en Community)
-//! directamente — siempre lo tiene en `CommunityPackage.installPath`.
+//! The frontend passes `install_path` (the addon's folder in Community)
+//! directly — it always has it in `CommunityPackage.installPath`.
 //!
-//! Clave: para bajar la nota "Optional Configuration" correcta hay que
-//! resolver la página del DEVELOPER INSTALADO (p. ej. el ENGM de
-//! Aerosoft, no el de JustSim ni Orbx). Lo hacemos cruzando el
-//! `developer` del resultado de SceneryAddons con el `creator` del
-//! paquete y los tokens del `folderName`.
+//! Key: to download the correct "Optional Configuration" note you have to
+//! resolve the page of the INSTALLED DEVELOPER (e.g. Aerosoft's
+//! ENGM, not JustSim's or Orbx's). We do it by crossing the
+//! `developer` of the SceneryAddons result with the package's `creator`
+//! and the `folderName` tokens.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,7 +19,7 @@ use crate::perf_config::{self, PerfConfig, ToggleResult};
 use crate::sources::{Addon, Source};
 use crate::{cmd_log, AppState};
 
-/// Item para los escaneos masivos.
+/// Item for the bulk scans.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PerfScanItem {
@@ -31,16 +31,16 @@ pub struct PerfScanItem {
     pub creator: Option<String>,
 }
 
-/// Concurrencia del escaneo masivo contra SceneryAddons. Modesto para no
-/// martillar el servidor con ~150 aeropuertos.
+/// Concurrency of the bulk scan against SceneryAddons. Modest so as not to
+/// hammer the server with ~150 airports.
 const SCAN_CONCURRENCY: usize = 4;
 
 fn norm(s: &str) -> String {
     s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// ¿El resultado de SceneryAddons corresponde al dev instalado? Cruza el
-/// `developer` del resultado con el `creator` del paquete y el `folder`.
+/// Does the SceneryAddons result correspond to the installed dev? It crosses the
+/// result's `developer` with the package's `creator` and the `folder`.
 fn dev_matches(addon: &Addon, creator: &str, folder: &str) -> bool {
     let dev = addon.developer.as_deref().unwrap_or("");
     let rd = norm(dev);
@@ -60,9 +60,9 @@ fn dev_matches(addon: &Addon, creator: &str, folder: &str) -> bool {
     rd.len() >= 3 && fd.contains(&rd)
 }
 
-/// Resuelve la URL de la página del aeropuerto del DEV instalado. Si hay
-/// varios devs para el ICAO y ninguno coincide, devuelve `None` (no
-/// adivinamos — bajar la nota equivocada da opciones incorrectas).
+/// Resolves the URL of the installed DEV's airport page. If there are
+/// several devs for the ICAO and none matches, it returns `None` (we do not
+/// guess — downloading the wrong note gives incorrect options).
 async fn resolve_page_url(
     source: &Arc<dyn Source>,
     icao: &str,
@@ -90,7 +90,7 @@ async fn resolve_page_url(
     if let Some(a) = hits.iter().find(|a| dev_matches(a, creator, folder)) {
         return Some(a.page_url.clone());
     }
-    // 2) Un único resultado para el ICAO → sin ambigüedad, úsalo.
+    // 2) A single result for the ICAO → no ambiguity, use it.
     if hits.len() == 1 {
         return Some(hits[0].page_url.clone());
     }
@@ -114,9 +114,9 @@ async fn fetch_html(http: &reqwest::Client, url: &str) -> String {
     }
 }
 
-/// Devuelve los `folderName` que YA tienen una `config/simfleet_perf.json`
-/// con opciones reales (de la página o tras un toggle) — para el badge.
-/// NO hace escaneo permisivo.
+/// Returns the `folderName`s that ALREADY have a `config/simfleet_perf.json`
+/// with real options (from the page or after a toggle) — for the badge.
+/// It does NOT do a permissive scan.
 #[tauri::command]
 pub async fn perf_list_optimizable(items: Vec<PerfScanItem>) -> Result<Vec<String>, String> {
     cmd_log!("perf_list_optimizable", "n={}", items.len());
@@ -132,10 +132,10 @@ pub async fn perf_list_optimizable(items: Vec<PerfScanItem>) -> Result<Vec<Strin
     .map_err(|e| crate::tr!("perf.scanTaskFailed", e = e))
 }
 
-/// (Escáner masivo) Para cada aeropuerto instalado con ICAO, resuelve la
-/// página del DEV instalado en SceneryAddons, baja la nota, la parsea y
-/// escribe la config SÓLO si la página la trae. Devuelve los `folderName`
-/// que quedaron optimizables (para sus badges). Concurrencia limitada.
+/// (Bulk scanner) For each installed airport with an ICAO, it resolves the
+/// installed DEV's page on SceneryAddons, downloads the note, parses it and
+/// writes the config ONLY if the page provides it. It returns the `folderName`s
+/// that ended up optimizable (for their badges). Limited concurrency.
 #[tauri::command]
 pub async fn perf_scan_all_from_source(
     items: Vec<PerfScanItem>,
@@ -188,8 +188,8 @@ pub async fn perf_scan_all_from_source(
     Ok(found)
 }
 
-/// Lee (o genera por escaneo local) el manifiesto de rendimiento del
-/// addon. `None` si el escenario no tiene objetos opcionales.
+/// Reads (or generates by local scan) the addon's performance
+/// manifest. `None` if the scenery has no optional objects.
 #[tauri::command]
 pub async fn perf_read_config(
     install_path: String,
@@ -204,8 +204,8 @@ pub async fn perf_read_config(
         .map_err(|e| crate::tr!("perf.readTaskFailed", e = e))
 }
 
-/// Aplica un toggle: renombra los archivos de la opción de forma atómica
-/// con rollback. `enable=false` desactiva (gana FPS).
+/// Applies a toggle: renames the option's files atomically
+/// with rollback. `enable=false` disables (gains FPS).
 #[tauri::command]
 pub async fn perf_toggle_option(
     install_path: String,
@@ -221,9 +221,9 @@ pub async fn perf_toggle_option(
         .map_err(|e| format!("{e:#}"))
 }
 
-/// (Botón del modal) Enriquece la config bajando la nota del DEV
-/// instalado en SceneryAddons. Resuelve la página por `creator`+`folder`.
-/// Si no hay coincidencia de dev/red, cae al escaneo local.
+/// (Modal button) Enriches the config by downloading the installed DEV's
+/// note on SceneryAddons. It resolves the page by `creator`+`folder`.
+/// If there is no dev/network match, it falls back to the local scan.
 #[tauri::command]
 pub async fn perf_enrich_from_source(
     install_path: String,

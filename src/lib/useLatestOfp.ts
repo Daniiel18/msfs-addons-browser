@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 import { useSimBriefStore } from "../stores/useSimBriefStore";
 
-/** Un OFP más viejo que esto ya no es el "próximo vuelo". */
+/** An OFP older than this is no longer the "next flight". */
 export const NEXT_OFP_MAX_AGE_MS = 36 * 60 * 60 * 1000;
 
-/** OFP de SimBrief más reciente si tiene menos de 36 h ("próximo vuelo").
- *  (8.4.x) Compartido por Inicio y la pantalla «En vuelo». */
+/** Most recent SimBrief OFP if it is less than 36 h old ("next flight").
+ *  (8.4.x) Shared by Home and the «In flight» screen. */
 export function useLatestOfp() {
   const ofps = useSimBriefStore((s) => s.flights);
   return useMemo(() => {

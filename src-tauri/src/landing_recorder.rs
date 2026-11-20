@@ -1,52 +1,52 @@
-//! (v6 #2b · v6.2.17) Grabación nativa de "Best Landings".
+//! (v6 #2b · v6.2.17) Native "Best Landings" recording.
 //!
-//! Motor: **windows-capture 2.x** (Windows Graphics Capture + encoder
-//! H.264 por HARDWARE vía Media Foundation) + captura WASAPI **loopback**
-//! propia para el audio del sistema. Es el MISMO stack que usa
-//! ScreenRecorderLib (la librería de LandingToast).
+//! Engine: **windows-capture 2.x** (Windows Graphics Capture + HARDWARE
+//! H.264 encoder via Media Foundation) + its own WASAPI **loopback** capture
+//! for system audio. It is the SAME stack that ScreenRecorderLib
+//! (LandingToast's library) uses.
 //!
-//! Historia: el motor anterior (windows-record 0.1) tenía un replay buffer
-//! en RAM que a 60fps acumulaba memoria sin control (hasta 20 GB → OOM →
-//! crasheaba el sim). Con este motor el encoder **drena directo a disco**:
-//! RAM plana a cualquier fps y calidad alta configurable.
+//! History: the previous engine (windows-record 0.1) had a replay buffer
+//! in RAM that at 60fps accumulated memory without control (up to 20 GB → OOM →
+//! crashed the sim). With this engine the encoder **drains straight to disk**:
+//! flat RAM at any fps and configurable high quality.
 //!
-//! Semántica: al armar (aproximación) se graba EN DISCO de forma continua a
-//! un temporal (en una subcarpeta oculta); 10 s después del toque se finaliza y
-//! (8.4.0) se recorta a [toque − 30 s, toque + 10 s] con el transcodificador
-//! de Windows (`clip_trim`) → el clip son sólo los últimos 30 s de la
-//! aproximación + el rollout. El índice de clips vive en los datos de
-//! SimFleet, no junto a los vídeos.
+//! Semantics: when armed (approach) it records TO DISK continuously to a
+//! temp file (in a hidden subfolder); 10 s after touchdown it is finalized and
+//! (8.4.0) trimmed to [touchdown − 30 s, touchdown + 10 s] with Windows'
+//! transcoder (`clip_trim`) → the clip is only the last 30 s of the
+//! approach + the rollout. The clip index lives in SimFleet's data,
+//! not next to the videos.
 //!
-//! El objetivo de captura es una **ventana por título** (substring): MSFS para
-//! los aterrizajes reales, y la ventana de la propia app ("SimFleet") para la
-//! grabación de PRUEBA (testeable sin el sim). Fallback: monitor primario.
+//! The capture target is a **window by title** (substring): MSFS for
+//! real landings, and the app's own window ("SimFleet") for the
+//! TEST recording (testable without the sim). Fallback: primary monitor.
 //!
-//! Este módulo NO toca el `simconnect_watcher` (que procesa el vuelo en vivo).
+//! This module does NOT touch the `simconnect_watcher` (which processes the live flight).
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 use sqlx::SqlitePool;
 
-/// (8.4.0) Índice de clips, en los datos de SimFleet. Hasta 8.3.3 era
-/// `simfleet_landings.json` junto a los vídeos, a mano de cualquiera.
+/// (8.4.0) Clip index, in SimFleet's data. Up to 8.3.3 it was
+/// `simfleet_landings.json` next to the videos, within anyone's reach.
 const INDEX: &str = "landing_clips.json";
-/// Manifiesto viejo (≤ 8.3.3) en la carpeta de vídeos: se migra al índice.
+/// Old manifest (≤ 8.3.3) in the videos folder: it is migrated to the index.
 const LEGACY_MANIFEST: &str = "simfleet_landings.json";
-/// (8.4.0) El clip son los últimos 30 s antes de tocar pista…
+/// (8.4.0) The clip is the last 30 s before touchdown…
 const PRE_TOUCHDOWN: std::time::Duration = std::time::Duration::from_secs(30);
-/// …y como mucho 10 s después.
+/// …and at most 10 s after.
 const POST_TOUCHDOWN: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Substring del título de la ventana de MSFS (cubre 2020 y 2024).
+/// Substring of the MSFS window title (covers 2020 and 2024).
 pub const MSFS_WINDOW: &str = "Microsoft Flight Simulator";
-/// Título de la ventana de la propia app — objetivo de la grabación de prueba.
+/// Title of the app's own window: target of the test recording.
 pub const SELF_WINDOW: &str = "SimFleet";
 
 // ─────────────────────────────────────────────────────────────────────────
-// (v6.2.17) Motor de captura: WGC + Media Foundation (hardware) + WASAPI
-// loopback. Ver el doc del módulo. Toda la sesión vive detrás de
-// `CaptureSession` con tres operaciones: start / finish_and_save / abort.
+// (v6.2.17) Capture engine: WGC + Media Foundation (hardware) + WASAPI
+// loopback. See the module doc. The whole session lives behind
+// `CaptureSession` with three operations: start / finish_and_save / abort.
 // ─────────────────────────────────────────────────────────────────────────
 #[cfg(windows)]
 mod capture_engine {
@@ -74,36 +74,36 @@ mod capture_engine {
 
     type HandlerError = Box<dyn std::error::Error + Send + Sync>;
 
-    /// Estado compartido entre el hilo de captura (frames), el hilo de audio
-    /// (WASAPI loopback) y quien controla la sesión.
+    /// State shared between the capture thread (frames), the audio thread
+    /// (WASAPI loopback) and whoever controls the session.
     struct Shared {
         fps: u32,
         bitrate: u32,
         temp_path: PathBuf,
-        /// (sample_rate, canales) que el hilo de audio negoció con WASAPI —
-        /// el encoder se configura con esto al crearse (primer frame).
+        /// (sample_rate, channels) that the audio thread negotiated with WASAPI;
+        /// the encoder is configured with this when created (first frame).
         audio_fmt: Mutex<Option<(u32, u32)>>,
-        /// El encoder se crea PEREZOSAMENTE en el primer frame (ahí sabemos
-        /// las dimensiones reales de la ventana del sim).
+        /// The encoder is created LAZILY on the first frame (that is when we know
+        /// the real dimensions of the sim window).
         encoder: Mutex<Option<VideoEncoder>>,
         first_frame: AtomicBool,
-        /// (8.4.0) Hora del primer frame = segundo 0 del vídeo (el encoder
-        /// cuenta los tiempos desde ahí). Con ella se recorta al guardar.
+        /// (8.4.0) Time of the first frame = second 0 of the video (the encoder
+        /// counts times from there). It is used to trim when saving.
         first_frame_at: Mutex<Option<SystemTime>>,
-        /// Señal de "finaliza el contenedor y para" — la procesa el handler
-        /// en el siguiente frame (el encoder vive en su hilo).
+        /// "Finalize the container and stop" signal; the handler processes it
+        /// on the next frame (the encoder lives on its thread).
         finish: AtomicBool,
         done_tx: Mutex<Option<mpsc::Sender<Result<(), String>>>>,
-        /// (v8.3.2) El encoder se creó SIN audio (el del dispositivo no le
-        /// sirvió): el hilo de audio deja de empujar muestras.
+        /// (v8.3.2) The encoder was created WITHOUT audio (the device's audio did not
+        /// work for it): the audio thread stops pushing samples.
         audio_off: AtomicBool,
-        /// (v8.3.2) Motivo REAL por el que el handler paró (carpeta, encoder…).
-        /// Antes se perdía y el log sólo decía "sin frames".
+        /// (v8.3.2) REAL reason the handler stopped (folder, encoder…).
+        /// Before it was lost and the log only said "no frames".
         last_error: Mutex<Option<String>>,
     }
 
     impl Shared {
-        /// Finaliza el encoder (si existe) y notifica el resultado.
+        /// Finalizes the encoder (if it exists) and reports the result.
         fn finalize_encoder(&self) {
             if let Some(enc) = self.encoder.lock().unwrap().take() {
                 let res = enc.finish().map_err(|e| format!("{e:?}"));
@@ -139,7 +139,7 @@ mod capture_engine {
             }
             let mut guard = sh.encoder.lock().unwrap();
             if guard.is_none() {
-                // Dimensiones PARES (requisito típico de H.264/NV12).
+                // EVEN dimensions (typical H.264/NV12 requirement).
                 let w = frame.width() & !1;
                 let h = frame.height() & !1;
                 let make = |audio: AudioSettingsBuilder| {
@@ -162,8 +162,8 @@ mod capture_engine {
                             .bit_per_sample(16),
                     )
                     .or_else(|e| {
-                        // (v8.3.2) Un audio que el encoder no acepta no debe
-                        // costar el vídeo: clip sin audio.
+                        // (v8.3.2) Audio the encoder does not accept must not
+                        // cost the video: clip without audio.
                         tracing::warn!(target: "rec", "encoder con audio falló ({e}) — sigo sin audio");
                         sh.audio_off.store(true, Ordering::Relaxed);
                         make(AudioSettingsBuilder::new().disabled(true))
@@ -199,40 +199,40 @@ mod capture_engine {
         }
 
         fn on_closed(&mut self) -> Result<(), Self::Error> {
-            // La ventana capturada se cerró — finalizamos para no corromper
-            // el mp4 (quien espere el Save recibirá el resultado).
+            // The captured window was closed: we finalize so as not to corrupt
+            // the mp4 (whoever waits for the Save will get the result).
             self.shared.finalize_encoder();
             Ok(())
         }
     }
 
-    /// Sesión de grabación activa (captura + audio + encoder).
+    /// Active recording session (capture + audio + encoder).
     pub struct CaptureSession {
         shared: Arc<Shared>,
         control: Option<CaptureControl<Handler, HandlerError>>,
         audio_stop: Arc<AtomicBool>,
         audio_join: Option<JoinHandle<()>>,
         done_rx: mpsc::Receiver<Result<(), String>>,
-        /// (v7.4.2) Ventana del sim que se está capturando (None = monitor).
+        /// (v7.4.2) Sim window being captured (None = monitor).
         window: Option<Window>,
         interval: Duration,
         started_at: Instant,
-        /// (v8.3.2) El fallo de esta sesión ya se avisó (una vez basta).
+        /// (v8.3.2) This session's failure was already reported (once is enough).
         pub reported: bool,
     }
 
-    /// (v7.4.2) Procesos del simulador (mismos que `simconnect_watcher`).
+    /// (v7.4.2) Simulator processes (the same as `simconnect_watcher`).
     const SIM_PROCESSES: &[&str] = &["flightsimulator.exe", "flightsimulator2024.exe"];
-    /// (v7.4.2) Si en este tiempo no llegó NINGÚN frame de la ventana, pasamos
-    /// a capturar el monitor donde está el sim.
+    /// (v7.4.2) If in this time NO frame at all arrived from the window, we switch
+    /// to capturing the monitor where the sim is.
     const NO_FRAMES_FALLBACK: Duration = Duration::from_secs(6);
 
-    /// (v7.4.2) Ventana principal del simulador: la ventana visible MÁS GRANDE
-    /// de `FlightSimulator(2024).exe`; si no hay, la primera cuyo título
-    /// contenga `title`. Antes era sólo lo segundo y se quedaba con la primera
-    /// coincidencia en Z-order — que podía ser una ventana auxiliar del sim o
-    /// de otra app con "Microsoft Flight Simulator" en el título → la captura
-    /// no recibía NINGÚN frame (0 clips guardados en los logs).
+    /// (v7.4.2) The simulator's main window: the LARGEST visible window
+    /// of `FlightSimulator(2024).exe`; if there is none, the first whose title
+    /// contains `title`. Before it was only the latter and it took the first
+    /// match in Z-order, which could be an auxiliary window of the sim or
+    /// of another app with "Microsoft Flight Simulator" in the title → the capture
+    /// received NO frame (0 clips saved in the logs).
     fn find_sim_window(title: &str) -> Option<Window> {
         let windows = Window::enumerate().ok()?;
         let by_process = windows
@@ -272,9 +272,9 @@ mod capture_engine {
     }
 
     impl CaptureSession {
-        /// Arranca la captura de la ventana cuyo título contiene
-        /// `target_title` (fallback: monitor primario), grabando a
-        /// `temp_path`. No bloquea.
+        /// Starts capturing the window whose title contains
+        /// `target_title` (fallback: primary monitor), recording to
+        /// `temp_path`. It does not block.
         pub fn start(
             target_title: &str,
             fps: u32,
@@ -282,14 +282,14 @@ mod capture_engine {
             temp_path: PathBuf,
             capture_audio: bool,
         ) -> anyhow::Result<Self> {
-            // (v8.3.2) La carpeta del temporal TIENE que existir: el encoder
-            // crea el archivo en el primer frame y, si falta la carpeta (PC
-            // nueva, carpeta borrada), fallaba en silencio → "sin frames".
+            // (v8.3.2) The temp file's folder MUST exist: the encoder
+            // creates the file on the first frame and, if the folder was missing (new
+            // PC, deleted folder), it failed silently → "no frames".
             if let Some(dir) = temp_path.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| {
                     anyhow!("{}", crate::tr!("recorder.folderFailed", path = dir.display(), e = e))
                 })?;
-                // (8.4.0) La grabación en curso no es un clip: su carpeta, oculta.
+                // (8.4.0) The recording in progress is not a clip: its folder, hidden.
                 if dir.file_name().is_some_and(|n| n == super::REC_TEMP_DIR) {
                     super::set_hidden(dir, true);
                 }
@@ -310,8 +310,8 @@ mod capture_engine {
                 last_error: Mutex::new(None),
             });
 
-            // ── Audio (WASAPI loopback) ── se inicializa en SU hilo (COM) y
-            // nos manda el formato negociado antes de arrancar la captura.
+            // ── Audio (WASAPI loopback) ── initialized on ITS thread (COM) and
+            // sends us the negotiated format before starting the capture.
             let audio_stop = Arc::new(AtomicBool::new(false));
             let mut audio_join = None;
             if capture_audio {
@@ -332,7 +332,7 @@ mod capture_engine {
                 }
             }
 
-            // ── Captura ── throttle de frames al fps pedido (menos GPU/encoder).
+            // ── Capture ── frame throttle to the requested fps (less GPU/encoder).
             let interval = Duration::from_micros(1_000_000u64 / shared.fps as u64);
             let window = find_sim_window(target_title);
             let control = match window {
@@ -371,21 +371,21 @@ mod capture_engine {
             })
         }
 
-        /// (v8.3.2) Motivo del fallo que paró la captura, si lo hubo.
+        /// (v8.3.2) Reason for the failure that stopped the capture, if any.
         pub fn last_error(&self) -> Option<String> {
             self.shared.last_error.lock().unwrap().clone()
         }
 
-        /// (v7.4.2) Plan B anti "0 frames": si la captura de la VENTANA no
-        /// entregó ni un frame en `NO_FRAMES_FALLBACK` (sim en pantalla
-        /// completa exclusiva, ventana minimizada/ocluida…), la cambiamos por
-        /// la del MONITOR donde está el sim. El encoder se crea con el primer
-        /// frame, así que cambiar de origen antes de él no corrompe nada.
-        /// Lo llama el hilo del grabador una vez por segundo.
+        /// (v7.4.2) Plan B against "0 frames": if the WINDOW capture
+        /// did not deliver a single frame within `NO_FRAMES_FALLBACK` (sim in
+        /// exclusive fullscreen, window minimized/occluded…), we swap it for
+        /// the MONITOR where the sim is. The encoder is created with the first
+        /// frame, so changing source before it corrupts nothing.
+        /// The recorder thread calls it once per second.
         ///
-        /// (v8.3.2) Devuelve el motivo si la captura acaba de PARAR por un
-        /// error del handler (carpeta, encoder…): cambiar al monitor no lo
-        /// arregla, así que se avisa en vez de esperar al "sin frames".
+        /// (v8.3.2) Returns the reason if the capture has just STOPPED because of an
+        /// error in the handler (folder, encoder…): switching to the monitor does not
+        /// fix it, so it is reported instead of waiting for "no frames".
         pub fn watchdog(&mut self) -> Option<String> {
             let stopped = self.control.as_ref().is_some_and(|c| c.is_finished());
             if stopped {
@@ -406,7 +406,7 @@ mod capture_engine {
             {
                 return None;
             }
-            // Sin ventana = ya estamos en el monitor.
+            // No window = we are already on the monitor.
             let win = self.window.take()?;
             let mon = win.monitor().or_else(|| Monitor::primary().ok())?;
             if let Some(c) = self.control.take() {
@@ -432,19 +432,19 @@ mod capture_engine {
             }
         }
 
-        /// Finaliza el contenedor y deja el clip en `final_path`. (8.4.0) Con
-        /// `keep` = (desde, hasta) en hora real, sólo ese tramo (recortado);
-        /// devuelve entonces su duración. Sin `keep` o si el recorte falla,
-        /// la grabación completa (`None`).
+        /// Finalizes the container and leaves the clip at `final_path`. (8.4.0) With
+        /// `keep` = (from, to) in real time, only that stretch (trimmed);
+        /// it then returns its duration. Without `keep` or if the trim fails,
+        /// the full recording (`None`).
         pub fn finish_and_save(
             mut self,
             final_path: &Path,
             keep: Option<(SystemTime, SystemTime)>,
         ) -> anyhow::Result<Option<f64>> {
             self.shared.finish.store(true, Ordering::Relaxed);
-            // El handler finaliza en el siguiente frame; si no llegan frames
-            // (ventana minimizada / cerrada), caemos al plan B tras timeout.
-            // Si la captura ya paró, no hay frame que esperar.
+            // The handler finalizes on the next frame; if no frames arrive
+            // (window minimized / closed), we fall back to plan B after a timeout.
+            // If the capture has already stopped, there is no frame to wait for.
             let alive = self.control.as_ref().is_some_and(|c| !c.is_finished());
             let wait = if alive { Duration::from_secs(10) } else { Duration::ZERO };
             let res = self.done_rx.recv_timeout(wait);
@@ -459,8 +459,8 @@ mod capture_engine {
                 Ok(Ok(())) => {}
                 Ok(Err(e)) => return Err(anyhow!("encoder: {e}")),
                 Err(_) => {
-                    // Plan B: finalizamos directamente (ya no hay hilos tocando
-                    // el encoder — audio parado y captura detenida).
+                    // Plan B: we finalize directly (no threads touch the encoder
+                    // anymore: audio stopped and capture halted).
                     match self.shared.encoder.lock().unwrap().take() {
                         Some(enc) => enc
                             .finish()
@@ -472,12 +472,12 @@ mod capture_engine {
                     }
                 }
             }
-            // Margen para que Media Foundation suelte el archivo.
+            // Margin for Media Foundation to release the file.
             std::thread::sleep(Duration::from_millis(300));
             let tmp = &self.shared.temp_path;
             let t0 = *self.shared.first_frame_at.lock().unwrap();
             if let (Some((from, to)), Some(t0)) = (keep, t0) {
-                // Segundos desde el inicio del vídeo (negativo = antes).
+                // Seconds since the start of the video (negative = before).
                 let at = |t: SystemTime| match t.duration_since(t0) {
                     Ok(d) => d.as_secs_f64(),
                     Err(e) => -e.duration().as_secs_f64(),
@@ -510,7 +510,7 @@ mod capture_engine {
             Ok(None)
         }
 
-        /// Descarta la grabación (sin clip) y borra el temporal.
+        /// Discards the recording (no clip) and deletes the temp file.
         pub fn abort(mut self) {
             self.shared.finish.store(true, Ordering::Relaxed);
             self.audio_stop.store(true, Ordering::Relaxed);
@@ -527,11 +527,11 @@ mod capture_engine {
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // WASAPI loopback (audio del sistema). Corre en su propio hilo con COM
-    // MTA. Convierte el mix format del dispositivo (típicamente float32
-    // 48 kHz N canales) a PCM16 ESTÉREO y lo empuja al encoder, rellenando
-    // con silencio los huecos para mantener el A/V sync (el encoder usa un
-    // reloj de audio monotónico por muestras).
+    // WASAPI loopback (system audio). It runs on its own thread with COM
+    // MTA. It converts the device's mix format (typically float32
+    // 48 kHz N channels) to STEREO PCM16 and pushes it to the encoder, filling
+    // the gaps with silence to keep A/V sync (the encoder uses a
+    // monotonic audio clock based on samples).
     // ─────────────────────────────────────────────────────────────────────
 
     struct Loopback {
@@ -583,7 +583,7 @@ mod capture_engine {
                 "formato de mezcla no soportado (tag={tag} bits={bits})"
             ));
         }
-        // Buffer de 200 ms (unidades de 100 ns).
+        // 200 ms buffer (100 ns units).
         client
             .Initialize(
                 AUDCLNT_SHAREMODE_SHARED,
@@ -608,8 +608,8 @@ mod capture_engine {
     }
 
     impl Loopback {
-        /// Convierte `frames` muestras intercaladas del mix format a PCM16
-        /// ESTÉREO little-endian (toma los 2 primeros canales).
+        /// Converts `frames` interleaved samples of the mix format to
+        /// little-endian STEREO PCM16 (takes the first 2 channels).
         unsafe fn to_stereo_i16(&self, data: *const u8, frames: usize) -> Vec<u8> {
             let ch = self.channels.max(1);
             let mut out = Vec::with_capacity(frames * 4);
@@ -643,7 +643,7 @@ mod capture_engine {
             return;
         }
         if let Some(enc) = shared.encoder.lock().unwrap().as_mut() {
-            // El timestamp se ignora (reloj monotónico interno del encoder).
+            // The timestamp is ignored (the encoder's internal monotonic clock).
             let _ = enc.send_audio_buffer(bytes, 0);
         }
     }
@@ -666,9 +666,9 @@ mod capture_engine {
                 return;
             }
         };
-        // El encoder SIEMPRE recibe estéreo PCM16. (v8.3.2) El AAC de Windows
-        // sólo acepta 44,1/48 kHz: un dispositivo a 96/192 kHz (DACs USB,
-        // algunos cascos) se remuestrea a 48 kHz en vez de romper el clip.
+        // The encoder ALWAYS receives stereo PCM16. (v8.3.2) Windows' AAC
+        // only accepts 44.1/48 kHz: a device at 96/192 kHz (USB DACs,
+        // some headsets) is resampled to 48 kHz instead of breaking the clip.
         let out_rate = super::encoder_sample_rate(lb.rate);
         let mut resampler = (out_rate != lb.rate).then(|| super::Resampler::new(lb.rate, out_rate));
         if resampler.is_some() {
@@ -676,8 +676,8 @@ mod capture_engine {
         }
         let _ = fmt_tx.send(Some((out_rate, 2)));
 
-        // Espera al primer frame de vídeo — el reloj de audio del encoder
-        // empieza en la primera muestra, así que arrancar antes desincroniza.
+        // Wait for the first video frame: the encoder's audio clock
+        // starts at the first sample, so starting earlier desyncs it.
         while !stop.load(Ordering::Relaxed) && !shared.first_frame.load(Ordering::Acquire) {
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -695,7 +695,7 @@ mod capture_engine {
         let mut sent: u64 = 0; // muestras (frames de audio) enviadas
         while !stop.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(10));
-            // Drenar todos los paquetes pendientes.
+            // Drain all the pending packets.
             loop {
                 let pkt = unsafe { lb.capture.GetNextPacketSize() }.unwrap_or(0);
                 if pkt == 0 {
@@ -713,7 +713,7 @@ mod capture_engine {
                     break;
                 }
                 if frames > 0 {
-                    // AUDCLNT_BUFFERFLAGS_SILENT = 0x2 → el paquete es silencio.
+                    // AUDCLNT_BUFFERFLAGS_SILENT = 0x2 → the packet is silence.
                     let bytes = if flags & 0x2 != 0 {
                         vec![0u8; frames as usize * 4]
                     } else {
@@ -728,9 +728,9 @@ mod capture_engine {
                 }
                 let _ = unsafe { lb.capture.ReleaseBuffer(frames) };
             }
-            // Relleno de silencio si WASAPI no entregó nada (sin sesiones de
-            // audio activas) — mantiene el A/V sync del reloj monotónico.
-            // (`sent` cuenta muestras ya al rate del encoder.)
+            // Silence fill if WASAPI delivered nothing (no active audio
+            // sessions): it keeps the monotonic clock's A/V sync.
+            // (`sent` counts samples already at the encoder's rate.)
             let expected = (started.elapsed().as_secs_f64() * f64::from(out_rate)) as u64;
             if expected > sent + u64::from(out_rate) / 5 {
                 let deficit = (expected - sent).min(u64::from(out_rate));
@@ -749,7 +749,7 @@ mod capture_engine {
     mod probe {
         use super::*;
 
-        /// Diagnóstico manual: `REC_TARGET=<título> REC_AUDIO=0|1 cargo test
+        /// Manual diagnostics: `REC_TARGET=<title> REC_AUDIO=0|1 cargo test
         /// --lib rec_probe -- --ignored --nocapture`.
         #[test]
         #[ignore]
@@ -768,8 +768,8 @@ mod capture_engine {
             )
             .expect("start");
             eprintln!("audio_fmt={:?} window={:?}", s.shared.audio_fmt.lock().unwrap(), s.window.map(|w| w.title()));
-            // (8.4.0) REC_SECS=n graba n s; REC_KEEP=a,b guarda sólo [a, b] s
-            // (hora real desde el arranque) → prueba el recorte de punta a punta.
+            // (8.4.0) REC_SECS=n records n s; REC_KEEP=a,b keeps only [a, b] s
+            // (real time since the start): tests the trim end to end.
             let secs: u64 = std::env::var("REC_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(8);
             let started = SystemTime::now();
             let keep = std::env::var("REC_KEEP").ok().and_then(|v| {
@@ -800,8 +800,8 @@ mod capture_engine {
     }
 }
 
-/// (v8.3.2) Sample rate que se le da al encoder: el del dispositivo si el AAC
-/// de Windows lo acepta (44,1/48 kHz); si no, 48 kHz (se remuestrea).
+/// (v8.3.2) Sample rate given to the encoder: the device's if Windows'
+/// AAC accepts it (44.1/48 kHz); otherwise 48 kHz (it gets resampled).
 fn encoder_sample_rate(device_rate: u32) -> u32 {
     if matches!(device_rate, 44_100 | 48_000) {
         device_rate
@@ -810,17 +810,17 @@ fn encoder_sample_rate(device_rate: u32) -> u32 {
     }
 }
 
-/// (8.4.0) Subcarpeta OCULTA de la carpeta de clips donde se graba: la
-/// grabación en curso no se ve (ni se toca) como un clip, y al estar en el
-/// mismo disco mover el resultado es instantáneo. Se oculta la carpeta y no
-/// el archivo porque WinRT no abre archivos ocultos para recortarlos.
+/// (8.4.0) HIDDEN subfolder of the clips folder where it records: the
+/// recording in progress is not seen (nor touched) as a clip, and since it is on the
+/// same disk moving the result is instant. The folder is hidden and not
+/// the file because WinRT does not open hidden files to trim them.
 const REC_TEMP_DIR: &str = ".simfleet-rec";
 
 fn temp_path(output_dir: &Path, name: &str) -> PathBuf {
     output_dir.join(REC_TEMP_DIR).join(name)
 }
 
-/// Borra la grabación temporal y, si queda vacía, su subcarpeta oculta.
+/// Deletes the temp recording and, if it is left empty, its hidden subfolder.
 fn remove_temp(tmp: &Path) {
     let _ = std::fs::remove_file(tmp);
     if let Some(dir) = tmp.parent().filter(|d| d.file_name().is_some_and(|n| n == REC_TEMP_DIR)) {
@@ -828,8 +828,8 @@ fn remove_temp(tmp: &Path) {
     }
 }
 
-/// (8.4.0) Marca o desmarca un archivo o carpeta como oculto. Mejor
-/// esfuerzo — si falla, sólo se ve.
+/// (8.4.0) Marks or unmarks a file or folder as hidden. Best
+/// effort: if it fails, it just stays visible.
 fn set_hidden(path: &Path, hidden: bool) {
     #[cfg(windows)]
     {
@@ -856,13 +856,13 @@ fn set_hidden(path: &Path, hidden: bool) {
     let _ = (path, hidden);
 }
 
-/// (v8.3.2) Remuestreo lineal de PCM16 estéreo intercalado, con estado entre
-/// paquetes (posición fraccionaria + última muestra) para no meter clics.
-/// Calidad de sobra para el audio de un clip del sim.
+/// (v8.3.2) Linear resampling of interleaved stereo PCM16, with state between
+/// packets (fractional position + last sample) to avoid introducing clicks.
+/// More than enough quality for a sim clip's audio.
 struct Resampler {
-    /// Muestras de entrada por muestra de salida.
+    /// Input samples per output sample.
     step: f64,
-    /// Posición en la entrada del paquete actual; -1 = última del anterior.
+    /// Position in the current packet's input; -1 = last of the previous one.
     pos: f64,
     prev: (i16, i16),
 }
@@ -917,18 +917,18 @@ impl Resampler {
 #[serde(rename_all = "camelCase")]
 pub struct RecordingConfig {
     pub enabled: bool,
-    /// Posición del OSD: 0 = Arriba · 1 = Abajo (igual que LandingToast).
+    /// OSD position: 0 = Top · 1 = Bottom (same as LandingToast).
     pub osd_position: i64,
     pub output_path: String,
-    // (v6.2.18) `clip_seconds` y `unlimited` ELIMINADOS: el motor nuevo graba
-    // a disco toda la aproximación final (no hay buffer que recortar) y
-    // `unlimited` jamás se llegó a usar en ningún motor.
-    /// Capturar también el micrófono (no soportado por el motor nuevo).
+    // (v6.2.18) `clip_seconds` and `unlimited` REMOVED: the new engine records
+    // the whole final approach to disk (there is no buffer to trim) and
+    // `unlimited` was never used in any engine.
+    /// Also capture the microphone (not supported by the new engine).
     pub capture_microphone: bool,
     pub max_clips: i64,
-    /// Mostrar el OSD de aterrizaje (toast con el FPM) al tocar pista.
+    /// Show the landing OSD (toast with the FPM) at touchdown.
     pub osd_enabled: bool,
-    /// FPS de grabación (30 = rendimiento, 60 = fluido). Clamp 24..120.
+    /// Recording FPS (30 = performance, 60 = smooth). Clamp 24..120.
     pub fps: i64,
 }
 
@@ -943,10 +943,10 @@ async fn kv_i64(pool: &SqlitePool, key: &str, default: i64) -> i64 {
         .unwrap_or(default)
 }
 
-/// Carpeta de salida por defecto (hereda de LandingToast si existe).
+/// Default output folder (inherits from LandingToast if it exists).
 fn default_output_path(fallback_data: &Path) -> String {
-    // (v7.4.2) En el entorno de pruebas NUNCA la carpeta real: el tope de
-    // clips (`max_clips`) borra los más viejos y se llevaría clips reales.
+    // (v7.4.2) In the test environment NEVER the real folder: the clip cap
+    // (`max_clips`) deletes the oldest ones and would take real clips with it.
     if !crate::test_env::is_active() {
         if let Some(p) = landingtoast_video_path() {
             return p;
@@ -961,9 +961,9 @@ fn default_output_path(fallback_data: &Path) -> String {
         .into_owned()
 }
 
-/// (v8.3.2) Carpeta Vídeos REAL de Windows, también si el usuario la movió a
-/// otro disco u OneDrive (`User Shell Folders\My Video`; `RegGetValueW`
-/// expande el `%USERPROFILE%`). Antes se asumía `%USERPROFILE%\Videos`.
+/// (v8.3.2) The REAL Windows Videos folder, also if the user moved it to
+/// another disk or OneDrive (`User Shell Folders\My Video`; `RegGetValueW`
+/// expands `%USERPROFILE%`). Before, `%USERPROFILE%\Videos` was assumed.
 fn videos_dir() -> Option<PathBuf> {
     #[cfg(windows)]
     {
@@ -995,19 +995,19 @@ fn videos_dir() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join("Videos"))
 }
 
-/// (v8.3.2) `Vídeos\SimFleet Landings`: carpeta por defecto y de respaldo.
+/// (v8.3.2) `Videos\SimFleet Landings`: default and fallback folder.
 fn videos_landings_dir() -> Option<PathBuf> {
-    // Los tests nunca tocan la carpeta Vídeos real del usuario.
+    // Tests never touch the user's real Videos folder.
     if cfg!(test) {
         return Some(std::env::temp_dir().join(format!("simfleet-videos-test-{}", std::process::id())));
     }
     videos_dir().map(|v| v.join(crate::test_env::landings_folder_name()))
 }
 
-/// (v8.3.2) Carpeta donde se graba DE VERDAD: la configurada (creándola si
-/// falta — en una PC nueva o si se borró, antes la grabación fallaba en
-/// silencio) o, si no se puede (disco desconectado…), la de Vídeos. Devuelve
-/// además el aviso para el usuario cuando hubo que usar la de respaldo.
+/// (v8.3.2) Folder where it REALLY records: the configured one (creating it if
+/// missing; on a new PC or if it was deleted, recording used to fail
+/// silently) or, if that is not possible (disconnected disk…), the Videos one. It also
+/// returns the notice for the user when the fallback had to be used.
 pub fn resolve_output_dir(
     configured: &str,
     fallback_data: &Path,
@@ -1031,7 +1031,7 @@ pub fn resolve_output_dir(
     Err(crate::tr!("recorder.folderFailed", path = cfg.display(), e = err))
 }
 
-/// (v8.3.2) Carpetas que pueden tener clips: la configurada y la de respaldo.
+/// (v8.3.2) Folders that may have clips: the configured one and the fallback.
 pub fn clip_dirs(configured: &str) -> Vec<PathBuf> {
     let mut dirs = vec![PathBuf::from(configured)];
     if let Some(b) = videos_landings_dir() {
@@ -1091,13 +1091,13 @@ pub async fn load_config(pool: &SqlitePool, fallback_data: &Path) -> RecordingCo
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Motor de grabación
+// Recording engine
 // ─────────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EngineStatus {
-    /// true si el motor de grabación está disponible (Windows).
+    /// true if the recording engine is available (Windows).
     pub available: bool,
     pub engine: String,
 }
@@ -1109,32 +1109,32 @@ pub fn engine_status() -> EngineStatus {
     }
 }
 
-/// FPS de captura por defecto. 30 = más seguro (menos carga de captura/copia de
-/// GPU que compite con MSFS en escenarios pesados). El usuario puede subir a 60.
+/// Default capture FPS. 30 = safer (less capture/GPU-copy load
+/// competing with MSFS in heavy sceneries). The user can raise it to 60.
 const DEFAULT_FPS: i64 = 30;
 
-/// (v6 #2b) Solo puede haber UNA grabación activa a la vez. Desktop Duplication
-/// permite una sola duplicación por monitor — si el auto-disparo (replay buffer)
-/// está grabando y se lanza la prueba, la 2ª captura se desconecta
-/// ("Error receiving video sample: Disconnected"). Este flag las serializa.
+/// (v6 #2b) There can only be ONE active recording at a time. Desktop Duplication
+/// allows a single duplication per monitor: if the auto-trigger (replay buffer)
+/// is recording and the test is launched, the 2nd capture gets disconnected
+/// ("Error receiving video sample: Disconnected"). This flag serializes them.
 static RECORDING_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Lock-file CROSS-PROCESO de la grabación. El `AtomicBool` de arriba solo
-/// serializa dentro de UN proceso; si el usuario corre DOS instancias de
-/// SimFleet (p.ej. dev:safe + la build instalada), cada una tiene su propio
-/// flag y ambas intentan capturar MSFS → la 2ª falla al armar ("file in use")
-/// o la 1ª guarda "No video frames" por contención de Desktop Duplication.
-/// Un handle de archivo abierto en modo EXCLUSIVO (share_mode 0) actúa de
-/// mutex entre procesos: mientras una instancia lo tiene, las demás no pueden
-/// abrirlo. Es crash-safe: el SO cierra el handle al terminar el proceso, así
-/// que un cierre abrupto no deja el lock colgado.
+/// CROSS-PROCESS recording lock file. The `AtomicBool` above only
+/// serializes within ONE process; if the user runs TWO SimFleet
+/// instances (e.g. dev:safe + the installed build), each has its own
+/// flag and both try to capture MSFS → the 2nd fails when arming ("file in use")
+/// or the 1st saves "No video frames" due to Desktop Duplication contention.
+/// A file handle opened in EXCLUSIVE mode (share_mode 0) acts as a
+/// mutex between processes: while one instance holds it, the others cannot
+/// open it. It is crash-safe: the OS closes the handle when the process ends,
+/// so an abrupt close does not leave the lock hanging.
 static RECORDING_LOCK_FILE: std::sync::Mutex<Option<std::fs::File>> =
     std::sync::Mutex::new(None);
 
-/// (v7.4.2) Ruta del lock, COMPARTIDA por todas las instancias. Antes vivía
-/// en `temp_dir()`, pero desde v3.2.0 cada instancia redirige su TEMP a su
-/// propio data dir → cada una tenía SU lock y el "entre procesos" no excluía
-/// nada (la principal y la de pruebas grababan a la vez sobre el mismo sim).
+/// (v7.4.2) Lock path, SHARED by all the instances. Before it lived
+/// in `temp_dir()`, but since v3.2.0 each instance redirects its TEMP to its
+/// own data dir → each had ITS lock and the "cross-process" one excluded
+/// nothing (the main one and the test one recorded at once over the same sim).
 #[cfg(target_os = "windows")]
 fn shared_lock_path(name: &str) -> PathBuf {
     let dir = std::env::var_os("LOCALAPPDATA")
@@ -1149,16 +1149,16 @@ const MAIN_LOCK: &str = "simfleet_recorder.lock";
 #[cfg(target_os = "windows")]
 const TEST_LOCK: &str = "simfleet_recorder.pruebas.lock";
 
-/// (v7.4.2) ¿La instancia PRINCIPAL está grabando ahora mismo? La de pruebas
-/// le cede la captura: no arma mientras la principal graba y aborta si la
-/// principal empieza (sólo hay un sim que capturar y su clip es el real).
+/// (v7.4.2) Is the MAIN instance recording right now? The test one
+/// yields the capture to it: it does not arm while the main one records and aborts if the
+/// main one starts (there is only one sim to capture and its clip is the real one).
 pub fn main_instance_recording() -> bool {
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::fs::OpenOptionsExt;
         let path = shared_lock_path(MAIN_LOCK);
-        // Sin `create`: si el archivo no existe nadie lo tiene. Si existe y
-        // la principal lo tiene abierto en exclusiva, abrirlo falla.
+        // Without `create`: if the file does not exist, nobody holds it. If it exists and
+        // the main one has it open exclusively, opening it fails.
         path.exists()
             && std::fs::OpenOptions::new()
                 .write(true)
@@ -1172,7 +1172,7 @@ pub fn main_instance_recording() -> bool {
     }
 }
 
-/// Intenta tomar el lock entre procesos. `true` si lo conseguimos.
+/// Tries to take the cross-process lock. `true` if we got it.
 fn acquire_cross_process_lock() -> bool {
     #[cfg(target_os = "windows")]
     {
@@ -1186,14 +1186,14 @@ fn acquire_cross_process_lock() -> bool {
             .create(true)
             .truncate(false)
             .write(true)
-            .share_mode(0) // 0 = sin compartir → exclusivo entre procesos
+            .share_mode(0) // 0 = no sharing → exclusive between processes
             .open(&path)
         {
             Ok(f) => {
                 *RECORDING_LOCK_FILE.lock().unwrap() = Some(f);
                 true
             }
-            Err(_) => false, // otra instancia de SimFleet ya está grabando
+            Err(_) => false, // another SimFleet instance is already recording
         }
     }
     #[cfg(not(target_os = "windows"))]
@@ -1202,13 +1202,13 @@ fn acquire_cross_process_lock() -> bool {
     }
 }
 
-/// Suelta el lock entre procesos (cierra el handle).
+/// Releases the cross-process lock (closes the handle).
 fn release_cross_process_lock() {
     *RECORDING_LOCK_FILE.lock().unwrap() = None;
 }
 
-/// Intenta reservar la grabación. `false` si ya hay una en curso — en ESTE
-/// proceso (flag) o en OTRA instancia de SimFleet (lock-file).
+/// Tries to reserve the recording. `false` if one is already in progress, in THIS
+/// process (flag) or in ANOTHER SimFleet instance (lock file).
 pub fn try_acquire_recording() -> bool {
     if RECORDING_BUSY
         .compare_exchange(
@@ -1221,8 +1221,8 @@ pub fn try_acquire_recording() -> bool {
     {
         return false;
     }
-    // Captura de MSFS = una sola por máquina. Si otra instancia la tiene, no
-    // armamos (evita el conflicto de doble-instancia: "file in use" / 0 frames).
+    // MSFS capture = only one per machine. If another instance has it, we do not
+    // arm (avoids the double-instance conflict: "file in use" / 0 frames).
     if !acquire_cross_process_lock() {
         RECORDING_BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
         return false;
@@ -1230,34 +1230,34 @@ pub fn try_acquire_recording() -> bool {
     true
 }
 
-/// Libera la reserva de grabación (flag + lock entre procesos).
+/// Releases the recording reservation (flag + cross-process lock).
 pub fn release_recording() {
     release_cross_process_lock();
     RECORDING_BUSY.store(false, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// Bitrate de vídeo según resolución y fps (~0.30 bpp). El default de la crate
-/// (5 Mbps) deja el vídeo pixelado en movimiento; como la 0.1.0 sólo expone
-/// bitrate fijo (CBR, sin VBR/Quality como ScreenRecorderLib de LandingToast),
-/// compensamos con un bitrate ALTO para que las escenas con mucho movimiento
-/// no pierdan detalle. Ej.: 1080p60 ≈ 37 Mbps, 1440p60 ≈ 66 Mbps.
+/// Video bitrate by resolution and fps (~0.30 bpp). The crate's default
+/// (5 Mbps) leaves the video pixelated in motion; since 0.1.0 only exposes
+/// a fixed bitrate (CBR, no VBR/Quality like LandingToast's ScreenRecorderLib),
+/// we compensate with a HIGH bitrate so that scenes with a lot of motion
+/// don't lose detail. E.g.: 1080p60 ≈ 37 Mbps, 1440p60 ≈ 66 Mbps.
 fn compute_bitrate(width: u32, height: u32, fps: u32) -> u32 {
-    // (v6.2.17) ~0.12 bits/píxel/frame — calidad alta para H.264 por hardware:
-    // 1080p30 ≈ 8 Mbps · 1080p60 ≈ 15 Mbps · 1440p60 ≈ 26 Mbps · 4K60 → tope 45.
-    // El valor anterior (0.30 bpp, mín 25 Mbps) era desproporcionado y ayudaba
-    // a inflar la cola del encoder del motor viejo.
+    // (v6.2.17) ~0.12 bits/pixel/frame: high quality for hardware H.264:
+    // 1080p30 ≈ 8 Mbps · 1080p60 ≈ 15 Mbps · 1440p60 ≈ 26 Mbps · 4K60 → cap 45.
+    // The previous value (0.30 bpp, min 25 Mbps) was disproportionate and helped
+    // inflate the old engine's encoder queue.
     let raw = (width as u64) * (height as u64) * (fps as u64) * 12 / 100;
     raw.clamp(8_000_000, 45_000_000) as u32
 }
 
-/// Resolución del monitor objetivo, para igualar la salida a la NATIVA y NO
-/// reescalar (el reescalado emborrona). `prefer_current`=true usa el monitor
-/// donde está la ventana de la app (para la prueba); false usa el primario
-/// (mejor apuesta para dónde corre MSFS). Fallback 1920x1080.
+/// Resolution of the target monitor, to match the output to the NATIVE one and NOT
+/// rescale (rescaling blurs). `prefer_current`=true uses the monitor
+/// where the app's window is (for the test); false uses the primary one
+/// (best bet for where MSFS runs). Fallback 1920x1080.
 #[cfg(windows)]
 pub fn target_monitor_size(app: &tauri::AppHandle, prefer_current: bool) -> (u32, u32) {
     use tauri::Manager;
-    // (v8.3) `get_window`: también con el webview de flightsim.to dentro.
+    // (v8.3) `get_window`: also with the flightsim.to webview inside.
     let Some(win) = app.get_window("main") else {
         return (1920, 1080);
     };
@@ -1278,13 +1278,13 @@ pub fn target_monitor_size(_app: &tauri::AppHandle, _prefer_current: bool) -> (u
     (1920, 1080)
 }
 
-/// Graba `duration_s` s de la ventana cuyo título contiene `target_title`
-/// (substring, case-insensitive), con audio del sistema. Bloqueante
-/// (~duration_s) — llamar desde `spawn_blocking`.
+/// Records `duration_s` s of the window whose title contains `target_title`
+/// (substring, case-insensitive), with system audio. Blocking
+/// (~duration_s): call from `spawn_blocking`.
 ///
-/// (v6.2.17) Motor nuevo (WGC + MF hardware): `width`/`height` solo se usan
-/// para calcular el bitrate — el tamaño real sale del primer frame. El
-/// micrófono no está soportado por el motor nuevo (solo audio del sistema).
+/// (v6.2.17) New engine (WGC + MF hardware): `width`/`height` are only used
+/// to compute the bitrate; the real size comes from the first frame. The
+/// microphone is not supported by the new engine (system audio only).
 #[cfg(windows)]
 pub fn record_window_clip(
     target_title: &str,
@@ -1340,8 +1340,8 @@ pub fn record_window_clip(
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Librería de clips — (8.4.0) índice JSON en los datos de SimFleet (`data`),
-// con rutas absolutas: sirve para clips de cualquier carpeta.
+// Clip library: (8.4.0) JSON index in SimFleet's data (`data`),
+// with absolute paths: it works for clips from any folder.
 // ─────────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1358,10 +1358,10 @@ pub struct LandingClip {
     pub registration: Option<String>,
     pub favorite: bool,
     pub duration_s: i64,
-    /// Clip de prueba (botón "grabar prueba"), no de un aterrizaje real.
+    /// Test clip ("record test" button), not from a real landing.
     pub is_test: bool,
-    /// (8.4.x) Vuelo del FlightBook al que pertenece (lo fija el
-    /// enriquecido tras aterrizar). Los clips viejos no lo tienen.
+    /// (8.4.x) FlightBook flight it belongs to (set by the
+    /// enrichment after landing). Old clips do not have it.
     #[serde(default)]
     pub flight_id: Option<i64>,
 }
@@ -1370,7 +1370,7 @@ fn read_clips(path: &Path) -> Option<Vec<LandingClip>> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
-/// Clips del índice que aún existen en disco.
+/// Clips from the index that still exist on disk.
 pub fn load_clips(data: &Path) -> Vec<LandingClip> {
     let mut clips = read_clips(&data.join(INDEX)).unwrap_or_default();
     clips.retain(|c| Path::new(&c.path).is_file());
@@ -1379,23 +1379,23 @@ pub fn load_clips(data: &Path) -> Vec<LandingClip> {
 
 fn save_clips(data: &Path, clips: &[LandingClip]) -> anyhow::Result<()> {
     std::fs::create_dir_all(data)?;
-    // Escritura atómica: un corte a medias no deja el índice roto.
+    // Atomic write: a half-done cut does not leave the index broken.
     let tmp = data.join(format!("{INDEX}.tmp"));
     std::fs::write(&tmp, serde_json::to_string_pretty(clips)?)?;
     std::fs::rename(&tmp, data.join(INDEX))?;
     Ok(())
 }
 
-/// (8.4.0) Pasa al índice los manifiestos viejos (`simfleet_landings.json`)
-/// de `dirs` y los borra de ahí. Un clip que ya estaba conserva su favorito
-/// si en cualquiera de los dos lo era. Si el índice no se puede guardar no se
-/// borra nada. Devuelve cuántos clips nuevos entraron.
+/// (8.4.0) Moves the old manifests (`simfleet_landings.json`) from `dirs`
+/// into the index and deletes them from there. A clip that was already there keeps its favorite
+/// if it was one in either of the two. If the index cannot be saved nothing is
+/// deleted. Returns how many new clips came in.
 pub fn migrate_legacy_manifests(data: &Path, dirs: &[PathBuf]) -> usize {
     let found: Vec<(PathBuf, Vec<LandingClip>)> = dirs
         .iter()
         .map(|d| d.join(LEGACY_MANIFEST))
         .filter(|p| p.is_file())
-        // Uno ilegible se deja donde está (no hay nada que rescatar a ciegas).
+        // An unreadable one is left where it is (there is nothing to rescue blindly).
         .filter_map(|p| read_clips(&p).map(|c| (p, c)))
         .collect();
     if found.is_empty() {
@@ -1433,8 +1433,8 @@ pub fn add_clip(data: &Path, clip: LandingClip, max_clips: i64) -> anyhow::Resul
     save_clips(data, &clips)
 }
 
-/// Conserva favoritos + clips de prueba; del resto, los de mejor FPM hasta
-/// `max_clips`. Borra del disco lo descartado.
+/// Keeps favorites + test clips; of the rest, those with the best FPM up to
+/// `max_clips`. Deletes the discarded ones from disk.
 fn apply_retention(clips: &mut Vec<LandingClip>, max_clips: i64) {
     let max = max_clips.max(1) as usize;
     let newest_idx = clips.len().saturating_sub(1);
@@ -1449,7 +1449,7 @@ fn apply_retention(clips: &mut Vec<LandingClip>, max_clips: i64) {
     if prunable.len() <= keep_real {
         return;
     }
-    // Peor FPM (más negativo) primero = primeros en caer.
+    // Worst FPM (most negative) first = first to go.
     prunable.sort_by(|&a, &b| {
         clips[a]
             .fpm
@@ -1527,11 +1527,11 @@ fn update_clip_meta(
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// (v6 #2b) Auto-disparo: replay buffer armado en aproximación → al detectar el
-// touchdown se guarda el clip. NO toca el watcher: una tarea async sondea el
-// `FlightStatus` compartido (fase/on_ground/altitud) y manda comandos a un
-// hilo dedicado que es dueño del `Recorder` (windows-record es !Send / COM).
-// Opt-in: solo corre si la grabación está activada en Ajustes.
+// (v6 #2b) Auto-trigger: replay buffer armed on approach → on detecting
+// touchdown the clip is saved. It does NOT touch the watcher: an async task polls the
+// shared `FlightStatus` (phase/on_ground/altitude) and sends commands to a
+// dedicated thread that owns the `Recorder` (windows-record is !Send / COM).
+// Opt-in: it only runs if recording is enabled in Settings.
 // ─────────────────────────────────────────────────────────────────────────
 
 #[cfg(windows)]
@@ -1544,22 +1544,22 @@ enum RecCmd {
     },
     Save {
         path: String,
-        /// (8.4.0) Tramo a conservar (hora real); el resto se recorta.
+        /// (8.4.0) Stretch to keep (real time); the rest is trimmed.
         keep: Option<(std::time::SystemTime, std::time::SystemTime)>,
-        /// Duración del clip si se recortó.
+        /// Clip duration if it was trimmed.
         reply: tokio::sync::oneshot::Sender<Result<Option<f64>, String>>,
     },
     Stop,
 }
 
-/// Hilo dedicado dueño de la sesión de captura. Recibe comandos por un canal
-/// sync — aislar la sesión aquí evita líos de `Send`/COM con tokio.
+/// Dedicated thread that owns the capture session. It receives commands over a
+/// sync channel; isolating the session here avoids `Send`/COM trouble with tokio.
 ///
-/// (v6.2.17) Con el motor nuevo NO hay replay buffer en RAM: `Arm` empieza a
-/// grabar EN DISCO a un temporal; `Save` finaliza el contenedor y lo renombra
-/// como clip (cubre toda la aproximación final); `Stop` descarta y borra.
-/// (v8.3.2) Aviso dentro de SimFleet (toast) — el usuario eligió enterarse
-/// de los fallos de grabación sólo en la app. `kind`: "error" | "folder".
+/// (v6.2.17) With the new engine there is NO replay buffer in RAM: `Arm` starts
+/// recording TO DISK to a temp file; `Save` finalizes the container and renames it
+/// as a clip (it covers the whole final approach); `Stop` discards and deletes.
+/// (v8.3.2) In-app notice inside SimFleet (toast): the user chose to be told
+/// about recording failures only in the app. `kind`: "error" | "folder".
 #[cfg(windows)]
 fn notify(app: &tauri::AppHandle, kind: &str, message: String) {
     use tauri::Emitter;
@@ -1573,7 +1573,7 @@ fn notify(app: &tauri::AppHandle, kind: &str, message: String) {
 fn recorder_thread(rx: std::sync::mpsc::Receiver<RecCmd>, app: tauri::AppHandle) {
     let mut session: Option<capture_engine::CaptureSession> = None;
     loop {
-        // (v7.4.2) Despertamos cada segundo para el watchdog de "0 frames".
+        // (v7.4.2) We wake up every second for the "0 frames" watchdog.
         let cmd = match rx.recv_timeout(std::time::Duration::from_secs(1)) {
             Ok(cmd) => cmd,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
@@ -1594,7 +1594,7 @@ fn recorder_thread(rx: std::sync::mpsc::Receiver<RecCmd>, app: tauri::AppHandle)
                 if session.is_some() {
                     continue;
                 }
-                // Solo armamos si no hay otra grabación (p.ej. una prueba).
+                // We only arm if there is no other recording (e.g. a test).
                 if !try_acquire_recording() {
                     tracing::warn!(target: "rec", "ya hay una grabación activa; no se arma la captura");
                     continue;
@@ -1626,11 +1626,11 @@ fn recorder_thread(rx: std::sync::mpsc::Receiver<RecCmd>, app: tauri::AppHandle)
                             .finish_and_save(Path::new(&path), keep)
                             .map_err(|e| format!("{e:#}"));
                         release_recording();
-                        // (v7.4.2) Antes se logueaba "clip guardado" SIEMPRE,
-                        // también cuando el guardado fallaba.
+                        // (v7.4.2) Before, "clip saved" was ALWAYS logged,
+                        // also when the save failed.
                         match &r {
                             Ok(_) => tracing::info!(target: "rec", "clip guardado: {path}"),
-                            // (v8.3.2) Si el watchdog ya avisó del motivo, no repetir.
+                            // (v8.3.2) If the watchdog already reported the reason, do not repeat.
                             Err(e) if !reported => notify(&app, "error", e.clone()),
                             Err(_) => {}
                         }
@@ -1674,37 +1674,37 @@ async fn controller_loop(
     let mut armed = false;
     let mut prev_on_ground = true;
     let mut saved = false;
-    // (v6.2.14) Bug crítico de RAM: el fallback por altitud (`alt < 3000`) también
-    // se cumple en el ASCENSO tras despegar, así que el grabador se armaba al
-    // subir y corría TODO el vuelo (windows-record 0.1 filtra memoria → OOM →
-    // crashea el sim). Dos defensas:
-    //  · `reached_cruise`: solo permitimos el fallback por altitud DESPUÉS de
-    //    haber estado alto (>6000ft) en este vuelo — así el climb-out nunca lo
-    //    dispara, solo el descenso de vuelta.
-    //  · `armed_at`: tope de tiempo armado; si lleva demasiado (holding largo o
-    //    fase que no transiciona) lo paramos para acotar el leak nativo.
+    // (v6.2.14) Critical RAM bug: the altitude fallback (`alt < 3000`) also
+    // holds on the CLIMB after takeoff, so the recorder armed
+    // on the way up and ran the WHOLE flight (windows-record 0.1 leaks memory → OOM →
+    // crashes the sim). Two defenses:
+    //  · `reached_cruise`: we only allow the altitude fallback AFTER
+    //    having been high (>6000ft) on this flight, so the climb-out never
+    //    triggers it, only the descent back down.
+    //  · `armed_at`: cap on armed time; if it has been armed too long (long holding or
+    //    a phase that does not transition) we stop it to bound the native leak.
     let mut reached_cruise = false;
     let mut armed_at: Option<std::time::Instant> = None;
     const MAX_ARMED: Duration = Duration::from_secs(12 * 60);
-    // (v6.2.16) Fix "save_replay falló: recorder no armado" (visto en los logs
-    // EN CADA aterrizaje): `schedule_save` duerme ~12s tras el touchdown para
-    // que el rollout entre en el buffer, pero la fase pasaba a taxi_in antes y
-    // el Stop llegaba PRIMERO → el Save encontraba el recorder apagado y el
-    // clip se perdía. Mientras haya un guardado pendiente NO se desarma.
+    // (v6.2.16) Fix "save_replay failed: recorder not armed" (seen in the logs
+    // ON EVERY landing): `schedule_save` sleeps ~12s after touchdown so
+    // the rollout gets into the buffer, but the phase went to taxi_in earlier and
+    // the Stop arrived FIRST → the Save found the recorder off
+    // and the clip was lost. While a save is pending it is NOT disarmed.
     let mut save_pending_until: Option<std::time::Instant> = None;
-    // (8.4.0) El Save sale a los POST_TOUCHDOWN (10 s) del toque.
+    // (8.4.0) The Save goes out at POST_TOUCHDOWN (10 s) after touchdown.
     const SAVE_GRACE: Duration = Duration::from_secs(14);
-    // (v8.3.2) Carpeta donde se armó la grabación (la configurada o la de
-    // respaldo): el clip se guarda AHÍ. Y si no hubo carpeta posible, no se
-    // reintenta (ni se re-avisa) cada segundo hasta tocar tierra.
+    // (v8.3.2) Folder where the recording was armed (the configured one or the
+    // fallback): the clip is saved THERE. And if no folder was possible, it is not
+    // retried (nor re-warned) every second until touching down.
     let mut armed_dir: Option<PathBuf> = None;
     let mut arm_blocked = false;
-    // (8.4.0) Armados miramos el estado 4 veces por segundo (el watcher lo
-    // refresca a ~4 Hz): la hora del toque — base del recorte — sale así con
-    // ±0,25 s en vez de ±1 s. Los ajustes se siguen leyendo una vez por segundo.
+    // (8.4.0) While armed we look at the state 4 times per second (the watcher
+    // refreshes it at ~4 Hz): the touchdown time (the basis of the trim) thus comes out
+    // within ±0.25 s instead of ±1 s. Settings are still read once per second.
     let mut cfg = load_config(&pool, &data_dir).await;
     let mut cfg_at = std::time::Instant::now();
-    // Clips de versiones viejas: su manifiesto pasa al índice (una vez).
+    // Clips from old versions: their manifest moves to the index (once).
     migrate_legacy_manifests(&data_dir, &clip_dirs(&cfg.output_path));
 
     loop {
@@ -1720,7 +1720,7 @@ async fn controller_loop(
             Some(s) => s.lock().await.status.clone(),
             None => continue,
         };
-        // ¿Hay un guardado de clip en vuelo? (bloquea cualquier desarme)
+        // Is there a clip save in flight? (it blocks any disarm)
         let save_pending =
             save_pending_until.map_or(false, |t| std::time::Instant::now() < t);
         if !save_pending {
@@ -1741,8 +1741,8 @@ async fn controller_loop(
 
         let phase = status.phase_label.clone().unwrap_or_default();
         let on_ground = status.on_ground.unwrap_or(true);
-        // Marca que el avión ya subió de verdad (este vuelo) — distingue el
-        // descenso de vuelta del climb-out inicial. Se resetea al tocar tierra.
+        // Marks that the aircraft really climbed (this flight): it distinguishes the
+        // descent back down from the initial climb-out. Reset on touching ground.
         if status.current_alt_ft.map_or(false, |a| a > 6_000) {
             reached_cruise = true;
         }
@@ -1750,11 +1750,11 @@ async fn controller_loop(
             reached_cruise = false;
             arm_blocked = false;
         }
-        // (v6.1 perf · v6.2.14) Armamos LO MÁS TARDE posible — solo en aproximación
-        // real. La fase "approach"/"descent" del watcher es por ALTURA SOBRE EL
-        // TERRENO. El fallback por altitud MSL (<3000ft) SOLO vale si ya estuvimos
-        // en crucero (`reached_cruise`) y NO estamos en fase de ascenso — así el
-        // paso por 3000ft tras despegar nunca arma el grabador.
+        // (v6.1 perf · v6.2.14) We arm AS LATE as possible: only on a real
+        // approach. The watcher's "approach"/"descent" phase is by HEIGHT ABOVE
+        // GROUND. The MSL altitude fallback (<3000ft) ONLY applies if we have already been
+        // at cruise (`reached_cruise`) and are NOT in the climb phase, so
+        // passing through 3000ft after takeoff never arms the recorder.
         let descending_phase = matches!(phase.as_str(), "approach" | "descent");
         let climb_phase = matches!(phase.as_str(), "takeoff" | "climbing" | "cruise");
         let approaching = descending_phase
@@ -1763,11 +1763,11 @@ async fn controller_loop(
                 && !climb_phase
                 && status.current_alt_ft.map_or(false, |a| a < 3_000));
 
-        // (v7.4.2) En el entorno de pruebas la instancia principal tiene
-        // prioridad sobre la captura del sim (ver `main_instance_recording`).
+        // (v7.4.2) In the test environment the main instance has
+        // priority over the sim capture (see `main_instance_recording`).
         let yield_to_main = crate::test_env::is_active() && main_instance_recording();
 
-        // ── Grabación (solo si está activada) ──
+        // ── Recording (only if enabled) ──
         if cfg.enabled {
             if armed && !save_pending && yield_to_main {
                 let _ = tx.send(RecCmd::Stop);
@@ -1777,7 +1777,7 @@ async fn controller_loop(
                 crate::diagnostics::note_recorder_armed(false);
                 tracing::warn!(target: "rec", "pruebas: la instancia principal está grabando — cedo la captura");
             }
-            // Armar el replay buffer al entrar en aproximación.
+            // Arm the replay buffer on entering the approach.
             if approaching && !on_ground && !armed && !yield_to_main && !arm_blocked {
                 match resolve_output_dir(&cfg.output_path, &data_dir) {
                     Ok((dir, notice)) => {
@@ -1789,9 +1789,9 @@ async fn controller_loop(
                             output_path: dir.to_string_lossy().into_owned(),
                             width: w,
                             height: h,
-                            // (v6.2.17) 60 fps de vuelta: el motor nuevo (WGC + encoder
-                            // por hardware) drena a disco — sin buffer en RAM que
-                            // acumular. El tope de 30 era del motor viejo (windows-record).
+                            // (v6.2.17) 60 fps is back: the new engine (WGC + hardware
+                            // encoder) drains to disk, with no RAM buffer to
+                            // accumulate. The 30 cap belonged to the old engine (windows-record).
                             fps: cfg.fps.clamp(24, 60) as u32,
                         });
                         armed_dir = Some(dir);
@@ -1807,9 +1807,9 @@ async fn controller_loop(
                     }
                 }
             }
-            // Tope de tiempo armado: si lleva demasiado sin aterrizar (holding,
-            // fase atascada), paramos para liberar memoria del grabador. Se
-            // rearmará en el siguiente tick si seguimos en aproximación.
+            // Armed-time cap: if it has been going too long without landing (holding,
+            // stuck phase), we stop to free the recorder's memory. It will
+            // re-arm on the next tick if we are still on approach.
             if armed
                 && !save_pending
                 && armed_at.map_or(false, |t| t.elapsed() > MAX_ARMED)
@@ -1829,19 +1829,19 @@ async fn controller_loop(
             crate::diagnostics::note_recorder_armed(false);
         }
 
-        // ── Touchdown: transición airborne → on_ground ──
+        // ── Touchdown: airborne → on_ground transition ──
         if on_ground && !prev_on_ground {
-            // (El OSD lo emite el watcher al instante; aquí solo grabación.)
-            // Guardar el clip si el replay buffer está armado.
+            // (The OSD is emitted by the watcher instantly; here only recording.)
+            // Save the clip if the replay buffer is armed.
             if armed && !saved {
                 saved = true;
-                // (8.4.0) Hora del toque: el clip es [toque − 30 s, toque + 10 s].
+                // (8.4.0) Touchdown time: the clip is [touchdown − 30 s, touchdown + 10 s].
                 let touchdown = std::time::SystemTime::now();
-                // El Save real corre a los 10 s (rollout) — protegemos la
-                // grabación de cualquier Stop hasta que salga (SAVE_GRACE).
+                // The real Save runs at 10 s (rollout): we protect the
+                // recording from any Stop until it goes out (SAVE_GRACE).
                 save_pending_until = Some(std::time::Instant::now() + SAVE_GRACE);
-                // Duración si no se pudiera recortar: toda la grabación
-                // (desde que se armó) + el rollout.
+                // Duration if it could not be trimmed: the whole recording
+                // (since it was armed) + the rollout.
                 let duration_s = armed_at
                     .map(|t| (t.elapsed() + POST_TOUCHDOWN).as_secs() as i64)
                     .unwrap_or(60);
@@ -1863,8 +1863,8 @@ async fn controller_loop(
             }
         }
 
-        // Desarmar la grabación tras llegar a tierra (taxi/parking) — pero
-        // NUNCA mientras el guardado del clip siga pendiente (v6.2.16).
+        // Disarm the recording after reaching the ground (taxi/parking), but
+        // NEVER while the clip save is still pending (v6.2.16).
         if armed
             && !save_pending
             && on_ground
@@ -1888,8 +1888,8 @@ fn schedule_save(
     data_dir: &Path,
     out_dir: &Path,
     touchdown: std::time::SystemTime,
-    // Duración de la grabación entera (armado→touchdown + rollout): la que
-    // queda si el recorte falla.
+    // Duration of the entire recording (armed→touchdown + rollout): the one that
+    // remains if the trim fails.
     clip_seconds: i64,
     max_clips: i64,
     dest_icao: Option<String>,
@@ -1902,7 +1902,7 @@ fn schedule_save(
     let data_dir = data_dir.to_path_buf();
     let out_dir = out_dir.to_path_buf();
     tokio::spawn(async move {
-        // (8.4.0) 10 s de rollout tras el toque y se corta: el clip acaba ahí.
+        // (8.4.0) 10 s of rollout after touchdown and it is cut: the clip ends there.
         tokio::time::sleep(POST_TOUCHDOWN).await;
         let millis = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1944,7 +1944,7 @@ fn schedule_save(
                     tracing::warn!(target: "rec", "add_clip falló: {e:#}");
                 }
                 tracing::info!(target: "rec", "Best Landing guardado ({id})");
-                // Enriquecer con metadata del flight_log ya finalizado (~20s).
+                // Enrich with metadata from the already finalized flight_log (~20s).
                 tokio::time::sleep(Duration::from_secs(20)).await;
                 enrich_clip_from_flightlog(&pool, &data_dir, &id).await;
             }
@@ -1956,9 +1956,9 @@ fn schedule_save(
 
 #[cfg(windows)]
 async fn enrich_clip_from_flightlog(pool: &SqlitePool, data_dir: &Path, id: &str) {
-    // (8.4.x) El vuelo que ACABA de aterrizar: sigue abierto hasta apagar
-    // motores, así que no se filtra por `completed` (antes se tomaba el
-    // vuelo ANTERIOR y el clip heredaba su FPM y su avión).
+    // (8.4.x) The flight that JUST landed: it stays open until the engines are shut down,
+    // so it is not filtered by `completed` (before, the PREVIOUS flight was taken
+    // and the clip inherited its FPM and its aircraft).
     let row = sqlx::query_as::<
         _,
         (
@@ -2020,13 +2020,13 @@ mod tests {
     #[test]
     fn resampler_halves_96k_across_packets_without_gaps() {
         let mut r = Resampler::new(96_000, 48_000);
-        // Rampa 0..2000 partida en paquetes de tamaños raros.
+        // Ramp 0..2000 split into packets of odd sizes.
         let ramp: Vec<(i16, i16)> = (0..2000).map(|i| (i as i16, -(i as i16))).collect();
         let mut out = Vec::new();
         for chunk in ramp.chunks(333) {
             out.extend(frames(&r.process(&pcm(chunk))));
         }
-        // ~la mitad de muestras, y la rampa sigue siendo continua (paso 2).
+        // ~half the samples, and the ramp is still continuous (step 2).
         assert!((out.len() as i64 - 1000).abs() <= 1, "len {}", out.len());
         for w in out.windows(2) {
             assert_eq!(w[1].0 - w[0].0, 2);
@@ -2057,7 +2057,7 @@ mod tests {
 
     #[test]
     fn unavailable_output_dir_falls_back_with_notice() {
-        // Una ruta imposible: un ARCHIVO hace de carpeta padre.
+        // An impossible path: a FILE acts as the parent folder.
         let base = std::env::temp_dir().join(format!("simfleet-rec-fb-{}", std::process::id()));
         std::fs::create_dir_all(&base).unwrap();
         let file = base.join("no-soy-carpeta");
@@ -2100,7 +2100,7 @@ mod tests {
         let (a, b, gone) = (videos.join("a.mp4"), backup.join("b.mp4"), videos.join("gone.mp4"));
         std::fs::write(&a, b"x").unwrap();
         std::fs::write(&b, b"x").unwrap();
-        // El índice ya tenía "a" SIN favorito; el manifiesto viejo lo tiene CON.
+        // The index already had "a" WITHOUT favorite; the old manifest has it WITH.
         save_clips(&data, &[clip("a", &a, false)]).unwrap();
         let legacy = |dir: &Path, clips: &[LandingClip]| {
             std::fs::write(dir.join(LEGACY_MANIFEST), serde_json::to_string(clips).unwrap()).unwrap()
@@ -2109,19 +2109,19 @@ mod tests {
         legacy(&backup, &[clip("b", &b, false)]);
 
         let added = migrate_legacy_manifests(&data, &[videos.clone(), backup.clone()]);
-        // "b" es nuevo; "gone" ya no existe en disco y no entra.
+        // "b" is new; "gone" no longer exists on disk and does not come in.
         assert_eq!(added, 2);
         let clips = load_clips(&data);
         assert_eq!(clips.len(), 2);
         assert!(clips.iter().find(|c| c.id == "a").unwrap().favorite);
         assert!(clips.iter().any(|c| c.id == "b"));
-        // Los manifiestos viejos ya no están junto a los vídeos.
+        // The old manifests are no longer next to the videos.
         assert!(!videos.join(LEGACY_MANIFEST).exists());
         assert!(!backup.join(LEGACY_MANIFEST).exists());
-        // Una segunda pasada no hace nada.
+        // A second pass does nothing.
         assert_eq!(migrate_legacy_manifests(&data, &[videos.clone()]), 0);
 
-        // Favorito y borrado sobre el índice central.
+        // Favorite and delete on the central index.
         set_favorite(&data, "b", true).unwrap();
         assert!(load_clips(&data).iter().find(|c| c.id == "b").unwrap().favorite);
         delete_clip(&data, "a").unwrap();

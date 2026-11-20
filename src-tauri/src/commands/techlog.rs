@@ -1,4 +1,4 @@
-//! (19/10) Etapa 2 — comandos de la sincronía con Fenix/PMDG TechLog.
+//! (19/10) Stage 2 — commands of the sync with Fenix/PMDG TechLog.
 
 use tauri::State;
 
@@ -11,19 +11,19 @@ use crate::techlog_pages::{
 };
 use crate::AppState;
 
-/// Estado TechLog de una matrícula (`null` si ningún TechLog la conoce).
+/// TechLog state of a registration (`null` if no TechLog knows it).
 #[tauri::command]
 pub async fn techlog_aircraft(registration: String) -> Result<Option<TechLogAircraft>, String> {
     let mut a = techlog::aircraft(&registration).await.map_err(|e| e.to_string())?;
-    // (23/10) Nombres, defectos y motivos en el idioma de la app.
+    // (23/10) Names, defects and reasons in the app's language.
     if let Some(a) = a.as_mut() {
         crate::tl_i18n::localize_aircraft(a);
     }
     Ok(a)
 }
 
-/// Matrículas (normalizadas) que gestiona TechLog → SimFleet no les aplica su
-/// propio desgaste.
+/// Registrations (normalized) managed by TechLog → SimFleet doesn't apply its
+/// own wear to them.
 #[tauri::command]
 pub async fn techlog_managed_registrations() -> Result<Vec<String>, String> {
     let mut v: Vec<String> = techlog::managed_registrations().await.into_keys().collect();
@@ -31,9 +31,9 @@ pub async fn techlog_managed_registrations() -> Result<Vec<String>, String> {
     Ok(v)
 }
 
-/// Acción de mantenimiento en TechLog (reparar, diferir, servicio, check…).
-/// (20/10) Si TechLog está cerrado lo abre; si no deja elegir el avión (el
-/// sim tiene otro cargado) la orden queda en cola (`queued: true`).
+/// Maintenance action in TechLog (repair, defer, service, check…).
+/// (20/10) If TechLog is closed it opens it; if it doesn't let you choose the aircraft (the
+/// sim has another loaded) the order is queued (`queued: true`).
 #[tauri::command]
 pub async fn techlog_action(
     app: tauri::AppHandle,
@@ -44,13 +44,13 @@ pub async fn techlog_action(
     let mut r = techlog::action(&state.db, request)
         .await
         .map_err(|e| e.to_string())?;
-    // (24/10) En cola, `message` es un código (`sim_closed`…) que traduce el front.
+    // (24/10) When queued, `message` is a code (`sim_closed`…) that the front translates.
     if !r.queued {
         r.message = crate::tl_i18n::sentence(&r.message);
     }
-    // (23/10) No depender sólo del aviso en vivo de TechLog (si cambió de
-    // avión para la orden, su evento puede no llegar): la campana y los
-    // paneles se refrescan ya.
+    // (23/10) Don't rely only on TechLog's live notice (if it switched
+    // aircraft for the order, its event may not arrive): the bell and the
+    // panels refresh right away.
     if r.ok && !r.queued {
         use tauri::Emitter;
         let _ = app.emit("techlog://changed", reg);
@@ -58,7 +58,7 @@ pub async fn techlog_action(
     Ok(r)
 }
 
-/// (20/10) Órdenes en cola de una matrícula.
+/// (20/10) Queued orders of a registration.
 #[tauri::command]
 pub async fn techlog_pending(
     state: State<'_, AppState>,
@@ -69,7 +69,7 @@ pub async fn techlog_pending(
         .map_err(|e| e.to_string())
 }
 
-/// (20/10) Quita una orden de la cola.
+/// (20/10) Removes an order from the queue.
 #[tauri::command]
 pub async fn techlog_cancel_pending(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     techlog::cancel_pending(&state.db, id)
@@ -77,7 +77,7 @@ pub async fn techlog_cancel_pending(state: State<'_, AppState>, id: i64) -> Resu
         .map_err(|e| e.to_string())
 }
 
-/// (20/10) Abre la app TechLog (minimizada). `false` si ya estaba abierta.
+/// (20/10) Opens the TechLog app (minimized). `false` if it was already open.
 #[tauri::command]
 pub async fn techlog_launch(source: String) -> Result<bool, String> {
     let source = TlSource::parse(&source)
@@ -86,15 +86,15 @@ pub async fn techlog_launch(source: String) -> Result<bool, String> {
     techlog::launch(source).await.map_err(|e| e.to_string())
 }
 
-/// (23/10) Cabina del Fenix cargado (TechLog 2.1+). `null` si esa matrícula
-/// no es el avión activo de un TechLog abierto.
+/// (23/10) Cabin of the loaded Fenix (TechLog 2.1+). `null` if that registration
+/// isn't the active aircraft of an open TechLog.
 #[tauri::command]
 pub async fn techlog_cabin(registration: String) -> Result<Option<TlCabin>, String> {
     techlog::cabin(&registration).await.map_err(|e| e.to_string())
 }
 
-/// (23/10) Lecturas en vivo del Fenix cargado (TechLog 2.2+). `null` si esa
-/// matrícula no es el avión activo de un TechLog abierto.
+/// (23/10) Live readings of the loaded Fenix (TechLog 2.2+). `null` if that
+/// registration isn't the active aircraft of an open TechLog.
 #[tauri::command]
 pub async fn techlog_readings(registration: String) -> Result<Option<TlReadings>, String> {
     let mut r = techlog::readings(&registration).await.map_err(|e| e.to_string())?;
@@ -104,8 +104,8 @@ pub async fn techlog_readings(registration: String) -> Result<Option<TlReadings>
     Ok(r)
 }
 
-/// (23/10) Luces de cabina (`control: "lights"`, value "Bright"|"Dim1"|"Dim2"|"Off")
-/// o pre-select de agua (`"preselect"`, value 0–100 en pasos de 25).
+/// (23/10) Cabin lights (`control: "lights"`, value "Bright"|"Dim1"|"Dim2"|"Off")
+/// or water pre-select (`"preselect"`, value 0–100 in steps of 25).
 #[tauri::command]
 pub async fn techlog_cabin_set(
     registration: String,
@@ -119,7 +119,7 @@ pub async fn techlog_cabin_set(
     Ok(r)
 }
 
-/// Vuelo de TechLog que corresponde a un vuelo del FlightBook.
+/// TechLog flight that corresponds to a FlightBook flight.
 #[tauri::command]
 pub async fn techlog_flight(
     registration: String,
@@ -139,8 +139,8 @@ pub async fn techlog_flight(
 // (01/11) Etapa 5a: pantallas Cockpit, Cabina y Vuelos (Hangar → Mantenimiento)
 // ---------------------------------------------------------------------------
 
-/// Cockpit (perfiles) del avión: en vivo sólo si es el activo de su TechLog.
-/// (02/11) Sin Fenix/PMDG TechLog, el Cockpit propio (interruptores estándar).
+/// Cockpit (profiles) of the aircraft: live only if it is the active one of its TechLog.
+/// (02/11) Without Fenix/PMDG TechLog, the own Cockpit (standard switches).
 #[tauri::command]
 pub async fn techlog_cockpit(state: State<'_, AppState>, registration: String) -> Result<TlCockpitPage, String> {
     if managed(&registration).await {
@@ -170,8 +170,8 @@ pub async fn techlog_cockpit_action(
     Ok(r)
 }
 
-/// Plano de cabina (asientos y equipos); el último visto si no es el activo.
-/// (02/11) Sin Fenix/PMDG TechLog, la Cabina propia.
+/// Cabin plan (seats and equipment); the last one seen if it isn't the active one.
+/// (02/11) Without Fenix/PMDG TechLog, the own Cabin.
 #[tauri::command]
 pub async fn techlog_cabin_plan(state: State<'_, AppState>, registration: String) -> Result<TlCabinPage, String> {
     Ok(if managed(&registration).await {
@@ -181,7 +181,7 @@ pub async fn techlog_cabin_plan(state: State<'_, AppState>, registration: String
     })
 }
 
-/// Plazas y asientos bloqueados (aviso del pre-vuelo).
+/// Seats and blocked seats (preflight warning).
 #[tauri::command]
 pub async fn techlog_seat_info(
     state: State<'_, AppState>,
@@ -195,8 +195,8 @@ pub async fn techlog_seat_info(
     .map_err(|e| e.to_string())
 }
 
-/// Vuelos del avión en su TechLog (de su base; también con TechLog cerrado).
-/// (02/11) Sin Fenix/PMDG TechLog, los del Tech Log propio (FlightBook).
+/// Aircraft flights in its TechLog (from its database; also with TechLog closed).
+/// (02/11) Without Fenix/PMDG TechLog, those of the own Tech Log (FlightBook).
 #[tauri::command]
 pub async fn techlog_flights(
     state: State<'_, AppState>,
@@ -212,15 +212,15 @@ pub async fn techlog_flights(
     .map_err(|e| e.to_string())
 }
 
-/// ¿Lleva esta matrícula Fenix/PMDG TechLog? (si no, el Tech Log propio).
+/// Does this registration have Fenix/PMDG TechLog? (if not, the own Tech Log).
 async fn managed(registration: &str) -> bool {
     techlog::managed_registrations()
         .await
         .contains_key(&techlog::airframe_reg(registration))
 }
 
-/// Detalle de un vuelo (informe, cronología, despegue y tomas, sistemas,
-/// desgaste y perfil).
+/// Detail of a flight (report, timeline, takeoff and captures, systems,
+/// wear and profile).
 #[tauri::command]
 pub async fn techlog_flight_detail(
     state: State<'_, AppState>,
@@ -235,8 +235,8 @@ pub async fn techlog_flight_detail(
     .map_err(|e| e.to_string())
 }
 
-/// Guarda el registro de texto (`kind = "log"`) o el JSON (`"json"`) del
-/// vuelo en la ruta elegida.
+/// Saves the text log (`kind = "log"`) or the JSON (`"json"`) of the
+/// flight at the chosen path.
 #[tauri::command]
 pub async fn techlog_flight_save(
     registration: String,
@@ -249,7 +249,7 @@ pub async fn techlog_flight_save(
         .map_err(|e| e.to_string())
 }
 
-/// Borra un vuelo en TechLog (irreversible; el front pide confirmación).
+/// Deletes a flight in TechLog (irreversible; the front asks for confirmation).
 #[tauri::command]
 pub async fn techlog_flight_delete(
     app: tauri::AppHandle,

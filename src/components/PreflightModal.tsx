@@ -39,16 +39,16 @@ interface Props {
 }
 
 /**
- * (v6.2.26 / R3) Modal "¿Listo para volar?".
+ * (v6.2.26 / R3) "Ready to fly?" modal.
  *
- * Dos secciones:
- *   1. Checklist pre-vuelo — cruza el próximo vuelo (último OFP de
- *      SimBrief o el origen/destino en vivo del sim) con el escenario de
- *      salida/llegada instalado, su estado activo/update, y el AIRAC.
- *      Cada punto accionable trae su botón (activar / buscar / AIRAC).
- *   2. Radar de escenarios nuevos del catálogo (useNewSceneryStore).
+ * Two sections:
+ *   1. Pre-flight checklist: cross-checks the next flight (latest SimBrief
+ *      OFP or the sim's live origin/destination) against the installed
+ *      departure/arrival scenery, its active/update state, and the AIRAC.
+ *      Each actionable item has its button (enable / search / AIRAC).
+ *   2. Radar of new catalog sceneries (useNewSceneryStore).
  *
- * Toda la lógica de checks vive en `lib/preflight.ts` (pura, testeable).
+ * All the check logic lives in `lib/preflight.ts` (pure, testable).
  */
 export function PreflightModal({ onClose }: Props) {
   const setEnabled = useCommunityStore((s) => s.setEnabled);
@@ -65,7 +65,7 @@ export function PreflightModal({ onClose }: Props) {
   const dismissScenery = useNewSceneryStore((s) => s.dismiss);
 
   const [busyId, setBusyId] = useState<string | null>(null);
-  // (v8.3) El traslado cuesta dinero: se confirma en la misma fila.
+  // (v8.3) The transfer costs money: it is confirmed in the same row.
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
   const {
@@ -109,7 +109,7 @@ export function PreflightModal({ onClose }: Props) {
       setConfirmId(check.id);
       return;
     }
-    // (6.2d) Reservar el avión real que vuela ahora / cancelar la reserva.
+    // (6.2d) Reserve the real aircraft flying now / cancel the reservation.
     if (action.kind === "reserve" || action.kind === "reserve-cancel") {
       setBusyId(check.id);
       try {
@@ -156,13 +156,13 @@ export function PreflightModal({ onClose }: Props) {
     } else if (action.kind === "airac") {
       void airacOpenUpdater();
     } else if (action.kind === "hangar") {
-      // (19/10) NO-GO: abre el mantenimiento de ese avión en el Hangar.
-      // (01/11) Asientos bloqueados: directo a su Cabina.
+      // (19/10) NO-GO: opens that aircraft's maintenance in the Hangar.
+      // (01/11) Blocked seats: straight to its Cabin.
       onClose();
       useAppStore.getState().requestHangarFocus(action.registration, action.sub ? { sub: action.sub } : undefined);
     } else if (action.kind === "gsx" || action.kind === "gsx-update") {
-      // (v6.2.58) Si es un update real, márcalo como manejado (avanza el
-      // baseline para que el badge no reaparezca).
+      // (v6.2.58) If it is a real update, mark it as handled (advances the
+      // baseline so the badge does not reappear).
       const link =
         action.kind === "gsx-update"
           ? useGsxLocalStore.getState().updates.get(action.icao.toUpperCase())?.link
@@ -170,8 +170,8 @@ export function PreflightModal({ onClose }: Props) {
       if (action.kind === "gsx-update") {
         useGsxLocalStore.getState().ackUpdate(action.icao);
       }
-      // (26/10) El perfil exacto que marcó tu cuenta de flightsim.to (o la
-      // búsqueda de GSX del ICAO), en la pestaña flightsim.to de Explorar.
+      // (26/10) The exact profile your flightsim.to account flagged (or the
+      // GSX search for the ICAO), in the flightsim.to tab of Explore.
       onClose();
       openInFlightsimTab(link || gsxSearchUrl(action.icao));
     } else if (action.kind === "enable") {
@@ -203,7 +203,7 @@ export function PreflightModal({ onClose }: Props) {
     });
   };
 
-  // (26/10) Directo a la tarjeta de la novedad, sea del catálogo que sea.
+  // (26/10) Straight to the novelty's card, whichever catalog it comes from.
   const openNovelty = (a: Addon) => {
     onClose();
     showAddon(a);
@@ -278,14 +278,14 @@ export function PreflightModal({ onClose }: Props) {
                 </p>
               )}
             </div>
-            {/* (02/11) Etapa 6: abre las apps y el simulador de este vuelo. */}
+            {/* (02/11) Stage 6: opens this flight's apps and the simulator. */}
             <LaunchButton
               aircraftIcao={route?.aircraftIcao}
               flight={launchFlight}
               size="sm"
               className="shrink-0"
             />
-            {/* (8.4.x) El vuelo en el mapa, con lo que necesita y su estado. */}
+            {/* (8.4.x) The flight on the map, with what it needs and its status. */}
             {route && (
               <button
                 type="button"
@@ -329,7 +329,7 @@ export function PreflightModal({ onClose }: Props) {
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-sf-text">
                       {t(c.titleKey, c.titleArgs)}
-                      {/* (24/10) Traslado en curso: cuenta atrás; al llegar, se recarga. */}
+                      {/* (24/10) Transfer in progress: countdown; on arrival, it reloads. */}
                       {c.countdownTo && (
                         <>
                           {" "}
@@ -345,8 +345,8 @@ export function PreflightModal({ onClose }: Props) {
                         {t(c.detailKey, c.detailArgs)}
                       </p>
                     )}
-                    {/* (v6.2.34) Bypass "usar escenario por defecto" — para
-                        cuando el escenario no existe o no lo quieres. */}
+                    {/* (v6.2.34) "Use default scenery" bypass: for
+   when the scenery does not exist or you don't want it. */}
                     {c.bypassIcao && (
                       <label className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-sf-muted hover:text-sf-text">
                         <input
@@ -360,7 +360,7 @@ export function PreflightModal({ onClose }: Props) {
                         {t("preflight.use_default")}
                       </label>
                     )}
-                    {/* (v8.3) Confirmación del traslado (cuesta dinero). */}
+                    {/* (v8.3) Transfer confirmation (it costs money). */}
                     {confirmId === c.id && c.action?.kind === "ferry" && (
                       <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2">
                         <p className="text-[11px] leading-snug text-sf-text">

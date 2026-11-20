@@ -45,16 +45,16 @@ import { keptNote } from "../lib/packageLinks";
 import { SceneryClashNote } from "./SceneryClashNote";
 
 /**
- * (v4.25.0) Card contextual del aeropuerto seleccionado en el Map
- * (scenery). Sustituye al modal emergente: fusiona la cabecera con
- * preview de imagen + un acordeón "Ficha técnica" con las filas del
- * viejo modal (Folder, Version, Size, Min MSFS, Last modified, GSX) +
- * las 3 acciones críticas SIEMPRE visibles abajo:
- *   Open Folder (izquierda) · Reinstall (centro) · Uninstall (rojo).
+ * (v4.25.0) Contextual card of the airport selected in the Map
+ * (scenery). Replaces the pop-up modal: merges the header with
+ * an image preview + a "Technical details" accordion with the rows of the
+ * old modal (Folder, Version, Size, Min MSFS, Last modified, GSX) +
+ * the 3 critical actions ALWAYS visible at the bottom:
+ *   Open Folder (left) · Reinstall (center) · Uninstall (red).
  *
- * Se ancla flotando sobre el mapa (esquina superior derecha) cuando el
- * usuario selecciona un aeropuerto desde la sidebar o clickeando el
- * marker. Cerrar = deseleccionar.
+ * It anchors floating over the map (top-right corner) when the
+ * user selects an airport from the sidebar or by clicking the
+ * marker. Close = deselect.
  */
 export function MapAirportCard({
   pkg,
@@ -69,13 +69,13 @@ export function MapAirportCard({
   pkg: CommunityPackage;
   update: AvailableUpdate | null;
   onClose: () => void;
-  /** (06/11) Usar este aeropuerto como salida o llegada de un plan de SimBrief. */
+  /** (06/11) Use this airport as the departure or arrival of a SimBrief plan. */
   onPlan: (end: PlanEnd, icao: string) => void;
-  /** (19/10) Gates/parkings del perfil GSX (null = sin perfil o cargando). */
+  /** (19/10) Gates/parkings of the GSX profile (null = no profile or loading). */
   gsxParkings: GsxAirportParkings | null;
   pickedParking: string | null;
   onPickParking: (name: string | null) => void;
-  /** (26/10) Gates del chip de aerolínea elegido (`null` = todos) → pines. */
+  /** (26/10) Gates of the chosen airline chip (`null` = all) → pins. */
   onGsxVisibleChange?: (names: Set<string> | null) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -93,8 +93,8 @@ export function MapAirportCard({
   const skipThumb = looksLikePlaceholderTitle(pkg.title);
   const thumb = useThumbnail(pkg.folderName, skipThumb);
 
-  // Misma estrategia de búsqueda que el modal: ICAO en ambas fuentes +
-  // keyword del título en Simplaza.
+  // Same search strategy as the modal: ICAO in both sources +
+  // title keyword in Simplaza.
   const searchKeyword = useMemo(() => {
     const words = pkg.title
       .split(/[\s\-_]+/)
@@ -174,8 +174,8 @@ export function MapAirportCard({
     setPickingRepair(false);
     setError(null);
     try {
-      // (04/11) No borra nada: lo instalado se sustituye cuando lo nuevo ya
-      // esté instalado. Si la descarga falla, el escenario sigue como estaba.
+      // (04/11) It deletes nothing: what is installed is replaced once the new one is
+      // installed. If the download fails, the scenery stays as it was.
       await startDownload({
         addonId: addon.id,
         addonTitle: addon.name,
@@ -209,7 +209,7 @@ export function MapAirportCard({
       transition={{ duration: 0.18 }}
       className="absolute right-3 top-3 z-20 flex max-h-[calc(100%-1.5rem)] w-[330px] flex-col overflow-hidden rounded-2xl border border-sf-border bg-sf-bg/95 shadow-2xl ring-1 ring-sf-border backdrop-blur"
     >
-      {/* Cabecera con preview — se mantiene del popover original. */}
+      {/* Header with preview — kept from the original popover. */}
       <div className="relative h-32 w-full shrink-0 overflow-hidden bg-gradient-to-br from-slate-800 to-slate-950">
         {thumb ? (
           <img
@@ -253,8 +253,8 @@ export function MapAirportCard({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="px-4 pb-1 pt-3">
-          {/* (v4.31.0) Nombre real del aeropuerto como título (los
-              packs DominicDesignTeam traen title genérico "Airport"). */}
+          {/* (v4.31.0) Real airport name as the title (the
+              DominicDesignTeam packs carry a generic "Airport" title). */}
           <h3
             className="truncate text-sm font-semibold text-sf-text"
             title={pkg.airportName ?? pkg.title}
@@ -273,7 +273,7 @@ export function MapAirportCard({
 
         <SceneryClashNote icao={pkg.icao} />
 
-        {/* Acordeón "Ficha técnica" — las filas del viejo modal. */}
+        {/* "Technical details" accordion — the rows of the old modal. */}
         <div className="px-4 pb-3 pt-2">
           <button
             onClick={() => setExpanded((v) => !v)}
@@ -366,8 +366,8 @@ export function MapAirportCard({
         </div>
       )}
 
-      {/* Acciones críticas SIEMPRE visibles — nunca dentro del acordeón.
-          Open Folder (izq) · Reinstall (centro) · Uninstall (rojo, der). */}
+      {/* Critical actions ALWAYS visible — never inside the accordion.
+          Open Folder (left) · Reinstall (center) · Uninstall (red, right). */}
       <footer className="flex shrink-0 items-center gap-1.5 border-t border-sf-border px-3 py-2.5">
         <button
           onClick={() => void api.openLocalPath(pkg.installPath)}
@@ -410,7 +410,7 @@ export function MapAirportCard({
         </button>
       </footer>
 
-      {/* Picker de método para Reinstall — overlay sobre la card. */}
+      {/* Method picker for Reinstall — overlay over the card. */}
       <AnimatePresence>
         {pickingRepair && (
           <RepairMethodPicker
@@ -428,10 +428,10 @@ export function MapAirportCard({
 }
 
 // ----------------------------------------------------------------------------
-// (19/10) Lista de gates/parkings del perfil GSX
-// (26/10) Por aerolínea: sin filtro, chips con las aerolíneas del perfil
-// (`airlinecodes`); con el filtro de aerolínea del FlightBook, sus gates y los
-// libres, o —si el perfil no le asigna ninguno— los que usaste con ella.
+// (19/10) List of the GSX profile's gates/parkings
+// (26/10) By airline: with no filter, chips with the profile's airlines
+// (`airlinecodes`); with the FlightBook's airline filter, its gates and the
+// free ones, or —if the profile assigns it none— the ones you used with it.
 // ----------------------------------------------------------------------------
 
 const GSX_KIND_ORDER: GsxParkingKind[] = [
@@ -444,13 +444,13 @@ const GSX_KIND_ORDER: GsxParkingKind[] = [
   "other",
 ];
 
-/** (26/10) Filtro de aerolínea del FlightBook aplicado a los gates. */
+/** (26/10) FlightBook's airline filter applied to the gates. */
 export interface GsxListAirline {
-  /** `canonicalAirlineKey`, la misma clave que la lista de vuelos. */
+  /** `canonicalAirlineKey`, the same key as the flight list. */
   key: string;
   icao: string | null;
   name: string;
-  /** Gates que usaste con ella en este aeropuerto (de tus vuelos). */
+  /** Gates you used with it at this airport (from your flights). */
   used: { name: string; count: number }[];
 }
 
@@ -458,16 +458,16 @@ interface GsxSection {
   id: "all" | "mine" | "used" | "free";
   title: string | null;
   parkings: GsxParking[];
-  /** Gates de tus vuelos que el perfil no tiene (no se pueden enfocar). */
+  /** Gates from your flights that the profile does not have (they cannot be focused). */
   missing: { name: string; count: number }[];
 }
 
-/** Valor del chip «Sin asignar». */
+/** Value of the «Unassigned» chip. */
 const FREE_CHIP = "__free";
 
 /**
- * (26/10) Qué gates enseña la lista: secciones, aviso y los visibles. `chip`
- * sólo cuenta sin filtro de aerolínea (`null` = todas).
+ * (26/10) Which gates the list shows: sections, notice and the visible ones. `chip`
+ * only counts with no airline filter (`null` = all).
  */
 export function gsxSections(
   data: GsxAirportParkings,
@@ -551,9 +551,9 @@ export function GsxParkingList({
   data: GsxAirportParkings;
   picked: string | null;
   onPick: (name: string | null) => void;
-  /** (26/10) Filtro de aerolínea del FlightBook. */
+  /** (26/10) FlightBook's airline filter. */
   airline?: GsxListAirline | null;
-  /** (26/10) Scenery map: nombres visibles con el chip elegido (`null` = todos). */
+  /** (26/10) Scenery map: names visible with the chosen chip (`null` = all). */
   onVisibleChange?: (names: Set<string> | null) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -570,7 +570,7 @@ export function GsxParkingList({
     () => data.parkings.filter((p) => gateAirlines(p).length === 0).length,
     [data],
   );
-  // Veces que usaste cada gate con la aerolínea filtrada (marca ×n).
+  // Times you used each gate with the filtered airline (mark ×n).
   const usedCount = useMemo(
     () => new Map((airline?.used ?? []).map((u) => [gateKey(u.name), u.count])),
     [airline],
@@ -582,8 +582,8 @@ export function GsxParkingList({
     // `visibleKey` resume `visible`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibleKey, filtered]);
-  // (19/10) Al elegir un gate (en la lista o con click en su pin del mapa):
-  // si la búsqueda o el chip lo ocultan se quitan, y la lista baja hasta él.
+  // (19/10) When choosing a gate (in the list or by clicking its pin on the map):
+  // if the search or the chip hides it they are removed, and the list scrolls down to it.
   useEffect(() => {
     if (!picked) return;
     if (query.trim() && !picked.toLowerCase().includes(query.trim().toLowerCase())) {

@@ -24,12 +24,12 @@ pub struct Addon {
     /// when the theme doesn't expose a thumbnail for this post (or the
     /// selector missed it); the UI falls back to a placeholder icon.
     pub image_url: Option<String>,
-    /// Fecha de publicación scrapeada del `<time>` del listado de
-    /// la fuente. ISO-8601 cuando se pudo parsear; `None` cuando el
-    /// elemento no estaba o la atribut`datetime` faltaba.
+    /// Publication date scraped from the source listing's `<time>`.
+    /// ISO-8601 when it could be parsed; `None` when the
+    /// element was not there or the `datetime` attribute was missing.
     pub released_at: Option<String>,
-    /// (v8.3) Notas de instalación de la ficha (aerohub: "Run Setup.exe",
-    /// "pega el .zip en …"). `None` en las fuentes que no las tienen.
+    /// (v8.3) Installation notes from the entry (aerohub: "Run Setup.exe",
+    /// "paste the .zip in …"). `None` in sources that do not have them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
 }
@@ -40,17 +40,17 @@ pub struct DownloadMethod {
     pub kind: DownloadKind,
     pub name: String,
     pub url: String,
-    /// (v7) URLs ADICIONALES de un archivo multi-parte (parte 2, 3, …). Vacío
-    /// para el caso normal de un solo archivo. Cuando trae partes, `url` es la
-    /// parte 1 y el navegador embebido baja todas EN ORDEN y las une antes de
-    /// instalar (RAR multi-volumen o concatenación 7z/zip). Sólo Skybound las
-    /// produce hoy; ride a través del frontend sin que éste tenga que saberlo.
+    /// (v7) ADDITIONAL URLs of a multi-part file (part 2, 3, …). Empty
+    /// for the normal single-file case. When it carries parts, `url` is
+    /// part 1 and the embedded browser downloads all of them IN ORDER and joins them before
+    /// installing (multi-volume RAR or 7z/zip concatenation). Only Skybound produces them
+    /// today; it rides through the frontend without the frontend having to know it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<String>,
-    /// (v7) Contraseña del archivo (Skybound la indica en la ficha del addon,
-    /// p.ej. "https://skybound.cx"). Se pasa a la extracción para que NO pida
-    /// clave. Ride por el frontend como `parts`. `None` = sin clave conocida
-    /// (igual se prueban las contraseñas conocidas al extraer).
+    /// (v7) The archive's password (Skybound states it on the addon's entry,
+    /// e.g. "https://skybound.cx"). It is passed to the extraction so it does NOT ask
+    /// for a key. It rides through the frontend like `parts`. `None` = no known key
+    /// (the known passwords are still tried when extracting).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
 }
@@ -63,11 +63,11 @@ pub enum DownloadKind {
     Direct,
 }
 
-/// (v7) Ordena los métodos de descarga poniendo primero los que FUNCIONAN en el
-/// navegador embebido (torrent con auto-install → modsfire → mixdrop → resto) y
-/// ESCONDE rapidgator: su anti-bot (Cloudflare) bloquea a propósito la descarga
-/// embebida para empujar a premium, así que nunca completa. Se aplica a los
-/// métodos de todas las fuentes antes de mandarlos al frontend.
+/// (v7) Sorts the download methods putting first those that WORK in the
+/// embedded browser (torrent with auto-install → modsfire → mixdrop → the rest) and
+/// HIDES rapidgator: its anti-bot (Cloudflare) deliberately blocks the
+/// embedded download to push premium, so it never completes. It is applied to the
+/// methods of all sources before sending them to the frontend.
 pub fn prioritize_methods(mut methods: Vec<DownloadMethod>) -> Vec<DownloadMethod> {
     methods.retain(|m| {
         let s = format!("{} {}", m.name, m.url).to_ascii_lowercase();
@@ -97,9 +97,9 @@ pub struct SourceDescriptor {
     pub home_url: String,
 }
 
-/// Resultado de un browse paginado del catálogo de una fuente.
-/// Incluye los addons de la página solicitada + flag `has_more` para
-/// que el frontend sepa si vale la pena pintar el botón "Siguiente".
+/// Result of a paginated browse of a source's catalog.
+/// It includes the addons of the requested page + a `has_more` flag so
+/// the frontend knows whether it is worth painting the "Next" button.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BrowsePage {
@@ -116,28 +116,28 @@ pub trait Source: Send + Sync {
 
     async fn search(&self, query: &str) -> Result<Vec<Addon>, SourceError>;
 
-    /// Recorre el catálogo paginado del source. `page` es 1-based —
-    /// `1` corresponde a la home. Las fuentes que no soporten browse
-    /// pueden devolver `NotImplemented`; el frontend lo interpreta
-    /// como "no hay catálogo y muestra la pista de buscar".
+    /// Walks the source's paginated catalog. `page` is 1-based —
+    /// `1` corresponds to the home page. Sources that do not support browse
+    /// may return `NotImplemented`; the frontend interprets it
+    /// as "there is no catalog" and shows the search hint.
     async fn browse(&self, _page: usize) -> Result<BrowsePage, SourceError> {
         Err(SourceError::NotImplemented)
     }
 
-    /// (26/10) Catálogo filtrado por tipo (`plane`, `helicopter`, `scenery`,
-    /// `utility` en aerohub). Las fuentes sin filtros lo ignoran.
+    /// (26/10) Catalog filtered by type (`plane`, `helicopter`, `scenery`,
+    /// `utility` in aerohub). Sources without filters ignore it.
     async fn browse_kind(&self, page: usize, _kind: &str) -> Result<BrowsePage, SourceError> {
         self.browse(page).await
     }
 
-    /// (26/10) Búsqueda filtrada por tipo (ver `browse_kind`).
+    /// (26/10) Search filtered by type (see `browse_kind`).
     async fn search_kind(&self, query: &str, _kind: &str) -> Result<Vec<Addon>, SourceError> {
         self.search(query).await
     }
 
-    /// (25/10) Sólo las tarjetas del listado (nombre, desarrollador,
-    /// versión), sin abrir cada ficha: lo que necesita el escáner de updates
-    /// para las fuentes que se leen enteras en vez de buscar lo instalado.
+    /// (25/10) Only the listing's cards (name, developer,
+    /// version), without opening each entry: what the updates scanner needs
+    /// for sources that are read whole instead of searching for what is installed.
     async fn listing(&self, _page: usize) -> Result<BrowsePage, SourceError> {
         Err(SourceError::NotImplemented)
     }
@@ -161,17 +161,17 @@ pub enum SourceError {
     NotImplemented,
     #[error("other: {0}")]
     Other(String),
-    /// (v7.4.2) La fuente está caída o inaccesible (HTTP 5xx, p.ej. el 530
-    /// de Cloudflare cuando el origen no responde). El mensaje ya es
-    /// user-facing (i18n), sin prefijo técnico.
+    /// (v7.4.2) The source is down or unreachable (HTTP 5xx, e.g. Cloudflare's
+    /// 530 when the origin does not respond). The message is already
+    /// user-facing (i18n), without a technical prefix.
     #[error("{0}")]
     Unavailable(String),
 }
 
 impl SourceError {
-    /// (v7.4.2) `true` si el error indica que la FUENTE entera no responde
-    /// (no un fallo de esa búsqueda concreta): reintentar otras búsquedas
-    /// contra ella en el mismo escaneo es inútil.
+    /// (v7.4.2) `true` if the error indicates the ENTIRE SOURCE is not responding
+    /// (not a failure of that specific search): retrying other searches
+    /// against it in the same scan is pointless.
     pub fn is_unavailable(&self) -> bool {
         match self {
             SourceError::Unavailable(_) => true,
@@ -193,11 +193,11 @@ pub(crate) fn stable_id(source: &str, page_url: &str) -> String {
     format!("{}-{:016x}", source, h.finish())
 }
 
-/// Extrae la fecha de publicación de un `<article>` WordPress —
-/// ambos sources usan el tema Neve que renderiza la fecha como
+/// Extracts the publication date from a WordPress `<article>` —
+/// both sources use the Neve theme that renders the date as
 /// `<time datetime="2024-09-15T10:23:00+02:00" class="entry-date">`.
-/// Devolvemos el `datetime` en bruto (ISO-8601) — el frontend
-/// formatea según locale.
+/// We return the raw `datetime` (ISO-8601) — the frontend
+/// formats according to the locale.
 pub(crate) fn extract_article_date(article: &ElementRef<'_>) -> Option<String> {
     let sel = Selector::parse("time.entry-date, time[datetime], time.published").ok()?;
     let time_el = article.select(&sel).next()?;
@@ -207,8 +207,8 @@ pub(crate) fn extract_article_date(article: &ElementRef<'_>) -> Option<String> {
             return Some(trimmed.to_string());
         }
     }
-    // Fallback: el contenido textual del `<time>` (ej. "Sep 15, 2024").
-    // No es ISO pero al menos es legible para el usuario.
+    // Fallback: the `<time>`'s text content (e.g. "Sep 15, 2024").
+    // It is not ISO but at least it is readable for the user.
     let txt = time_el.text().collect::<String>().trim().to_string();
     if txt.is_empty() {
         None

@@ -3,22 +3,22 @@ import type { DropInspection } from "../lib/types";
 import type { DropRouting } from "../components/DragDropOverlay";
 
 /**
- * (Ajustes 19/10) Cola de instalación.
+ * (Settings 19/10) Installation queue.
  *
- * Antes, si había un modal de instalación abierto y llegaba otro archivo
- * (arrastrar y soltar o una descarga del navegador embebido), el nuevo
- * REEMPLAZABA al anterior y esa instalación se perdía. Y un clic fuera del
- * modal cancelaba la instalación sin vuelta atrás.
+ * Before, if an installation modal was open and another file arrived
+ * (drag and drop or a download from the embedded browser), the new one
+ * REPLACED the previous one and that installation was lost. And a click outside the
+ * modal cancelled the installation with no way back.
  *
- * Ahora:
- *   · `active`  → el lote que muestra el modal (uno a la vez).
- *   · `queue`   → lotes esperando turno; se muestran al cerrar el actual.
- *   · `pending` → lotes "aparcados" (clic fuera / Escape / X). Viven en la
- *     campana de notificaciones con Instalar / Cancelar; clic en el aviso
- *     reabre el modal.
+ * Now:
+ *   · `active`  → the batch the modal shows (one at a time).
+ *   · `queue`   → batches waiting their turn; they are shown when the current one closes.
+ *   · `pending` → "parked" batches (click outside / Escape / X). They live in the
+ *     notifications bell with Install / Cancel; a click on the notice
+ *     reopens the modal.
  *
- * Las sesiones de extracción del backend se conservan mientras el lote esté
- * en cola o pendiente (sólo se cancelan al cancelar de verdad).
+ * The backend's extraction sessions are kept while the batch is
+ * queued or pending (they are only cancelled on a real cancel).
  */
 export interface InstallBatch {
   id: string;
@@ -31,15 +31,15 @@ interface InstallQueueState {
   active: InstallBatch | null;
   queue: InstallBatch[];
   pending: InstallBatch[];
-  /** Muestra el lote ya si no hay modal abierto; si no, lo pone en cola. */
+  /** Shows the batch right away if no modal is open; otherwise, it queues it. */
   enqueue: (batch: InstallBatch) => void;
-  /** El modal terminó (instalado o cancelado) → pasa al siguiente. */
+  /** The modal finished (installed or cancelled) → moves on to the next. */
   finishActive: () => void;
-  /** Aparca el lote activo en pendientes → pasa al siguiente. */
+  /** Parks the active batch in pending → moves on to the next. */
   deferActive: () => void;
-  /** Reabre un pendiente en el modal (o justo después del actual). */
+  /** Reopens a pending one in the modal (or right after the current one). */
   openPending: (id: string) => void;
-  /** Saca un pendiente de la lista (para instalarlo o cancelarlo). */
+  /** Takes a pending one off the list (to install it or cancel it). */
   takePending: (id: string) => InstallBatch | null;
 }
 
@@ -81,7 +81,7 @@ export const useInstallQueueStore = create<InstallQueueState>((set, get) => ({
   },
 }));
 
-/** Nombre corto del lote para avisos: primer archivo (+N). */
+/** Short name of the batch for notices: first file (+N). */
 export function batchLabel(batch: InstallBatch): string {
   const names = batch.inspections.map(
     (i) => i.archivePath.split(/[\\/]/).pop() ?? i.archivePath,
@@ -89,7 +89,7 @@ export function batchLabel(batch: InstallBatch): string {
   return names.length > 1 ? `${names[0]} (+${names.length - 1})` : names[0] ?? "";
 }
 
-/** Nº total de elementos instalables del lote. */
+/** Total number of installable items in the batch. */
 export function batchItemCount(batch: InstallBatch): number {
   return batch.inspections.reduce((n, i) => n + i.items.length, 0);
 }

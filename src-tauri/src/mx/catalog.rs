@@ -1,10 +1,10 @@
-//! (19/10) Etapa 3A — catálogos del Tech Log propio de SimFleet.
+//! (19/10) Stage 3A — catalogs of SimFleet's own Tech Log.
 //!
-//! Los catálogos (piezas con vida, consumibles, límites, MEL, checks) están
-//! en `src-tauri/mx-catalogs/<familia>.json`, adaptados de Fenix TechLog
-//! (Airbus) y PMDG TechLog (Boeing) para uso personal. Se embeben al
-//! compilar. `detect_profile` elige familia, variante y motor a partir del
-//! título / tipo ATC del avión.
+//! The catalogs (life-limited parts, consumables, limits, MEL, checks) are
+//! in `src-tauri/mx-catalogs/<family>.json`, adapted from Fenix TechLog
+//! (Airbus) and PMDG TechLog (Boeing) for personal use. They are embedded at
+//! compile time. `detect_profile` picks family, variant and engine from the
+//! aircraft's title / ATC type.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -67,14 +67,14 @@ pub struct CompDef {
     pub degraded_mel: Option<String>,
     pub degraded_symptom: Option<String>,
     pub variants: Option<Vec<String>>,
-    /// ID del fallo en la aeronave (Fenix / PMDG) para esta pieza.
-    /// `{pos}` se reemplaza por la posición concreta.
+    /// ID of the failure in the aircraft (Fenix / PMDG) for this part.
+    /// `{pos}` is replaced by the specific position.
     pub failure: Option<String>,
-    /// Mapa de posición → ID de fallo cuando cada posición tiene un ID distinto.
+    /// Position → failure ID map when each position has a different ID.
     pub failure_by_pos: Option<HashMap<String, String>>,
     /// IDs de fallos degradados (parciales / intermitentes).
     pub degraded: Option<Vec<String>>,
-    /// (16/11) Degradada, se cae este tiempo (s) en su momento de estrés y vuelve.
+    /// (16/11) Degraded, it drops for this long (s) at its stress moment and comes back.
     pub pulse_sec: Option<f64>,
 }
 
@@ -102,7 +102,7 @@ impl CompDef {
         }
     }
 
-    /// ID del fallo en la aeronave para esta pieza y posición.
+    /// ID of the failure in the aircraft for this part and position.
     pub fn failure_id(&self, pos: &str) -> Option<String> {
         if let Some(map) = &self.failure_by_pos {
             return map.get(pos).cloned();
@@ -110,7 +110,7 @@ impl CompDef {
         self.failure.as_ref().map(|f| f.replace("{pos}", pos))
     }
 
-    /// IDs de fallo degradado para esta pieza y posición.
+    /// Degraded failure IDs for this part and position.
     pub fn degraded_ids(&self, pos: &str) -> Vec<String> {
         self.degraded
             .as_deref()
@@ -328,7 +328,7 @@ impl Catalog {
             .cloned()
             .unwrap_or_default()
     }
-    /// Asientos del variante (para estimar pasajeros sin dato de carga).
+    /// Variant's seats (to estimate passengers without load data).
     pub fn seats(&self, variant: &str) -> f64 {
         let v = self.variant(variant);
         if v.seats > 0.0 {
@@ -342,9 +342,9 @@ impl Catalog {
 // (02/11) Etapa 5b — asientos de pasajero (Cabina propia)
 // ---------------------------------------------------------------------------
 
-/// Piezas de cada asiento. Su vida es en ciclos OCUPADOS: sólo se gastan en
-/// los vuelos en que el asiento va ocupado. Al final de su vida el asiento
-/// queda bloqueado (defecto con su ítem MEL) hasta cambiarla.
+/// Parts of each seat. Their life is in OCCUPIED cycles: they only wear on
+/// flights where the seat is occupied. At the end of its life the seat
+/// is blocked (defect with its MEL item) until replaced.
 pub const SEAT_KEYS: [&str; 4] = ["SEAT_RECLINE", "SEAT_TRAY", "SEAT_BELT", "SEAT_LIGHT"];
 
 pub fn seat_defs() -> &'static [CompDef] {
@@ -371,7 +371,7 @@ pub fn seat_defs() -> &'static [CompDef] {
     })
 }
 
-/// Ítems MEL de los asientos: categoría D, el asiento no se vende.
+/// Seat MEL items: category D, the seat is not sold.
 pub fn seat_mel() -> &'static [MelItem] {
     static MEL: OnceLock<Vec<MelItem>> = OnceLock::new();
     MEL.get_or_init(|| {
@@ -391,7 +391,7 @@ pub fn seat_mel() -> &'static [MelItem] {
     })
 }
 
-/// Pasillos de una fila de `n` asientos (índice de la letra tras la que va):
+/// Aisles of a row of `n` seats (index of the letter after which it goes):
 /// 2-2, 3-3, 2-4-2, 3-3-3, 3-4-3.
 pub fn aisle_breaks(n: usize) -> Vec<usize> {
     match n {
@@ -403,7 +403,7 @@ pub fn aisle_breaks(n: usize) -> Vec<usize> {
     }
 }
 
-/// Plazas que dice el título ("… (189Seats)", "178 Seat").
+/// Seats given by the title ("… (189Seats)", "178 Seat").
 fn seats_in_title(title: &str) -> Option<f64> {
     let t = title.to_lowercase();
     let i = t.find("seat")?;
@@ -419,8 +419,8 @@ fn seats_in_title(title: &str) -> Option<f64> {
     digits.parse::<f64>().ok().filter(|n| (20.0..=900.0).contains(n))
 }
 
-/// Cabina de pasajeros de un avión: (filas, letras por fila). `None` para
-/// cargueros y aviones pequeños (sin plano).
+/// Passenger cabin of an aircraft: (rows, letters per row). `None` for
+/// freighters and small aircraft (no plan).
 pub fn seat_layout(p: &Profile, title: Option<&str>) -> Option<(u32, String)> {
     let t = title.unwrap_or("").to_lowercase();
     let freighter = ["freighter", "cargo", "777f", "77f", "-f)", " f "]
@@ -480,7 +480,7 @@ pub fn catalog(f: Family) -> &'static Catalog {
     &map[&f]
 }
 
-/// Familia + variante + motor de un avión.
+/// Family + variant + engine of an aircraft.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Profile {
     pub family: Family,
@@ -488,7 +488,7 @@ pub struct Profile {
     pub engine: String,
 }
 
-/// Elige el perfil por el título / tipo ATC / modelo del avión.
+/// Picks the profile by the aircraft's title / ATC type / model.
 pub fn detect_profile(parts: &[Option<&str>]) -> Profile {
     let hay: String = parts
         .iter()
@@ -507,9 +507,9 @@ pub fn detect_profile(parts: &[Option<&str>]) -> Profile {
         let v = if has("a321") { "A321" } else { "A320" };
         return p(Family::A320, v, "LEAP-1A");
     }
-    // 737 MAX (iFly): "737-8" solo o "737-8200". Con más letras o cifras es un
-    // 737-800: "737-800", o con el código de cliente de Boeing ("737-8Q8",
-    // "737-8GJ", "737-85P"), como titulan sus libreas los PMDG.
+    // 737 MAX (iFly): "737-8" alone or "737-8200". With more letters or digits it is a
+    // 737-800: "737-800", or with Boeing's customer code ("737-8Q8",
+    // "737-8GJ", "737-85P"), as PMDG titles its liveries.
     let max8 = hay.match_indices("737-8").any(|(i, m)| {
         let tail: String = hay[i + m.len()..].chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
         tail.is_empty() || tail == "200"
@@ -578,7 +578,7 @@ mod tests {
         }
     }
 
-    /// (02/11) Cabinas: pasillos, plazas del título y cargueros sin plano.
+    /// (02/11) Cabins: aisles, seats from the title and freighters without a plan.
     #[test]
     fn cabin_layouts() {
         let d = |t: &str| {
@@ -609,7 +609,7 @@ mod tests {
         assert_eq!(d("iniBuilds A350-900 Air France").variant, "A350-900");
         assert_eq!(d("Airbus A310-300 Lufthansa").variant, "A310-300");
         assert_eq!(d("PMDG 737-800 Ryanair").variant, "737-800");
-        // Código de cliente de Boeing: es un 737-800, no un MAX.
+        // Boeing customer code: it is a 737-800, not a MAX.
         assert_eq!(d("Boeing 737-8Q8(WL)").variant, "737-800");
         assert_eq!(d("Boeing 737-8GJ(WL)").variant, "737-800");
         assert_eq!(d("Boeing 737-85P").variant, "737-800");

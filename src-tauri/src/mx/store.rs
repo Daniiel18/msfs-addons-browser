@@ -1,16 +1,16 @@
-//! (19/10) Etapa 3A — reglas y persistencia del Tech Log propio de SimFleet.
+//! (19/10) Stage 3A: rules and persistence of SimFleet's own Tech Log.
 //!
-//! Mismo modelo que Fenix/PMDG TechLog (ver ANALISIS-TECHLOG.md):
-//!   · cada pieza tiene su vida, fijada al instalarla con un factor
-//!     determinista 0.7–1.3 por matrícula (SHA-256, como TechLog);
-//!   · % restante = 1 − uso desde la instalación ÷ (vida ÷ ritmo de desgaste);
-//!   · ≤ 15 % → degradada (defecto), ≤ 0 % → fallada, ≤ 3 % en su momento de
-//!     estrés (arranque, despegue, tren, flaps, toque, reversas) → falla ahí;
-//!   · los abusos (excedencias, aterrizajes duros) consumen vida;
-//!   · defectos con su ítem MEL (NO-GO / A–D), diferibles en su ventana;
-//!   · checks DAILY / WEEKLY / A / C; vencido → NO-GO.
-//! Lo que se hace en el Hangar (reparar, reemplazar, servicio, check) se
-//! cobra en Finanzas (`maintenance_log`, componente `mx:<tipo>:<detalle>`).
+//! Same model as Fenix/PMDG TechLog (see ANALISIS-TECHLOG.md):
+//!   · each part has its own life, fixed on installation with a
+//!     deterministic 0.7–1.3 factor per registration (SHA-256, like TechLog);
+//!   · % remaining = 1 − usage since installation ÷ (life ÷ wear rate);
+//!   · ≤ 15 % → degraded (defect), ≤ 0 % → failed, ≤ 3 % at its moment of
+//!     stress (start-up, takeoff, gear, flaps, touchdown, reversers) → fails there;
+//!   · abuses (exceedances, hard landings) consume life;
+//!   · defects with their MEL item (NO-GO / A–D), deferrable within their window;
+//!   · DAILY / WEEKLY / A / C checks; overdue → NO-GO.
+//! What is done in the Hangar (repair, replace, service, check) is
+//! charged in Finances (`maintenance_log`, component `mx:<type>:<detail>`).
 
 use std::collections::HashMap;
 
@@ -28,7 +28,7 @@ use crate::techlog::{
     TlConsumable, TlDefect, TlDispatch, TlFlightEvent, TlFlightWear, TlPart, TlSource, TlStats,
 };
 
-/// Ventana de diferido por categoría MEL (días).
+/// Deferral window per MEL category (days).
 fn defer_days(category: &str) -> Option<i64> {
     match category {
         "A" => Some(3),
@@ -82,7 +82,7 @@ fn day_number(now: DateTime<Utc>) -> f64 {
 }
 
 impl Counters {
-    /// Igual que `Counters.WearValue` de TechLog.
+    /// Same as TechLog's `Counters.WearValue`.
     pub fn wear_value(&self, basis: &str, engine: usize, now: DateTime<Utc>) -> f64 {
         let e = engine.clamp(1, 2) - 1;
         let (v, name) = match basis {
@@ -108,7 +108,7 @@ impl Counters {
     }
 }
 
-/// Factor 0..1 determinista, igual que `LifeFactor.Unit` de TechLog.
+/// Deterministic 0..1 factor, same as TechLog's `LifeFactor.Unit`.
 fn unit(reg: &str, key: &str, pos: &str, serial: i64, salt: &str) -> f64 {
     let s = format!("{}|{key}|{pos}|{serial}|{salt}", reg.to_uppercase());
     let h = Sha256::digest(s.as_bytes());
@@ -192,7 +192,7 @@ fn remaining(c: &Comp, def: &CompDef, a: &Airframe, r: &Rates, now: DateTime<Utc
     (100.0 * (1.0 - used / span)).clamp(0.0, 100.0)
 }
 
-/// Fija el % restante de una pieza (reparación) moviendo su base.
+/// Sets a part's % remaining (repair) by moving its baseline.
 fn set_remaining(c: &mut Comp, def: &CompDef, a: &Airframe, r: &Rates, pct: f64, now: DateTime<Utc>) {
     if matches!(def.kind(), "wear" | "seat") {
         c.wear = 100.0 - pct;
@@ -204,7 +204,7 @@ fn set_remaining(c: &mut Comp, def: &CompDef, a: &Airframe, r: &Rates, pct: f64,
     c.basis_at_install = cur - (1.0 - pct / 100.0) * span;
 }
 
-/// Consume una fracción de vida (abuso).
+/// Consumes a fraction of life (abuse).
 fn consume(c: &mut Comp, def: &CompDef, r: &Rates, share: f64) {
     if matches!(def.kind(), "wear" | "seat") {
         c.wear = (c.wear + share * 100.0).min(100.0);
@@ -260,8 +260,8 @@ async fn save_airframe(pool: &SqlitePool, a: &Airframe) -> Result<()> {
     Ok(())
 }
 
-/// Avión nuevo ("todos nuevos"): piezas con vida propia, consumibles llenos
-/// y checks recién hechos.
+/// New aircraft ("all new"): parts with their own life, full consumables
+/// and checks just done.
 async fn create_airframe(pool: &SqlitePool, reg: &str, p: &Profile, title: Option<&str>) -> Result<Airframe> {
     let now = Utc::now();
     let cat = catalog(p.family);
@@ -336,11 +336,11 @@ async fn create_airframe(pool: &SqlitePool, reg: &str, p: &Profile, title: Optio
     Ok(a)
 }
 
-/// (16/11) Un avión dado de alta como genérico (sin saber qué avión era) que
-/// resulta ser de una familia con catálogo pasa a ella: sus piezas nuevas
-/// llevan la vida de todo lo que ha volado desde el alta (las de desgaste,
-/// como neumáticos y frenos, empiezan nuevas); contadores, defectos, checks e
-/// historial se quedan. `true` si lo reclasificó.
+/// (16/11) An aircraft registered as generic (without knowing which aircraft it was) that
+/// turns out to belong to a family with a catalog moves over to it: its new parts
+/// carry the life of everything flown since registration (wear parts,
+/// such as tires and brakes, start new); counters, defects, checks and
+/// history stay. `true` if it was reclassified.
 pub async fn adopt_family(pool: &SqlitePool, reg: &str, title: &str) -> Result<bool> {
     let Some(a) = load_airframe(pool, reg).await? else { return Ok(false) };
     let p = detect_profile(&[Some(title)]);
@@ -366,7 +366,7 @@ pub async fn adopt_family(pool: &SqlitePool, reg: &str, title: &str) -> Result<b
     for def in cat.components.iter().filter(|d| d.applies_to(&p.variant)) {
         for pos in def.positions_or_single() {
             let life = (def.life * life_factor(reg, &def.key, &pos, 0) * 10.0).round() / 10.0;
-            // Montada desde el alta: los contadores del avión empezaron en 0.
+            // Fitted since registration: the aircraft's counters started at 0.
             let basis = if def.basis() == "days" { day_number(since) } else { 0.0 };
             added += sqlx::query(
                 "INSERT OR IGNORE INTO mx_component (registration, key, position, serial, installed_at, basis_at_install, life)
@@ -444,7 +444,7 @@ async fn save_component(pool: &SqlitePool, c: &Comp) -> Result<()> {
     Ok(())
 }
 
-/// Matrícula → perfil (por el último vuelo con esa matrícula o una pista).
+/// Registration → profile (from the latest flight with that registration, or a hint).
 async fn profile_for(pool: &SqlitePool, reg: &str, hint: Option<&str>) -> (Profile, Option<String>) {
     let rows = sqlx::query(
         "SELECT aircraft_registration, aircraft_title, aircraft_atc_type FROM flight_log
@@ -477,9 +477,9 @@ async fn ensure_airframe(pool: &SqlitePool, reg: &str, profile: Option<Profile>,
     Ok(a)
 }
 
-/// (02/11) Etapa 5b — asientos de pasajero del avión (Cabina propia), una
-/// sola vez. Empiezan con un desgaste repartido, como un avión en servicio
-/// (decisión del usuario): cada pieza de cada asiento, distinto y fijo.
+/// (02/11) Stage 5b: the aircraft's passenger seats (own Cabin), once
+/// only. They start with some spread-out wear, like an aircraft in service
+/// (user's decision): each part of each seat, different and fixed.
 async fn ensure_seats(pool: &SqlitePool, a: &Airframe) -> Result<()> {
     let have: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM mx_component WHERE registration = ?1
@@ -528,9 +528,9 @@ async fn ensure_seats(pool: &SqlitePool, a: &Airframe) -> Result<()> {
     Ok(())
 }
 
-/// (02/11) Asientos que ocupa un vuelo: sus pasajeros (o el 80 % si no hay
-/// dato) entre los no bloqueados, primero ventanilla y pasillo y, entre
-/// iguales, distintos en cada vuelo.
+/// (02/11) Seats a flight occupies: its passengers (or 80 % if there is no
+/// data) among the unblocked ones, window and aisle first and, among
+/// equals, different on each flight.
 fn occupy_seats(reg: &str, flight_id: i64, comps: &[Comp], pax: Option<i64>) -> Vec<String> {
     let mut seats: Vec<String> = comps.iter().filter(|c| c.key == "SEAT_RECLINE").map(|c| c.pos.clone()).collect();
     if seats.is_empty() {
@@ -551,7 +551,7 @@ fn occupy_seats(reg: &str, flight_id: i64, comps: &[Comp], pax: Option<i64>) -> 
             2
         }
     };
-    // `None` es no saberlo; 0 es un vuelo vacío (posicionamiento).
+    // `None` means unknown; 0 is an empty flight (positioning).
     let want = pax
         .map(|p| p.max(0) as usize)
         .unwrap_or(((seats.len() as f64) * 0.8).round() as usize);
@@ -566,7 +566,7 @@ fn occupy_seats(reg: &str, flight_id: i64, comps: &[Comp], pax: Option<i64>) -> 
     seats
 }
 
-/// Abre un defecto (salvo que ya haya uno abierto/diferido igual). Devuelve su id.
+/// Opens a defect (unless an identical one is already open/deferred). Returns its id.
 #[allow(clippy::too_many_arguments)]
 async fn raise(
     pool: &SqlitePool,
@@ -631,7 +631,7 @@ async fn rectify(pool: &SqlitePool, id: i64, how: &str) -> Result<()> {
     Ok(())
 }
 
-/// Cobro en Finanzas al nivel de mantenimiento de la aerolínea.
+/// Charge in Finances at the airline's maintenance level.
 async fn charge(pool: &SqlitePool, reg: &str, kind: &str, detail: &str, base: f64) -> Result<f64> {
     if base <= 0.0 {
         return Ok(0.0);
@@ -658,7 +658,7 @@ async fn charge(pool: &SqlitePool, reg: &str, kind: &str, detail: &str, base: f6
 }
 
 // ---------------------------------------------------------------------------
-// Cierre de vuelo
+// Flight close
 // ---------------------------------------------------------------------------
 
 struct WearLog(Vec<TlFlightWear>);
@@ -675,7 +675,7 @@ impl WearLog {
     }
 }
 
-/// Daños de un aterrizaje (umbrales de TechLog / DamageAssessment).
+/// Damage from a landing (thresholds from TechLog / DamageAssessment).
 fn landing_effects(
     l: &LandingRec,
     cat: &Catalog,
@@ -780,7 +780,7 @@ fn targets<'a>(t: &Target, pos: &Option<String>, comps: &'a mut [Comp], cat: &Ca
         .collect()
 }
 
-/// Paso 1 del cierre: los contadores del vuelo, sumados a los del avión.
+/// Step 1 of the close: the flight's counters, added to the aircraft's.
 fn add_counters(c: &mut Counters, rec: &FlightRecord, pax: f64, wear: &mut WearLog) {
     c.block_hours += rec.block_h;
     c.flight_hours += rec.air_h;
@@ -803,7 +803,7 @@ fn add_counters(c: &mut Counters, rec: &FlightRecord, pax: f64, wear: &mut WearL
     c.apu_starts += rec.apu_starts as f64;
 }
 
-/// Paso 3: abusos y daños a neumáticos. Devuelve los defectos que piden.
+/// Step 3: abuses and tire damage. Returns the defects they call for.
 fn apply_effects(
     effects: Vec<Effect>,
     comps: &mut [Comp],
@@ -837,7 +837,7 @@ fn apply_effects(
     raises
 }
 
-/// Paso 4: desgaste normal de neumáticos y frenos por aterrizaje y rodaje.
+/// Step 4: normal wear of tires and brakes per landing and taxi.
 fn landing_wear(rec: &FlightRecord, comps: &mut [Comp], cat: &Catalog, r: &Rates, wear: &mut WearLog) {
     for l in &rec.landings {
         let sev = l.brake_energy_mj / 25.0;
@@ -869,7 +869,7 @@ fn landing_wear(rec: &FlightRecord, comps: &mut [Comp], cat: &Catalog, r: &Rates
     }
 }
 
-/// ¿Esta pieza se rinde en este momento de estrés? (≤ 3 % de vida).
+/// Does this part give out at this stress moment? (≤ 3 % of life).
 fn gives_way(c: &Comp, def: &CompDef, moment: &str, engine: Option<usize>, a: &Airframe, r: &Rates, now: DateTime<Utc>) -> bool {
     if c.status == "Failed" || def.stress.as_deref() != Some(moment) {
         return false;
@@ -882,7 +882,7 @@ fn gives_way(c: &Comp, def: &CompDef, moment: &str, engine: Option<usize>, a: &A
     remaining(c, def, a, r, now) <= STRESS_MARGIN_PCT
 }
 
-/// Paso 6: piezas que se rinden en los momentos de estrés `stress`.
+/// Step 6: parts that give out at the `stress` stress moments.
 fn stress_failures(
     stress: &[(String, Option<usize>)],
     comps: &[Comp],
@@ -902,7 +902,7 @@ fn stress_failures(
     }
 }
 
-/// Paso 7: piezas al final de su vida.
+/// Step 7: parts at the end of their life.
 fn life_failures(comps: &[Comp], a: &Airframe, r: &Rates, now: DateTime<Utc>, failures: &mut Vec<(usize, String)>) {
     let cat = a.cat();
     for (idx, c) in comps.iter().enumerate() {
@@ -916,7 +916,7 @@ fn life_failures(comps: &[Comp], a: &Airframe, r: &Rates, now: DateTime<Utc>, fa
     }
 }
 
-/// % restante si la pieza (aún sana) pasa a degradada: tiene etapa degradada y le queda ≤ 15 %.
+/// % remaining if the (still healthy) part becomes degraded: it has a degraded stage and ≤ 15 % is left.
 fn degrades(c: &Comp, def: &CompDef, a: &Airframe, r: &Rates, now: DateTime<Utc>) -> Option<f64> {
     if c.status != "Ok" || (def.degraded_mel.is_none() && def.degraded_symptom.is_none()) {
         return None;
@@ -925,7 +925,7 @@ fn degrades(c: &Comp, def: &CompDef, a: &Airframe, r: &Rates, now: DateTime<Utc>
     (rem <= DEGRADED_AT_PCT).then_some(rem)
 }
 
-/// Defecto y texto de una pieza fallada: (ítem MEL, origen, detalle).
+/// Defect and text of a failed part: (MEL item, origin, detail).
 fn failure_defect<'a>(c: &Comp, def: &'a CompDef, why: &str) -> (&'a str, &'static str, String) {
     let (mel, source) = match c.key.as_str() {
         "TYRE_MAIN" => ("32-41-01", "Wear"),
@@ -948,7 +948,7 @@ fn failure_defect<'a>(c: &Comp, def: &'a CompDef, why: &str) -> (&'a str, &'stat
     (mel, source, detail)
 }
 
-/// Defecto y texto de una pieza degradada: (ítem MEL, detalle).
+/// Defect and text of a degraded part: (MEL item, detail).
 fn degraded_defect(c: &Comp, def: &CompDef, rem: f64) -> (String, String) {
     let mel = def.degraded_mel.clone().unwrap_or_else(|| def.mel.clone());
     let detail = format!(
@@ -958,7 +958,7 @@ fn degraded_defect(c: &Comp, def: &CompDef, rem: f64) -> (String, String) {
     (mel, detail)
 }
 
-/// (16/11) Pieza cambiada en vuelo, para el registro de deshacer del vuelo.
+/// (16/11) Part replaced in flight, for the flight's undo record.
 fn live_part_undo(c: &Comp, status_after: &str, defect_after: Option<i64>) -> PartUndo {
     PartUndo {
         id: c.id,
@@ -976,15 +976,15 @@ fn live_part_undo(c: &Comp, status_after: &str, defect_after: Option<i64>) -> Pa
     }
 }
 
-/// (16/11) El registro de deshacer del vuelo existe desde su primer fallo en
-/// vuelo: borrar un vuelo aún abierto (o perder su registro al reiniciar
-/// SimFleet) también devuelve las piezas a como estaban. El cierre lo
-/// sustituye por el completo.
+/// (16/11) The flight's undo record exists from its first in-flight
+/// failure: deleting a still-open flight (or losing its record when restarting
+/// SimFleet) also puts the parts back as they were. The close
+/// replaces it with the full one.
 async fn save_live_undo(pool: &SqlitePool, flight_id: i64, reg: &str, parts: Vec<PartUndo>) -> Result<()> {
     let mut undo = live_undo(pool, flight_id).await.unwrap_or_default();
     for p in parts {
         match undo.parts.iter_mut().find(|u| u.id == p.id) {
-            // Cambió otra vez (degradada → fallada): vale el estado de antes del vuelo.
+            // It changed again (degraded → failed): the pre-flight state is what counts.
             Some(u) => {
                 u.status_after = p.status_after;
                 u.defect_after = p.defect_after;
@@ -1006,7 +1006,7 @@ async fn save_live_undo(pool: &SqlitePool, flight_id: i64, reg: &str, parts: Vec
     Ok(())
 }
 
-/// Registro de deshacer guardado de un vuelo (el de en vuelo, o el del cierre).
+/// Saved undo record of a flight (the in-flight one, or the one from the close).
 async fn live_undo(pool: &SqlitePool, flight_id: i64) -> Option<FlightUndo> {
     sqlx::query_scalar::<_, Option<String>>("SELECT undo FROM mx_flight WHERE flight_id = ?1")
         .bind(flight_id)
@@ -1018,21 +1018,21 @@ async fn live_undo(pool: &SqlitePool, flight_id: i64) -> Option<FlightUndo> {
         .and_then(|s| serde_json::from_str(&s).ok())
 }
 
-/// (16/11) Lo que decidió una evaluación en vuelo.
+/// (16/11) What an in-flight evaluation decided.
 #[derive(Debug, Default)]
 pub struct LiveOutcome {
-    /// Momentos de estrés ya evaluados (los primeros N de `rec.stress`).
+    /// Stress moments already evaluated (the first N of `rec.stress`).
     pub stress_seen: usize,
     pub changes: Vec<super::recorder::LiveChange>,
     pub events: Vec<FlightEvent>,
-    /// Fallos intermitentes que empiezan ahora: (matrícula, pieza, posición, ID del fallo, segundos).
+    /// Intermittent failures starting now: (registration, part, position, failure ID, seconds).
     pub pulses: Vec<(String, String, String, String, f64)>,
 }
 
-/// (16/11) Fallos en vuelo: aplica a las piezas lo que lleva el vuelo en curso
-/// (horas, ciclos, abusos, aterrizajes terminados) con las mismas reglas que
-/// el cierre, sin guardar el desgaste (lo guarda el cierre). Lo que falla o se
-/// degrada se guarda ya, con su defecto, para que llegue al avión.
+/// (16/11) In-flight failures: applies to the parts what the flight in progress carries
+/// (hours, cycles, abuses, finished landings) with the same rules as
+/// the close, without saving the wear (the close saves it). Whatever fails or
+/// degrades is saved right away, with its defect, so it reaches the aircraft.
 pub async fn live_evaluate(pool: &SqlitePool, rec: &FlightRecord) -> Result<LiveOutcome> {
     let mut out = LiveOutcome { stress_seen: rec.live_stress_seen, ..Default::default() };
     let raw_reg: Option<String> = sqlx::query_scalar("SELECT aircraft_registration FROM flight_log WHERE id = ?1")
@@ -1121,7 +1121,7 @@ pub async fn live_evaluate(pool: &SqlitePool, rec: &FlightRecord) -> Result<Live
         save_live_undo(pool, rec.flight_id, &reg, undo_parts).await?;
     }
 
-    // Degradadas con fallo intermitente: se caen en su momento de estrés.
+    // Degraded with an intermittent failure: they drop out at their stress moment.
     for (moment, engine) in unseen {
         for (idx, c) in stored.iter().enumerate() {
             let degraded = c.status == "Degraded" || degraded_now.contains(&idx);
@@ -1150,8 +1150,8 @@ pub async fn live_evaluate(pool: &SqlitePool, rec: &FlightRecord) -> Result<Live
     Ok(out)
 }
 
-/// Aplica un vuelo cerrado al Tech Log. `landing_fpm` = FPM final del
-/// watcher (más preciso que el del registrador) para el último aterrizaje.
+/// Applies a closed flight to the Tech Log. `landing_fpm` = final FPM from the
+/// watcher (more precise than the recorder's) for the last landing.
 pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm: Option<i64>) -> Result<()> {
     let row = sqlx::query("SELECT aircraft_registration, aircraft_title, aircraft_atc_type FROM flight_log WHERE id = ?1")
         .bind(rec.flight_id)
@@ -1179,13 +1179,13 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
     let r = rates(pool).await;
     let now = Utc::now();
     let mut comps = load_components(pool, &reg).await?;
-    // (24/10) Foto de antes: si se borra el vuelo, se resta exactamente lo
-    // que cambió (aunque haya vuelos después).
+    // (24/10) Before snapshot: if the flight is deleted, exactly what
+    // changed is subtracted (even if there are later flights).
     let before_af = (a.counters.clone(), a.consumables.clone(), a.egt.clone());
     let mut before_comps = comps.clone();
-    // (16/11) Lo que falló o se degradó en vuelo ya está guardado: su estado de
-    // antes es el de antes del vuelo (del registro de deshacer guardado en
-    // vuelo, que sobrevive a reiniciar SimFleet, y del registrador).
+    // (16/11) Whatever failed or degraded in flight is already saved: its state
+    // from before is the pre-flight state (from the undo record saved in
+    // flight, which survives a SimFleet restart, and from the recorder).
     if let Some(saved) = live_undo(pool, rec.flight_id).await {
         for p in &saved.parts {
             if let Some(b) = before_comps.iter_mut().find(|b| b.id == p.id) {
@@ -1214,7 +1214,7 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
     let pax = (seats * 0.8).round();
     add_counters(&mut a.counters, &rec, pax, &mut wear);
 
-    // 1b) (02/11) Asientos: sólo se gastan los ocupados.
+    // 1b) (02/11) Seats: only the occupied ones wear out.
     let flight_pax: Option<i64> = sqlx::query_scalar("SELECT passengers FROM flight_log WHERE id = ?1")
         .bind(rec.flight_id)
         .fetch_optional(pool)
@@ -1239,7 +1239,7 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
         wear.add("Passenger seats occupied".into(), occupied.len() as f64, "seats");
     }
 
-    // 2) Margen EGT por despegue (TOGA gasta más que FLEX).
+    // 2) EGT margin per takeoff (TOGA wears more than FLEX).
     let flex = rec.takeoffs.saturating_sub(rec.toga_takeoffs) as f64;
     for (i, m) in a.egt.iter_mut().enumerate() {
         if rec.eng_ran.get(i).copied().unwrap_or(false) {
@@ -1254,7 +1254,7 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
     }
     let mut raises = apply_effects(effects, &mut comps, cat, &r, &mut wear);
 
-    // 4) Desgaste normal de neumáticos y frenos (WearRules de TechLog).
+    // 4) Normal tire and brake wear (TechLog's WearRules).
     landing_wear(&rec, &mut comps, cat, &r, &mut wear);
 
     // 5) Consumibles.
@@ -1288,13 +1288,13 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
         }
     }
 
-    // 6) Fallos bajo carga (≤ 3 %) en los momentos de estrés del vuelo (los
-    //    que no se evaluaron ya en vuelo).
+    // 6) Failures under load (≤ 3 %) at the flight's stress moments (the
+    //    ones not already evaluated in flight).
     let mut failures: Vec<(usize, String)> = Vec::new();
     let unseen = &rec.stress[rec.live_stress_seen.min(rec.stress.len())..];
     stress_failures(unseen, &comps, &a, &r, now, &mut failures);
 
-    // 7) Vida: fallo (≤ 0 %) y degradación (≤ 15 %).
+    // 7) Life: failure (≤ 0 %) and degradation (≤ 15 %).
     life_failures(&comps, &a, &r, now, &mut failures);
     for (idx, why) in failures {
         let c = &mut comps[idx];
@@ -1306,8 +1306,8 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
         let pos = (!c.pos.is_empty()).then_some(c.pos.as_str());
         c.defect_id = raise(pool, cat, &reg, mel, pos, source, Some(&c.key), &detail, Some(rec.flight_id)).await?;
         c.status = "Failed".into();
-        // (02/11) Asiento: se bloquea y su defecto queda diferido bajo la MEL
-        // (no deja el avión en NO-GO).
+        // (02/11) Seat: it gets blocked and its defect is deferred under the MEL
+        // (it does not leave the aircraft NO-GO).
         if def.kind() == "seat" {
             if let Some(id) = c.defect_id {
                 defer_defect(pool, &a, id).await?;
@@ -1340,8 +1340,8 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
         }
     }
 
-    // 9) Violación de despacho: despegó con ítems NO-GO abiertos o checks
-    //    vencidos (como TechLog: flag + evento "Departed NO-GO: …").
+    // 9) Dispatch violation: took off with open NO-GO items or overdue
+    //    checks (like TechLog: flag + "Departed NO-GO: …" event).
     let mut violation = false;
     if rec.takeoffs > 0 {
         let started: Option<String> = sqlx::query_scalar("SELECT started_at FROM flight_log WHERE id = ?1")
@@ -1401,7 +1401,7 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
             .iter()
             .filter_map(|c| {
                 let b = before_comps.iter().find(|b| b.id == c.id)?;
-                // (02/11) Un asiento sólo va aquí si falló; su uso, en `seats`.
+                // (02/11) A seat only goes here if it failed; its usage goes in `seats`.
                 let seat = SEAT_KEYS.contains(&c.key.as_str());
                 let changed = (!seat && (b.basis_at_install != c.basis_at_install || b.wear != c.wear))
                     || b.status != c.status
@@ -1442,11 +1442,11 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
 }
 
 // ---------------------------------------------------------------------------
-// (24/10) Borrar un vuelo revierte lo que dejó en el Tech Log
+// (24/10) Deleting a flight reverts what it left in the Tech Log
 // ---------------------------------------------------------------------------
 
-/// Lo que un vuelo cambió en el avión (antes/después), guardado en
-/// `mx_flight.undo` al aplicarlo.
+/// What a flight changed on the aircraft (before/after), saved in
+/// `mx_flight.undo` when it is applied.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct FlightUndo {
@@ -1457,7 +1457,7 @@ struct FlightUndo {
     egt_before: Vec<f64>,
     egt_after: Vec<f64>,
     parts: Vec<PartUndo>,
-    /// (02/11) Asientos que ocupó el vuelo y el ritmo de cabina de entonces.
+    /// (02/11) Seats the flight occupied and the cabin wear rate at the time.
     seats: SeatUndo,
 }
 
@@ -1472,8 +1472,8 @@ struct SeatUndo {
 #[serde(rename_all = "camelCase", default)]
 struct PartUndo {
     id: i64,
-    /// Pieza por clave + posición + serie: el `id` local cambia si el Tech
-    /// Log se restaura desde la nube en otra PC.
+    /// Part by key + position + serial: the local `id` changes if the Tech
+    /// Log is restored from the cloud on another PC.
     key: String,
     pos: String,
     serial: i64,
@@ -1487,7 +1487,7 @@ struct PartUndo {
     defect_after: Option<i64>,
 }
 
-/// `cur -= (after - before)` campo a campo (sin bajar de 0).
+/// `cur -= (after - before)` field by field (not going below 0).
 fn undo_counters(cur: &mut Counters, before: &Counters, after: &Counters) {
     let d = |c: &mut f64, b: f64, a: f64| *c = (*c + b - a).max(0.0);
     d(&mut cur.flight_hours, before.flight_hours, after.flight_hours);
@@ -1510,13 +1510,13 @@ fn undo_counters(cur: &mut Counters, before: &Counters, after: &Counters) {
     }
 }
 
-/// Revierte lo que el vuelo `flight_id` dejó en el Tech Log de SimFleet (el
-/// vuelo se borró). Con su `undo` (vuelos desde v8.3.3) se restan exactamente
-/// sus cambios —contadores, consumibles, margen EGT y piezas— aunque haya
-/// vuelos después; una pieza reemplazada desde entonces ya no se toca. Sin
-/// `undo` (vuelos anteriores) sólo se quita su registro y sus defectos
-/// abiertos. Los defectos que abrió y siguen abiertos o diferidos se borran;
-/// lo ya reparado queda como historial. `false` si el vuelo no tenía registro.
+/// Reverts what flight `flight_id` left in SimFleet's Tech Log (the
+/// flight was deleted). With its `undo` (flights since v8.3.3) exactly
+/// its changes are subtracted (counters, consumables, EGT margin and parts),
+/// even if there are later flights; a part replaced since then is no longer touched.
+/// Without `undo` (earlier flights) only its record and its open defects are
+/// removed. Defects it opened that are still open or deferred are deleted;
+/// what was already repaired stays as history. `false` if the flight had no record.
 pub async fn revert_flight(pool: &SqlitePool, flight_id: i64) -> Result<bool> {
     let Some(row) = sqlx::query("SELECT registration, undo, created_at FROM mx_flight WHERE flight_id = ?1")
         .bind(flight_id)
@@ -1564,8 +1564,8 @@ pub async fn revert_flight(pool: &SqlitePool, flight_id: i64) -> Result<bool> {
                 }
                 save_component(pool, c).await?;
             }
-            // (02/11) Asientos ocupados: lo que gastó el vuelo (los que
-            // fallaron ya vuelven arriba; los cambiados después, no se tocan).
+            // (02/11) Occupied seats: what the flight wore out (the ones that
+            // failed are already restored above; the ones changed later are not touched).
             if !u.seats.occupied.is_empty() && u.seats.rate > 0.0 {
                 let in_parts: std::collections::HashSet<(&str, &str)> =
                     u.parts.iter().map(|p| (p.key.as_str(), p.pos.as_str())).collect();
@@ -1593,7 +1593,7 @@ pub async fn revert_flight(pool: &SqlitePool, flight_id: i64) -> Result<bool> {
         .execute(pool)
         .await?
         .rows_affected();
-    // Ninguna pieza apunta a un defecto que ya no existe.
+    // No part points to a defect that no longer exists.
     sqlx::query(
         "UPDATE mx_component SET defect_id = NULL WHERE registration = ?1 AND defect_id IS NOT NULL
            AND defect_id NOT IN (SELECT id FROM mx_defect)",
@@ -1613,7 +1613,7 @@ pub async fn revert_flight(pool: &SqlitePool, flight_id: i64) -> Result<bool> {
     Ok(true)
 }
 
-/// Revierte los registros del Tech Log de vuelos que ya no existen.
+/// Reverts the Tech Log records of flights that no longer exist.
 pub async fn revert_orphans(pool: &SqlitePool) -> Result<u64> {
     let ids: Vec<i64> =
         sqlx::query_scalar("SELECT flight_id FROM mx_flight WHERE flight_id NOT IN (SELECT id FROM flight_log)")
@@ -1629,7 +1629,7 @@ pub async fn revert_orphans(pool: &SqlitePool) -> Result<u64> {
 }
 
 // ---------------------------------------------------------------------------
-// Mantenimiento de calendario: checks vencidos y diferidos que vencen
+// Calendar maintenance: overdue checks and deferred defects that expire
 // ---------------------------------------------------------------------------
 
 fn check_mel(key: &str) -> &'static str {
@@ -1688,8 +1688,8 @@ async fn check_states(pool: &SqlitePool, a: &Airframe) -> Result<Vec<CheckState>
         .collect())
 }
 
-/// Checks vencidos → defecto NO-GO; diferidos que llegan a su fecha → los
-/// arregla mantenimiento (y se cobra), como en TechLog.
+/// Overdue checks → NO-GO defect; deferred defects reaching their date are
+/// fixed by maintenance (and charged), as in TechLog.
 async fn housekeeping(pool: &SqlitePool, a: &Airframe) -> Result<()> {
     let managed = crate::techlog::managed_registrations().await;
     if managed.contains_key(&crate::techlog::airframe_reg(&a.reg)) {
@@ -1739,9 +1739,9 @@ async fn in_flight(pool: &SqlitePool, reg: &str) -> bool {
 // Acciones
 // ---------------------------------------------------------------------------
 
-/// (24/10) Precio real de cambiar o reparar una pieza (`maint_prices`): a
-/// precio de intercambio, con la mano de obra de la región del aeropuerto
-/// donde está el avión. Sin precio en la tabla, el de antes por ATA.
+/// (24/10) Real price to replace or repair a part (`maint_prices`): at
+/// exchange price, with the labor of the region of the airport
+/// where the aircraft is. With no price in the table, the previous per-ATA one.
 async fn part_job_cost(pool: &SqlitePool, a: &Airframe, def: &CompDef, repair: bool) -> f64 {
     use crate::maint_prices as mp;
     let fleet = mp::Fleet::from_family(a.family.id());
@@ -1758,10 +1758,10 @@ async fn part_job_cost(pool: &SqlitePool, a: &Airframe, def: &CompDef, repair: b
     })
 }
 
-/// (24/10) Recalcula una vez, con los precios reales, los cobros ya hechos
-/// del Tech Log propio: checks, piezas y defectos (con la tarifa de donde está
-/// hoy el avión y su nivel de mantenimiento actual). Los servicios de
-/// consumibles no guardan la cantidad servida: quedan como estaban.
+/// (24/10) Recalculates once, with the real prices, the charges already made
+/// for the own Tech Log: checks, parts and defects (with the rate of where the aircraft
+/// is today and its current maintenance level). Consumable services
+/// don't store the amount served: they stay as they were.
 pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
     use crate::maint_prices as mp;
     let rows = sqlx::query("SELECT id, registration, component, cost, serviced_at FROM maintenance_log WHERE component LIKE 'mx:%'")
@@ -1900,8 +1900,8 @@ async fn perform_check(pool: &SqlitePool, a: &Airframe, key: &str) -> Result<f64
     charge(pool, &a.reg, "check", key, crate::maint_prices::check_cost(key, fleet, rate)).await
 }
 
-/// Rectifica un defecto: si es de una pieza, la repara (si se puede) o la
-/// reemplaza; si es de un check, lo hace; si no, horas de taller.
+/// Rectifies a defect: if it belongs to a part, repairs it (if possible) or
+/// replaces it; if it belongs to a check, performs it; otherwise, shop hours.
 async fn fix_defect(pool: &SqlitePool, a: &Airframe, id: i64, how: &str) -> Result<f64> {
     let row = sqlx::query("SELECT * FROM mx_defect WHERE id = ?1 AND registration = ?2")
         .bind(id)
@@ -2039,8 +2039,8 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
         "service" => {
             let kind = req.key.clone().ok_or_else(|| anyhow!("falta el servicio"))?;
             let cost = service(pool, &mut a, &kind).await?;
-            // (8.4.x) Si GSX ya cobró este servicio en esta escala, el del
-            // Tech Log se reembolsa al momento (y se dice).
+            // (8.4.x) If GSX already charged this service on this turnaround, the Tech
+            // Log one is refunded immediately (and this is reported).
             let component = format!("mx:service:{kind}");
             let refunded = cost > 0.0
                 && crate::service_refunds::svc_of_charge(&component).is_some()
@@ -2140,9 +2140,9 @@ fn consumable_views(a: &Airframe) -> Vec<TlConsumable> {
     out
 }
 
-/// Estado del avión en el Tech Log propio. Solo crea el airframe si
-/// `title_hint` confirma que el avión existe (lo pasa el frontend con
-/// datos de vuelo).
+/// Aircraft state in the own Tech Log. It only creates the airframe if
+/// `title_hint` confirms the aircraft exists (the frontend passes it with
+/// flight data).
 pub async fn aircraft_view(pool: &SqlitePool, registration: &str, title_hint: Option<&str>) -> Result<Option<TechLogAircraft>> {
     let reg = normalize_reg(registration);
     if reg.is_empty() {
@@ -2165,7 +2165,7 @@ pub async fn aircraft_view(pool: &SqlitePool, registration: &str, title_hint: Op
         .bind(&reg)
         .fetch_all(pool)
         .await?;
-    // (14/11) Fallo que SimFleet tiene puesto en el avión por cada pieza.
+    // (14/11) Failure that SimFleet has set on the aircraft for each part.
     let in_aircraft = super::failures::applied_by_part(pool, &reg).await;
     let defects: Vec<TlDefect> = rows
         .iter()
@@ -2316,7 +2316,7 @@ pub async fn aircraft_view(pool: &SqlitePool, registration: &str, title_hint: Op
     }))
 }
 
-/// Registro de mantenimiento de un vuelo del FlightBook.
+/// Maintenance record of a FlightBook flight.
 pub async fn flight_view(pool: &SqlitePool, flight_id: i64) -> Result<Option<TechLogFlight>> {
     let row = sqlx::query("SELECT * FROM mx_flight WHERE flight_id = ?1")
         .bind(flight_id)
@@ -2373,9 +2373,9 @@ pub async fn flight_view(pool: &SqlitePool, flight_id: i64) -> Result<Option<Tec
     }))
 }
 
-/// (02/11) Etapa 5b — plano de la Cabina propia: cada asiento con sus
-/// piezas (las rotas lo bloquean) y los equipos de cabina (galleys, baños,
-/// asientos de tripulación, luces…). `None` si el Tech Log no tiene el avión.
+/// (02/11) Stage 5b: layout of the own Cabin: each seat with its
+/// parts (broken ones block it) and the cabin equipment (galleys, lavatories,
+/// crew seats, lights…). `None` if the Tech Log does not have the aircraft.
 pub async fn cabin_view(pool: &SqlitePool, registration: &str) -> Result<Option<crate::techlog_pages::TlCabinPlan>> {
     use crate::techlog_pages::{TlCabinPlan, TlFitting, TlSeat, TlSeatItem};
     let reg = normalize_reg(registration);
@@ -2459,7 +2459,7 @@ pub async fn cabin_view(pool: &SqlitePool, registration: &str) -> Result<Option<
     }))
 }
 
-/// Estado de una pieza para el informe: "good" | "low" | "failed".
+/// State of a part for the report: "good" | "low" | "failed".
 fn stage_of(status: &str, rem: f64) -> &'static str {
     if status == "Failed" || rem <= 0.0 {
         "failed"
@@ -2470,10 +2470,10 @@ fn stage_of(status: &str, rem: f64) -> &'static str {
     }
 }
 
-/// (02/11) Etapa 5b — informe de vida de las piezas de un vuelo (antes y
-/// después), como el de TechLog. Se rehace con su registro (`undo`) y las
-/// piezas actuales: en vuelos antiguos con piezas cambiadas después es una
-/// aproximación. Los asientos no entran (van en Cabina).
+/// (02/11) Stage 5b: life report of a flight's parts (before and
+/// after), like TechLog's. It is rebuilt from its record (`undo`) and the
+/// current parts: for old flights with parts replaced later it is an
+/// approximation. Seats are not included (they go in Cabin).
 pub async fn flight_report(pool: &SqlitePool, flight_id: i64) -> Result<Option<crate::techlog_pages::TlReport>> {
     use crate::techlog_pages::{TlReport, TlReportCounts, TlReportGroup, TlReportItem};
     let Some(row) = sqlx::query("SELECT registration, undo, created_at FROM mx_flight WHERE flight_id = ?1")
@@ -2614,7 +2614,7 @@ fn parse_any_utc(s: &str) -> Option<DateTime<Utc>> {
 }
 
 // ---------------------------------------------------------------------------
-// (3B) Ritmo de desgaste, mantenimiento nocturno de la aerolínea y avisos
+// (3B) Wear rate, the airline's overnight maintenance and notices
 // ---------------------------------------------------------------------------
 
 pub async fn get_wear_rates(pool: &SqlitePool) -> (f64, f64) {
@@ -2622,8 +2622,8 @@ pub async fn get_wear_rates(pool: &SqlitePool) -> (f64, f64) {
     (r.life, r.cabin)
 }
 
-/// Cambia el ritmo de desgaste SIN saltos: cada pieza conserva su % restante
-/// (se rebasa su punto de instalación, como `RebaseWearRates` de TechLog).
+/// Changes the wear rate WITHOUT jumps: each part keeps its % remaining
+/// (its installation point is rebased, like TechLog's `RebaseWearRates`).
 pub async fn set_wear_rates(pool: &SqlitePool, life: f64, cabin: f64) -> Result<()> {
     let old = rates(pool).await;
     let new = Rates { life: life.max(0.05), cabin: cabin.max(0.05) };
@@ -2650,10 +2650,10 @@ pub async fn set_wear_rates(pool: &SqlitePool, life: f64, cabin: f64) -> Result<
     Ok(())
 }
 
-/// Mantenimiento nocturno de la aerolínea (nivel premium): arregla todo lo
-/// pendiente, renueva las piezas a punto de fallar, repone consumibles y hace
-/// los checks vencidos o que vencen en 24 h. Todo se cobra. Devuelve cuántos
-/// aviones atendió.
+/// The airline's overnight maintenance (premium level): fixes everything
+/// pending, renews parts about to fail, restocks consumables and does
+/// the checks that are overdue or expire within 24 h. Everything is charged. Returns how many
+/// aircraft it handled.
 pub async fn nightly(pool: &SqlitePool) -> Result<usize> {
     let regs: Vec<String> = sqlx::query_scalar("SELECT registration FROM mx_airframe")
         .fetch_all(pool)
@@ -2709,14 +2709,14 @@ pub async fn nightly(pool: &SqlitePool) -> Result<usize> {
     Ok(served)
 }
 
-/// Avisos de mantenimiento para la campana: NO-GO (rojo) y lo que vence
-/// pronto (ámbar) — checks en < 24 h, consumibles bajos, piezas degradadas.
-/// Incluye los aviones de Fenix/PMDG TechLog con NO-GO.
+/// Maintenance notices for the bell: NO-GO (red) and what expires
+/// soon (amber): checks in < 24 h, low consumables, degraded parts.
+/// Includes the Fenix/PMDG TechLog aircraft with NO-GO.
 pub async fn alerts(pool: &SqlitePool) -> Result<Vec<crate::aircraft_maintenance::MaintAlert>> {
     use crate::aircraft_maintenance::MaintAlert;
     let mut out = Vec::new();
     let managed = crate::techlog::managed_registrations().await;
-    // Las matrículas se guardan normalizadas; la campana las enseña como en el FlightBook.
+    // Registrations are stored normalized; the bell shows them as in the FlightBook.
     let mut shown: HashMap<String, String> = HashMap::new();
     let raw: Vec<String> = sqlx::query_scalar(
         "SELECT aircraft_registration FROM flight_log WHERE aircraft_registration IS NOT NULL
@@ -2739,7 +2739,7 @@ pub async fn alerts(pool: &SqlitePool) -> Result<Vec<crate::aircraft_maintenance
         }
         let title: Option<String> = row.try_get("title").ok().flatten();
         let Some(mut v) = aircraft_view(pool, &reg, title.as_deref()).await? else { continue };
-        // (23/10) Avisos de la campana en el idioma de la app.
+        // (23/10) Bell notices in the app's language.
         crate::tl_i18n::localize_aircraft(&mut v);
         let mut soon: Vec<String> = Vec::new();
         for c in v.checks.iter().filter(|c| !c.overdue && c.hours_left.is_some_and(|h| h <= 24.0)) {
@@ -2815,9 +2815,9 @@ mod tests {
         assert_ne!(a, life_factor("N321US", "ELEV_SERVO", "L", 1));
     }
 
-    /// Ciclo completo sin simulador: vuelo con aterrizaje duro y overspeed →
-    /// alta del avión, defectos NO-GO, desgaste; reparar desde el Hangar
-    /// cobra en Finanzas.
+    /// Full cycle without a simulator: flight with a hard landing and overspeed →
+    /// aircraft registered, NO-GO defects, wear; repairing from the Hangar
+    /// charges in Finances.
     #[tokio::test]
     async fn deleting_a_flight_reverts_exactly_its_changes() {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
@@ -2850,7 +2850,7 @@ mod tests {
             .unwrap();
             rows
         };
-        // (02/11) Los asientos empiezan con desgaste repartido: se miran aparte.
+        // (02/11) Seats start with spread-out wear: they are checked separately.
         let seat_wears = |pool: SqlitePool| async move {
             let rows: Vec<(i64, f64)> = sqlx::query_as(
                 "SELECT id, wear FROM mx_component
@@ -2906,7 +2906,7 @@ mod tests {
         let after2 = wears(pool.clone()).await;
         let seats2 = seat_wears(pool.clone()).await;
 
-        // Se borra el vuelo 1 (el de en medio): se resta SÓLO lo suyo.
+        // Flight 1 (the middle one) is deleted: ONLY its share is subtracted.
         sqlx::query("DELETE FROM flight_log WHERE id = 1").execute(&pool).await.unwrap();
         assert_eq!(revert_orphans(&pool).await.unwrap(), 1);
         let v = aircraft_view(&pool, "EC-TST", None).await.unwrap().unwrap();
@@ -2920,12 +2920,12 @@ mod tests {
         assert!(flight_view(&pool, 1).await.unwrap().is_none());
         let reverted = wears(pool.clone()).await;
         for ((r, a1), a2) in reverted.iter().zip(&after1).zip(&after2) {
-            // desgaste final = el del vuelo 2 solo (fresco → +vuelo 2).
+            // final wear = flight 2's alone (fresh → +flight 2).
             let expected = (a2.1 - a1.1).max(0.0);
             assert!((r.1 - expected).abs() < 1e-6, "pieza {}: {} vs {}", r.0, r.1, expected);
             assert_eq!(r.3, "Ok", "pieza {} sigue {}", r.0, r.3);
         }
-        // Asientos: queda su desgaste inicial más lo del vuelo 2.
+        // Seats: their initial wear plus flight 2's remains.
         let seats1 = seat_wears(pool.clone()).await;
         let (mut used1, mut used2) = (0, 0);
         for ((s0, s2), sr) in seats0.iter().zip(&seats2).zip(&seats1) {
@@ -2935,14 +2935,14 @@ mod tests {
         }
         assert!(used1 > 0 && used2 > 0, "el vuelo 1 y el 2 ocuparon asientos ({used1}, {used2})");
 
-        // Y borrando también el vuelo 2 el avión vuelve a estar como nuevo.
+        // And by also deleting flight 2 the aircraft is back to new.
         sqlx::query("DELETE FROM flight_log WHERE id = 2").execute(&pool).await.unwrap();
         assert_eq!(revert_orphans(&pool).await.unwrap(), 1);
         let v = aircraft_view(&pool, "EC-TST", None).await.unwrap().unwrap();
         assert!(v.flight_hours.abs() < 1e-9 && v.cycles == 0.0);
         assert!(v.defects.iter().all(|d| d.mel_id.as_deref().is_some_and(|m| m.starts_with("05-20"))), "{:?}", v.defects);
         assert!(wears(pool.clone()).await.iter().all(|r| r.1.abs() < 1e-6 && r.3 == "Ok"));
-        // Y los asientos, exactamente como empezaron.
+        // And the seats, exactly as they started.
         for (s0, s) in seats0.iter().zip(seat_wears(pool.clone()).await.iter()) {
             assert!((s0.1 - s.1).abs() < 1e-6, "asiento {}: {} vs {}", s.0, s.1, s0.1);
         }
@@ -3005,7 +3005,7 @@ mod tests {
         assert!(flight.events.iter().any(|e| e.text.starts_with("Hard landing")));
         assert!(!flight.dispatch_violation);
 
-        // (3B) Segundo vuelo con los NO-GO aún abiertos → violación de despacho.
+        // (3B) Second flight with the NO-GO items still open → dispatch violation.
         let later = (Utc::now() + CDur::minutes(5)).to_rfc3339();
         sqlx::query("INSERT INTO flight_log VALUES (2, 'EC-TST', 'iFly 737-MAX8 Test', 'B38M', ?1, ?1)")
             .bind(&later)
@@ -3027,7 +3027,7 @@ mod tests {
         assert!(f2.dispatch_violation, "debe marcar violación");
         assert!(f2.events.iter().any(|e| e.kind == "DISPATCH_VIOLATION" && e.text.starts_with("Departed NO-GO")));
 
-        // (3B) Cambiar el ritmo de desgaste no hace saltar el % restante.
+        // (3B) Changing the wear rate does not make the % remaining jump.
         let before = aircraft_view(&pool, "EC-TST", None).await.unwrap().unwrap();
         let comps_before = load_components(&pool, "ECTST").await.unwrap();
         let a0 = load_airframe(&pool, "ECTST").await.unwrap().unwrap();
@@ -3046,7 +3046,7 @@ mod tests {
         }
         drop(before);
 
-        // Reparar la inspección de aterrizaje duro desde el Hangar → cobro.
+        // Repairing the hard-landing inspection from the Hangar → charge.
         let id = v.defects.iter().find(|d| d.mel_id.as_deref() == Some("05-51-01")).unwrap().id;
         let r = action(&pool, TlActionRequest {
             registration: "EC-TST".into(),
@@ -3083,7 +3083,7 @@ mod tests {
         assert_eq!(v.defects.len(), 1, "queda el overspeed");
     }
 
-    /// Base de un vuelo abierto (id 1) con un PMDG 737 de matrícula `reg` en el Tech Log.
+    /// Base of an open flight (id 1) with a PMDG 737 with registration `reg` in the Tech Log.
     async fn open_flight_db(reg: &str) -> SqlitePool {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
             .max_connections(1)
@@ -3112,7 +3112,7 @@ mod tests {
         pool
     }
 
-    /// Deja a la pieza `pct` % de vida (ritmo de desgaste ×3, contadores a 0).
+    /// Leaves the part with `pct` % of life (wear rate ×3, counters at 0).
     async fn set_life(pool: &SqlitePool, reg: &str, key: &str, pos: &str, pct: f64) {
         sqlx::query("UPDATE mx_component SET basis_at_install = -(life / 3.0) * (1.0 - ?4 / 100.0) WHERE registration = ?1 AND key = ?2 AND position = ?3")
             .bind(normalize_reg(reg))
@@ -3134,8 +3134,8 @@ mod tests {
             .unwrap()
     }
 
-    /// (16/11) Una pieza al 2 % se rinde al poner empuje de despegue, en
-    /// vuelo; el cierre no la cuenta dos veces y borrar el vuelo lo deshace.
+    /// (16/11) A part at 2 % gives out when takeoff thrust is set, in
+    /// flight; the close does not count it twice and deleting the flight undoes it.
     #[tokio::test]
     async fn a_part_gives_way_in_flight_once_and_deleting_the_flight_undoes_it() {
         let pool = open_flight_db("EC-LIV").await;
@@ -3163,14 +3163,14 @@ mod tests {
         assert_eq!(raised_by, Some(1));
         assert!(o.events.iter().any(|e| e.text.ends_with("failed: gave way at takeoff")), "{:?}", o.events);
 
-        // Lo que guarda el registrador (`note_live`) y una segunda pasada: nada nuevo.
+        // What the recorder saves (`note_live`) and a second pass: nothing new.
         rec.live_stress_seen = o.stress_seen;
         rec.live_changes = o.changes.clone();
         rec.events.extend(o.events);
         let again = live_evaluate(&pool, &rec).await.unwrap();
         assert!(again.changes.is_empty() && again.events.is_empty());
 
-        // Cierre del vuelo: sin defecto ni evento repetidos.
+        // Flight close: no repeated defect or event.
         rec.block_h = 1.5;
         rec.air_h = 1.2;
         rec.eng_h = [1.5, 1.5];
@@ -3188,13 +3188,13 @@ mod tests {
         assert_eq!(f.events.iter().filter(|e| e.text.contains("gave way at takeoff")).count(), 1);
         assert_eq!(part_state(&pool, "EC-LIV", "PACK_REG", "1").await.0, "Failed");
 
-        // Borrar el vuelo devuelve la pieza como estaba antes de despegar.
+        // Deleting the flight returns the part as it was before takeoff.
         sqlx::query("DELETE FROM flight_log WHERE id = 1").execute(&pool).await.unwrap();
         assert_eq!(revert_orphans(&pool).await.unwrap(), 1);
         assert_eq!(part_state(&pool, "EC-LIV", "PACK_REG", "1").await, ("Ok".to_string(), None));
     }
 
-    /// (16/11) Borrar un vuelo aún abierto deshace lo que falló en él.
+    /// (16/11) Deleting a still-open flight undoes what failed in it.
     #[tokio::test]
     async fn deleting_an_open_flight_undoes_its_in_flight_failures() {
         let pool = open_flight_db("EC-OPN").await;
@@ -3210,15 +3210,15 @@ mod tests {
         assert_eq!(defects, 0);
     }
 
-    /// (16/11) Si SimFleet se reinicia en vuelo y el registrador empieza de
-    /// nuevo, el cierre sabe igualmente cómo estaba la pieza antes del vuelo.
+    /// (16/11) If SimFleet restarts in flight and the recorder starts
+    /// over, the close still knows what state the part was in before the flight.
     #[tokio::test]
     async fn a_restart_in_flight_still_lets_the_flight_be_undone() {
         let pool = open_flight_db("EC-RST").await;
         set_life(&pool, "EC-RST", "PACK_REG", "1", 2.0).await;
         let rec = FlightRecord { flight_id: 1, block_h: 0.1, stress: vec![("takeoff".into(), None)], ..Default::default() };
         live_evaluate(&pool, &rec).await.unwrap();
-        // Registrador nuevo tras el reinicio: no sabe nada de lo de antes.
+        // New recorder after the restart: it knows nothing about what came before.
         let after_restart = FlightRecord {
             flight_id: 1,
             block_h: 1.0,
@@ -3233,7 +3233,7 @@ mod tests {
         assert_eq!(part_state(&pool, "EC-RST", "PACK_REG", "1").await, ("Ok".to_string(), None));
     }
 
-    /// (16/11) Un abuso gasta vida en el acto: la pieza falla en vuelo.
+    /// (16/11) An abuse wears life right away: the part fails in flight.
     #[tokio::test]
     async fn an_abuse_makes_a_part_fail_in_flight() {
         let pool = open_flight_db("EC-ABU").await;
@@ -3249,7 +3249,7 @@ mod tests {
         let o = live_evaluate(&pool, &rec).await.unwrap();
         assert_eq!(o.changes.len(), 1);
         assert_eq!(part_state(&pool, "EC-ABU", "THS_ACTUATOR", "").await.0, "Failed");
-        // El abuso no se guarda en vuelo (lo guarda el cierre): la vida sigue igual.
+        // The abuse is not saved in flight (the close saves it): the life stays the same.
         let basis: f64 = sqlx::query_scalar("SELECT basis_at_install FROM mx_component WHERE registration = 'ECABU' AND key = 'THS_ACTUATOR'")
             .fetch_one(&pool)
             .await
@@ -3261,8 +3261,8 @@ mod tests {
         assert!((basis + life / 3.0 * 0.7).abs() < 1e-6);
     }
 
-    /// (16/11) Una pieza degradada con fallo intermitente se cae al despegar
-    /// y sólo mientras dura; no falla del todo ni abre otro defecto.
+    /// (16/11) A degraded part with an intermittent failure drops out at takeoff
+    /// and only while it lasts; it does not fail completely nor open another defect.
     #[tokio::test]
     async fn a_degraded_pack_gives_out_at_takeoff_for_a_while() {
         let pool = open_flight_db("EC-PUL").await;
@@ -3285,7 +3285,7 @@ mod tests {
         );
         assert_eq!(part_state(&pool, "EC-PUL", "PACK_REG", "2").await.0, "Degraded");
 
-        // Mientras dura, el motor de fallos lo pide; al acabar, ya no.
+        // While it lasts, the failure engine asks for it; when it ends, it no longer does.
         use super::super::failures::{wanted, Target as Aircraft};
         super::super::live::add_pulse("ECPUL", "PACK_REG", "2", "PNEUMATIC|ENG2 BLEED OVER TEMP", 1.0);
         let w = wanted(&pool, "ECPUL", Aircraft::Pmdg737).await.unwrap();
@@ -3295,8 +3295,8 @@ mod tests {
         assert!(!w.iter().any(|w| w.level == "Pulse"), "{w:?}");
     }
 
-    /// (16/11) Un Fenix dado de alta como genérico pasa a A320 al reconocerlo,
-    /// con piezas que ya llevan lo volado, y conserva todo lo demás.
+    /// (16/11) A Fenix registered as generic becomes an A320 once recognized,
+    /// with parts that already carry what was flown, and keeps everything else.
     #[tokio::test]
     async fn a_generic_airframe_is_adopted_by_its_real_family() {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
@@ -3316,11 +3316,11 @@ mod tests {
         ] {
             sqlx::query(sql).execute(&pool).await.unwrap();
         }
-        // Alta sin saber qué avión era.
+        // Registered without knowing which aircraft it was.
         aircraft_view(&pool, "N538AV", Some("N538AV")).await.unwrap().unwrap();
         let fam: String = sqlx::query_scalar("SELECT family FROM mx_airframe WHERE registration = 'N538AV'").fetch_one(&pool).await.unwrap();
         assert_eq!(fam, "generic");
-        // Ya ha volado 1100 h de bloque y tiene un defecto abierto.
+        // It has already flown 1100 block hours and has an open defect.
         sqlx::query(r#"UPDATE mx_airframe SET counters = '{"flightHours":1000,"blockHours":1100,"cycles":500,"landings":500}' WHERE registration = 'N538AV'"#)
             .execute(&pool)
             .await
@@ -3338,9 +3338,9 @@ mod tests {
         let checks: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mx_check WHERE registration = 'N538AV'").fetch_one(&pool).await.unwrap();
         assert_eq!(checks as usize, catalog(Family::A320).limits.checks.len().max(cat.limits.checks.len()));
 
-        // Ya no es genérico: no se vuelve a tocar.
+        // It is no longer generic: not touched again.
         assert!(!adopt_family(&pool, "N538AV", "FenixA320 CFM WF").await.unwrap());
-        // Un título que no dice qué avión es tampoco lo reclasifica.
+        // A title that doesn't say which aircraft it is doesn't reclassify it either.
         aircraft_view(&pool, "XXTEST", Some("XXTEST")).await.unwrap();
         assert!(!adopt_family(&pool, "XXTEST", "Mystery plane").await.unwrap());
         assert!(!adopt_family(&pool, "NOEXISTE", "FenixA320 CFM WF").await.unwrap());
@@ -3356,7 +3356,7 @@ mod tests {
         let soft = LandingRec { sink_fpm: 180.0, peak_g: 1.2, weight_kg: 60_000.0, gs_kt: 130.0, ..Default::default() };
         let fx = landing_effects(&soft, cat, "A320", &mut ev);
         assert!(!fx.iter().any(|e| matches!(e, Effect::Raise { .. })));
-        // Por encima del MLW: umbral de aterrizaje duro más bajo (360 fpm).
+        // Above the MLW: lower hard-landing threshold (360 fpm).
         let heavy = LandingRec { sink_fpm: 400.0, peak_g: 1.3, weight_kg: 70_000.0, gs_kt: 140.0, ..Default::default() };
         let fx = landing_effects(&heavy, cat, "A320", &mut ev);
         assert!(fx.iter().any(|e| matches!(e, Effect::Raise { mel: "05-51-07", .. })));

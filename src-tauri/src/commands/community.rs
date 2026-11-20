@@ -9,8 +9,8 @@ use crate::pmdg_liveries::{self, PmdgLivery};
 use crate::updates::{self, AvailableUpdate, RefreshSummary};
 use crate::{cmd_log, AppState};
 
-/// (v5.3.4) Versiones de MSFS instaladas en el sistema. El splash lo usa
-/// para preguntar la versión SOLO cuando hay 2020 Y 2024 instalados.
+/// (v5.3.4) MSFS versions installed on the system. The splash uses it
+/// to ask for the version ONLY when both 2020 AND 2024 are installed.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledSims {
@@ -24,8 +24,8 @@ pub async fn get_installed_sims() -> Result<InstalledSims, String> {
     Ok(InstalledSims { has2020, has2024 })
 }
 
-/// (v6.2.74) Destinos Community por versión de MSFS + la versión activa, para
-/// decidir dónde instalar un addon según su compatibilidad 2020/2024.
+/// (v6.2.74) Community destinations per MSFS version + the active version, to
+/// decide where to install an addon according to its 2020/2024 compatibility.
 #[derive(Debug, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommunityTargets {
@@ -36,7 +36,7 @@ pub struct CommunityTargets {
     pub folder2024: Option<String>,
 }
 
-/// (05/11) Aeropuertos que trae el propio simulador.
+/// (05/11) Airports that the simulator itself brings.
 #[tauri::command]
 pub async fn sim_airports(
     state: tauri::State<'_, AppState>,
@@ -71,13 +71,13 @@ pub async fn community_targets() -> Result<CommunityTargets, String> {
     })
 }
 
-/// (04/11) Manuales, guías y notas de los addons instalados.
+/// (04/11) Manuals, guides and notes of the installed addons.
 #[tauri::command]
 pub async fn addon_docs(state: tauri::State<'_, AppState>) -> Result<Vec<crate::addon_docs::AddonDoc>, String> {
     crate::addon_docs::all(&state.db).await.map_err(|e| e.to_string())
 }
 
-/// (07/11) Etapa F: cómo se ve un documento dentro de SimFleet.
+/// (07/11) Stage F: how a document looks inside SimFleet.
 #[tauri::command]
 pub async fn addon_doc_preview(
     app: tauri::AppHandle,
@@ -87,7 +87,7 @@ pub async fn addon_doc_preview(
     crate::addon_docs::preview(&app, &state.db, &path).await.map_err(|e| e.to_string())
 }
 
-/// (04/11) Estrellas de un addon (`None` las quita).
+/// (04/11) Stars of an addon (`None` removes them).
 #[tauri::command]
 pub async fn addon_set_rating(
     state: tauri::State<'_, AppState>,
@@ -97,8 +97,8 @@ pub async fn addon_set_rating(
     repo::set_addon_rating(&state.db, &folder, stars).await.map_err(|e| e.to_string())
 }
 
-/// (v6.1) Lista las liveries de un pack (parsea sus aircraft.cfg). La usa el
-/// modal de liverypack en Addons y Link Map.
+/// (v6.1) Lists the liveries of a pack (parses its aircraft.cfg). Used by the
+/// liverypack modal in Addons and Link Map.
 #[tauri::command]
 pub async fn pack_liveries(
     install_path: String,
@@ -110,24 +110,24 @@ pub async fn pack_liveries(
     )
 }
 
-/// (v6 · v7.4.2) `true` si la app es la instancia del ENTORNO DE PRUEBAS
-/// (ver `test_env`). El frontend muestra un banner para no confundirla con la
-/// instancia principal.
+/// (v6 · v7.4.2) `true` if the app is the TEST ENVIRONMENT instance
+/// (see `test_env`). The frontend shows a banner so it is not confused with the
+/// main instance.
 #[tauri::command]
 pub fn is_safe_mode() -> bool {
     crate::test_env::is_active()
 }
 
-/// (v6 · v7.4.2) `true` si el watcher de SimConnect está activo. En pruebas
-/// corre por defecto; `SIMFLEET_DISABLE_WATCHER=1` lo apaga — el banner lo
-/// refleja para no confundir al usuario.
+/// (v6 · v7.4.2) `true` if the SimConnect watcher is active. In the test environment
+/// it runs by default; `SIMFLEET_DISABLE_WATCHER=1` turns it off, and the banner
+/// reflects it so as not to confuse the user.
 #[tauri::command]
 pub fn is_watcher_active() -> bool {
     crate::test_env::watcher_enabled()
 }
 
-/// (v7.4.2) Dir de datos del entorno de pruebas, para mostrarlo en el banner.
-/// `None` en la instancia principal.
+/// (v7.4.2) Data dir of the test environment, to show it in the banner.
+/// `None` in the main instance.
 #[tauri::command]
 pub fn test_env_data_dir() -> Option<String> {
     if !crate::test_env::is_active() {
@@ -138,9 +138,9 @@ pub fn test_env_data_dir() -> Option<String> {
         .map(|p| p.to_string_lossy().into_owned())
 }
 
-/// (v6 #1) Crea junctions NTFS de los paquetes recién instalados en la
-/// Community de la OTRA versión de MSFS (cross-link 2020 ↔ 2024). Lo invoca
-/// el modal post-instalación cuando el usuario acepta enlazar.
+/// (v6 #1) Creates NTFS junctions of the newly installed packages in the
+/// Community of the OTHER MSFS version (2020 ↔ 2024 cross-link). Invoked
+/// by the post-install modal when the user accepts linking.
 #[tauri::command]
 pub fn cross_link_create(
     other_community: String,
@@ -158,8 +158,8 @@ pub fn cross_link_create(
     ))
 }
 
-/// Escanea Community y persiste los paquetes encontrados. Acepta
-/// un path opcional — si no viene, se intenta detección automática.
+/// Scans Community and persists the packages found. It accepts
+/// an optional path; if not given, automatic detection is attempted.
 #[tauri::command]
 pub async fn scan_community(
     community_path: Option<String>,
@@ -168,7 +168,7 @@ pub async fn scan_community(
 ) -> Result<ScanReport, String> {
     cmd_log!("scan_community", "path={:?}", community_path);
     let _t = CmdTimer::start("scan_community");
-    // (05/11) Sin ruta concreta, también Community2024 si es MSFS 2024.
+    // (05/11) Without a specific path, also Community2024 if it is MSFS 2024.
     let extras = if community_path.is_none() && crate::sim::is_2024() {
         community::secondary_community_folders()
     } else {
@@ -177,9 +177,9 @@ pub async fn scan_community(
     let path = resolve_path(community_path).await?;
     tracing::info!(target: "scan", "scan_community: usando path {} + {} más", path.display(), extras.len());
     let path_for_task = path.clone();
-    // (v6.2.25) Arranque incremental: cargamos el cache de tamaños del
-    // scan anterior para saltarnos el walk recursivo de los folders
-    // que no cambiaron desde la última vez.
+    // (v6.2.25) Incremental startup: we load the size cache from the
+    // previous scan to skip the recursive walk of the folders
+    // that did not change since last time.
     let size_cache = community_scanner::load_size_cache(&state.db).await;
     let report = tokio::task::spawn_blocking(move || {
         let mut report = community_scanner::scan(&path_for_task, &size_cache)?;
@@ -217,10 +217,10 @@ pub async fn scan_community(
     crate::addon_docs::invalidate();
     crate::my_fleet::invalidate();
 
-    // (v4.26.0) Best-effort en background: bajar de Wikipedia las
-    // imágenes de aeropuertos sin thumbnail (o con el placeholder del
-    // SDK) y guardarlas en el paquete. No bloquea el scan; al
-    // terminar emite thumbs://updated y el frontend refresca.
+    // (v4.26.0) Best-effort in the background: download from Wikipedia the
+    // images of airports without a thumbnail (or with the SDK's
+    // placeholder) and save them in the package. It does not block the scan; when it
+    // finishes it emits thumbs://updated and the frontend refreshes.
     {
         let pool = state.db.clone();
         let http = state.http.clone();
@@ -240,9 +240,9 @@ pub async fn scan_community(
     Ok(report)
 }
 
-/// Lista los paquetes en Community tal como están en la DB. No
-/// dispara escaneo — el frontend usa esto para pintar la sidebar
-/// del mapa al instante.
+/// Lists the packages in Community as they are in the DB. It does not
+/// trigger a scan; the frontend uses this to paint the map's
+/// sidebar instantly.
 #[tauri::command]
 pub async fn list_community_packages(
     state: tauri::State<'_, AppState>,
@@ -252,10 +252,10 @@ pub async fn list_community_packages(
         .map_err(|e| e.to_string())
 }
 
-/// Devuelve las actualizaciones detectadas a partir de la cache
-/// (no toca la red). Combinado con `refresh_updates_for_installed`
-/// permite la UX "abre el panel y mira las que ya conocemos; pulsa
-/// refrescar para ir a buscar más".
+/// Returns the updates detected from the cache
+/// (it does not touch the network). Combined with `refresh_updates_for_installed`
+/// it enables the UX "open the panel and see the ones we already know;
+/// press refresh to go look for more".
 #[tauri::command]
 pub async fn list_available_updates(
     state: tauri::State<'_, AppState>,
@@ -265,9 +265,9 @@ pub async fn list_available_updates(
         .map_err(|e| e.to_string())
 }
 
-/// Hace un barrido activo: por cada ICAO instalado con versión,
-/// pregunta a cada fuente qué tiene. Los resultados se cachean en
-/// `addons` y luego pueden detectarse via `list_available_updates`.
+/// Does an active sweep: for each installed ICAO with a version,
+/// it asks each source what it has. The results are cached in
+/// `addons` and can then be detected via `list_available_updates`.
 #[tauri::command]
 pub async fn refresh_updates_for_installed(
     state: tauri::State<'_, AppState>,
@@ -293,17 +293,17 @@ pub async fn refresh_updates_for_installed(
     Ok(result)
 }
 
-/// Desinstala un paquete por nombre de folder.
+/// Uninstalls a package by folder name.
 ///
-/// Desde v0.1.19 la desinstalación es **total**: borra el folder en
-/// CADA Community detectada (Steam 2020, MS Store 2020, Steam 2024,
-/// MS Store 2024) y en las carpetas extras
+/// Since v0.1.19 uninstalling is **total**: it deletes the folder in
+/// EVERY detected Community (Steam 2020, MS Store 2020, Steam 2024,
+/// MS Store 2024) and in the extra folders
 /// (`Documents\MSFS Sceneries\<folder>`,
-/// `Documents\MSFS 2024 Sceneries\<folder>`). Devuelve un
-/// `UninstallReport` con los paths borrados + los que fallaron para
-/// que el frontend pueda enseñar al usuario qué se hizo y dónde
-/// queda residuo que requiera intervención manual (típicamente, MSFS
-/// está corriendo y bloquea el handle del directorio).
+/// `Documents\MSFS 2024 Sceneries\<folder>`). It returns an
+/// `UninstallReport` with the deleted paths + the ones that failed so
+/// the frontend can show the user what was done and where
+/// residue remains that requires manual intervention (typically, MSFS
+/// is running and holds the directory handle).
 #[tauri::command]
 pub async fn uninstall_community_package(
     folder_name: String,
@@ -340,11 +340,11 @@ pub async fn uninstall_community_package(
     }
 }
 
-/// (v4.25.0) Enciende/apaga un paquete en el sim renombrando su
-/// `layout.json` ⇄ `layout.json.disabled`. Con `cascade=true` propaga
-/// el estado a todos los addons enlazados en el Link Map (transitivo,
-/// asimétrico — solo hacia los dependientes — y cycle-safe vía BFS
-/// con set de visitados).
+/// (v4.25.0) Turns a package on/off in the sim by renaming its
+/// `layout.json` ⇄ `layout.json.disabled`. With `cascade=true` it propagates
+/// the state to all the addons linked in the Link Map (transitive,
+/// asymmetric, only toward the dependents, and cycle-safe via BFS
+/// with a visited set).
 #[tauri::command]
 pub async fn set_package_enabled(
     folder_name: String,
@@ -364,8 +364,8 @@ pub async fn set_package_enabled(
         .map_err(|e| e.localized())
 }
 
-/// (v4.25.0) Toggle masivo — Enable All / Disable All del dashboard de
-/// Addons. El frontend manda la lista explícita de folders en scope.
+/// (v4.25.0) Bulk toggle: Enable All / Disable All of the Addons
+/// dashboard. The frontend sends the explicit list of folders in scope.
 #[tauri::command]
 pub async fn set_packages_enabled(
     folder_names: Vec<String>,
@@ -384,7 +384,7 @@ pub async fn set_packages_enabled(
         .map_err(|e| e.localized())
 }
 
-/// (v4.25.0) Aristas del Link Map ('auto' del manifest + 'manual').
+/// (v4.25.0) Link Map edges ('auto' from the manifest + 'manual').
 #[tauri::command]
 pub async fn list_addon_links(
     state: tauri::State<'_, AppState>,
@@ -394,7 +394,7 @@ pub async fn list_addon_links(
         .map_err(|e| e.to_string())
 }
 
-/// (v4.25.0) Crea una arista manual source → target en el Link Map.
+/// (v4.25.0) Creates a manual edge source → target in the Link Map.
 #[tauri::command]
 pub async fn add_addon_link(
     source_folder: String,
@@ -410,7 +410,7 @@ pub async fn add_addon_link(
         .map_err(|e| e.to_string())
 }
 
-/// (v4.25.0) Elimina una arista del Link Map (auto o manual).
+/// (v4.25.0) Removes an edge from the Link Map (auto or manual).
 #[tauri::command]
 pub async fn remove_addon_link(
     source_folder: String,
@@ -423,7 +423,7 @@ pub async fn remove_addon_link(
         .map_err(|e| e.to_string())
 }
 
-/// (05/11) Pone o quita la condición de un enlace manual del Link Map.
+/// (05/11) Sets or removes the condition of a manual Link Map link.
 #[tauri::command]
 pub async fn set_addon_link_conditions(
     source_folder: String,
@@ -446,7 +446,7 @@ pub async fn set_addon_link_conditions(
     }
 }
 
-/// (06/11) Tipo de unos addons. `None` vuelve al que detecta SimFleet.
+/// (06/11) Type of some addons. `None` goes back to the one SimFleet detects.
 #[tauri::command]
 pub async fn set_addons_user_type(
     folders: Vec<String>,
@@ -469,7 +469,7 @@ pub async fn edit_addons_tags(
     crate::addon_meta::edit_tags(&state.db, &folders, &add, &remove).await.map_err(|e| e.to_string())
 }
 
-/// (v4.25.0) Posiciones persistidas de los nodos del Link Map.
+/// (v4.25.0) Persisted positions of the Link Map nodes.
 #[tauri::command]
 pub async fn list_addon_node_positions(
     state: tauri::State<'_, AppState>,
@@ -479,7 +479,7 @@ pub async fn list_addon_node_positions(
         .map_err(|e| e.to_string())
 }
 
-/// (v4.25.0) Guarda posiciones de nodos tras un drag en el Link Map.
+/// (v4.25.0) Saves node positions after a drag in the Link Map.
 #[tauri::command]
 pub async fn save_addon_node_positions(
     positions: Vec<repo::AddonNodePosition>,
@@ -490,17 +490,17 @@ pub async fn save_addon_node_positions(
         .map_err(|e| e.to_string())
 }
 
-/// Marca una update como vista — desaparece del panel hasta que el usuario
-/// pulse "Recargar", instale el paquete, o salga una versión MÁS NUEVA que
-/// la descartada (v6.2.22).
+/// Marks an update as seen: it disappears from the panel until the user
+/// presses "Reload", installs the package, or a NEWER version than
+/// the dismissed one comes out (v6.2.22).
 #[tauri::command]
 pub async fn dismiss_update(
     folder_name: String,
     latest_version: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
-    // Si el frontend no manda la versión (llamadas viejas), la resolvemos
-    // del cómputo actual para no volver al descarte "eterno".
+    // If the frontend does not send the version (old calls), we resolve it
+    // from the current computation so as not to go back to "eternal" dismissal.
     let version = match latest_version {
         Some(v) if !v.is_empty() => v,
         _ => updates::compute_available(&state.db)
@@ -518,9 +518,9 @@ pub async fn dismiss_update(
         .map_err(|e| e.to_string())
 }
 
-/// Marca todas las updates pendientes como vistas. La próxima
-/// pulsación de "Recargar" las trae de vuelta si siguen siendo
-/// válidas.
+/// Marks all the pending updates as seen. The next
+/// press of "Reload" brings them back if they are still
+/// valid.
 #[tauri::command]
 pub async fn dismiss_all_updates(
     state: tauri::State<'_, AppState>,
@@ -538,9 +538,9 @@ pub async fn dismiss_all_updates(
     Ok(())
 }
 
-/// Limpia todas las descartadas. Lo invoca el botón "Recargar"
-/// del panel de notificaciones para garantizar que siempre se
-/// vean las pendientes.
+/// Clears all the dismissed ones. Invoked by the "Reload" button
+/// of the notifications panel to guarantee that the pending ones
+/// are always seen.
 #[tauri::command]
 pub async fn clear_dismissed_updates(
     state: tauri::State<'_, AppState>,
@@ -550,40 +550,39 @@ pub async fn clear_dismissed_updates(
         .map_err(|e| e.to_string())
 }
 
-/// Busca un thumbnail dentro del folder de un paquete instalado y
-/// lo devuelve como **data URL en base64**.
+/// Looks for a thumbnail inside an installed package's folder and
+/// returns it as a **base64 data URL**.
 ///
-/// Por qué base64 en vez de path: en Tauri 2 el asset protocol
-/// requiere que cada path esté dentro de un `scope` declarado en
-/// `tauri.conf.json`. La carpeta Community vive en cualquier disco
-/// del usuario, así que un scope estático no la cubre. Antes
-/// devolvíamos un path y `convertFileSrc()` lo formaba en una URL
-/// `https://asset.localhost/...` — pero la mayoría de paths quedaba
-/// fuera del scope y MSEdge silenciaba el load. Resultado: cards
-/// sin imagen aunque el archivo existía.
+/// Why base64 instead of a path: in Tauri 2 the asset protocol
+/// requires every path to be inside a `scope` declared in
+/// `tauri.conf.json`. The Community folder lives on any of the
+/// user's disks, so a static scope does not cover it. Before
+/// we returned a path and `convertFileSrc()` built it into a
+/// `https://asset.localhost/...` URL, but most paths fell
+/// outside the scope and MSEdge silenced the load. Result:
+/// cards without an image even though the file existed.
 ///
-/// Solución definitiva: leer el archivo en Rust y devolver
-/// `data:image/<ext>;base64,...`. La imagen viaja por el canal IPC
-/// (mismo que cualquier otro comando) y el `<img>` la muestra
-/// directamente — sin scope, sin protocolo custom, sin sorpresas.
+/// Definitive solution: read the file in Rust and return
+/// `data:image/<ext>;base64,...`. The image travels over the IPC channel
+/// (the same as any other command) and the `<img>` shows it
+/// directly: no scope, no custom protocol, no surprises.
 ///
-/// Coste: 33% extra por base64 vs binario crudo. Para thumbnails
-/// típicos (50-300 KB) son 70-400 KB de string — barato.
+/// Cost: 33% extra from base64 vs raw binary. For typical
+/// thumbnails (50-300 KB) that is 70-400 KB of string, which is cheap.
 ///
-/// `find_thumbnail` hace BFS hasta profundidad 6 buscando primero
-/// nombres conocidos (thumbnail/preview/icon) y luego cualquier
-/// imagen >= 8 KB.
+/// `find_thumbnail` does a BFS to depth 6 looking first for known
+/// names (thumbnail/preview/icon) and then any image >= 8 KB.
 #[tauri::command]
 pub async fn package_thumbnail(
     folder_name: String,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    // (v4.29.0) Lookup directo a `thumbnail_path` (resuelto durante el
-    // scan). O(1) — sin recursión I/O en runtime. Si la ruta cacheada
-    // ya no existe (paquete actualizado fuera de SimFleet), caemos a
-    // un find_thumbnail puntual y bound (depth 8) como red de
-    // seguridad — no pasa cada render porque la mayoría de paquetes
-    // sí tienen el cache poblado.
+    // (v4.29.0) Direct lookup of `thumbnail_path` (resolved during the
+    // scan). O(1): no I/O recursion at runtime. If the cached path
+    // no longer exists (package updated outside SimFleet), we fall back to
+    // a one-off, bounded find_thumbnail (depth 8) as a safety
+    // net; it does not happen on every render because most packages
+    // do have the cache populated.
     let row = sqlx::query_as::<_, (Option<String>, String)>(
         "SELECT thumbnail_path, install_path FROM community_packages WHERE folder_name = ?1",
     )
@@ -615,16 +614,16 @@ pub async fn package_thumbnail(
     Ok(result)
 }
 
-/// Lee un archivo de imagen y devuelve `data:image/<mime>;base64,...`.
-/// Devuelve error si el archivo no existe o no se puede leer; ese
-/// error lo deglutimos en el caller (mejor mostrar el card sin
-/// imagen que tirar el render por una imagen rota).
+/// Reads an image file and returns `data:image/<mime>;base64,...`.
+/// Returns an error if the file does not exist or cannot be read; that
+/// error is swallowed by the caller (better to show the card without an
+/// image than to break the render over a broken image).
 fn encode_image_as_data_url(path: &std::path::Path) -> anyhow::Result<String> {
     use base64::Engine;
     let bytes = std::fs::read(path)?;
-    // Limit defensivo — un thumbnail de 5 MB ralentizaría el render
-    // sin aportar nada visualmente. Si supera, lo descartamos y el
-    // card cae al placeholder.
+    // Defensive limit: a 5 MB thumbnail would slow down rendering
+    // without adding anything visually. If it exceeds that, we discard it and the
+    // card falls back to the placeholder.
     if bytes.len() > 5 * 1024 * 1024 {
         anyhow::bail!("thumbnail demasiado grande ({} bytes)", bytes.len());
     }
@@ -637,27 +636,27 @@ fn encode_image_as_data_url(path: &std::path::Path) -> anyhow::Result<String> {
         Some("png") => "image/png",
         Some("webp") => "image/webp",
         Some("gif") => "image/gif",
-        // jpg / jpeg / desconocido → asumimos jpeg (los thumbnails de
-        // MSFS son casi siempre JPEG).
+        // jpg / jpeg / unknown → assume jpeg (MSFS thumbnails
+        // are almost always JPEG).
         _ => "image/jpeg",
     };
     let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);
     Ok(format!("data:{mime};base64,{b64}"))
 }
 
-/// Tres pasadas:
-///   0. (v4.26.0) `simfleet-thumbnail.{jpg,png}` en la raíz — la
-///      imagen que NOSOTROS bajamos de Wikipedia (airport_thumbs).
-///      Gana siempre: es la cura para los packs con arte
-///      "PLACEHOLDER" del SDK.
-///   1. Imágenes con keyword conocida (thumbnail/preview/icon/...).
-///   2. Cualquier `.jpg`/`.png`/`.webp` >= 8 KB (skip iconos
-///      diminutos que se ven feos como banner).
+/// Three passes:
+///   0. (v4.26.0) `simfleet-thumbnail.{jpg,png}` at the root: the
+///      image WE downloaded from Wikipedia (airport_thumbs).
+///      It always wins: it is the cure for packs with the SDK's
+///      "PLACEHOLDER" art.
+///   1. Images with a known keyword (thumbnail/preview/icon/...).
+///   2. Any `.jpg`/`.png`/`.webp` >= 8 KB (skip tiny
+///      icons that look ugly as a banner).
 ///
-/// Cubre el caso de Aerosoft, Drzewiecki, FSDreamTeam — distribuyen
-/// previews con nombres arbitrarios que el filtro estricto rechazaba.
-/// `pub(crate)` porque airport_thumbs lo usa para decidir si un
-/// paquete necesita imagen.
+/// Covers the case of Aerosoft, Drzewiecki, FSDreamTeam: they distribute
+/// previews with arbitrary names that the strict filter rejected.
+/// `pub(crate)` because airport_thumbs uses it to decide whether a
+/// package needs an image.
 pub(crate) fn find_thumbnail(dir: &std::path::Path, _depth: usize) -> Option<String> {
     for ext in ["jpg", "jpeg", "png", "webp"] {
         let custom = dir.join(format!("simfleet-thumbnail.{ext}"));
@@ -677,9 +676,9 @@ fn is_image_ext(ext: &str) -> bool {
 
 fn looks_like_thumbnail(name: &str) -> bool {
     let lower = name.to_lowercase();
-    // (v4.26.0) Los archivos llamados *placeholder* son el arte gris
-    // del SDK — mostrarlos es peor que no mostrar nada (el card cae
-    // al arte tipado del frontend o a la foto de Wikipedia).
+    // (v4.26.0) Files named *placeholder* are the SDK's gray art:
+    // showing them is worse than showing nothing (the card falls back
+    // to the frontend's typed art or to the Wikipedia photo).
     if lower.contains("placeholder") {
         return false;
     }
@@ -696,9 +695,9 @@ fn looks_like_thumbnail(name: &str) -> bool {
 }
 
 fn find_image_named(dir: &std::path::Path, depth: usize) -> Option<String> {
-    // Depth 6 cubre: <pkg>/SimObjects/Airplanes/<plane>/texture.<code>/thumbnail.jpg
-    // (5 niveles bajo el root). PMDG, Fenix y similares ponen el
-    // thumbnail ahí. Profundidad 4 anterior los dejaba fuera.
+    // Depth 6 covers: <pkg>/SimObjects/Airplanes/<plane>/texture.<code>/thumbnail.jpg
+    // (5 levels below the root). PMDG, Fenix and similar put the
+    // thumbnail there. The previous depth of 4 left them out.
     if depth > 8 || !dir.is_dir() {
         return None;
     }
@@ -731,9 +730,9 @@ fn find_image_named(dir: &std::path::Path, depth: usize) -> Option<String> {
 }
 
 fn find_any_image(dir: &std::path::Path, depth: usize) -> Option<String> {
-    // Depth 6 cubre: <pkg>/SimObjects/Airplanes/<plane>/texture.<code>/thumbnail.jpg
-    // (5 niveles bajo el root). PMDG, Fenix y similares ponen el
-    // thumbnail ahí. Profundidad 4 anterior los dejaba fuera.
+    // Depth 6 covers: <pkg>/SimObjects/Airplanes/<plane>/texture.<code>/thumbnail.jpg
+    // (5 levels below the root). PMDG, Fenix and similar put the
+    // thumbnail there. The previous depth of 4 left them out.
     if depth > 8 || !dir.is_dir() {
         return None;
     }
@@ -748,8 +747,8 @@ fn find_any_image(dir: &std::path::Path, depth: usize) -> Option<String> {
                 .and_then(|s| s.to_str())
                 .map(|s| s.to_ascii_lowercase())
                 .unwrap_or_default();
-            // (v4.26.0) Mismo veto que en looks_like_thumbnail: el
-            // arte *placeholder* del SDK no cuenta como imagen.
+            // (v4.26.0) Same veto as in looks_like_thumbnail: the SDK's
+            // *placeholder* art does not count as an image.
             let is_placeholder = path
                 .file_name()
                 .and_then(|s| s.to_str())
@@ -774,14 +773,14 @@ fn find_any_image(dir: &std::path::Path, depth: usize) -> Option<String> {
     None
 }
 
-/// (v3.0.0) Escanea liveries de PMDG en la carpeta Community.
-/// Detecta paquetes con prefijo `pmdg-aircraft-*-liveries`, parsea
-/// el `aircraft.cfg` de cada uno y devuelve la lista de variantes
-/// con tail number, airline, texture y thumbnail (si existe).
+/// (v3.0.0) Scans PMDG liveries in the Community folder.
+/// Detects packages with the prefix `pmdg-aircraft-*-liveries`, parses
+/// each one's `aircraft.cfg` and returns the list of variants
+/// with tail number, airline, texture and thumbnail (if it exists).
 ///
-/// Es un comando independiente del scan general porque PMDG no
-/// expone metadatos en `manifest.json` — el detalle vive en el
-/// aircraft.cfg dentro de SimObjects/Airplanes/.
+/// It is a command independent of the general scan because PMDG does not
+/// expose metadata in `manifest.json`: the detail lives in the
+/// aircraft.cfg inside SimObjects/Airplanes/.
 #[tauri::command]
 pub async fn list_pmdg_liveries(
     community_path: Option<String>,

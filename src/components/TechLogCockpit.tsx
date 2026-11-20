@@ -19,11 +19,11 @@ import { TechLogPageNotice } from "./TechLogTabs";
 import { DetailModal } from "./DetailModal";
 
 /**
- * (01/11) Etapa 5a — página «Cockpit» de Fenix/PMDG TechLog en SimFleet:
- * perfiles del estado del cockpit (guardar, leer en vivo, restaurar, al
- * cargar en frío y oscuro) y cada mando guardado frente al real. Sólo con el
- * avión ACTIVO de TechLog; leer y mover piden el avión cargado en el sim.
- * El esquema del cockpit es un dibujo propio de SimFleet.
+ * (01/11) Stage 5a — Fenix/PMDG TechLog «Cockpit» page in SimFleet:
+ * cockpit state profiles (save, read live, restore, on
+ * cold and dark load) and each saved control compared with the real one. Only with
+ * TechLog's ACTIVE aircraft; reading and moving require the aircraft loaded in the sim.
+ * The cockpit diagram is SimFleet's own drawing.
  */
 
 type CtlState = "same" | "differs" | "none" | "skip";
@@ -42,7 +42,7 @@ function valueLabel(c: TechLogCockpitControl, v: number | null): string {
   return p?.label || String(Math.round(v * 100) / 100);
 }
 
-/** Siguiente / anterior posición de un mando (o un 5 % si es continuo). */
+/** Next / previous position of a control (or 5 % if continuous). */
 function stepValue(c: TechLogCockpitControl, dir: 1 | -1): number | null {
   if (c.live == null) return null;
   if (c.kind === "level") {
@@ -69,14 +69,14 @@ const DOT: Record<CtlState, string> = {
   skip: "bg-transparent ring-1 ring-slate-500",
 };
 
-/** (02/11) Cockpit propio: nombres de sus paneles e interruptores estándar. */
+/** (02/11) Own cockpit: names of its panels and standard switches. */
 function stdName(kind: "panel" | "ctl", key: string, fallback: string): string {
   const k = kind === "panel" ? `techlog.cockpit.std_panel.${key}` : `techlog.cockpit.std.${key}`;
   const v = t(k);
   return v === k ? fallback : v;
 }
 
-/** (02/11) Cockpit propio: lo que responde el backend → texto. */
+/** (02/11) Own cockpit: what the backend answers → text. */
 function stdMessage(msg: string): string | undefined {
   if (!msg) return undefined;
   if (msg === "saved") return t("techlog.cockpit.std_saved");
@@ -103,7 +103,7 @@ export function TechLogCockpit({ data, refreshKey }: { data: TechLogAircraft; re
   const [openPanel, setOpenPanel] = useState<string | null>(null);
   // (03/11) Zona abierta en el modal.
   const [zoneFocus, setZoneFocus] = useState<string | null>(null);
-  // (02/11) Tech Log propio: interruptores estándar del simulador.
+  // (02/11) Own Tech Log: the simulator's standard switches.
   const own = data.source === "simfleet";
 
   const load = useCallback(async () => {
@@ -118,7 +118,7 @@ export function TechLogCockpit({ data, refreshKey }: { data: TechLogAircraft; re
     void load();
   }, [load, epoch, refreshKey, data.running, data.active]);
 
-  // Refresco: rápido mientras TechLog trabaja, lento si no.
+  // Refresh: fast while TechLog works, slow if not.
   const cp = page?.cockpit ?? null;
   const live = page?.state === "live";
   useEffect(() => {
@@ -149,7 +149,7 @@ export function TechLogCockpit({ data, refreshKey }: { data: TechLogAircraft; re
     [data.registration, load, pushToast, own],
   );
 
-  // Como TechLog: al abrir la página con el avión en el sim, lee el cockpit.
+  // Like TechLog: when opening the page with the aircraft in the sim, it reads the cockpit.
   const didRead = useRef(false);
   useEffect(() => {
     if (!didRead.current && live && cp?.connected && cp.busy == null) {
@@ -190,7 +190,7 @@ export function TechLogCockpit({ data, refreshKey }: { data: TechLogAircraft; re
         setConfirmDelete={setConfirmDelete}
         run={run}
       />
-      {/* (03/11) El dibujo aquí; cada zona, con sus paneles, en un modal. */}
+      {/* (03/11) The drawing here; each zone, with its panels, in a modal. */}
       <Section
         icon={<SlidersHorizontal className="h-4 w-4 text-brand-300" />}
         title={t("techlog.cockpit.title")}
@@ -262,7 +262,7 @@ function ProfileBar({
 }: {
   cp: Cockpit;
   own: boolean;
-  /** Matrícula de otro avión cargado en el simulador (Tech Log propio). */
+  /** Registration of another aircraft loaded in the simulator (own Tech Log). */
   otherLoaded: string | null;
   busyKey: string | null;
   name: string;
@@ -598,11 +598,11 @@ function PanelDetail({
 }
 
 /**
- * Dibujo propio del cockpit visto desde arriba: panel superior, visera,
- * panel principal y pedestal, cada zona coloreada por sus mandos (verde =
- * todo igual que lo guardado, ámbar = hay distintos, gris = sin leer).
+ * Own drawing of the cockpit seen from above: overhead panel, glareshield,
+ * main panel and pedestal, each zone colored by its controls (green =
+ * everything the same as saved, amber = some differ, gray = unread).
  */
-/** Trazos del dibujo: el borde del tema con más presencia (claro y oscuro). */
+/** Drawing strokes: the theme's border with more presence (light and dark). */
 const LINE = "rgb(var(--sf-muted) / 0.45)";
 
 function CockpitSchematic({
@@ -663,16 +663,16 @@ function CockpitSchematic({
       <path d="M 40 112 Q 210 -6 380 112" fill="none" style={{ stroke: LINE }} strokeWidth="1.5" />
       <path d="M 70 104 Q 210 30 350 104" fill="rgba(56,189,248,0.05)" stroke="rgba(56,189,248,0.35)" strokeWidth="1" />
       <line x1="210" y1="49" x2="210" y2="104" stroke="rgba(56,189,248,0.35)" strokeWidth="1" />
-      {/* Panel superior (en el techo, se dibuja arriba) */}
+      {/* Overhead panel (on the ceiling, drawn at the top) */}
       <Zone k="overhead" x={140} y={8} w={140} h={44} />
       {/* Visera y panel principal */}
       <Zone k="glareshield" x={60} y={108} w={300} h={26} r={6} inline />
       <Zone k="main" x={44} y={140} w={332} h={42} r={6} ly={158} />
-      {/* Pantallas del panel principal (decoración) */}
+      {/* Main panel screens (decoration) */}
       {[64, 112, 270, 318].map((x) => (
         <rect key={x} x={x} y={164} width={38} height={14} rx={2} fill="none" style={{ stroke: LINE }} strokeWidth="1" />
       ))}
-      {/* Pedestal entre los asientos */}
+      {/* Pedestal between the seats */}
       <Zone k="pedestal" x={176} y={188} w={68} h={56} r={6} ly={212} />
       {/* Asientos */}
       {[78, 286].map((x) => (

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * (24/10) Cuenta atrás de un traslado pedido ("4:32"): los traslados llegan
- * en 5 minutos. Llama a `onArrived` una sola vez al llegar a 0.
+ * (24/10) Countdown of a requested transfer ("4:32"): transfers arrive
+ * in 5 minutes. It calls `onArrived` only once on reaching 0.
  */
 export function FerryCountdown({ to, onArrived }: { to: string; onArrived?: () => void }) {
   const target = Date.parse(to);

@@ -1,7 +1,7 @@
-//! Comandos Tauri para drag-and-drop universal (v2.1.0).
+//! Tauri commands for universal drag-and-drop (v2.1.0).
 //!
-//! Mapean directamente a funciones de `crate::drop_install`. La
-//! sesión + tempdir vive en `AppState::drop_sessions` (Mutex).
+//! They map directly to functions of `crate::drop_install`. The
+//! session + tempdir lives in `AppState::drop_sessions` (Mutex).
 
 use std::path::PathBuf;
 
@@ -20,14 +20,14 @@ pub async fn drop_inspect(
     cmd_log!("drop_inspect", "archive={} pw={}", archive_path, password.is_some());
     let path = PathBuf::from(archive_path);
     let sessions: &drop_install::DropSessions = &state.drop_sessions;
-    // `inspect` es sync (extrae a tempdir); lo corremos inline.
+    // `inspect` is sync (extracts to a tempdir); we run it inline.
     drop_install::inspect(&path, password.as_deref(), sessions).map_err(|e| e.to_string())
 }
 
-/// (v8.3) Guarda un item `external_content` / `external_rest` (apps,
-/// instaladores, navdata, lo que no va a MSFS) en la carpeta que eligió el
-/// usuario. Extraer/copiar puede tardar con archivos grandes → hilo aparte.
-/// La sesión sigue viva (el front la cancela o commitea lo demás después).
+/// (v8.3) Saves an `external_content` / `external_rest` item (apps,
+/// installers, navdata, whatever doesn't go to MSFS) to the folder the
+/// user chose. Extracting/copying may take a while with large files → separate thread.
+/// The session stays alive (the front cancels it or commits the rest afterwards).
 #[tauri::command]
 pub async fn drop_save_external(
     session_id: String,
@@ -66,9 +66,9 @@ pub async fn drop_commit(
         session_id,
         selected_paths.len()
     );
-    // (v6.2.60) Capturamos el path del archivo original ANTES del commit (que
-    // consume la sesión). Si vino de una descarga del embebido, lo usamos abajo
-    // para registrar el tracking de updates de flightsim.to.
+    // (v6.2.60) We capture the original file's path BEFORE the commit (which
+    // consumes the session). If it came from an embedded download, we use it below
+    // to register the flightsim.to update tracking.
     let archive_path: Option<String> = state
         .drop_sessions
         .0
@@ -84,9 +84,9 @@ pub async fn drop_commit(
                 .path,
         ),
     };
-    // (v6.1) Versión de MSFS preferida → carpeta de estado (work) donde van los
-    // configs de avión iFly/PMDG. Es DISTINTA por versión (2020 `Packages`, 2024
-    // `WASM\MSFS2020`) y NO es la carpeta Community.
+    // (v6.1) Preferred MSFS version → state folder (work) where the iFly/PMDG
+    // aircraft configs go. It is DIFFERENT per version (2020 `Packages`, 2024
+    // `WASM\MSFS2020`) and is NOT the Community folder.
     let prefer_2024 = sqlx::query_scalar::<_, String>(
         "SELECT value FROM settings WHERE key = 'pref_sim_version'",
     )
@@ -105,9 +105,9 @@ pub async fn drop_commit(
     )
     .map_err(|e| e.to_string())?;
 
-    // (v6.1 #37) Cross-link 2020/2024 también para drag&drop: si se instaló al
-    // menos un paquete Community y el usuario tiene ambos sims, ofrecemos
-    // enlazarlo a la otra Community (misma UX que la descarga).
+    // (v6.1 #37) 2020/2024 cross-link also for drag&drop: if at least one
+    // Community package was installed and the user has both sims, we offer to
+    // link it to the other Community (same UX as the download).
     if !report.installed_packages.is_empty() {
         if let Some(offer) = crate::cross_link::build_offer_for_paths(&report.installed_packages) {
             use tauri::Emitter;
@@ -115,9 +115,9 @@ pub async fn drop_commit(
         }
     }
 
-    // (v6.2.60) Tracking de updates de flightsim.to: si esta instalación vino de
-    // una descarga del embebido asociada a un archivo (file_id), registramos
-    // cada carpeta instalada con su versión/updatedAt actuales (baseline).
+    // (v6.2.60) flightsim.to update tracking: if this installation came from a
+    // download of the embedded one associated with a file (file_id), we register
+    // each installed folder with its current version/updatedAt (baseline).
     if let Some(ap) = archive_path {
         let file_id = state
             .livery_downloads
@@ -125,13 +125,13 @@ pub async fn drop_commit(
             .ok()
             .and_then(|mut m| m.remove(&ap));
         if let Some(file_id) = file_id {
-            // `installed_packages` + `installed_livery_packages` traen rutas
-            // completas; el tracking se indexa por NOMBRE de carpeta
-            // (= `CommunityPackage.folderName`) para casar el badge en Addons.
-            // (v7.2.0) Las liveries instaladas por SimFleet son su PROPIO paquete
-            // Community (`pmdg-livery-*` / `ifly-livery-*`, doguer27 addon linker),
-            // así que se rastrean igual que cualquier otro paquete — con su
-            // file_id de flightsim.to (fiable, sólo descargas del embebido).
+            // `installed_packages` + `installed_livery_packages` carry full paths;
+            // the tracking is indexed by folder NAME
+            // (= `CommunityPackage.folderName`) to match the badge in Addons.
+            // (v7.2.0) Liveries installed by SimFleet are their OWN Community
+            // package (`pmdg-livery-*` / `ifly-livery-*`, doguer27 addon linker),
+            // so they are tracked like any other package — with their
+            // flightsim.to file_id (reliable, only embedded downloads).
             let folders: Vec<String> = report
                 .installed_packages
                 .iter()
@@ -144,8 +144,8 @@ pub async fn drop_commit(
                 })
                 .collect();
             if !folders.is_empty() {
-                // En background: hace un GET a flightsim.to para leer versión/fecha;
-                // no debe retrasar la respuesta del install.
+                // In the background: does a GET to flightsim.to to read version/date;
+                // it must not delay the install's response.
                 let db = state.db.clone();
                 let http = state.http.clone();
                 tokio::spawn(async move {
@@ -167,19 +167,19 @@ pub async fn drop_cancel(
     Ok(())
 }
 
-/// (v4.7.0) Borra el archivo comprimido ORIGINAL que el usuario arrastró
-/// (.zip/.rar/.7z), tras una instalación exitosa y SOLO si el usuario lo
-/// confirma en el modal. Borra en cualquier ruta del sistema (Descargas,
-/// etc.). Para la inspección/extracción solo LEÍMOS el archivo y el handle
-/// ya está cerrado a esta altura; aun así reintentamos un par de veces por
-/// si un antivirus/indexador lo tiene con un lock de E/S transitorio.
+/// (v4.7.0) Deletes the ORIGINAL compressed file the user dragged
+/// (.zip/.rar/.7z), after a successful installation and ONLY if the user
+/// confirms in the modal. Deletes at any system path (Downloads,
+/// etc.). For inspection/extraction we only READ the file and the handle
+/// is already closed by this point; even so we retry a couple of times in
+/// case an antivirus/indexer holds it with a transient I/O lock.
 #[tauri::command]
 pub async fn delete_dropped_archive(archive_path: String) -> Result<(), String> {
     let _t = CmdTimer::start("delete_dropped_archive");
     cmd_log!("delete_dropped_archive", "archive={}", archive_path);
     let path = PathBuf::from(&archive_path);
     if !path.exists() {
-        return Ok(()); // ya no está — nada que borrar
+        return Ok(()); // it's gone — nothing to delete
     }
     let mut last_err: Option<std::io::Error> = None;
     for attempt in 0..4u64 {
@@ -207,10 +207,10 @@ pub async fn delete_dropped_archive(archive_path: String) -> Result<(), String> 
     Err(msg)
 }
 
-/// (v8.3) Si el archivo era de una descarga de hoster (`…\simfleet-mirror-dl\
-/// hoster-dl-<job>\archivo`), se borra también su carpeta: puede tener las
-/// demás partes de un RAR multivolumen. Sólo esa forma exacta de ruta — nunca
-/// una carpeta del usuario.
+/// (v8.3) If the file came from a hoster download (`…\simfleet-mirror-dl\
+/// hoster-dl-<job>\file`), its folder is also deleted: it may hold the
+/// other parts of a multi-volume RAR. Only that exact path shape — never
+/// a user folder.
 fn remove_hoster_job_dir(file: &std::path::Path) {
     let Some(dir) = file.parent() else { return };
     let is_job_dir = dir
@@ -243,7 +243,7 @@ mod tests {
         remove_hoster_job_dir(&job.join("simfleet-addon.part1.rar"));
         assert!(!job.exists(), "carpeta del job (con las otras partes) borrada");
 
-        // Una carpeta del usuario con el mismo nombre de archivo: intacta.
+        // A user folder with the same file name: untouched.
         let user = tmp.path().join("Downloads").join("hoster-dl-abc");
         std::fs::create_dir_all(&user).unwrap();
         remove_hoster_job_dir(&user.join("addon.zip"));

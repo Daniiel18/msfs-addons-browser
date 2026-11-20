@@ -5,11 +5,11 @@ import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 
 /**
- * (v6 #2b) Ajustes de "Best Landings" (grabación). Motor: windows-record
- * (audio del sistema nativo + captura DX/fullscreen + replay buffer),
- * integrado en la app — sin descargas. Graba la ventana de MSFS directamente,
- * así que no hay selector de monitor: opciones = posición OSD, duración,
- * micrófono y carpeta.
+ * (v6 #2b) "Best Landings" settings (recording). Engine: windows-record
+ * (native system audio + DX/fullscreen capture + replay buffer),
+ * built into the app — no downloads. It records the MSFS window directly,
+ * so there is no monitor selector: options = OSD position, duration,
+ * microphone and folder.
  */
 export function RecordingSettings() {
   const [open, setOpen] = useState(false);
@@ -70,7 +70,7 @@ export function RecordingSettings() {
             }}
           />
 
-          {/* OSD del FPM al aterrizar */}
+          {/* FPM OSD on landing */}
           <RecToggle
             label={t("rec.osd_enabled")}
             checked={cfg.osdEnabled}
@@ -86,7 +86,7 @@ export function RecordingSettings() {
             {t("rec.osd_test")}
           </button>
 
-          {/* Posición OSD: Arriba / Abajo */}
+          {/* OSD position: Top / Bottom */}
           <Field label={t("rec.position")}>
             <Segmented
               options={[
@@ -101,10 +101,10 @@ export function RecordingSettings() {
             />
           </Field>
 
-          {/* Calidad / rendimiento: FPS.
-              (v6.2.17) 60fps de vuelta: el motor nuevo (WGC + encoder por
-              hardware) drena directo a disco — sin el buffer en RAM que
-              explotaba con el motor anterior. */}
+          {/* Quality / performance: FPS.
+              (v6.2.17) 60fps is back: the new engine (WGC + hardware
+              encoder) drains straight to disk — without the RAM buffer that
+              blew up with the previous engine. */}
           <Field label={t("rec.fps")}>
             <Segmented
               options={[
@@ -122,9 +122,9 @@ export function RecordingSettings() {
             </p>
           </Field>
 
-          {/* (v6.2.18) Los controles «Duración» e «Ilimitado» se retiraron.
-              (8.4.0) La duración es fija: se graba toda la aproximación y al
-              guardar se recorta a 30 s antes del toque + 10 s después. */}
+          {/* (v6.2.18) The «Duration» and «Unlimited» controls were removed.
+              (8.4.0) The duration is fixed: the whole approach is recorded and on
+              saving it is trimmed to 30 s before the touchdown + 10 s after. */}
 
           {/* Carpeta */}
           <Field label={t("rec.folder")}>

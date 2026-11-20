@@ -12,10 +12,10 @@ import { TechLogCabin } from "./TechLogCabin";
 import { TechLogFlights } from "./TechLogFlights";
 
 /**
- * (01/11) Etapa 5a — Mantenimiento de un avión con Fenix/PMDG TechLog en
- * sub-pestañas, como el riel de TechLog: Estado (el panel de siempre) ·
- * Cockpit · Cabina · Vuelos. Al entrar en las tres nuevas con TechLog
- * cerrado, SimFleet lo abre minimizado (decisión del usuario).
+ * (01/11) Stage 5a — Maintenance of an aircraft with Fenix/PMDG TechLog in
+ * sub-tabs, like TechLog's rail: Status (the usual panel) ·
+ * Cockpit · Cabin · Flights. On entering the three new ones with TechLog
+ * closed, SimFleet opens it minimized (the user's decision).
  */
 
 const SUBS: { key: TechLogSubTab; icon: typeof ClipboardList }[] = [
@@ -25,9 +25,9 @@ const SUBS: { key: TechLogSubTab; icon: typeof ClipboardList }[] = [
   { key: "flights", icon: PlaneTakeoff },
 ];
 
-/** Fuentes que SimFleet ya intentó abrir en esta sesión (no insistir). */
+/** Sources that SimFleet already tried to open in this session (do not insist). */
 const launchTried = new Set<string>();
-/** Última petición atendida: al volver a la pestaña no se repite. */
+/** Last request handled: on returning to the tab it is not repeated. */
 let lastRequest = 0;
 
 export function TechLogTabs({
@@ -41,7 +41,7 @@ export function TechLogTabs({
   onReload: () => void;
   loading: boolean;
   model?: string | null;
-  /** Petición del FlightBook / avisos: sub-pestaña y vuelo a abrir. */
+  /** Request from the FlightBook / notices: sub-tab and flight to open. */
   request?: (HangarFocusTarget & { n: number }) | null;
 }) {
   const pushToast = useToastStore((s) => s.push);
@@ -54,14 +54,14 @@ export function TechLogTabs({
     if (request.techlogFlightId != null) setFocusFlight({ id: request.techlogFlightId, n: request.n });
   }, [request]);
 
-  // Abre TechLog minimizado al entrar en Cockpit, Cabina o Vuelos (una vez
-  // por sesión y app: si el usuario lo cierra, no se lo volvemos a abrir).
+  // Opens TechLog minimized when entering Cockpit, Cabin or Flights (once
+  // per session and app: if the user closes it, we do not open it again).
   const [launching, setLaunching] = useState(false);
   const [launchEpoch, setLaunchEpoch] = useState(0);
   const reloadRef = useRef(onReload);
   reloadRef.current = onReload;
   useEffect(() => {
-    // (02/11) El Tech Log propio no es una app aparte: nada que abrir.
+    // (02/11) The own Tech Log is not a separate app: nothing to open.
     if (sub === "status" || data.source === "simfleet" || data.running || launchTried.has(data.source)) return;
     launchTried.add(data.source);
     let alive = true;
@@ -114,7 +114,7 @@ export function TechLogTabs({
   );
 }
 
-/** Aviso común: el avión no es el activo de su TechLog o TechLog está cerrado. */
+/** Common notice: the aircraft is not the active one of its TechLog or TechLog is closed. */
 export function TechLogPageNotice({
   state,
   appName,

@@ -1,13 +1,13 @@
-//! (16/11) Fallos en vuelo.
+//! (16/11) In-flight failures.
 //!
-//! Mientras hay un vuelo abierto, cada pocos segundos se aplica a las piezas
-//! lo que lleva el vuelo (`store::live_evaluate`): una pieza que llega al 0 %
-//! falla en ese momento, una al 3 % o menos falla en su momento de estrés, y
-//! los abusos gastan vida en el acto. Lo que falla se guarda ya con su
-//! defecto y `failures` lo pone en el avión. Las degradadas con fallo
-//! intermitente (`pulseSec`) se caen un rato en su momento de estrés y vuelven.
+//! While a flight is open, every few seconds what the flight carries is applied to the
+//! parts (`store::live_evaluate`): a part that reaches 0 %
+//! fails at that moment, one at 3 % or less fails at its stress moment, and
+//! abuses wear life immediately. What fails is saved right away with its
+//! defect and `failures` puts it on the aircraft. Degraded parts with an
+//! intermittent failure (`pulseSec`) drop out for a while at their stress moment and come back.
 //!
-//! `WRITE` ordena esto con el cierre del vuelo, que también escribe las piezas.
+//! `WRITE` orders this with the flight close, which also writes the parts.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -17,7 +17,7 @@ use tauri::{AppHandle, Emitter};
 
 use super::{failures, recorder, store};
 
-/// Una escritura de piezas a la vez: la evaluación en vuelo o el cierre.
+/// One parts write at a time: the in-flight evaluation or the close.
 pub(crate) static WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Un fallo intermitente en curso.
@@ -32,7 +32,7 @@ struct Pulse {
 
 static PULSES: Mutex<Vec<Pulse>> = Mutex::new(Vec::new());
 
-/// Fallos intermitentes en curso de `reg`: (ID del fallo, pieza, posición).
+/// Intermittent failures in progress of `reg`: (failure ID, part, position).
 pub fn pulses(reg: &str) -> Vec<(String, String, String)> {
     let now = Instant::now();
     PULSES
@@ -50,7 +50,7 @@ fn start_pulse(reg: String, key: String, pos: String, failure_id: String, secs: 
     g.push(Pulse { reg, key, pos, failure_id, until: Instant::now() + Duration::from_secs_f64(secs.max(1.0)) });
 }
 
-/// Quita los que ya terminaron. `true` si quitó alguno.
+/// Removes those that have already ended. `true` if it removed any.
 fn expire() -> bool {
     let now = Instant::now();
     let mut g = PULSES.lock().unwrap_or_else(|e| e.into_inner());
@@ -59,12 +59,12 @@ fn expire() -> bool {
     g.len() != before
 }
 
-/// Sin cambios en el vuelo, se vuelve a evaluar al cabo de este tiempo.
+/// With no changes in the flight, it is re-evaluated after this time.
 const IDLE_EVERY: Duration = Duration::from_secs(20);
 
 pub fn spawn(app: AppHandle, pool: SqlitePool) {
     tauri::async_runtime::spawn(async move {
-        // (vuelo, momentos de estrés, efectos, aterrizajes) de la última evaluación.
+        // (flight, stress moments, effects, landings) of the last evaluation.
         let mut last: Option<((i64, usize, usize, usize), Instant)> = None;
         loop {
             tokio::time::sleep(Duration::from_secs(2)).await;
@@ -81,7 +81,7 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
                 continue;
             }
             let _guard = WRITE.lock().await;
-            // Bajo el candado: el vuelo pudo cerrarse mientras tanto.
+            // Under the lock: the flight may have closed in the meantime.
             let Some(rec) = recorder::live_snapshot().filter(|r| r.flight_id == peek.flight_id) else { continue };
             last = Some(((rec.flight_id, rec.stress.len(), rec.effects.len(), rec.landings.len()), Instant::now()));
             match store::live_evaluate(&pool, &rec).await {

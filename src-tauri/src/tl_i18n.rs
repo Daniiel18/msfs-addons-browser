@@ -1,17 +1,17 @@
-//! (23/10) Español para lo que enseñan el Tech Log de SimFleet y Fenix/PMDG
-//! TechLog: nombres de piezas, consumibles, sistemas, checks, títulos de
-//! defectos/MEL y las frases de eventos, motivos y resúmenes.
+//! (23/10) Spanish for what SimFleet's Tech Log and Fenix/PMDG
+//! TechLog show: part names, consumables, systems, checks, titles of
+//! defects/MEL and the phrases of events, reasons and summaries.
 //!
-//! Se traduce AL MOSTRAR (no al guardar): así también salen en español los
-//! vuelos y defectos ya guardados y lo que llega en inglés de TechLog, y en
-//! inglés todo sigue igual. Los procedimientos MEL y los textos largos de los
-//! hallazgos se quedan en inglés (decisión del usuario).
+//! It is translated ON DISPLAY (not on saving): so already saved flights
+//! and defects and what arrives in English from TechLog also come out in Spanish, and in
+//! English everything stays the same. MEL procedures and the long texts of the
+//! findings stay in English (user's decision).
 //!
-//! Datos en `mx-catalogs/es.json`:
-//! - `names`: nombre inglés (o plantilla con huecos `{pos}`, `{side}`…) → español.
-//! - `values`: valores de hueco que cambian ("Captain's" → "del comandante").
-//! - `sentences`: [plantilla inglesa, español]. Huecos: `{name}`/`{name2}` se
-//!   traducen como nombre; los demás se copian (o pasan por `values`).
+//! Data in `mx-catalogs/es.json`:
+//! - `names`: English name (or template with slots `{pos}`, `{side}`…) → Spanish.
+//! - `values`: slot values that change ("Captain's" → "del comandante").
+//! - `sentences`: [English template, Spanish]. Slots: `{name}`/`{name2}` are
+//!   translated as a name; the others are copied (or go through `values`).
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -77,7 +77,7 @@ fn tables() -> &'static Tables {
                 exact.insert(from.clone(), to.clone());
             }
         }
-        // Las plantillas más largas primero: "Brake {pos} wear" antes que "Brake {pos}".
+        // Longer templates first: "Brake {pos} wear" before "Brake {pos}".
         names.sort_by_key(|r| std::cmp::Reverse(r.re.as_str().len()));
         let sentences = file.sentences.iter().filter_map(|(f, t)| compile(f, t)).collect();
         Tables { exact, names, values: file.values, sentences }
@@ -125,7 +125,7 @@ fn sentence_in(s: &str, t: &Tables) -> String {
     if named != s {
         return named;
     }
-    // "Daily check overdue." → el nombre sin el punto final.
+    // "Daily check overdue." → the name without the final period.
     if let Some(body) = s.trim_end().strip_suffix('.') {
         let named = name_in(body, t);
         if named != body {
@@ -137,7 +137,7 @@ fn sentence_in(s: &str, t: &Tables) -> String {
             return fill(r, &c, t);
         }
     }
-    // Notas con símbolo delante ("⚠ VMO exceeded…"): traducir el resto.
+    // Notes with a leading symbol ("⚠ VMO exceeded…"): translate the rest.
     if let Some(i) = s.find(|c: char| c.is_ascii_alphanumeric()) {
         if i > 0 && !s[..i].contains(['?', '{']) {
             let rest = sentence_in(&s[i..], t);
@@ -146,7 +146,7 @@ fn sentence_in(s: &str, t: &Tables) -> String {
             }
         }
     }
-    // Resúmenes de TechLog: varias frases seguidas ("…block. VMO exceeded…").
+    // TechLog summaries: several sentences in a row ("…block. VMO exceeded…").
     if s.contains(". ") {
         let parts: Vec<&str> = s.split(". ").collect();
         let done: Vec<String> = parts
@@ -164,7 +164,7 @@ fn sentence_in(s: &str, t: &Tables) -> String {
     s.to_string()
 }
 
-/// Nombre (pieza, consumible, sistema, check, MEL, hallazgo) en el idioma de la app.
+/// Name (part, consumable, system, check, MEL, finding) in the app's language.
 pub fn name(s: &str) -> String {
     if !spanish() || s.is_empty() {
         return s.to_string();
@@ -172,7 +172,7 @@ pub fn name(s: &str) -> String {
     name_in(s, tables())
 }
 
-/// Frase (evento, detalle, motivo, mensaje, resumen) en el idioma de la app.
+/// Phrase (event, detail, reason, message, summary) in the app's language.
 pub fn sentence(s: &str) -> String {
     if !spanish() || s.is_empty() {
         return s.to_string();
@@ -196,7 +196,7 @@ fn opt(s: &mut Option<String>) {
     }
 }
 
-/// Mantenimiento de un avión (Hangar, preflight, campana) en el idioma de la app.
+/// Maintenance of an aircraft (Hangar, preflight, bell) in the app's language.
 pub fn localize_aircraft(a: &mut TechLogAircraft) {
     if !spanish() {
         return;
@@ -221,7 +221,7 @@ pub fn localize_aircraft(a: &mut TechLogAircraft) {
     }
 }
 
-/// Lecturas del Fenix (grupos y etiquetas) en el idioma de la app.
+/// Fenix readings (groups and labels) in the app's language.
 pub fn localize_readings(r: &mut crate::techlog::TlReadings) {
     if !spanish() {
         return;
@@ -234,7 +234,7 @@ pub fn localize_readings(r: &mut crate::techlog::TlReadings) {
     }
 }
 
-/// Registro de un vuelo (FlightBook) en el idioma de la app.
+/// Record of a flight (FlightBook) in the app's language.
 pub fn localize_flight(f: &mut TechLogFlight) {
     if !spanish() {
         return;
@@ -264,7 +264,7 @@ mod tests {
         f()
     }
 
-    /// Cobertura con textos reales: `TL_TEXTS=<archivo, uno por línea> cargo
+    /// Coverage with real texts: `TL_TEXTS=<file, one per line> cargo
     /// test --lib tl_texts_coverage -- --ignored --nocapture`.
     #[test]
     #[ignore]

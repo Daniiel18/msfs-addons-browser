@@ -1,16 +1,16 @@
-//! (v6 #1) Cross-linking MSFS 2020 ↔ 2024 mediante junctions NTFS.
+//! (v6 #1) Cross-linking MSFS 2020 ↔ 2024 via NTFS junctions.
 //!
-//! Cuando el usuario tiene **ambas** versiones de MSFS instaladas y descarga
-//! un escenario rotulado "MSFS 2020/2024", tras instalarlo en la Community de
-//! la versión ACTIVA ofrecemos crear un *junction* (symlink de directorio) en
-//! la Community de la OTRA versión. Así el mismo paquete aparece en ambos sims
-//! sin duplicar GBs en disco — el junction sólo apunta a la carpeta original.
+//! When the user has **both** MSFS versions installed and downloads a
+//! scenery labeled "MSFS 2020/2024", after installing it in the Community of
+//! the ACTIVE version we offer to create a *junction* (directory symlink) in
+//! the Community of the OTHER version. This way the same package shows up in both sims
+//! without duplicating GBs on disk: the junction just points to the original folder.
 //!
-//! Usamos `mklink /J` (junction) en lugar de
-//! [`std::os::windows::fs::symlink_dir`] a propósito: el junction NO requiere
-//! privilegios de administrador ni "Developer Mode" activado, mientras que el
-//! symlink de directorio sí. Para nuestro caso (enlazar carpetas en el mismo
-//! equipo) el junction es funcionalmente idéntico.
+//! We use `mklink /J` (junction) instead of
+//! [`std::os::windows::fs::symlink_dir`] on purpose: the junction does NOT require
+//! administrator privileges or "Developer Mode" enabled, whereas the directory
+//! symlink does. For our case (linking folders on the same
+//! machine) the junction is functionally identical.
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -18,50 +18,50 @@ use std::path::Path;
 use crate::community;
 use crate::install::InstalledPackage;
 
-/// Un paquete recién instalado, candidato a enlazarse en la otra Community.
+/// A freshly installed package, candidate to be linked in the other Community.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CrossLinkPkg {
-    /// Nombre de la carpeta del paquete dentro de Community (será el nombre
-    /// del junction en el destino).
+    /// Name of the package folder inside Community (it will be the junction's
+    /// name at the destination).
     pub name: String,
-    /// Ruta absoluta del paquete instalado (origen del junction).
+    /// Absolute path of the installed package (the junction's source).
     pub source_path: String,
 }
 
-/// Oferta de cross-link que el backend emite al frontend tras una instalación.
+/// Cross-link offer the backend emits to the frontend after an installation.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CrossLinkOffer {
-    /// `"msfs2020"` | `"msfs2024"` — la OTRA versión (destino del enlace).
+    /// `"msfs2020"` | `"msfs2024"`: the OTHER version (the link's destination).
     pub other_version: String,
-    /// Etiqueta legible para el modal (`"MSFS 2020"` / `"MSFS 2024"`).
+    /// Readable label for the modal (`"MSFS 2020"` / `"MSFS 2024"`).
     pub other_label: String,
-    /// Carpeta Community destino donde se crearán los junctions.
+    /// Destination Community folder where the junctions will be created.
     pub other_community: String,
     /// Paquetes a enlazar.
     pub packages: Vec<CrossLinkPkg>,
 }
 
-/// ¿El título del addon indica compatibilidad doble 2020 + 2024?
-/// SceneryAddons rotula los posts como "MSFS 2020", "MSFS 2024" o
-/// "MSFS 2020/2024" — sólo los que mencionan AMBOS años son enlazables.
+/// Does the addon's title indicate dual 2020 + 2024 compatibility?
+/// SceneryAddons labels the posts as "MSFS 2020", "MSFS 2024" or
+/// "MSFS 2020/2024"; only those that mention BOTH years can be linked.
 pub fn is_dual_compat(title: &str) -> bool {
     let t = title.to_lowercase();
     t.contains("2020") && t.contains("2024")
 }
 
-/// (v7.2.3) Umbral de `minimum_game_version` que separa los tracks de versión de
-/// los dos sims. MSFS **2020** va por ~1.10–1.40; MSFS **2024** empezó en 1.0 y
-/// hoy ronda ~1.6 (visto en manifests reales: Fenix A320 = "1.39.9" en el build
-/// 2020 vs "1.6.34" en el build 2024). Así, `major==1 && minor < 10` ⇒ el
-/// paquete fue COMPILADO para 2024 (track 2024), y por tanto NO carga en 2020.
-/// Heurística — puede fallar con addons MUY viejos de 2020 (1.7–1.9); esos
-/// quedarían marcados como "sólo 2024" y no se ofrecería enlazarlos a 2020.
+/// (v7.2.3) `minimum_game_version` threshold that separates the version tracks of the
+/// two sims. MSFS **2020** runs at ~1.10–1.40; MSFS **2024** started at 1.0 and
+/// today is around ~1.6 (seen in real manifests: Fenix A320 = "1.39.9" in the 2020
+/// build vs "1.6.34" in the 2024 build). So `major==1 && minor < 10` ⇒ the
+/// package was COMPILED for 2024 (2024 track), and therefore does NOT load in 2020.
+/// Heuristic: it can fail with VERY old 2020 addons (1.7–1.9); those
+/// would be marked as "2024 only" and linking them to 2020 would not be offered.
 const MSFS2024_MINOR_CEILING: u32 = 10;
 
-/// Lee `minimum_game_version` del `manifest.json` del paquete y devuelve
-/// `(major, minor)`. None si no hay manifest o no se puede parsear.
+/// Reads `minimum_game_version` from the package's `manifest.json` and returns
+/// `(major, minor)`. None if there is no manifest or it cannot be parsed.
 fn read_min_game_version(pkg_path: &str) -> Option<(u32, u32)> {
     let manifest = Path::new(pkg_path).join("manifest.json");
     let raw = std::fs::read_to_string(manifest).ok()?;
@@ -73,10 +73,10 @@ fn read_min_game_version(pkg_path: &str) -> Option<(u32, u32)> {
     Some((major, minor))
 }
 
-/// ¿Este paquete fue COMPILADO nativamente para MSFS 2024 (y por tanto NO
-/// carga en MSFS 2020)? Se decide por el track de `minimum_game_version`. Si no
-/// hay dato, devolvemos `false` (asumimos compatible — el junction es
-/// reversible y el usuario decide en el modal).
+/// Was this package COMPILED natively for MSFS 2024 (and therefore does NOT
+/// load in MSFS 2020)? It is decided by the `minimum_game_version` track. If there
+/// is no data, we return `false` (we assume compatible: the junction is
+/// reversible and the user decides in the modal).
 pub fn is_msfs2024_native_pkg(pkg_path: &str) -> bool {
     match read_min_game_version(pkg_path) {
         Some((1, minor)) => minor < MSFS2024_MINOR_CEILING,
@@ -84,16 +84,16 @@ pub fn is_msfs2024_native_pkg(pkg_path: &str) -> bool {
     }
 }
 
-/// Construye una oferta de cross-link SI:
-///   · hay 2020 **y** 2024 instalados, y
-///   · `compat_label` marca doble compatibilidad, y
-///   · hay al menos un paquete y se localiza la Community de la otra versión.
+/// Builds a cross-link offer IF:
+///   · both 2020 **and** 2024 are installed, and
+///   · `compat_label` marks dual compatibility, and
+///   · there is at least one package and the other version's Community is located.
 ///
-/// `compat_label` debe ser la etiqueta de compatibilidad de simulador (campo
-/// `simulator`, ej. "MSFS 2020/2024"), NO el nombre limpio del addon — éste no
-/// menciona los años y haría que la oferta nunca se dispare.
+/// `compat_label` must be the simulator compatibility label (the `simulator`
+/// field, e.g. "MSFS 2020/2024"), NOT the addon's clean name: the latter does not
+/// mention the years and would make the offer never fire.
 ///
-/// Devuelve `None` en cualquier otro caso (no se ofrece nada).
+/// Returns `None` in any other case (nothing is offered).
 pub fn build_offer(compat_label: &str, packages: &[InstalledPackage]) -> Option<CrossLinkOffer> {
     if packages.is_empty() || !is_dual_compat(compat_label) {
         return None;
@@ -108,19 +108,19 @@ pub fn build_offer(compat_label: &str, packages: &[InstalledPackage]) -> Option<
     build_offer_inner(pkgs)
 }
 
-/// (v6.1 #37) Variante para drag&drop + descargas de flightsim.to (vía drop):
-/// los archivos soltados NO traen etiqueta de compatibilidad de SceneryAddons,
-/// así que la deducimos del `minimum_game_version` del propio `manifest.json`.
+/// (v6.1 #37) Variant for drag&drop + flightsim.to downloads (via drop):
+/// dropped files do NOT carry a SceneryAddons compatibility label,
+/// so we deduce it from the `minimum_game_version` of the `manifest.json` itself.
 ///
-/// (v7.2.3) La OTRA Community (destino del enlace) = la que NO es la activa.
-/// MSFS 2024 es RETROCOMPATIBLE con addons de 2020, pero MSFS 2020 NO carga
-/// addons nativos de 2024. Por eso, si el destino es 2020, EXCLUIMOS de la
-/// oferta los paquetes compilados para 2024 (no cargarían ahí). Si el destino
-/// es 2024, se ofrecen todos (los de 2020 funcionan en 2024). Para un addon de
-/// flightsim.to esto respeta el sim para el que el usuario bajó el build.
+/// (v7.2.3) The OTHER Community (the link's destination) = the one that is NOT the active one.
+/// MSFS 2024 is BACKWARD-COMPATIBLE with 2020 addons, but MSFS 2020 does NOT load
+/// native 2024 addons. That is why, if the destination is 2020, we EXCLUDE from
+/// the offer the packages compiled for 2024 (they would not load there). If the destination
+/// is 2024, all are offered (2020 ones work in 2024). For a
+/// flightsim.to addon this respects the sim the user downloaded the build for.
 ///
-/// `install_paths` son rutas absolutas de los paquetes recién instalados en la
-/// Community activa; el nombre del junction se deriva del último componente.
+/// `install_paths` are absolute paths of the packages just installed in the
+/// active Community; the junction's name is derived from the last component.
 pub fn build_offer_for_paths(install_paths: &[String]) -> Option<CrossLinkOffer> {
     let other_is_2020 = crate::sim::is_2024();
     let pkgs: Vec<CrossLinkPkg> = install_paths
@@ -148,8 +148,8 @@ pub fn build_offer_for_paths(install_paths: &[String]) -> Option<CrossLinkOffer>
     build_offer_inner(pkgs)
 }
 
-/// Núcleo compartido: requiere 2020 **y** 2024 instalados + localizar la
-/// Community de la OTRA versión. Construye la oferta con los paquetes dados.
+/// Shared core: requires 2020 **and** 2024 installed + locating the
+/// OTHER version's Community. It builds the offer with the given packages.
 fn build_offer_inner(packages: Vec<CrossLinkPkg>) -> Option<CrossLinkOffer> {
     if packages.is_empty() {
         return None;
@@ -159,7 +159,7 @@ fn build_offer_inner(packages: Vec<CrossLinkPkg>) -> Option<CrossLinkOffer> {
         return None;
     }
 
-    // La OTRA versión = la que NO es la activa.
+    // The OTHER version = the one that is NOT the active one.
     let active_is_2024 = crate::sim::is_2024();
     let (other_token, other_version, other_label) = if active_is_2024 {
         ("2020", "msfs2020", "MSFS 2020")
@@ -168,8 +168,8 @@ fn build_offer_inner(packages: Vec<CrossLinkPkg>) -> Option<CrossLinkOffer> {
     };
 
     let all = community::detect_all_community_folders().ok()?;
-    // Preferimos una Community de la otra versión que EXISTA; si no, la primera
-    // de esa versión (la crearemos al enlazar).
+    // We prefer a Community of the other version that EXISTS; if none, the first
+    // of that version (we will create it when linking).
     let other = all
         .iter()
         .find(|c| c.variant.contains(other_token) && c.exists)
@@ -183,21 +183,21 @@ fn build_offer_inner(packages: Vec<CrossLinkPkg>) -> Option<CrossLinkOffer> {
     })
 }
 
-/// Resultado de crear los junctions.
+/// Result of creating the junctions.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CrossLinkResult {
-    /// Paquetes enlazados con éxito.
+    /// Packages linked successfully.
     pub linked: Vec<String>,
-    /// Paquetes que ya existían en el destino (se respetan, no se tocan).
+    /// Packages that already existed at the destination (they are respected, not touched).
     pub skipped: Vec<String>,
     /// Fallos como `"nombre: motivo"`.
     pub failed: Vec<String>,
 }
 
-/// Crea junctions NTFS en `other_community` apuntando a cada `source_path`.
-/// El nombre del link es el nombre del paquete. No sobrescribe nada: si el
-/// destino ya existe, se salta (skipped).
+/// Creates NTFS junctions in `other_community` pointing to each `source_path`.
+/// The link's name is the package's name. It overwrites nothing: if the
+/// destination already exists, it is skipped.
 pub fn create_junctions(other_community: &str, packages: &[CrossLinkPkg]) -> CrossLinkResult {
     let mut linked = Vec::new();
     let mut skipped = Vec::new();
@@ -218,7 +218,7 @@ pub fn create_junctions(other_community: &str, packages: &[CrossLinkPkg]) -> Cro
     for p in packages {
         let link = base.join(&p.name);
         if link.exists() {
-            // Ya hay algo con ese nombre (carpeta real o junction previo).
+            // Something with that name already exists (real folder or previous junction).
             skipped.push(p.name.clone());
             continue;
         }
@@ -243,14 +243,14 @@ pub fn create_junctions(other_community: &str, packages: &[CrossLinkPkg]) -> Cro
 fn make_junction(link: &Path, target: &Path) -> anyhow::Result<()> {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
-    // CREATE_NO_WINDOW — evita el parpadeo de una consola al invocar cmd.
+    // CREATE_NO_WINDOW: avoids the flash of a console when invoking cmd.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let link_s = link.to_string_lossy();
     let target_s = target.to_string_lossy();
-    // (v7) Anti command-injection: `cmd /C mklink` RE-PARSEA sus argumentos, así
-    // que un nombre de carpeta con metacaracteres de shell (& | < > ^ " %)
-    // ejecutaría comandos arbitrarios (p.ej. una carpeta `addon & calc`). Los
-    // rechazamos — no aparecen en nombres de paquete MSFS válidos.
+    // (v7) Anti command-injection: `cmd /C mklink` RE-PARSES its arguments,
+    // so a folder name with shell metacharacters (& | < > ^ " %)
+    // would execute arbitrary commands (e.g. a folder `addon & calc`). We
+    // reject them; they do not appear in valid MSFS package names.
     let bad = |c: char| matches!(c, '&' | '|' | '<' | '>' | '^' | '"' | '%');
     if link_s.contains(bad) || target_s.contains(bad) {
         anyhow::bail!("{}", crate::tr!("crossLink.badJunctionChars", path = link.display()));

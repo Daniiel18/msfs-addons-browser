@@ -3,7 +3,7 @@ import { useAppStore } from "../stores/useAppStore";
 import { TypeChip } from "./TypeChip";
 import { t } from "../lib/i18n";
 
-/** (26/10) Tipos de la web de AeroHub (`/browse?kind=`), en su orden. */
+/** (26/10) AeroHub site types (`/browse?kind=`), in their order. */
 const KINDS: { kind: string | null; icon: React.ReactNode; label: string }[] = [
   { kind: null, icon: <Package className="h-3.5 w-3.5" />, label: "explore.kind.all" },
   { kind: "plane", icon: <Plane className="h-3.5 w-3.5" />, label: "explore.kind.plane" },
@@ -13,9 +13,9 @@ const KINDS: { kind: string | null; icon: React.ReactNode; label: string }[] = [
 ];
 
 /**
- * (26/10) Filtros por tipo del catálogo de AeroHub, con las mismas píldoras
- * que la página de Addons. Valen al explorar y al buscar; el simulador no
- * hace falta (SimFleet ya sólo enseña lo del MSFS elegido).
+ * (26/10) AeroHub catalog type filters, with the same pills
+ * as the Addons page. They work when exploring and searching; the simulator
+ * is not needed (SimFleet now only shows what is for the chosen MSFS).
  */
 export function AerohubKindChips() {
   const kind = useAppStore((s) => s.browseKind);

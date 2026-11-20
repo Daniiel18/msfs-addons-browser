@@ -1,19 +1,19 @@
-//! Lo que va diciendo cada paso (como las líneas del script). Se guarda con la
-//! clave del texto y sus datos, y se traduce al enseñarlo.
+//! What each step says as it goes (like the script's lines). Saved with the
+//! text key and its data, and translated when shown.
 
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
-    /// Título de un paso.
+    /// Title of a step.
     Step,
     /// Ya estaba bien.
     Ok,
     Info,
     Warn,
     Fail,
-    /// Habría que cambiarlo (revisión).
+    /// It would have to be changed (review).
     Would,
     /// Cambiado.
     Done,
@@ -28,7 +28,7 @@ pub struct Line {
 }
 
 impl Line {
-    /// El texto en el idioma de la app.
+    /// The text in the app's language.
     pub fn text(&self) -> String {
         let mut s = crate::i18n::tr(&self.key);
         for (n, v) in &self.a {
@@ -41,11 +41,11 @@ impl Line {
 #[derive(Default, Debug)]
 pub struct Report {
     pub lines: Vec<Line>,
-    /// La revisión encontró algo que cambiar.
+    /// The review found something to change.
     pub pending: bool,
-    /// Se cambió algo.
+    /// Something was changed.
     pub changed: bool,
-    /// Algo salió mal.
+    /// Something went wrong.
     pub failed: bool,
 }
 
@@ -81,14 +81,14 @@ impl Report {
         self.changed = true;
         self.push(Kind::Done, key, a);
     }
-    /// Añade lo de otra pasada.
+    /// Adds what comes from another pass.
     pub fn absorb(&mut self, other: Report) {
         self.lines.extend(other.lines);
         self.pending |= other.pending;
         self.changed |= other.changed;
         self.failed |= other.failed;
     }
-    /// Las claves de las líneas de un tipo (para las pruebas).
+    /// The keys of the lines of a type (for the tests).
     #[cfg(test)]
     pub fn keys(&self, k: Kind) -> Vec<&str> {
         self.lines.iter().filter(|l| l.k == k).map(|l| l.key.as_str()).collect()

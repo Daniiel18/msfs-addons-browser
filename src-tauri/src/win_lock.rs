@@ -1,30 +1,30 @@
-//! (19/10) Bloqueo de inicio de SimFleet con la cuenta de Windows.
+//! (19/10) SimFleet startup lock with the Windows account.
 //!
-//! Antes de mostrar la app se pide verificar al usuario de Windows:
-//!   · Windows Hello (`UserConsentVerifier`): diálogo SEGURO del sistema
-//!     (PIN, huella, rostro o contraseña). SimFleet nunca ve la clave.
-//!   · Respaldo si Hello no está configurado: contraseña de la cuenta de
-//!     Windows validada con `LogonUserW`. La clave sólo vive en memoria el
-//!     tiempo de la llamada; no se guarda ni se escribe en logs.
+//! Before showing the app, the Windows user is asked to verify:
+//!   · Windows Hello (`UserConsentVerifier`): SECURE system dialog
+//!     (PIN, fingerprint, face or password). SimFleet never sees the key.
+//!   · Fallback if Hello isn't configured: Windows account password
+//!     validated with `LogonUserW`. The key only lives in memory for the
+//!     duration of the call; it isn't saved or written to logs.
 
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LockInfo {
-    /// Windows Hello disponible (PIN/biometría configurados).
+    /// Windows Hello available (PIN/biometrics configured).
     pub hello_available: bool,
-    /// Usuario de Windows (sólo para mostrarlo en la pantalla de bloqueo).
+    /// Windows user (only to show it on the lock screen).
     pub username: String,
 }
 
-/// Resultado de la verificación con Windows Hello.
+/// Result of the Windows Hello verification.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum HelloOutcome {
     Verified,
     Canceled,
-    /// Hello no disponible / no configurado / deshabilitado → usar contraseña.
+    /// Hello unavailable / not configured / disabled → use a password.
     Unavailable,
     /// Demasiados intentos fallidos.
     RetriesExhausted,
@@ -45,14 +45,14 @@ pub async fn lock_info() -> Result<LockInfo, String> {
 
 #[tauri::command]
 pub async fn lock_verify_hello(
-    // (v8.3) `Window` y no `WebviewWindow`: con flightsim.to abierto la ventana
-    // principal tiene DOS webviews y Tauri rechaza el comando ("current webview
-    // is not a WebviewWindow") → no había forma de desbloquear.
+    // (v8.3) `Window` and not `WebviewWindow`: with flightsim.to open the main
+    // window has TWO webviews and Tauri rejects the command ("current webview
+    // is not a WebviewWindow") → there was no way to unlock.
     window: tauri::Window,
     message: String,
 ) -> Result<HelloOutcome, String> {
-    // El diálogo se ancla a nuestra ventana (si no, en apps de escritorio
-    // puede abrirse detrás). El HWND no es Send: pasamos el valor crudo.
+    // The dialog is anchored to our window (otherwise, in desktop apps
+    // it may open behind). The HWND is not Send: we pass the raw value.
     let raw_hwnd = window_handle(&window);
     tokio::task::spawn_blocking(move || verify_hello(raw_hwnd, &message))
         .await
@@ -85,7 +85,7 @@ fn window_handle(_window: &tauri::Window) -> isize {
 #[cfg(windows)]
 fn init_com() {
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
-    // S_FALSE / RPC_E_CHANGED_MODE también valen: el hilo ya tenía COM.
+    // S_FALSE / RPC_E_CHANGED_MODE are also fine: the thread already had COM.
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
 }
 
@@ -118,8 +118,8 @@ fn verify_hello(raw_hwnd: isize, message: &str) -> HelloOutcome {
     let result = (|| -> windows::core::Result<R> {
         if raw_hwnd != 0 {
             let interop = factory::<UserConsentVerifier, IUserConsentVerifierInterop>()?;
-            // El tipo de la operación async se infiere de la rama `else`
-            // (misma IAsyncOperation que devuelve la API sin ventana).
+            // The async operation's type is inferred from the `else` branch
+            // (same IAsyncOperation the windowless API returns).
             let op = if false {
                 UserConsentVerifier::RequestVerificationAsync(&msg)?
             } else {
@@ -162,8 +162,8 @@ fn verify_password(password: &str) -> bool {
     }
     let user = HSTRING::from(std::env::var("USERNAME").unwrap_or_default());
     let pass = HSTRING::from(password);
-    // "." = cuenta local (también las vinculadas a cuenta Microsoft);
-    // si no, probamos con el dominio del usuario.
+    // "." = local account (also those linked to a Microsoft account);
+    // otherwise, we try with the user's domain.
     let mut domains = vec![".".to_string()];
     if let Ok(d) = std::env::var("USERDOMAIN") {
         if !d.trim().is_empty() {

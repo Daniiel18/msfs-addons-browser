@@ -14,32 +14,32 @@ interface Props {
 }
 
 /**
- * Modal para editar manualmente un vuelo ya cerrado (v0.1.25).
+ * Modal to manually edit an already closed flight (v0.1.25).
  *
- * Usado cuando el watcher detectó mal alguna métrica:
- *   · Block time inflado por una pausa larga que SimConnect no
- *     capturó (versión vieja sin el "Pause" event subscription, o
- *     pausa del SO/Tab-Alt+F4 que no llega al sim).
- *   · Gate erróneo — el fallback "Stand · 053° 659m de HKJK" es un
- *     offset desde el centro del aeropuerto cuando el watcher no
- *     pudo detectar el parking real. El usuario sabe que aterrizó
- *     en el "9" y puede corregir.
- *   · Pasajeros + carga: sin integración GSX, son manuales por ahora.
- *   · Fuel: automático cuando SimConnect estaba conectado al OUT,
- *     pero el usuario puede editar si quiere reportar carga
- *     diferente (ej. fuel para reservas).
+ * Used when the watcher got some metric wrong:
+ *   · Block time inflated by a long pause that SimConnect did not
+ *     capture (old version without the "Pause" event subscription, or
+ *     an OS pause/Tab-Alt+F4 that does not reach the sim).
+ *   · Wrong gate: the fallback "Stand · 053° 659m de HKJK" is an
+ *     offset from the airport center when the watcher could not
+ *     detect the real parking spot. The user knows they landed at
+ *     "9" and can fix it.
+ *   · Passengers + cargo: without GSX integration, they are manual for now.
+ *   · Fuel: automatic when SimConnect was connected at OUT,
+ *     but the user can edit it if they want to report a
+ *     different load (e.g. fuel for reserves).
  */
 export function EditFlightModal({ entry, onClose, onSaved }: Props) {
-  // (v6.2.3) Unidad de peso del usuario (lb/kg). La DB SIEMPRE guarda kg;
-  // mostramos/editamos en la unidad elegida y convertimos al guardar. Antes
-  // el modal mostraba kg crudo aunque el usuario tuviera lbs.
+  // (v6.2.3) User's weight unit (lb/kg). The DB ALWAYS stores kg;
+  // we show/edit in the chosen unit and convert on save. Before
+  // the modal showed raw kg even if the user had lbs.
   const units = useUnits();
   const wUnit = units.unit.weight; // "kg" | "lb"
-  const perKg = units.conv.weight(1); // factor display/kg (1 si kg, ~2.2046 si lb)
+  const perKg = units.conv.weight(1); // display/kg factor (1 if kg, ~2.2046 if lb)
   const kgToDisp = (kg: number) => Math.round(units.conv.weight(kg));
   const dispToKg = (disp: number) => Math.round(disp / perKg);
 
-  // Estado del form — todos como strings para input controlado.
+  // Form state: all as strings for a controlled input.
   const [hours, setHours] = useState(() =>
     entry.flightTimeS != null
       ? Math.floor(entry.flightTimeS / 3600).toString()
@@ -53,8 +53,8 @@ export function EditFlightModal({ entry, onClose, onSaved }: Props) {
   const [passengers, setPassengers] = useState(() =>
     entry.passengers != null ? entry.passengers.toString() : "",
   );
-  // (v6.2.3) Cargo / fuel se MUESTRAN en la unidad del usuario (display),
-  // no en kg crudo. Se convierten de vuelta a kg en handleSave.
+  // (v6.2.3) Cargo / fuel are SHOWN in the user's unit (display),
+  // not in raw kg. They are converted back to kg in handleSave.
   const [cargo, setCargo] = useState(() =>
     entry.cargoKg != null ? kgToDisp(entry.cargoKg).toString() : "",
   );
@@ -66,12 +66,12 @@ export function EditFlightModal({ entry, onClose, onSaved }: Props) {
   const [registration, setRegistration] = useState(
     () => entry.aircraftRegistration ?? "",
   );
-  // (v4.0.0 — P6.2) Origen / destino editables. Útil cuando el watcher
-  // detectó un ICAO erróneo o cuando un import VAS trae el aeropuerto
-  // mal parseado. El usuario corrige tipeando un ICAO (3-4 letras).
+  // (v4.0.0 — P6.2) Editable origin / destination. Useful when the watcher
+  // detected a wrong ICAO or when a VAS import brings the airport
+  // badly parsed. The user fixes it by typing an ICAO (3-4 letters).
   const [originIcao, setOriginIcao] = useState(() => entry.originIcao ?? "");
   const [destIcao, setDestIcao] = useState(() => entry.destinationIcao ?? "");
-  // (19/10) Nº de vuelo y callsign: a veces se teclean mal en SimBrief.
+  // (19/10) Flight number and callsign: sometimes mistyped in SimBrief.
   const [flightNumber, setFlightNumber] = useState(() => entry.flightNumber ?? "");
   const [callsign, setCallsign] = useState(() => entry.callsign ?? "");
   const [saving, setSaving] = useState(false);
@@ -86,9 +86,9 @@ export function EditFlightModal({ entry, onClose, onSaved }: Props) {
     setSaving(true);
     setError(null);
     try {
-      // Construimos el payload sólo con campos que el usuario tocó
-      // (distinguibles porque su string difiere del valor original).
-      // Para tiempos, comparamos el total en segundos.
+      // We build the payload only with fields the user touched
+      // (distinguishable because their string differs from the original value).
+      // For times, we compare the total in seconds.
       const totalSec = (() => {
         const h = parseInt(hours || "0", 10);
         const m = parseInt(minutes || "0", 10);
@@ -101,7 +101,7 @@ export function EditFlightModal({ entry, onClose, onSaved }: Props) {
         const n = parseInt(s, 10);
         return Number.isNaN(n) ? null : n;
       };
-      // (v6.2.3) Cargo/fuel vienen en la unidad del usuario → a kg para la DB.
+      // (v6.2.3) Cargo/fuel come in the user's unit → to kg for the DB.
       const weightOrNull = (s: string): number | null => {
         const n = numOrNull(s);
         return n == null ? null : dispToKg(n);
@@ -128,9 +128,9 @@ export function EditFlightModal({ entry, onClose, onSaved }: Props) {
           registration !== (entry.aircraftRegistration ?? "")
             ? registration
             : undefined,
-        // (v4.0.0 — P6.2) Origen / destino — solo enviamos si el
-        // usuario realmente cambió el valor (string compare con el
-        // ICAO original). Backend uppercases automáticamente.
+        // (v4.0.0 — P6.2) Origin / destination: we only send if the
+        // user really changed the value (string compare with the original
+        // ICAO). The backend uppercases automatically.
         originIcao:
           originIcao.trim().toUpperCase() !== (entry.originIcao ?? "").toUpperCase()
             ? originIcao.trim()
@@ -152,7 +152,7 @@ export function EditFlightModal({ entry, onClose, onSaved }: Props) {
       onSaved();
       onClose();
     } catch (e) {
-      // (19/10) Mismo nº de vuelo que otro vuelo completado ese día.
+      // (19/10) Same flight number as another flight completed that day.
       setError(
         String(e).includes("uq_flight_log_va_dedup_completed")
           ? t("editflight.err_duplicate")
@@ -171,15 +171,15 @@ export function EditFlightModal({ entry, onClose, onSaved }: Props) {
         exit={{ opacity: 0 }}
         transition={{ duration: 0.12 }}
         onClick={() => !saving && onClose()}
-        // (v4.0.0 — P6.2 fix iter 3) El SCROLL vive en el backdrop,
-        // no en el body del modal. Razón: la ventana de SimFleet es
-        // 540px alta — incluso con max-h del modal y body scrolleable,
-        // WebView2 + framer-motion en algunos casos no honran bien la
-        // cadena flex/grid + overflow-y-auto. Approach más robusto:
-        // backdrop scrollea el modal entero cuando no cabe → en
-        // pantallas grandes se centra normal, en chicas se scrollea
-        // verticalmente hasta llegar al footer con Guardar/Cancelar.
-        // Patrón estándar de cualquier dialog web (Tailwind UI,
+        // (v4.0.0 — P6.2 fix iter 3) The SCROLL lives on the backdrop,
+        // not on the modal's body. Reason: SimFleet's window is
+        // 540px tall; even with the modal's max-h and a scrollable body,
+        // WebView2 + framer-motion in some cases do not honor the
+        // flex/grid + overflow-y-auto chain well. More robust approach:
+        // the backdrop scrolls the whole modal when it doesn't fit → on
+        // large screens it is centered normally, on small ones it scrolls
+        // vertically until reaching the footer with Save/Cancel.
+        // Standard pattern of any web dialog (Tailwind UI,
         // Headless UI, Radix Dialog).
         className="fixed inset-0 z-[65] flex items-start justify-center overflow-y-auto bg-slate-950/75 p-4 backdrop-blur-sm"
       >
@@ -189,11 +189,11 @@ export function EditFlightModal({ entry, onClose, onSaved }: Props) {
           exit={{ opacity: 0, y: 8 }}
           transition={{ duration: 0.16 }}
           onClick={(e) => e.stopPropagation()}
-          // `my-auto` centra verticalmente cuando hay espacio; cuando
-          // el modal es más alto que el viewport, los margins son 0
-          // automáticamente y el contenido se ve completo via scroll
-          // del backdrop. Se quitó `scale` de la animación porque
-          // interfería con el cálculo de altura inicial al montar.
+          // `my-auto` centers vertically when there is room; when
+          // the modal is taller than the viewport, the margins are 0
+          // automatically and the content is fully visible via the
+          // backdrop's scroll. `scale` was removed from the animation because it
+          // interfered with the initial height calculation on mount.
           className="my-auto w-[min(560px,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-amber-500/40 bg-sf-bg shadow-2xl ring-1 ring-amber-500/20"
         >
           <header className="flex items-start justify-between gap-3 border-b border-sf-border px-5 py-3">
@@ -241,12 +241,12 @@ export function EditFlightModal({ entry, onClose, onSaved }: Props) {
               </div>
             </Field>
 
-            {/* (v4.0.0 — P6.2) Origen + destino ICAO editables.
-                Útil cuando el watcher detectó mal el spawn o cuando
-                un import VAS trae el ICAO con typo. El backend hace
-                .to_uppercase() antes de persistir. */}
-            {/* (19/10) Nº de vuelo + callsign (el callsign define la
-                aerolínea del vuelo en los chips del FlightBook). */}
+            {/* (v4.0.0 — P6.2) Editable origin + destination ICAO.
+   Useful when the watcher got the spawn wrong or when
+   a VAS import brings the ICAO with a typo. The backend does
+   .to_uppercase() before persisting. */}
+            {/* (19/10) Flight number + callsign (the callsign defines the
+   flight's airline in the FlightBook chips). */}
             <div className="grid grid-cols-2 gap-3">
               <Field label={t("editflight.flight_number")}>
                 <input

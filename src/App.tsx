@@ -75,10 +75,10 @@ import { isTestEnv, lockDisabled } from "./lib/testEnv";
 import { AerohubKindChips } from "./components/AerohubKindChips";
 
 /**
- * Bootstrap centralizado: una sola tarea async awaita Promise.all
- * de los bootstraps de cada store. La splash screen permanece
- * hasta que todos terminan (o fallan, marcados con error). El
- * app principal sólo se monta cuando `ready === true`.
+ * Centralized bootstrap: a single async task awaits Promise.all
+ * of each store's bootstraps. The splash screen stays
+ * until they all finish (or fail, marked with an error). The
+ * main app only mounts when `ready === true`.
  */
 export default function App() {
   const {
@@ -101,9 +101,9 @@ export default function App() {
   const flightStatus = useFlightLogStore((s) => s.status);
   const simRunning = !!flightStatus?.simRunning;
 
-  // (v6.1) Bloquear F5 / Ctrl+R: recargar el webview reinicia toda la app
-  // (pierde estado, re-bootstrapea). No es un navegador — la recarga manual
-  // no debe existir. Captura en fase de captura para ganarle al webview.
+  // (v6.1) Block F5 / Ctrl+R: reloading the webview restarts the whole app
+  // (loses state, re-bootstraps). It is not a browser — manual reload
+  // must not exist. Capture in the capture phase to beat the webview.
   useEffect(() => {
     const blockReload = (e: KeyboardEvent) => {
       const isReload =
@@ -115,8 +115,8 @@ export default function App() {
       }
     };
     window.addEventListener("keydown", blockReload, { capture: true });
-    // (v6.2.3) Bloquear el menú contextual (clic derecho): da impresión de
-    // navegador y deja a la vista "Recargar / Inspeccionar". No es una web.
+    // (v6.2.3) Block the context menu (right click): it gives the impression of a
+    // browser and exposes "Reload / Inspect". It is not a website.
     const blockContextMenu = (e: MouseEvent) => e.preventDefault();
     window.addEventListener("contextmenu", blockContextMenu, { capture: true });
     return () => {
@@ -127,16 +127,16 @@ export default function App() {
     };
   }, []);
 
-  // (v6.2.4) Chequeo de updates de GSX: una vez al arrancar y luego cada hora.
-  // El resultado lo comparten Notificaciones y Dashboard vía el store.
+  // (v6.2.4) GSX update check: once at startup and then every hour.
+  // The result is shared by Notifications and Dashboard via the store.
   useEffect(() => {
     const checkGsx = useGsxUpdateStore.getState().check;
-    // (v6.2.8) AIRAC: el ciclo es de calendario fijo (28 días). (v6.2.9) Sin
-    // polling horario, pedido del usuario. (v7.4.2) Pero chequear SÓLO al
-    // arrancar fallaba con la app abierta días en la bandeja: el aviso salía
-    // el día que se reiniciaba, no el día efectivo. Ahora (todo local, sin
-    // red): al arrancar, al volver a la ventana (p.ej. tras actualizar en
-    // Navigraph Hub) y al cruzar la medianoche local.
+    // (v6.2.8) AIRAC: the cycle follows a fixed calendar (28 days). (v6.2.9) No
+    // hourly polling, at the user's request. (v7.4.2) But checking ONLY at
+    // startup failed with the app open for days in the tray: the notice came out on
+    // the day it was restarted, not the effective day. Now (all local, no
+    // network): at startup, on returning to the window (e.g. after updating in
+    // Navigraph Hub) and on crossing local midnight.
     const checkAirac = useAiracUpdateStore.getState().check;
     void checkAirac();
     let midnightTimer = 0;
@@ -149,7 +149,7 @@ export default function App() {
       }, next.getTime() - now.getTime());
     };
     scheduleMidnight();
-    // GSX sí se re-chequea: su release no sigue calendario.
+    // GSX is re-checked: its release does not follow a calendar.
     void checkGsx();
     const id = window.setInterval(() => void checkGsx(), 60 * 60 * 1000);
     const onFocus = () => {
@@ -167,12 +167,12 @@ export default function App() {
   const bootstrapSettings = useSettingsStore((s) => s.bootstrap);
   const settingsLoaded = useSettingsStore((s) => s.loaded);
   const simVersion = useSettingsStore((s) => s.settings.simVersion);
-  // (v6.2.38) Fuentes visibles según la versión de MSFS. (v7.4.2) Simplaza
-  // vuelve a MSFS2024 igual que SceneryAddons (el backend etiqueta/filtra
-  // cada post según el sim elegido). Skybound sólo aplicaría a 2024, pero hoy
-  // el backend ni lo lista (caído desde el 10/10).
-  // (19/10) flightsim.to es la 3ª opción del switch de Explore: no es un
-  // catálogo con búsqueda propia, sino su web DENTRO de la app. Persistido.
+  // (v6.2.38) Sources visible according to the MSFS version. (v7.4.2) Simplaza
+  // returns to MSFS2024 like SceneryAddons (the backend labels/filters
+  // each post according to the chosen sim). Skybound would only apply to 2024, but today
+  // the backend does not even list it (down since 10/10).
+  // (19/10) flightsim.to is the 3rd option of the Explore switch: it is not a
+  // catalog with its own search, but its website INSIDE the app. Persisted.
   const [fstoMode, setFstoModeState] = useState(() => {
     try {
       return localStorage.getItem("simfleet.explore.fsto") === "1";
@@ -180,15 +180,15 @@ export default function App() {
       return false;
     }
   });
-  // (25/10) Una búsqueda pedida desde fuera (campanita, modal de updates,
-  // Ctrl+K) se ve aunque la última pestaña fuera flightsim.to.
-  // (05/11) Aeropuertos que trae el propio simulador.
+  // (25/10) A search requested from outside (bell, updates modal,
+  // Ctrl+K) is visible even if the last tab was flightsim.to.
+  // (05/11) Airports that the simulator itself provides.
   useEffect(() => {
     void useSimContentStore.getState().load();
   }, []);
 
-  // (26/10) Nueva lectura de la cuenta de flightsim.to: GSX (ámbar del mapa)
-  // y addons de flightsim.to se recalculan al momento.
+  // (26/10) New read of the flightsim.to account: GSX (amber on the map)
+  // and flightsim.to addons are recalculated immediately.
   useEffect(() => {
     if (!isTauri) return;
     const off = listen("fsto-account://updated", () => {
@@ -204,7 +204,7 @@ export default function App() {
     if (searchRequest > 0) setFstoMode(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchRequest]);
-  // (25/10) …y una update de flightsim.to abre su pestaña de Explorar.
+  // (25/10) …and a flightsim.to update opens its Explore tab.
   const fstoTabRequest = useAppStore((s) => s.fstoTabRequest);
   useEffect(() => {
     if (fstoTabRequest > 0) setFstoMode(true);
@@ -224,8 +224,8 @@ export default function App() {
     if (s.id === "skybound") return simVersion === "msfs2024";
     return true;
   });
-  // Si la fuente activa deja de estar visible (cambio de versión), saltamos
-  // a la primera visible para no quedar en una pestaña vacía.
+  // If the active source stops being visible (version change), we jump
+  // to the first visible one so as not to be left on an empty tab.
   useEffect(() => {
     if (
       visibleSources.length > 0 &&
@@ -238,19 +238,19 @@ export default function App() {
   const theme = useSettingsStore((s) => s.settings.theme);
   const language = useSettingsStore((s) => s.settings.language);
 
-  // (v3.1.0) Sincroniza el locale activo del módulo i18n con el
-  // setting persistido. Cuando el usuario cambia idioma, este efecto
-  // re-resuelve y todos los `t()` siguientes usan el nuevo dict (la
-  // app pide reload para que componentes con strings inline se
-  // actualicen también — controlado por el modal de restart).
+  // (v3.1.0) Syncs the i18n module's active locale with the
+  // persisted setting. When the user changes language, this effect
+  // re-resolves and all later `t()` calls use the new dict (the
+  // app asks for a reload so components with inline strings
+  // update too — handled by the restart modal).
   useEffect(() => {
     setActiveLocale((language ?? "auto") as "auto" | "es" | "en");
   }, [language]);
 
-  // (v3.6.0 Phase H — H16) Suscripciones a los eventos de score
-  // auto-upload. Cada vuelo que termina dispara `score:done` +
-  // `score:upload:success`/`error`. Mostramos toast con el resultado
-  // (Q15: "debe mostrarse los logs de que se hizo o si fallo").
+  // (v3.6.0 Phase H — H16) Subscriptions to the score
+  // auto-upload events. Each flight that ends fires `score:done` +
+  // `score:upload:success`/`error`. We show a toast with the result
+  // (Q15: "the logs of what was done or whether it failed must be shown").
   useEffect(() => {
     const unsubs: (() => void)[] = [];
     let cancelled = false;
@@ -274,10 +274,10 @@ export default function App() {
           });
         });
         unsubs.push(u1, u2);
-        // (v4.26.0) El backend baja imágenes de Wikipedia para
-        // aeropuertos sin thumbnail tras cada scan — al terminar
-        // invalidamos el cache para que cards/popovers refresquen
-        // sin reiniciar la app.
+        // (v4.26.0) The backend downloads Wikipedia images for
+        // airports without a thumbnail after each scan — when it finishes
+        // we invalidate the cache so cards/popovers refresh
+        // without restarting the app.
         const { clearThumbnailCache } = await import("./lib/thumbnails");
         const u3 = await api.onThumbsUpdated(() => {
           if (!cancelled) clearThumbnailCache();
@@ -298,9 +298,9 @@ export default function App() {
     };
   }, []);
 
-  // Aplicar el tema al `<html>` cada vez que el setting cambie.
-  // Tailwind tiene `darkMode: "class"`, así que añadir/quitar la
-  // clase `dark` activa/desactiva todos los `dark:` modifiers.
+  // Apply the theme to `<html>` every time the setting changes.
+  // Tailwind has `darkMode: "class"`, so adding/removing the
+  // `dark` class enables/disables all the `dark:` modifiers.
   useEffect(() => {
     const root = document.documentElement;
     if (theme === "light") {
@@ -313,8 +313,8 @@ export default function App() {
   }, [theme]);
 
   const [ready, setReady] = useState(false);
-  // (19/10) Etapa 2: sincronía con Fenix/PMDG TechLog (matrículas gestionadas
-  // + escucha de cambios en vivo) una vez cargada la app.
+  // (19/10) Stage 2: sync with Fenix/PMDG TechLog (managed registrations
+  // + listening for live changes) once the app has loaded.
   useEffect(() => {
     if (ready) {
       initTechLogSync();
@@ -323,18 +323,18 @@ export default function App() {
       initDispatchSync();
     }
   }, [ready]);
-  // Tareas que el splash AWAITEA antes de dar paso a la app.
+  // Tasks that the splash AWAITS before giving way to the app.
   //
-  // Cambio v0.1.9: añadimos "Buscar actualización de la app" como
-  // primera tarea (si hay update y el usuario acepta, instalamos
-  // antes de seguir), y "Buscar actualizaciones de addons" + "Pre-
-  // cargar catálogos" al final (que antes corrían en background
-  // tras dismiss). Resultado: el usuario abre la app y ve la
-  // pestaña Buscar con resultados YA + el bell con notificaciones
-  // YA, sin esperas adicionales tras el splash.
-  // (v3.4.0) Labels resueltos en render-time vía `t()` para que el
-  // idioma del SO o de la preferencia persistida se aplique al
-  // splash en el primer paint (no tras el bootstrap).
+  // Change v0.1.9: we added "Check for app update" as the
+  // first task (if there is an update and the user accepts, we install it
+  // before continuing), and "Check for addon updates" + "Pre-
+  // load catalogs" at the end (which used to run in the background
+  // after dismiss). Result: the user opens the app and sees the
+  // Search tab with results ALREADY there + the bell with notifications
+  // ALREADY there, with no additional waiting after the splash.
+  // (v3.4.0) Labels resolved at render time via `t()` so the
+  // OS language or the persisted preference applies to the
+  // splash on the first paint (not after the bootstrap).
   const [splashTasks, setSplashTasks] = useState<SplashTask[]>([
     { label: t("splash.task.update_check"), status: "pending" },
     { label: t("splash.task.sources"), status: "pending" },
@@ -347,13 +347,13 @@ export default function App() {
     { label: t("splash.task.preload_catalogs"), status: "pending" },
   ]);
 
-  // Estado del flujo de actualización de la app (auto-update embebido
-  // en el splash). Si `appUpdate` es non-null el splash muestra el
-  // banner "Hay vX.Y.Z, instalar ahora?". Si el usuario acepta,
-  // `installing=true` y `updateProgress` se va llenando con bytes
-  // descargados. Cuando termine, el backend hace exit(0) y la app
-  // se reabre en la versión nueva. Si el usuario salta, seguimos
-  // con el bootstrap normal.
+  // State of the app update flow (auto-update embedded
+  // in the splash). If `appUpdate` is non-null the splash shows the
+  // banner "vX.Y.Z is available, install now?". If the user accepts,
+  // `installing=true` and `updateProgress` fills up with downloaded
+  // bytes. When it finishes, the backend does exit(0) and the app
+  // reopens on the new version. If the user skips, we continue
+  // with the normal bootstrap.
   const [appUpdate, setAppUpdate] = useState<UpdateInfo | null>(null);
   const [updateInstalling, setUpdateInstalling] = useState(false);
   const [updateProgress, setUpdateProgress] = useState<{
@@ -362,11 +362,11 @@ export default function App() {
   } | null>(null);
   const [appVersion, setAppVersion] = useState<string | null>(null);
 
-  // (19/10) BLOQUEO DE INICIO: la app no se abre hasta verificar al usuario
-  // de Windows (Windows Hello o su contraseña de Windows). La carga sigue en
-  // segundo plano; al terminar, el bootstrap espera aquí al desbloqueo.
-  // En el modo demo (navegador) no hay bloqueo. (25/10) Ni en el entorno de
-  // pruebas (`tauri dev`); en producción, siempre.
+  // STARTUP LOCK: the app does not open until the Windows user is
+  // verified (Windows Hello or their Windows password). Loading continues in the
+  // background; when it finishes, the bootstrap waits here for the unlock.
+  // In demo mode (browser) there is no lock. (25/10) Nor in the test
+  // environment (`tauri dev`); in production, always.
   const [unlocked, setUnlocked] = useState(!isTauri || lockDisabled());
   const unlockedRef = useRef(!isTauri || lockDisabled());
   const unlockWaiterRef = useRef<(() => void) | null>(null);
@@ -377,8 +377,8 @@ export default function App() {
   const helloAutoTriedRef = useRef(false);
   useEffect(() => {
     if (!isTauri) return;
-    // (v8.3) Si la página se recargó con flightsim.to abierto, su webview
-    // nativo sigue vivo y quedaría flotando sobre el bloqueo: fuera.
+    // (v8.3) If the page reloaded with flightsim.to open, its native
+    // webview is still alive and would be left floating over the lock: remove it.
     void api.fstoEmbedHide().catch(() => {});
     api
       .lockInfo()
@@ -422,7 +422,7 @@ export default function App() {
       setLockBusy(false);
     }
   };
-  // Al terminar la carga, si sigue bloqueada, lanzamos Windows Hello una vez.
+  // When loading finishes, if it is still locked, we launch Windows Hello once.
   useEffect(() => {
     if (!bootWaitingUnlock || unlocked || !lockInfo?.helloAvailable) return;
     if (helloAutoTriedRef.current) return;
@@ -430,17 +430,17 @@ export default function App() {
     void unlockWithHello();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bootWaitingUnlock, unlocked, lockInfo]);
-  // Promesa que resuelve cuando el usuario decide qué hacer con la
-  // update (instalar o saltar). El bootstrap espera por esto.
+  // Promise that resolves when the user decides what to do with the
+  // update (install or skip). The bootstrap waits for this.
   const [updateDecision, setUpdateDecision] = useState<{
     resolve: () => void;
   } | null>(null);
 
-  // (v6 · v7.4.2) ENTORNO DE PRUEBAS: 2ª instancia junto a la principal con
-  // datos, WebView2, Drive, Supabase y autoarranque propios.
-  // Indicadores: banner rojo + badge en el header + TÍTULO DE VENTANA (para
-  // distinguirla en la taskbar/Alt-Tab de la instancia principal). El flag
-  // llega inyectado por el backend → se conoce desde el primer render.
+  // (v6 · v7.4.2) TEST ENVIRONMENT: 2nd instance alongside the main one with its own
+  // data, WebView2, Drive, Supabase and autostart.
+  // Indicators: red banner + badge in the header + WINDOW TITLE (to
+  // tell it apart in the main instance's taskbar/Alt-Tab). The flag
+  // arrives injected by the backend → it is known from the first render.
   const [safeMode, setSafeMode] = useState(isTestEnv);
   const [watcherActive, setWatcherActive] = useState(false);
   const [testDataDir, setTestDataDir] = useState<string | null>(null);
@@ -450,7 +450,7 @@ export default function App() {
       .isSafeMode()
       .then((sm) => {
         setSafeMode(sm);
-        // (El título de la ventana lo pone el backend al arrancar.)
+        // (The window title is set by the backend at startup.)
         if (sm) api.testEnvDataDir().then(setTestDataDir).catch(() => {});
       })
       .catch(() => {});
@@ -460,27 +460,27 @@ export default function App() {
       .catch(() => {});
   }, []);
 
-  // (Ajustes 19/10) Ajustes es una vista (useAppStore.view === "settings").
+  // (Settings 19/10) Settings is a view (useAppStore.view === "settings").
   const openSettings = () => useAppStore.getState().setView("settings");
   const [tourOpen, setTourOpen] = useState(false);
-  // (v6 — #4) Modal de novedades "What's New" anti-skip. Se abre tras `ready`:
-  // en la instancia principal sólo cuando la app SE ACTUALIZA (la versión
-  // guardada en localStorage difiere de la actual), una vez por versión; en
-  // MODO SEGURO siempre. No coexiste con el tour de bienvenida.
-  // (v6 — #1) Oferta de cross-link 2020/2024 tras instalar un escenario
-  // doble-compat. El backend la emite por `cross-link://offer`.
+  // (v6 — #4) Anti-skip "What's New" modal. It opens after `ready`:
+  // in the main instance only when the app IS UPDATED (the version
+  // stored in localStorage differs from the current one), once per version; in
+  // SAFE MODE always. It does not coexist with the welcome tour.
+  // (v6 — #1) 2020/2024 cross-link offer after installing a
+  // dual-compat scenery. The backend emits it through `cross-link://offer`.
   const [crossLinkOffer, setCrossLinkOffer] = useState<CrossLinkOffer | null>(
     null,
   );
-  // (v5.2.3) Gate de versión de MSFS DURANTE el splash. Si es el primer
-  // arranque (simVersion vacío), el bootstrap muestra el chooser ANTES de
-  // escanear Community y espera por esta promesa para continuar con la
-  // versión ya aplicada en el backend.
+  // (v5.2.3) MSFS version gate DURING the splash. If it is the first
+  // launch (simVersion empty), the bootstrap shows the chooser BEFORE
+  // scanning Community and waits for this promise to continue with the
+  // version already applied in the backend.
   const [simVersionChoice, setSimVersionChoice] = useState<{
     resolve: () => void;
   } | null>(null);
-  // (v1.1.4) Modal de importación de inventario. Se abre vía custom
-  // event despachado desde la UI de Settings (`ImportInventoryRow`).
+  // (v1.1.4) Inventory import modal. It opens via a custom
+  // event dispatched from the Settings UI (`ImportInventoryRow`).
   const [importInventoryPath, setImportInventoryPath] = useState<string | null>(
     null,
   );
@@ -492,14 +492,14 @@ export default function App() {
       return next;
     });
 
-  // Ref para que el bloque async del bootstrap pueda chequear el
-  // estado actual de "installing" sin re-renderizar.
+  // Ref so the bootstrap's async block can check the current
+  // "installing" state without re-rendering.
   const useInstallingFlagRef = useRef(false);
 
-  // Handler: el usuario pulsó "Instalar ahora" en el splash.
-  // Llama al backend; el backend baja el setup, lo lanza silent
-  // y hace exit(0). El splash queda mostrando la barra de
-  // progreso hasta que la app muera.
+  // Handler: the user pressed "Install now" on the splash.
+  // It calls the backend; the backend downloads the setup, launches it silently
+  // and does exit(0). The splash keeps showing the progress
+  // bar until the app dies.
   const handleInstallUpdate = async (autoRestart = true) => {
     if (!appUpdate?.assetUrl) return;
     setUpdateInstalling(true);
@@ -517,21 +517,21 @@ export default function App() {
       setUpdateInstalling(false);
       useInstallingFlagRef.current = false;
       setUpdateProgress(null);
-      // Resolvemos la promesa para que el bootstrap continúe sin
-      // update — el usuario verá la app actual.
+      // We resolve the promise so the bootstrap continues without
+      // the update — the user will see the current app.
       updateDecision?.resolve();
       setUpdateDecision(null);
     }
   };
 
-  // Handler: usuario pulsó "Saltar". Continuamos con el bootstrap
-  // sin instalar; el banner global (`UpdateBanner`) le seguirá
-  // ofreciendo el update dentro de la app.
+  // Handler: the user pressed "Skip". We continue with the bootstrap
+  // without installing; the global banner (`UpdateBanner`) will keep
+  // offering the update inside the app.
   const handleSkipUpdate = () => {
-    // (fix) Persistir la versión saltada para que el modal BLOQUEANTE del
-    // splash NO reaparezca en cada arranque. Antes sólo se descartaba por
-    // sesión → volvía a salir siempre (el banner in-app `UpdateBanner`
-    // sigue ofreciendo el update dentro de la app).
+    // (fix) Persist the skipped version so the splash's BLOCKING modal
+    // does NOT reappear on every launch. Before it was only dismissed per
+    // session → it kept coming back (the in-app banner `UpdateBanner`
+    // keeps offering the update inside the app).
     try {
       if (appUpdate?.latestVersion) {
         localStorage.setItem("sf_splash_update_skipped", appUpdate.latestVersion);
@@ -543,17 +543,17 @@ export default function App() {
     setUpdateDecision(null);
   };
 
-  // (v2.2.0 → v5.3.3) Auto-refresh de SimBrief mientras MSFS corre. El
-  // watcher reporta `simRunning` cuando detecta el proceso o el handshake de
-  // SimConnect. Mientras esté true + haya pilotId, pollamos cada 30s.
+  // (v2.2.0 → v5.3.3) SimBrief auto-refresh while MSFS runs. The
+  // watcher reports `simRunning` when it detects the process or the SimConnect
+  // handshake. While it is true + there is a pilotId, we poll every 30s.
   //
-  // (v5.3.3) QUITADAS las condiciones de parada `planSyncedWithAirport` y
-  // `atDepartureGate`: detenían el polling ANTES de que el usuario generara
-  // su OFP (al posicionarse en el gate), y con varios OFP del mismo origen
-  // en caché `planSyncedWithAirport` daba falsos positivos. Resultado: el
-  // OFP recién generado NO se capturaba y había que refrescar a mano (bug
-  // reportado). Ahora se pollea de forma constante mientras el sim corre,
-  // así el OFP nuevo entra en ≤30s — esté el avión en el gate o ya volando.
+  // (v5.3.3) REMOVED the stop conditions `planSyncedWithAirport` and
+  // `atDepartureGate`: they stopped polling BEFORE the user generated
+  // their OFP (when positioning at the gate), and with several OFPs from the same origin
+  // cached `planSyncedWithAirport` gave false positives. Result: the
+  // freshly generated OFP was NOT captured and had to be refreshed by hand (reported
+  // bug). Now we poll constantly while the sim runs,
+  // so the new OFP comes in within ≤30s — whether the aircraft is at the gate or already flying.
   useEffect(() => {
     if (!ready) return;
     if (!simRunning) return;
@@ -586,16 +586,16 @@ export default function App() {
         }
       };
 
-      // (v2.1.1) Redimensionamos la VENTANA al tamaño del splash al
-      // inicio — si el usuario hizo F5 con la app maximizada, el
-      // splash estaba flotando en una ventana enorme. Ahora la
-      // ventana se encoge al tamaño de la card durante el bootstrap
-      // y se expande de vuelta tras `ready=true`.
+      // (v2.1.1) We resize the WINDOW to the splash's size at
+      // startup — if the user hit F5 with the app maximized, the
+      // splash was floating in a huge window. Now the
+      // window shrinks to the card's size during the bootstrap
+      // and expands back after `ready=true`.
       if (isTauri) {
         try {
           const win = getCurrentWindow();
-          // Quitar maximized si lo está antes de cambiar tamaño,
-          // porque setSize sobre una ventana maximizada no hace nada.
+          // Remove maximized if it is, before changing size,
+          // because setSize on a maximized window does nothing.
           if (await win.isMaximized().catch(() => false)) {
             await win.unmaximize();
           }
@@ -607,9 +607,9 @@ export default function App() {
         }
       }
 
-      // FASE 0 — versión + chequeo de update de la app. Esto va
-      // primero porque si hay update y el usuario acepta, instalar
-      // mata el proceso y no tiene sentido cargar nada más.
+      // PHASE 0 — version + app update check. This goes
+      // first because if there is an update and the user accepts, installing
+      // kills the process and there is no point loading anything else.
       if (isTauri) {
         try {
           const { getVersion } = await import("@tauri-apps/api/app");
@@ -626,9 +626,9 @@ export default function App() {
         if (prefs && !prefs.checkUpdatesOnStart) return;
         const u = await api.checkForUpdate().catch(() => null);
         if (cancelled) return;
-        if (!u) return; // estamos al día
-        // (fix) Si el usuario ya SALTÓ esta versión en el splash, no volver
-        // a bloquear en cada arranque — el banner in-app sigue disponible.
+        if (!u) return; // we are up to date
+        // (fix) If the user already SKIPPED this version on the splash, do not block
+        // again on every launch — the in-app banner is still available.
         try {
           if (localStorage.getItem("sf_splash_update_skipped") === u.latestVersion) {
             return;
@@ -636,15 +636,15 @@ export default function App() {
         } catch {
           /* ignore */
         }
-        // Mostrar el banner y bloquear hasta que el usuario decida.
+        // Show the banner and block until the user decides.
         setAppUpdate(u);
         await new Promise<void>((resolve) => {
           setUpdateDecision({ resolve });
         });
-        // Si el usuario eligió "Instalar", el effect que escucha
-        // `updateInstalling` ya disparó `api.installUpdate` y la app
-        // se cerrará sola. Aquí simplemente esperamos un buen rato
-        // para que NO se vea la UI antes del exit.
+        // If the user chose "Install", the effect that listens to
+        // `updateInstalling` already fired `api.installUpdate` and the app
+        // will close by itself. Here we simply wait a good while
+        // so the UI is NOT seen before the exit.
         if (useInstallingFlagRef.current) {
           await new Promise<void>((r) => setTimeout(r, 60_000));
         }
@@ -666,43 +666,43 @@ export default function App() {
       })();
       const sourcesTask = wrap(1, () => sourcesPromise);
 
-      // (v5.2.3) Settings PRIMERO + gate de versión de MSFS. El scan de
-      // Community y el filtro del catálogo dependen de la versión elegida,
-      // así que en el PRIMER arranque hay que pedirla AQUÍ (en el splash)
-      // antes de escanear — no después de abrir la app, que era el bug
-      // reportado. El resto de bootstraps de phase1 NO dependen de la
-      // versión, así que siguen corriendo en paralelo mientras esperamos.
+      // (v5.2.3) Settings FIRST + MSFS version gate. The Community
+      // scan and the catalog filter depend on the chosen version,
+      // so on the FIRST launch it has to be asked for HERE (on the splash)
+      // before scanning — not after opening the app, which was the reported
+      // bug. The rest of phase1's bootstraps do NOT depend on the
+      // version, so they keep running in parallel while we wait.
       const settingsTask = wrap(2, () => bootstrapSettings());
       const otherPhase1 = Promise.all([
         sourcesTask,
         wrap(3, () => bootstrapSimBrief()),
         wrap(4, () => bootstrapFlightLog()),
         wrap(5, () => bootstrapDownloads()),
-        // (v1.1.4) Hidratamos la lista de perfiles GSX locales sin
-        // bloquear el splash — corre en paralelo con el resto. Sin
-        // marca de tarea propia, fail silently si no hay carpeta.
-        // (v6.2.44) Tras conocer los instalados, chequeamos updates en
-        // background (pega a flightsim.to por ICAO) sin bloquear nada.
+        // (v1.1.4) We hydrate the list of local GSX profiles without
+        // blocking the splash — it runs in parallel with the rest. With no
+        // task mark of its own, it fails silently if there is no folder.
+        // (v6.2.44) Once the installed ones are known, we check for updates in the
+        // background (hits flightsim.to by ICAO) without blocking anything.
         useGsxLocalStore
           .getState()
           .refresh()
           .then(() => useGsxLocalStore.getState().refreshUpdates()),
-        // (v6.2.60) Updates de addons descargados de flightsim.to (baseline por
-        // file_id, fiable). En background, sin bloquear el splash.
+        // (v6.2.60) Updates for addons downloaded from flightsim.to (baseline by
+        // file_id, reliable). In the background, without blocking the splash.
         useFlightsimUpdateStore.getState().refreshUpdates(),
       ]);
 
-      // (v6.2.64) Oferta de perfiles GSX al instalar un escenario nuevo con
-      // ICAO. Suscribe el diff del listado de Community (idempotente).
+      // (v6.2.64) GSX profile offer when installing a new scenery with an
+      // ICAO. It subscribes to the diff of the Community listing (idempotent).
       useGsxOfferStore.getState().start();
 
-      // (v5.3.4) Gate de versión de MSFS según lo INSTALADO:
-      //   · 2020 Y 2024 instalados → preguntar en el splash CADA arranque
-      //     (el usuario elige con qué versión trabajar esta sesión).
-      //   · Solo una instalada → auto-seleccionarla, sin preguntar.
-      //   · Ninguna detectada + sin preferencia previa → preguntar (1er run).
-      // El backend fija su atómico al persistir (`set_app_setting` →
-      // `sim::set_from_str`), así el scan que sigue usa la versión correcta.
+      // (v5.3.4) MSFS version gate based on what is INSTALLED:
+      //   · Both 2020 AND 2024 installed → ask on the splash EVERY launch
+      //     (the user chooses which version to work with this session).
+      //   · Only one installed → auto-select it, without asking.
+      //   · None detected + no previous preference → ask (1st run).
+      // The backend sets its atomic when persisting (`set_app_setting` →
+      // `sim::set_from_str`), so the scan that follows uses the correct version.
       await settingsTask;
       if (isTauri && !cancelled) {
         const sims = await api
@@ -710,9 +710,9 @@ export default function App() {
           .catch(() => ({ has2020: false, has2024: false }));
         const ver = useSettingsStore.getState().settings.simVersion;
         if (sims.has2020 && sims.has2024) {
-          // (v6 fix) Si el usuario acaba de cambiar la versión desde Ajustes y
-          // la app se recargó ("restart now"), NO volver a preguntar — la
-          // elección ya está persistida. El flag es de un solo uso.
+          // (v6 fix) If the user has just changed the version from Settings and
+          // the app reloaded ("restart now"), do NOT ask again — the
+          // choice is already persisted. The flag is single-use.
           let skipOnce = false;
           try {
             skipOnce =
@@ -744,10 +744,10 @@ export default function App() {
       }
       if (cancelled) return;
 
-      // FASE 2 — scan del FS. Independiente de la red. Limitamos
-      // a 8 segundos máx para no bloquear el splash si la carpeta
-      // Community es muy grande; el scan completo continúa en
-      // background si se trunca.
+      // PHASE 2 — FS scan. Independent of the network. We limit it
+      // to 8 seconds max so as not to block the splash if the Community
+      // folder is very large; the full scan continues in the
+      // background if truncated.
       const phase2 = wrap(6, () =>
         Promise.race([
           scanFromFS(),
@@ -762,12 +762,12 @@ export default function App() {
 
       await Promise.allSettled([otherPhase1, phase2]);
 
-      // FASE 3 — refresh de updates contra catálogos + pre-load
-      // de catálogos. Antes corrían en background tras dismiss;
-      // ahora forman parte del splash para que cuando el usuario
-      // vea la UI todo esté listo (notificaciones populadas +
-      // pestaña Buscar con resultados visibles). Cap 12s para no
-      // bloquear infinitamente si una fuente está caída.
+      // PHASE 3 — updates refresh against catalogs + catalog
+      // pre-load. Before they ran in the background after dismiss;
+      // now they are part of the splash so that when the user
+      // sees the UI everything is ready (notifications populated +
+      // Search tab with visible results). Capped at 12s so as not to
+      // block forever if a source is down.
       await wrap(7, () =>
         Promise.race([
           refreshUpdatesActive(),
@@ -797,8 +797,8 @@ export default function App() {
       if (!cancelled) {
         await new Promise((r) => setTimeout(r, 350));
         if (cancelled) return;
-        // (19/10) Bloqueo de inicio: esperamos a que el usuario se verifique
-        // ANTES de agrandar la ventana y mostrar la app.
+        // (19/10) Startup lock: we wait for the user to verify
+        // BEFORE enlarging the window and showing the app.
         if (!unlockedRef.current) {
           setBootWaitingUnlock(true);
           await new Promise<void>((resolve) => {
@@ -809,17 +809,17 @@ export default function App() {
         if (isTauri) {
           try {
             const win = getCurrentWindow();
-            // Modo "app normal": NO usamos title bar nativo — pintamos
-            // un titlebar custom (`<TitleBar />`) con el mismo theme
-            // dark que la app. Mantenemos `decorations: false` y
-            // sólo agrandamos + centramos la ventana.
+            // "Normal app" mode: we do NOT use the native title bar — we paint
+            // a custom titlebar (`<TitleBar />`) with the same dark
+            // theme as the app. We keep `decorations: false` and
+            // only enlarge + center the window.
             //
-            // NO llamamos `maximize()` al arrancar — el usuario
-            // reportó que la ventana arrancaba maximizada y no se
-            // podía mover de monitor (Windows bloquea drag en
-            // maximize). Le dejamos un tamaño cómodo + centrada y
-            // el usuario decide si maximizar via el botón del
-            // titlebar.
+            // We do NOT call `maximize()` at startup — the user
+            // reported that the window started maximized and could not
+            // be moved to another monitor (Windows blocks drag on
+            // maximize). We leave it a comfortable size + centered and
+            // the user decides whether to maximize via the titlebar
+            // button.
             await win.setResizable(true);
             await win.setMinSize(new LogicalSize(960, 640));
             await win.setSize(new LogicalSize(1280, 820));
@@ -834,9 +834,9 @@ export default function App() {
           }
         }
         setReady(true);
-        // Lanzamos el tour de bienvenida si todavía no se completó
-        // ni se saltó esta sesión. Pequeño delay para que la app
-        // termine de pintar antes de que el tour mida los rects.
+        // We launch the welcome tour if it has not been completed
+        // or skipped this session. A small delay so the app
+        // finishes painting before the tour measures the rects.
         setTimeout(() => {
           if (cancelled) return;
           const skipped =
@@ -874,13 +874,13 @@ export default function App() {
       setReady(true);
     });
 
-    // Auto-rescan silencioso cuando la ventana recibe foco — la
-    // mayoría de usuarios instalan/desinstalan addons fuera de la
-    // app (drag-drop a Community, herramientas de terceros) y
-    // luego vuelven; queremos que vean su estado real al instante.
+    // Silent auto-rescan when the window gets focus — most
+    // users install/uninstall addons outside the
+    // app (drag-drop to Community, third-party tools) and
+    // then come back; we want them to see their real state instantly.
     const onFocus = () => {
-      // Sólo si el splash ya pasó. Sin esto un focus durante el
-      // bootstrap dispararía un scan duplicado.
+      // Only if the splash has already passed. Without this, a focus during the
+      // bootstrap would trigger a duplicate scan.
       if (!cancelled) {
         useCommunityStore
           .getState()
@@ -890,16 +890,16 @@ export default function App() {
     };
     window.addEventListener("focus", onFocus);
 
-    // Listener para el botón "Volver a ver el tour" desde settings.
+    // Listener for the "Watch the tour again" button from settings.
     const onShowTour = () => setTourOpen(true);
     window.addEventListener(
       "msfs-addons:show-tour" as never,
       onShowTour as never,
     );
 
-    // (v1.1.4) Listener para el botón "Importar..." de Settings —
-    // abre el modal de importación de inventario con la ruta del
-    // archivo seleccionado.
+    // (v1.1.4) Listener for the "Import..." button in Settings —
+    // opens the inventory import modal with the path of the
+    // selected file.
     const onImportInventory = (e: Event) => {
       const detail = (e as CustomEvent).detail as { path?: string };
       if (detail?.path) setImportInventoryPath(detail.path);
@@ -942,8 +942,8 @@ export default function App() {
     }
   };
 
-  // (19/10) Sin desbloquear no se muestra la app, ni siquiera si el
-  // bootstrap falló (su catch hace setReady(true)).
+  // (19/10) Without unlocking the app is not shown, not even if the
+  // bootstrap failed (its catch does setReady(true)).
   if (!ready || !unlocked) {
     return (
       <>
@@ -966,9 +966,9 @@ export default function App() {
             onPassword: (pw) => void unlockWithPassword(pw),
           }}
         />
-        {/* (v5.2.3) Elección de versión de MSFS en el splash, ANTES del
-            scan de Community. Al elegir, fija el atómico del backend y
-            resuelve el gate para que el bootstrap continúe. */}
+        {/* (v5.2.3) MSFS version choice on the splash, BEFORE the
+            Community scan. On choosing, it sets the backend's atomic and
+            resolves the gate so the bootstrap continues. */}
         {simVersionChoice && (
           <SimVersionModal
             onChosen={() => {
@@ -982,10 +982,10 @@ export default function App() {
   }
 
   return (
-    /* (v4.29.0) Shell de altura-viewport + overflow hidden. El body ya
-       no scrollea — cada vista tiene su propio scroll.
-       (Rediseño F1) Menú lateral a la izquierda y, a su derecha, una
-       columna con la barra superior única + banners + contenido. */
+    /* (v4.29.0) Viewport-height shell + overflow hidden. The body no
+       longer scrolls — each view has its own scroll.
+       (Redesign F1) Side menu on the left and, to its right, a
+       column with the single top bar + banners + content. */
     <div className="app-shell flex h-screen overflow-hidden bg-sf-bg text-sf-text">
       <Sidebar safeMode={safeMode} />
 
@@ -1009,8 +1009,8 @@ export default function App() {
           }
           actions={
             <>
-              {/* Badges de estado: si falta ancho, se recortan ellos antes
-                  que los accesos o los controles de ventana. */}
+              {/* Status badges: if width is short, they get clipped before
+                  the shortcuts or the window controls. */}
               <div className="flex min-w-0 shrink items-center gap-2 overflow-hidden">
                 <FlyingNowBadge />
                 <GsxRemoteBadge />
@@ -1028,9 +1028,9 @@ export default function App() {
             </>
           }
         />
-        {/* (v2.2.0) Banner de update visible siempre que haya una nueva
-            versión y el usuario no la haya descartado. Debajo de la barra
-            superior. */}
+        {/* (v2.2.0) Update banner always visible when there is a new
+            version and the user has not dismissed it. Below the top
+            bar. */}
         <UpdateBanner />
         {safeMode && (
           <div className="flex items-center justify-center gap-2 border-b border-rose-500/30 bg-rose-500/15 px-4 py-1.5 text-xs font-semibold text-rose-200">
@@ -1043,9 +1043,9 @@ export default function App() {
         {!isTauri && (
           <div className="flex items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-1.5 text-xs text-amber-200">
             <FlaskConical className="h-3.5 w-3.5" />
-            {/* (v3.4.0) Texto i18n con un placeholder `{cmd}` que separamos
-                al render para inyectar el <code> con estilo Tailwind. Más
-                legible que concatenación + dangerouslySetInnerHTML. */}
+            {/* (v3.4.0) i18n text with a `{cmd}` placeholder that we split
+                at render to inject the <code> with Tailwind styling. More
+                readable than concatenation + dangerouslySetInnerHTML. */}
             <span>
               {t("demo.title", { cmd: "__CMD__" })
                 .split("__CMD__")
@@ -1091,9 +1091,9 @@ export default function App() {
                   fstoMode ? "flex min-h-0 flex-1 flex-col gap-4" : "space-y-4 pb-2"
                 }
               >
-                {/* (Rediseño F3) Cabecera de Explorar: el selector de
-                    catálogo y flightsim.to viven aquí, junto al buscador
-                    (antes estaban en la barra superior sólo en esta vista). */}
+                {/* (Redesign F3) Explore header: the catalog selector
+                    and flightsim.to live here, next to the search box
+                    (before they were in the top bar only in this view). */}
                 <header className="flex flex-wrap items-end justify-between gap-3">
                   <div className="min-w-0">
                     <h1 className="text-xl font-semibold tracking-tight text-sf-text">
@@ -1104,10 +1104,10 @@ export default function App() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {/* (v8.3) flightsim.to sin barra propia: sólo recargar. */}
+                    {/* (v8.3) flightsim.to without its own bar: reload only. */}
                     {fstoMode && <FlightsimReloadButton />}
-                    {/* (19/10) flightsim.to entra al switch como 3ª opción
-                        (antes era un botón aparte que abría otra ventana). */}
+                    {/* (19/10) flightsim.to enters the switch as the 3rd option
+                        (before it was a separate button that opened another window). */}
                     <SourceToggle
                       sources={[
                         ...visibleSources,
@@ -1142,7 +1142,7 @@ export default function App() {
                         : t("search.placeholder.scenery")
                   }
                 />
-                {/* (26/10) Filtros por tipo de AeroHub. */}
+                {/* (26/10) AeroHub type filters. */}
                 {activeSourceId === "aerohub" && <AerohubKindChips />}
                 {activeSourceId === "sceneryaddons" && (
                   <div className="flex justify-center empty:hidden">
@@ -1196,7 +1196,7 @@ export default function App() {
 
       {/* (v6.2.27 / R4) Paleta de comandos global — Ctrl/Cmd+K. */}
       <CommandPalette onOpenSettings={openSettings} />
-      {/* (v6.2.34) Pre-vuelo "¿Listo para volar?" — auto-alerta al OFP del día. */}
+      {/* (v6.2.34) "Ready to fly?" pre-flight — auto-alert for the day's OFP. */}
       <PreflightHost />
       {/* (02/11) Etapa 6: secuencia de arranque (editor y progreso). */}
       <LaunchEditorHost />
@@ -1228,15 +1228,15 @@ export default function App() {
       <WhatsNewModal />
       <DownloadRecoveryModal />
       <IncompleteFlightModal />
-      {/* (16/11) EULA de PMDG antes de usar su SDK (fallos del Tech Log). */}
+      {/* (16/11) PMDG EULA before using its SDK (Tech Log failures). */}
       <PmdgEulaModal />
       <ReplayBanner />
-      {/* (v5.1.0) Elección de versión de MSFS al primer arranque. */}
+      {/* (v5.1.0) MSFS version choice on first launch. */}
       {settingsLoaded && simVersion === "" && <SimVersionModal />}
-      {/* (v6 — #4) Novedades "What's New" anti-skip. Al cerrar, en la
-          instancia principal persistimos la versión vista (una vez por
-          actualización); en MODO SEGURO no, para que reaparezca siempre. */}
-      {/* (v6.2.55) What's New ELIMINADO por completo (pedido del usuario). */}
+      {/* (v6 — #4) Anti-skip "What's New". On closing, in the main
+          instance we persist the seen version (once per
+          update); in SAFE MODE we do not, so that it always reappears. */}
+      {/* (v6.2.55) What's New REMOVED entirely (user's request). */}
       {/* (v6 — #1) Oferta de cross-link 2020/2024 tras instalar doble-compat. */}
       {crossLinkOffer && (
         <CrossLinkModal

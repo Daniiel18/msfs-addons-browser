@@ -6,9 +6,9 @@ import { cn } from "../lib/cn";
 import { useTechLogStore } from "../stores/useTechLogStore";
 import { useToastStore } from "../stores/useToastStore";
 
-/** (19/10) Etapa 3B — ritmo de desgaste del Tech Log de SimFleet. La cabina se
- *  gasta a 2/3 del ritmo de las piezas (igual que los valores por defecto de
- *  TechLog: ×3 / ×2). Cambiarlo no hace saltar el % de las piezas. */
+/** (19/10) Stage 3B — wear rate of SimFleet's Tech Log. The cabin
+ *  wears at 2/3 the rate of the parts (same as TechLog's default
+ *  values: ×3 / ×2). Changing it doesn't make the parts' % jump. */
 const OPTIONS = [1, 2, 3, 5] as const;
 
 export function MxWearRateSetting() {

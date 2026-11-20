@@ -7,13 +7,13 @@ import type { PmdgEula } from "../lib/types";
 import { useToastStore } from "../stores/useToastStore";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
-/** Abre la ventana desde cualquier parte (p. ej. Ajustes). */
+/** Opens the window from anywhere (e.g. Settings). */
 export const PMDG_EULA_EVENT = "simfleet:pmdg-eula";
 
 /**
- * (16/11) La EULA de PMDG (1.t): una app que use su SDK tiene que enseñarla y
- * el usuario aceptarla a mano. Se lee del PMDG instalado. Se abre cuando el
- * Tech Log va a poner un fallo en un PMDG por primera vez, o desde Ajustes.
+ * (16/11) PMDG's EULA (1.t): an app that uses its SDK has to show it and
+ * the user has to accept it by hand. It is read from the installed PMDG. It opens when the
+ * Tech Log is about to put a failure on a PMDG for the first time, or from Settings.
  */
 export function PmdgEulaModal() {
   const [open, setOpen] = useState(false);

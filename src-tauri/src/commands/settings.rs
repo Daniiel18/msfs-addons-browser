@@ -1,18 +1,18 @@
-//! Comandos de configuración persistente.
+//! Persistent configuration commands.
 //!
-//! Todo se guarda en la tabla `settings` (k/v). La tabla ya existe
-//! desde la migración 001 y desde la 009 (`simbrief_pilot_id`);
-//! aquí añadimos las claves nuevas:
+//! Everything is stored in the `settings` table (k/v). The table has existed
+//! since migration 001 and since 009 (`simbrief_pilot_id`);
+//! here we add the new keys:
 //!
 //!   · `pref_show_simconnect_lines`   — bool
 //!   · `pref_check_updates_on_start`  — bool
-//!   · `pref_minimize_to_tray`        — bool (Cierre = ocultar)
+//!   · `pref_minimize_to_tray`        — bool (Close = hide)
 //!   · `pref_desktop_notices`         — bool (notices over the desktop/sim)
 //!
-//! El **autostart con Windows** lo gestiona `tauri-plugin-autostart`
-//! escribiendo en `HKEY_CURRENT_USER\…\Run`. No persistimos el bool
-//! en la DB porque el plugin ya lo lee del registro — la única
-//! fuente de verdad.
+//! **Autostart with Windows** is managed by `tauri-plugin-autostart`
+//! writing to `HKEY_CURRENT_USER\…\Run`. We do not persist the bool
+//! in the DB because the plugin already reads it from the registry — the single
+//! source of truth.
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -23,9 +23,9 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::AppState;
 
-/// Snapshot de todas las preferencias relevantes para la UI.
-/// Devolvemos siempre **todas** las claves con sus defaults para
-/// que el frontend no tenga que cablear "si está vacío usa X".
+/// Snapshot of all the preferences relevant to the UI.
+/// We always return **all** the keys with their defaults so
+/// the frontend does not have to wire up "if it is empty use X".
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -36,46 +36,46 @@ pub struct AppSettings {
     /// errors while SimFleet is in the background).
     pub desktop_notices: bool,
     pub onboarding_completed: bool,
-    /// Tema visual: "dark" (default) o "light". Controla la clase
-    /// `dark` en `<html>` (Tailwind class-based) y el basemap del
-    /// mapa de FlightBook.
+    /// Visual theme: "dark" (default) or "light". It controls the `dark`
+    /// class on `<html>` (Tailwind class-based) and the FlightBook
+    /// map's basemap.
     pub theme: String,
-    /// (v3.1.0) Idioma de la UI: "auto" | "es" | "en". Default "auto".
+    /// (v3.1.0) UI language: "auto" | "es" | "en". Default "auto".
     pub language: String,
-    /// (v3.39.0 #3) Unidades POR CATEGORÍA. Cada magnitud se elige por
-    /// separado; el preset Imperial/Métrico es sólo un atajo de UI. Los
-    /// usuarios de v3.28–v3.38 (que sólo tenían `pref_unit_system`)
-    /// migran cada categoría de ese valor — ver `unit_pref`.
+    /// (v3.39.0 #3) Units PER CATEGORY. Each quantity is chosen
+    /// separately; the Imperial/Metric preset is only a UI shortcut. Users
+    /// of v3.28–v3.38 (who only had `pref_unit_system`)
+    /// migrate each category from that value — see `unit_pref`.
     pub unit_weight: String,   // "kg" | "lb"
     pub unit_altitude: String, // "ft" | "m"
     pub unit_speed: String,    // "kt" | "kmh" | "mph"
     pub unit_vs: String,       // "fpm" | "ms"
     pub unit_distance: String, // "nm" | "km" | "mi"
     pub unit_pressure: String, // "inHg" | "hPa"
-    /// (v3.28.0 P7.11) Unidad de temperatura: "C" | "F". Separada del
-    /// sistema porque algunos usuarios imperiales quieren °C de todas
-    /// formas (estándar METAR mundial). Default "C".
+    /// (v3.28.0 P7.11) Temperature unit: "C" | "F". Separate from the
+    /// system because some imperial users want °C anyway
+    /// (the worldwide METAR standard). Default "C".
     pub temp_unit: String,
     pub autostart_enabled: bool,
     pub simbrief_pilot_id: Option<String>,
-    /// Carpeta Community detectada — la mostramos en read-only para
-    /// que el usuario sepa qué disco/path está leyendo la app.
+    /// Detected Community folder — we show it read-only so
+    /// the user knows which disk/path the app is reading.
     pub community_path: Option<String>,
-    /// Path absoluto a la carpeta de logs (`<app_data>/logs/`).
+    /// Absolute path to the logs folder (`<app_data>/logs/`).
     pub logs_path: Option<String>,
-    /// Path al directorio de datos de la app (`<app_data>/`).
+    /// Path to the app's data directory (`<app_data>/`).
     pub app_data_path: Option<String>,
-    /// (v5.1.0) Versión de MSFS activa: "msfs2020" | "msfs2024". Vacío =
-    /// no elegida todavía → el frontend muestra el modal de elección al
-    /// arrancar. Controla el filtro del catálogo de SceneryAddons y la
-    /// preferencia de carpeta Community.
+    /// (v5.1.0) Active MSFS version: "msfs2020" | "msfs2024". Empty =
+    /// not chosen yet → the frontend shows the choice modal on
+    /// startup. It controls the SceneryAddons catalog filter and the
+    /// Community folder preference.
     pub sim_version: String,
-    /// (v6 #3) Live VS — credenciales de Supabase Realtime (multiplayer).
-    /// Vacío = función desactivada. Se guardan en `settings`, NO en código.
+    /// (v6 #3) Live VS — Supabase Realtime credentials (multiplayer).
+    /// Empty = feature disabled. They are stored in `settings`, NOT in code.
     pub vs_supabase_url: String,
-    /// (v7) Discord Rich Presence: mostrar en Discord qué estás volando.
+    /// (v7) Discord Rich Presence: show on Discord what you are flying.
     pub discord_rpc_enabled: bool,
-    /// (v7) Application ID del portal de Discord (por máquina, no se sincroniza).
+    /// (v7) Application ID from the Discord portal (per machine, not synced).
     pub discord_app_id: String,
     pub vs_supabase_key: String,
 }
@@ -122,14 +122,14 @@ pub async fn get_app_settings(
         Ok(Some(info)) if info.exists => Some(info.path),
         _ => None,
     };
-    // (v3.2.0) Data path PORTABLE — resolvemos relativo al exe igual
-    // que `init_state`. Si falla cae al `app_data_dir` del SO como
-    // último recurso. Esto refleja en UI dónde están realmente los
-    // datos (la carpeta de instalación, no `%APPDATA%`).
-    // (v7 fix) Fuente de verdad ÚNICA: el `data_dir` real resuelto en
-    // `init_state` (con prueba de escritura + fallback a %LOCALAPPDATA%). Antes
-    // se re-derivaba aquí con lógica distinta y en el caso fallback reportaba un
-    // path equivocado (una carpeta vacía) — el usuario no encontraba sus logs.
+    // (v3.2.0) PORTABLE data path — we resolve relative to the exe just like
+    // `init_state`. If it fails it falls back to the OS `app_data_dir` as a
+    // last resort. This reflects in the UI where the data really is
+    // (the installation folder, not `%APPDATA%`).
+    // (v7 fix) SINGLE source of truth: the real `data_dir` resolved in
+    // `init_state` (with a write test + fallback to %LOCALAPPDATA%). Before it
+    // was re-derived here with different logic and in the fallback case it reported a
+    // wrong path (an empty folder) — the user could not find their logs.
     let app_data_path = Some(state.data_dir.to_string_lossy().into_owned());
     let logs_path = Some(state.data_dir.join("logs").to_string_lossy().into_owned());
     Ok(AppSettings {
@@ -146,8 +146,8 @@ pub async fn get_app_settings(
             .get("pref_language")
             .cloned()
             .unwrap_or_else(|| "auto".to_string()),
-        // (v3.39.0 #3) Per-categoría, con migración del legado
-        // `pref_unit_system` cuando una categoría no está seteada.
+        // (v3.39.0 #3) Per category, with migration from the legacy
+        // `pref_unit_system` when a category is not set.
         unit_weight: unit_pref(&kv, "pref_unit_weight", &["kg", "lb"], "kg", "lb"),
         unit_altitude: unit_pref(&kv, "pref_unit_altitude", &["ft", "m"], "m", "ft"),
         unit_speed: unit_pref(&kv, "pref_unit_speed", &["kt", "kmh", "mph"], "kmh", "kt"),
@@ -189,9 +189,9 @@ pub async fn set_app_setting(
     crate::settings_kv::set(&state.db, &key, &value)
         .await
         .map_err(|e| e.to_string())?;
-    // Cuando el usuario toca «minimizar a bandeja», sincronizamos el
-    // flag atómico que lee el handler de cierre de ventana. Sin esto,
-    // el cambio sólo surtiría efecto al reiniciar la app.
+    // When the user toggles «minimize to tray», we sync the atomic
+    // flag that the window close handler reads. Without this, the change
+    // would only take effect on restarting the app.
     if key == "pref_minimize_to_tray" {
         let on = matches!(value.as_str(), "1" | "true" | "yes");
         state.minimize_to_tray.store(on, Ordering::Relaxed);
@@ -199,25 +199,25 @@ pub async fn set_app_setting(
     if key == "pref_desktop_notices" {
         crate::desktop_notice::set_enabled(matches!(value.as_str(), "1" | "true" | "yes"));
     }
-    // (v5.1.0) Versión de MSFS: actualiza el flag atómico al instante
-    // (aunque la UI pide reinicio para reaplicar Community/scan).
+    // (v5.1.0) MSFS version: updates the atomic flag instantly
+    // (although the UI asks for a restart to reapply Community/scan).
     if key == "pref_sim_version" {
         crate::sim::set_from_str(&value);
     }
     Ok(())
 }
 
-/// (v7.1) El frontend empuja el locale resuelto ("es"/"en") para que los
-/// mensajes user-facing del backend (errores de comando, `DownloadJob`, eventos)
-/// salgan en el idioma correcto. Se llama en el bootstrap y al cambiar idioma.
+/// (v7.1) The frontend pushes the resolved locale ("es"/"en") so that the backend's
+/// user-facing messages (command errors, `DownloadJob`, events)
+/// come out in the right language. It is called at bootstrap and on language change.
 #[tauri::command]
 pub fn set_backend_locale(locale: String) {
     crate::i18n::set_locale(&locale);
 }
 
-/// Limpia todas las claves `pref_*` — devuelve los toggles a sus
-/// defaults. No toca `simbrief_pilot_id` ni el dataset de aeropuertos
-/// (eso son datos, no preferencias).
+/// Clears all the `pref_*` keys — returns the toggles to their
+/// defaults. It does not touch `simbrief_pilot_id` nor the airport dataset
+/// (those are data, not preferences).
 #[tauri::command]
 pub async fn reset_settings(state: tauri::State<'_, AppState>) -> Result<u64, String> {
     let r = sqlx::query("DELETE FROM settings WHERE key LIKE 'pref_%'")
@@ -230,8 +230,8 @@ pub async fn reset_settings(state: tauri::State<'_, AppState>) -> Result<u64, St
     Ok(r.rows_affected())
 }
 
-/// Toggle de autostart — delegamos al plugin para que escriba en
-/// el registro. No tocamos DB; el plugin es la fuente de verdad.
+/// Autostart toggle — we delegate to the plugin so it writes to
+/// the registry. We do not touch the DB; the plugin is the source of truth.
 #[tauri::command]
 pub async fn set_autostart(
     enabled: bool,
@@ -251,9 +251,9 @@ pub async fn set_autostart(
     Ok(manager.is_enabled().unwrap_or(false))
 }
 
-/// Limpia caches de update_check_cache + gsx_lookups. Útil cuando
-/// el usuario sospecha que un valor cacheado está obsoleto y
-/// quiere forzar refresh sin esperar al TTL.
+/// Clears the update_check_cache + gsx_lookups caches. Useful when
+/// the user suspects a cached value is stale and
+/// wants to force a refresh without waiting for the TTL.
 #[tauri::command]
 pub async fn clear_caches(state: tauri::State<'_, AppState>) -> Result<u64, String> {
     let pool = &state.db;
@@ -283,9 +283,9 @@ fn is_valid_key(key: &str) -> bool {
             // `pref_theme`: "dark" | "light" — controla CSS class
             // en <html> (Tailwind class-based dark mode).
             | "pref_theme"
-            // (v3.1.0) Idioma de la UI: "auto" | "es" | "en".
+            // (v3.1.0) UI language: "auto" | "es" | "en".
             | "pref_language"
-            // (v3.39.0 #3) Unidades por categoría (+ temperatura).
+            // (v3.39.0 #3) Units per category (+ temperature).
             | "pref_unit_weight"
             | "pref_unit_altitude"
             | "pref_unit_speed"
@@ -293,13 +293,13 @@ fn is_valid_key(key: &str) -> bool {
             | "pref_unit_distance"
             | "pref_unit_pressure"
             | "pref_temp_unit"
-            // (v5.1.0) Versión de MSFS activa: "msfs2020" | "msfs2024".
+            // (v5.1.0) Active MSFS version: "msfs2020" | "msfs2024".
             | "pref_sim_version"
-            // (v6 #2b) Best Landings — config de grabación (heredada de
-            // LandingToast, sin AutoLaunch que lo controlamos nosotros).
-            // (v6.2.18) Se retiraron rec_clip_seconds / rec_unlimited /
+            // (v6 #2b) Best Landings — recording config (inherited from
+            // LandingToast, without AutoLaunch since we control that ourselves).
+            // (v6.2.18) rec_clip_seconds / rec_unlimited /
             // rec_monitor_index / rec_source_type / rec_ffmpeg_path /
-            // rec_audio_device — settings de motores viejos que nada lee ya.
+            // rec_audio_device were removed — settings of old engines that nothing reads anymore.
             // (v7) Discord Rich Presence: toggle + Application ID.
             | "pref_discord_rpc_enabled"
             | "discord_app_id"
@@ -322,11 +322,11 @@ fn as_bool(kv: &HashMap<String, String>, key: &str, default: bool) -> bool {
         .unwrap_or(default)
 }
 
-/// (v3.39.0 #3) Lee una preferencia de unidad por categoría. Si la clave
-/// no existe o trae un valor inválido, MIGRA del legado
-/// `pref_unit_system` ("metric" → `metric_default`, si no
-/// `imperial_default`), de modo que los usuarios de v3.28–v3.38
-/// conservan su elección al pasar al modelo por categoría.
+/// (v3.39.0 #3) Reads a per-category unit preference. If the key
+/// does not exist or holds an invalid value, it MIGRATES from the legacy
+/// `pref_unit_system` ("metric" → `metric_default`, otherwise
+/// `imperial_default`), so that users of v3.28–v3.38
+/// keep their choice when moving to the per-category model.
 fn unit_pref(
     kv: &HashMap<String, String>,
     key: &str,

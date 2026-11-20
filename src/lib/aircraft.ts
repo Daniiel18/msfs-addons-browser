@@ -1,14 +1,14 @@
 /**
- * (v5.2.9 / v5.3.0) Normaliza el `ATC TYPE` de SimConnect para mostrarlo
- * en el FlightBook, funcionando en MSFS 2020 **y** 2024.
+ * (v5.2.9 / v5.3.0) Normalizes SimConnect's `ATC TYPE` to display it
+ * in the FlightBook, working on MSFS 2020 **and** 2024.
  *
- * - **MSFS 2020**: la SimVar `ATC TYPE` ya viene resuelta (ej. "Boeing",
- *   "Airbus") → la devolvemos tal cual.
- * - **MSFS 2024**: devuelve el token de localización SIN resolver, p.ej.
- *   `ATCCOM.ATC_NAME BOEING.0.text` / `ATCCOM.ATC_NAME AIRBUS.0.text`. El
- *   fabricante está DENTRO del token; lo extraemos y capitalizamos para
- *   mostrar "Boeing"/"Airbus" igual que en 2020.
- * - Otros placeholders sin info útil → null (la UI cae al título del avión).
+ * - **MSFS 2020**: the `ATC TYPE` SimVar already comes resolved (e.g. "Boeing",
+ *   "Airbus") → we return it as is.
+ * - **MSFS 2024**: it returns the UNRESOLVED localization token, e.g.
+ *   `ATCCOM.ATC_NAME BOEING.0.text` / `ATCCOM.ATC_NAME AIRBUS.0.text`. The
+ *   manufacturer is INSIDE the token; we extract it and capitalize it to
+ *   show "Boeing"/"Airbus" just like in 2020.
+ * - Other placeholders with no useful info → null (the UI falls back to the aircraft title).
  */
 export function cleanAtcType(s: string | null | undefined): string | null {
   if (!s) return null;
@@ -22,7 +22,7 @@ export function cleanAtcType(s: string | null | undefined): string | null {
     return name || null;
   }
 
-  // Cualquier otro token de localización que no sepamos parsear → null.
+  // Any other localization token we cannot parse → null.
   const lower = t.toLowerCase();
   if (
     lower.includes("atccom") ||

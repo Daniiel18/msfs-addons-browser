@@ -1,9 +1,9 @@
-//! (04/11) Etapa 9 — manuales, guías y notas que traen los addons.
+//! (04/11) Stage 9 — manuals, guides and notes that addons bring.
 //!
-//! Un paquete de Community trae muchos archivos con pinta de documento que no
-//! lo son: licencias de librerías, `placeholder.txt`, datos del EFB, cartas o
-//! páginas internas. Aquí sólo entra lo que un piloto querría abrir: los PDF y
-//! los readme, changelog y similares.
+//! A Community package carries many files that look like documents but
+//! are not: library licenses, `placeholder.txt`, EFB data, charts or
+//! internal pages. Only what a pilot would want to open gets in here: PDFs and
+//! readme, changelog and similar files.
 
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -14,16 +14,16 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 use walkdir::{DirEntry, WalkDir};
 
-/// Recorrer los paquetes lee muchas carpetas: no se repite en cada apertura.
+/// Walking the packages reads many folders: it is not repeated on every open.
 const TTL: Duration = Duration::from_secs(600);
-/// Los manuales no van más hondo que `Data/Documentation/Aircraft/x.pdf`.
+/// Manuals go no deeper than `Data/Documentation/Aircraft/x.pdf`.
 const MAX_DEPTH: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddonDoc {
     pub folder: String,
-    /// Nombre del archivo sin extensión.
+    /// File name without extension.
     pub name: String,
     pub path: String,
     /// `pdf` | `text` | `web`.
@@ -31,7 +31,7 @@ pub struct AddonDoc {
     pub size_bytes: u64,
 }
 
-/// Carpetas que nunca guardan documentación para el piloto.
+/// Folders that never hold documentation for the pilot.
 fn skip_dir(name: &str) -> bool {
     const EXACT: &[&str] = &[
         "simobjects", "scenery", "html_ui", "materiallibs", "modellib", "behaviors", "wasm", "license", "licenses",
@@ -45,7 +45,7 @@ fn keep_entry(e: &DirEntry) -> bool {
     e.depth() == 0 || !e.file_type().is_dir() || !skip_dir(&e.file_name().to_string_lossy().to_lowercase())
 }
 
-/// Tipo de documento, o `None` si el archivo no interesa.
+/// Document type, or `None` if the file is not of interest.
 fn doc_kind(file: &str) -> Option<&'static str> {
     const NOT_DOCS: &[&str] = &[
         "license", "licence", "eula", "placeholder", "aerohub", "third party", "thirdparty", "copyright", "notices",
@@ -68,7 +68,7 @@ fn doc_kind(file: &str) -> Option<&'static str> {
     }
 }
 
-/// Documentos de un paquete, ordenados por nombre.
+/// Documents of a package, sorted by name.
 pub fn docs_in(folder: &str, root: &Path) -> Vec<AddonDoc> {
     let mut out = Vec::new();
     for entry in WalkDir::new(root).max_depth(MAX_DEPTH).into_iter().filter_entry(keep_entry).flatten() {
@@ -105,7 +105,7 @@ pub fn invalidate() {
     *cache().lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-/// Documentos de todos los addons instalados.
+/// Documents of all the installed addons.
 pub async fn all(pool: &SqlitePool) -> Result<Vec<AddonDoc>> {
     if let Some((at, list)) = cache().lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         if at.elapsed() < TTL {
@@ -123,14 +123,14 @@ pub async fn all(pool: &SqlitePool) -> Result<Vec<AddonDoc>> {
     Ok(list)
 }
 
-/// (07/11) Etapa F: hasta aquí se muestra un texto dentro de SimFleet.
+/// (07/11) Stage F: up to this size a text is shown inside SimFleet.
 const MAX_PREVIEW: u64 = 2 * 1024 * 1024;
 
-/// Cómo se ve un documento dentro de SimFleet.
+/// How a document is shown inside SimFleet.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DocPreview {
-    /// `pdf` | `text` | `markdown` | `external` (se abre con su programa).
+    /// `pdf` | `text` | `markdown` | `external` (opened with its own program).
     pub kind: String,
     pub text: Option<String>,
 }
@@ -141,8 +141,8 @@ impl DocPreview {
     }
 }
 
-/// Texto de un archivo de manual: UTF-8 (con BOM o sin él), UTF-16 con BOM o,
-/// si no, ANSI, que es lo que dejan muchos readme antiguos.
+/// Text of a manual file: UTF-8 (with or without BOM), UTF-16 with BOM or,
+/// failing that, ANSI, which is what many old readmes leave.
 fn decode(bytes: &[u8]) -> String {
     if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         return String::from_utf8_lossy(rest).into_owned();
@@ -178,8 +178,8 @@ fn preview_of(doc: &AddonDoc) -> Result<DocPreview> {
     Ok(DocPreview { kind: kind.into(), text: Some(decode(&std::fs::read(path)?)) })
 }
 
-/// Vista previa de un documento de la lista: nunca de un archivo cualquiera.
-/// El visor de PDF lo carga desde el disco, así que ese archivo se autoriza.
+/// Preview of a document from the list: never of an arbitrary file.
+/// The PDF viewer loads it from disk, so that file is authorized.
 pub async fn preview(app: &tauri::AppHandle, pool: &SqlitePool, path: &str) -> Result<DocPreview> {
     use tauri::Manager;
     let docs = all(pool).await?;
@@ -244,7 +244,7 @@ mod tests {
         got
     }
 
-    /// Casos sacados de un Community real.
+    /// Cases taken from a real Community.
     #[test]
     fn only_what_a_pilot_would_open_is_listed() {
         let kept = [

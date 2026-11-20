@@ -19,16 +19,16 @@ import { t } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * Wizard global que itera la cola `updateQueue` del community store
- * y muestra para cada item los métodos de descarga disponibles. El
- * usuario:
- *   · Elige un método → lanzamos la descarga y pasa al siguiente. Lo
- *     instalado sigue ahí hasta que lo nuevo termine de instalarse.
- *   · Salta → no toca el paquete, sólo avanza al siguiente.
- *   · Cancela → vacía la cola.
+ * Global wizard that iterates the `updateQueue` of the community store
+ * and shows for each item the available download methods. The
+ * user:
+ *   · Chooses a method → we launch the download and move on to the next. What is
+ *     installed stays there until the new one finishes installing.
+ *   · Skips → does not touch the package, just moves on to the next.
+ *   · Cancels → empties the queue.
  *
- * El componente se monta una sola vez en `App` y se renderiza sólo
- * cuando hay items en cola.
+ * The component is mounted once in `App` and rendered only
+ * when there are items in the queue.
  */
 export function UpdateWizard() {
   const queue = useCommunityStore((s) => s.updateQueue);
@@ -38,8 +38,8 @@ export function UpdateWizard() {
 
   const current = queue[0] ?? null;
   const total = queue.length;
-  // El total inicial se congela al abrir el wizard para que el
-  // contador "1 de 5" sea estable mientras avanzamos.
+  // The initial total is frozen when the wizard opens so the
+  // "1 of 5" counter is stable as we advance.
   const [initialTotal, setInitialTotal] = useState(total);
   useEffect(() => {
     if (total > initialTotal) setInitialTotal(total);
@@ -52,15 +52,15 @@ export function UpdateWizard() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Lazy-load del catálogo cada vez que cambia el item actual.
+  // Lazy-load of the catalog every time the current item changes.
   //
-  // Bug v0.1.19 → fix v0.1.20: la rama AIRCRAFT del SQL emite
-  // `current.icao = ""` para paquetes no-SCENERY (aviones, liveries,
-  // sounds). Usar `current.icao` directamente como query producía
-  // dos `search("", source)` que devolvían 0 resultados, y el wizard
-  // se quedaba en "no hay métodos disponibles" para todo lo que no
-  // fuera escenario. Ahora derivamos un keyword del título cuando
-  // el icao no es plausible.
+  // Bug v0.1.19 → fix v0.1.20: the AIRCRAFT branch of the SQL emits
+  // `current.icao = ""` for non-SCENERY packages (aircraft, liveries,
+  // sounds). Using `current.icao` directly as a query produced
+  // two `search("", source)` calls that returned 0 results, and the wizard
+  // stayed on "no methods available" for everything that was not
+  // scenery. Now we derive a keyword from the title when
+  // the icao is not plausible.
   useEffect(() => {
     if (!current) return;
     let cancelled = false;
@@ -68,7 +68,7 @@ export function UpdateWizard() {
     setError(null);
     setSearching(true);
     const query = deriveUpdateSearchQuery(current.icao, current.title);
-    // (25/10) Más el addon exacto de su propio catálogo (aerohub incluido).
+    // (25/10) Plus the exact addon from its own catalog (aerohub included).
     Promise.all([
       api.catalogAddon(current.addonId).catch(() => [] as Addon[]),
       api.search(query, "sceneryaddons").catch(() => [] as Addon[]),
@@ -85,20 +85,20 @@ export function UpdateWizard() {
     };
   }, [current?.folderName]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Filtro estricto por el addon específico (no todos los
-  // desarrolladores). Cuando el usuario tiene "LFPG Charles de
-  // Gaulle (Merged)" instalado y busca update, sólo nos interesa
-  // ese desarrollador concreto — no inundar con todas las
-  // variantes "(Converted)", "(LSS Edit)", etc. de otros devs.
+  // Strict filter by the specific addon (not all the
+  // developers). When the user has "LFPG Charles de
+  // Gaulle (Merged)" installed and looks for an update, we only care about
+  // that specific developer, not flooding with all the
+  // "(Converted)", "(LSS Edit)" variants, etc. from other devs.
   //
-  // Heurística:
-  //   1. Match exacto por `addon.id === current.addonId` (el
-  //      AvailableUpdate viene del JOIN con la fila concreta del
-  //      catálogo que disparó el aviso).
-  //   2. Fallback por título normalizado (mismo creator/variante).
-  //   3. Last resort: todos los que comparten ICAO.
-  // (04/11) Los dos últimos, solo del mismo desarrollador: dos escenarios del
-  // mismo aeropuerto se llaman igual y Actualizar no debe cambiar uno por otro.
+  // Heuristic:
+  //   1. Exact match by `addon.id === current.addonId` (the
+  //      AvailableUpdate comes from the JOIN with the specific catalog row
+  //      that triggered the notice).
+  //   2. Fallback by normalized title (same creator/variant).
+  //   3. Last resort: all those sharing the ICAO.
+  // (04/11) The last two, only from the same developer: two sceneries of the
+  // same airport have the same name and Update must not swap one for another.
   const grouped = useMemo(() => {
     if (!current) return [];
     const exactById = matches.filter((m) => m.id === current.addonId);
@@ -123,8 +123,8 @@ export function UpdateWizard() {
     setBusy(true);
     setError(null);
     try {
-      // (04/11) No borra nada: si la descarga falla o se cancela, el addon
-      // sigue como estaba. Lo instalado se sustituye al terminar.
+      // (04/11) It deletes nothing: if the download fails or is cancelled, the addon
+      // stays as it was. What is installed is replaced when it finishes.
       await startDownload({
         addonId: addon.id,
         addonTitle: addon.name,
@@ -148,8 +148,8 @@ export function UpdateWizard() {
     shift();
   };
 
-  // ESC cancela el wizard entero (con confirm implícito: la cola
-  // se limpia, las updates siguen en notificaciones).
+  // ESC cancels the whole wizard (with implicit confirm: the queue
+  // is cleared, the updates stay in notifications).
   useEscapeLayer(() => {
     if (!busy) cancel();
   }, !!current);
@@ -303,14 +303,14 @@ interface Grouped {
 
 function groupBySourceWithMethods(matches: Addon[], icao: string): Grouped[] {
   const target = icao.toUpperCase();
-  // Filtramos al ICAO exacto para evitar mostrar resultados de
-  // otros aeropuertos cuando la búsqueda devuelve mucha cosa.
+  // We filter to the exact ICAO to avoid showing results from
+  // other airports when the search returns a lot of stuff.
   const filtered = target
     ? matches.filter((m) => m.icao?.toUpperCase() === target)
     : matches;
-  // Agrupamos por (source, addonId) para preservar la integridad
-  // de las opciones — un mismo addon en varias versiones aparece
-  // como filas separadas.
+  // We group by (source, addonId) to preserve the integrity
+  // of the options: the same addon in several versions appears
+  // as separate rows.
   return filtered
     .filter((m) => m.downloadMethods.length > 0)
     .sort((a, b) => (b.version ?? "").localeCompare(a.version ?? ""))

@@ -3,17 +3,17 @@ import { api } from "../lib/tauri";
 import type { AircraftLocation, Ferry, FerryQuote, Reservation } from "../lib/types";
 
 /**
- * (v8.3 · Etapa 6.1) Ubicación de los aviones y traslados para el prevuelo.
+ * (v8.3 · Stage 6.1) Location of the aircraft and transfers for the pre-flight.
  *
- * `load` trae dónde está el avión del OFP y, si está en otro aeropuerto que
- * el origen del plan, cuánto costaría trasladarlo. `epoch` sube con cada
- * traslado pedido/cancelado para que el prevuelo recargue.
+ * `load` fetches where the OFP's aircraft is and, if it is at an airport other than
+ * the plan's origin, how much it would cost to transfer it. `epoch` goes up with each
+ * transfer requested/cancelled so the pre-flight reloads.
  */
 export interface FerryInfo {
   location: AircraftLocation;
-  /** Traslado desde donde está hasta el origen del plan (si hace falta). */
+  /** Transfer from where it is to the plan's origin (if needed). */
   quote: FerryQuote | null;
-  /** Origen del plan para el que se calculó `quote`. */
+  /** Plan origin for which `quote` was computed. */
   origin: string | null;
 }
 
@@ -23,7 +23,7 @@ interface FerryState {
   load: (registration: string, originIcao: string | null, model: string | null) => Promise<void>;
   request: (registration: string, toIcao: string, model: string | null) => Promise<Ferry>;
   cancel: (id: number) => Promise<void>;
-  /** (6.2d) Reservar el avión (queda para ti al aterrizar) / cancelar. */
+  /** (6.2d) Reserve the aircraft (it stays for you on landing) / cancel. */
   reserve: (registration: string) => Promise<Reservation>;
   cancelReservation: (id: number) => Promise<void>;
 }
@@ -54,7 +54,7 @@ export const useFerryStore = create<FerryState>((set, get) => ({
       }
       set((s) => ({ info: { ...s.info, [key]: { location, quote, origin } } }));
     } catch {
-      /* sin ubicación: el prevuelo lo omite */
+      /* no location: the pre-flight skips it */
     } finally {
       inflight.delete(stamp);
     }

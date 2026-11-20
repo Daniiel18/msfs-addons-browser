@@ -45,39 +45,39 @@ interface Props {
 }
 
 /**
- * Modal con el detalle de un paquete instalado en Community.
+ * Modal with the detail of a package installed in Community.
  *
- * Tres acciones principales en la fila inferior:
- *   1. **Reparar** — abre un sub-popup con los métodos de descarga de
- *      este addon en cada fuente. El usuario elige uno y se descarga; lo
- *      instalado sigue ahí hasta que lo nuevo termine de instalarse.
- *   2. **Desinstalar** — borra el folder en TODAS las Community
- *      detectadas (Steam/MSStore × 2020/2024) + carpetas extras +
- *      filas de DB. Confirmación adicional para evitar accidentes;
- *      el resultado se reporta vía toast (paths borrados / fallidos).
- *   3. **Abrir carpeta** — abre `install_path` con el explorador.
+ * Three main actions in the bottom row:
+ *   1. **Repair** — opens a sub-popup with this addon's download
+ *      methods in each source. The user picks one and it downloads; what is
+ *      installed stays there until the new one finishes installing.
+ *   2. **Uninstall** — deletes the folder in ALL the detected
+ *      Communities (Steam/MSStore × 2020/2024) + extra folders +
+ *      DB rows. Additional confirmation to avoid accidents;
+ *      the result is reported via toast (paths deleted / failed).
+ *   3. **Open folder** — opens `install_path` with the explorer.
  *
- * El modal hace un search lazy del ICAO al abrir para enseñarle al
- * usuario qué métodos están disponibles ahora mismo en cada fuente.
+ * The modal does a lazy search of the ICAO on opening to show the
+ * user which methods are available right now in each source.
  *
- * Cambio v0.1.19: la sección **Changelog** se eliminó de este
- * modal — vivía como acordeón para paquetes con ICAO (escenarios)
- * pero el usuario reportó que era ruido en el detalle de un paquete
- * ya instalado. El changelog ahora vive en un botón dentro de los
- * cards de búsqueda de Simplaza (`ResultCard.tsx`).
+ * Change v0.1.19: the **Changelog** section was removed from this
+ * modal — it lived as an accordion for packages with ICAO (sceneries)
+ * but the user reported it was noise in the detail of an
+ * already installed package. The changelog now lives in a button inside the
+ * Simplaza search cards (`ResultCard.tsx`).
  */
 export function PackageDetailModal({ pkg, update, onClose }: Props) {
-  // (v5.0.0) Imagen del addon arriba del modal, igual que la card de
-  // aeropuertos. Si no hay thumbnail (ni el web fallback la trajo), se
-  // muestra la silueta tipada (avión/livery/…).
+  // (v5.0.0) Addon image at the top of the modal, same as the airport
+  // card. If there is no thumbnail (nor did the web fallback bring it), the
+  // typed silhouette (aircraft/livery/…) is shown.
   const thumb = useThumbnail(pkg.folderName, looksLikePlaceholderTitle(pkg.title));
-  // (v6.2.75) Addon de flightsim.to → preferimos SU imagen (en vez del
-  // placeholder que muchos packs traen).
+  // (v6.2.75) flightsim.to addon → we prefer ITS image (instead of the
+  // placeholder many packs carry).
   const fstoThumb = useFlightsimUpdateStore((s) => s.thumbs).get(pkg.folderName);
   const shownThumb = fstoThumb ?? thumb;
   const derived = useMemo(() => derivedType(pkg), [pkg]);
   const [busy, setBusy] = useState<"none" | "uninstalling" | "repairing">("none");
-  // (v7.4.2) Menú de liveries cuando el paquete trae varios aviones.
+  // (v7.4.2) Liveries menu when the package carries several aircraft.
   const [liveryMenuOpen, setLiveryMenuOpen] = useState(false);
   const [confirmingUninstall, setConfirmingUninstall] = useState(false);
   const [pickingRepair, setPickingRepair] = useState(false);
@@ -89,15 +89,15 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
   const startDownload = useDownloadsStore((s) => s.start);
   const pushToast = useToastStore((s) => s.push);
 
-  // Buscamos por ICAO si lo tenemos (SCENERY) y, además, por
-  // nombre/keyword en Simplaza siempre — ese catálogo busca por
-  // texto libre y casi todos los addons no-aeropuerto (aviones,
-  // liveries, mods) viven allí. Sin esto, "Reinstalar" salía
-  // deshabilitado para todo lo que no fuera escenario.
+  // We search by ICAO if we have it (SCENERY) and, in addition, by
+  // name/keyword in Simplaza always — that catalog searches by
+  // free text and almost all non-airport addons (aircraft,
+  // liveries, mods) live there. Without this, "Reinstall" came out
+  // disabled for everything that wasn't a scenery.
   const searchKeyword = useMemo(() => {
-    // Primer término significativo del título — quita prefijos
-    // genéricos tipo "Airbus", "Boeing", etc, y se queda con la
-    // primera palabra >= 3 letras que aparezca.
+    // First significant term of the title — strips generic
+    // prefixes like "Airbus", "Boeing", etc, and keeps the
+    // first word >= 3 letters that appears.
     const words = pkg.title
       .split(/[\s\-_]+/)
       .map((w) => w.replace(/[^A-Za-z0-9]/g, ""))
@@ -110,13 +110,13 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
     setSearching(true);
     try {
       const queries: Promise<Addon[]>[] = [];
-      // SceneryAddons sólo funciona con ICAO.
+      // SceneryAddons only works with ICAO.
       if (pkg.icao) {
         queries.push(api.search(pkg.icao, "sceneryaddons").catch(() => [] as Addon[]));
       }
-      // Simplaza acepta queries libres — buscamos por ICAO si hay,
-      // y SIEMPRE también por keyword del título. Eso dobla las
-      // chances de encontrar el paquete (aviones, liveries, mods).
+      // Simplaza accepts free queries — we search by ICAO if there is one,
+      // and ALWAYS also by title keyword. That doubles the
+      // chances of finding the package (aircraft, liveries, mods).
       if (pkg.icao) {
         queries.push(api.search(pkg.icao, "simplaza").catch(() => [] as Addon[]));
       }
@@ -124,8 +124,8 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
         queries.push(api.search(searchKeyword, "simplaza").catch(() => [] as Addon[]));
       }
       const results = await Promise.all(queries);
-      // Dedup por id — la búsqueda por ICAO y por keyword pueden
-      // devolver el mismo addon si el título lo incluye.
+      // Dedup by id — the search by ICAO and by keyword may
+      // return the same addon if the title includes it.
       const seen = new Set<string>();
       const merged: Addon[] = [];
       for (const list of results) {
@@ -156,9 +156,9 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
     try {
       const report = await api.uninstallCommunityPackage(pkg.folderName, deleteTarget);
       await rescan();
-      // Reporte al usuario — toast verde con cuántas ubicaciones se
-      // limpiaron. Si hubo fallos parciales (típicamente MSFS abierto
-      // bloqueando handles), un segundo toast rojo los detalla.
+      // Report to the user — green toast with how many locations were
+      // cleaned. If there were partial failures (typically MSFS open
+      // locking handles), a second red toast details them.
       const removed = report.removedPaths.length;
       pushToast({
         kind: removed > 0 ? "success" : "info",
@@ -191,10 +191,10 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
     }
   };
 
-  /** Reparación con método elegido por el usuario en el sub-popup.
-   *  (04/11) No borra nada: lanza la descarga y `replaces` hace que lo
-   *  instalado se sustituya solo cuando lo nuevo ya esté instalado. Si la
-   *  descarga falla o se cancela, el addon sigue como estaba. */
+  /** Repair with a method chosen by the user in the sub-popup.
+   *  (04/11) It deletes nothing: it launches the download and `replaces` makes what is
+   *  installed get replaced automatically once the new one is already installed. If the
+   *  download fails or is canceled, the addon stays as it was. */
   const doRepairWith = async (addon: Addon, method: DownloadMethod) => {
     setBusy("repairing");
     setPickingRepair(false);
@@ -219,19 +219,19 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
 
   const openFolder = () => api.openLocalPath(pkg.installPath);
 
-  /** Abre el sub-popup. Si todavía no tenemos catálogo cacheado en
-   *  state, dispara la búsqueda en background — el popup muestra
-   *  spinner mientras llega. Mejor UX que bloquear el botón
-   *  "Reparar" hasta que las dos fuentes terminen su HTTP. */
+  /** Opens the sub-popup. If we don't have a cached catalog yet in
+   *  state, fires the search in the background — the popup shows a
+   *  spinner while it arrives. Better UX than blocking the "Repair"
+   *  button until both sources finish their HTTP. */
   const openRepairPicker = () => {
     setPickingRepair(true);
     void loadCatalogIfNeeded();
   };
 
-  // Reinstalación habilitada si hay CUALQUIER término por el que
-  // buscar — ICAO (SCENERY) o keyword del título (todo lo demás).
-  // Antes exigíamos `!!pkg.icao` y por eso liveries/aviones quedaban
-  // bloqueados. Ahora caen en el camino Simplaza-by-name.
+  // Reinstall enabled if there is ANY term to
+  // search by — ICAO (SCENERY) or title keyword (everything else).
+  // Before we required `!!pkg.icao` and that is why liveries/aircraft were
+  // blocked. Now they go through the Simplaza-by-name path.
   const canRepair = (!!pkg.icao || !!searchKeyword) && !pkg.linkManaged;
 
   return (
@@ -254,8 +254,8 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
           onClick={(e) => e.stopPropagation()}
           className="relative flex max-h-[calc(100vh-3rem)] w-[min(640px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-sf-border bg-sf-bg shadow-2xl ring-1 ring-sf-border"
         >
-          {/* (v5.0.0) Vista previa del addon arriba — igual que la card
-              de aeropuertos. Thumbnail local / web, o silueta tipada. */}
+          {/* (v5.0.0) Addon preview at the top — same as the airport
+              card. Local / web thumbnail, or typed silhouette. */}
           <div className="relative h-36 w-full shrink-0 overflow-hidden bg-gradient-to-br from-slate-800 to-slate-950">
             {shownThumb ? (
               <img
@@ -368,13 +368,13 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
               <Folder className="h-3.5 w-3.5" />
               {t("pkg.open_folder")}
             </button>
-            {/* (v7.2.0) Solo para AVIONES de verdad (regla estricta de
-                derivedType): abre el WebView de flightsim.to en la página de
-                liveries de este avión. Reusa el mismo esquema/ventana que el
-                resto de la app (open_livery_browser). */}
+            {/* (v7.2.0) Only for REAL AIRCRAFT (strict rule of
+                derivedType): opens the flightsim.to WebView on this aircraft's
+                liveries page. Reuses the same scheme/window as the
+                rest of the app (open_livery_browser). */}
             {derived === "AIRCRAFT" && (() => {
-              // (v7.4.2) Un paquete puede traer VARIOS aviones (Fenix A319 &
-              // A321): entonces el botón abre un menú con uno por modelo.
+              // (v7.4.2) A package may carry SEVERAL aircraft (Fenix A319 &
+              // A321): then the button opens a menu with one per model.
               const targets = liveryTargetsFor(pkg);
               const multi = targets.length > 1;
               return (
@@ -478,10 +478,10 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
             )}
           </footer>
 
-          {/* Sub-popup de selección de método para Reparar. Vive
-              dentro del modal (overlay sobre la card existente)
-              para que el usuario no pierda contexto del paquete
-              que está reparando. */}
+          {/* Method-selection sub-popup for Repair. Lives
+              inside the modal (overlay over the existing card)
+              so the user doesn't lose context of the package
+              they are repairing. */}
           <AnimatePresence>
             {pickingRepair && (
               <RepairMethodPicker
@@ -500,11 +500,11 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
 }
 
 /**
- * Sub-popup superpuesto al modal principal con los métodos de descarga
- * de este addon en cada fuente. El usuario elige el que prefiera
- * (torrent recomendado para auto-instalación; mirrors abren el
- * navegador). Lo de otros desarrolladores sale solo con «Ver otros» y
- * avisando. Cancela vuelve al modal sin tocar nada.
+ * Sub-popup overlaid on the main modal with this addon's download
+ * methods in each source. The user picks the one they prefer
+ * (torrent recommended for auto-installation; mirrors open the
+ * browser). Other developers' ones show only with «See others» and
+ * with a warning. Cancel returns to the modal without touching anything.
  */
 export function RepairMethodPicker({
   pkg,
@@ -613,7 +613,7 @@ export function RepairMethodPicker({
   );
 }
 
-/** (05/11) Dónde está de verdad el addon, si no es lo normal. */
+/** (05/11) Where the addon really is, if it isn't the normal case. */
 export function PackageLinkRows({ pkg }: { pkg: CommunityPackage }) {
   return (
     <>
@@ -630,8 +630,8 @@ export function PackageLinkRows({ pkg }: { pkg: CommunityPackage }) {
   );
 }
 
-/** (05/11) Confirmar Desinstalar. Con un enlace hay que decidir qué se borra, y
- *  lo que es de un instalador solo se puede desenlazar. */
+/** (05/11) Confirm Uninstall. With a link you have to decide what is deleted, and
+ *  what belongs to an installer can only be unlinked. */
 export function UninstallChoices({
   pkg,
   busy,
@@ -704,7 +704,7 @@ function ChoiceRows({
             {addon.simulator && <span>{addon.simulator}</span>}
           </div>
           <p className="mb-2 truncate text-xs text-sf-text">{addon.name}</p>
-          {/* Según el ancho del recuadro: en la tarjeta del mapa, una columna. */}
+          {/* Depending on the box width: in the map card, one column. */}
           <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-1.5">
             {methods.map((mm, mi) => (
               <button
@@ -752,8 +752,8 @@ export function Detail({
   );
 }
 
-/** (v1.1.4) Renderiza la fila "Perfil GSX" con badge instalado/no
- *  instalado. Lee del store local hidratado al boot. */
+/** (v1.1.4) Renders the "GSX Profile" row with an installed/not
+ *  installed badge. Reads from the local store hydrated at boot. */
 export function GsxProfileRow({ icao }: { icao: string | null }) {
   const installedIcaos = useGsxLocalStore((s) => s.installedIcaos);
   const profiles = useGsxLocalStore((s) => s.profiles);
@@ -797,9 +797,9 @@ export function formatBytes(n: number): string {
   return `${v.toFixed(v < 10 ? 1 : 0)} ${k[i]}`;
 }
 
-/** (v6.1) Sección con las liveries del pack (título + matrícula + aerolínea).
- *  Lazy-load: solo pide al backend al abrir el detalle. Si el pack no trae
- *  liveries (aeropuerto, sonido…) no muestra nada. */
+/** (v6.1) Section with the pack's liveries (title + registration + airline).
+ *  Lazy-load: only asks the backend on opening the detail. If the pack has no
+ *  liveries (airport, sound…) it shows nothing. */
 function PackLiveriesSection({ installPath }: { installPath: string }) {
   const [liveries, setLiveries] = useState<PackLivery[] | null>(null);
 

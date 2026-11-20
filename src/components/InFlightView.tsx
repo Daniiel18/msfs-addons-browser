@@ -47,12 +47,12 @@ import { dispatchFlight, sceneriesFor } from "../lib/dispatch";
 import { useSimContentStore } from "../stores/useSimContentStore";
 
 /**
- * (8.4.x) Pantalla «En vuelo» (diseño inspirado en el Flight Preparation de
- * Bob Dispatcher): mapa oscuro arriba con la ruta del plan, tu avión en vivo
- * con su traza y el del otro piloto (Héctor) en fucsia; abajo una tarjeta con
- * el vuelo, lo que necesita (escenarios, GSX, avión) y su estado (antes, en
- * vuelo o al aterrizar). Lo "en vivo" vive aquí; el FlightBook queda como
- * historial.
+ * (8.4.x) «In flight» screen (design inspired by Bob Dispatcher's Flight
+ * Preparation): dark map on top with the plan's route, your aircraft live
+ * with its trace and the other pilot's (Héctor) in fuchsia; below, a card with
+ * the flight, what it needs (sceneries, GSX, aircraft) and its status (before,
+ * in flight or on landing). What is "live" lives here; the FlightBook stays as the
+ * history.
  */
 
 
@@ -89,7 +89,7 @@ interface MapProps {
   follow: boolean;
   fitSignal: number;
   focusFriend: number;
-  /** Alto que tapa la tarjeta de abajo (para encuadrar por encima). */
+  /** Height covered by the card below (to frame above it). */
   bottomPad: number;
   onUserMove: () => void;
 }
@@ -100,8 +100,8 @@ function line(coords: Pt[]): GeoJSON.Feature {
   return { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } };
 }
 
-/** Fuente GeoJSON del mapa si ya existe (tras recrear el mapa en una recarga
- *  en caliente, los efectos pueden correr antes de su `load`). */
+/** The map's GeoJSON source if it already exists (after recreating the map on a
+ *  hot reload, the effects may run before its `load`). */
 function src(map: maplibregl.Map, id: string): maplibregl.GeoJSONSource | null {
   return (map.getSource(id) as maplibregl.GeoJSONSource | undefined) ?? null;
 }
@@ -113,14 +113,14 @@ function InFlightMap(p: MapProps) {
   const ownMarker = useRef<maplibregl.Marker | null>(null);
   const friendMarker = useRef<maplibregl.Marker | null>(null);
   const fittedFor = useRef("");
-  /** El usuario movió el mapa: no se re-encuadra solo. */
+  /** The user moved the map: it does not re-frame on its own. */
   const userMoved = useRef(false);
   const fittedPad = useRef(0);
 
   useEffect(() => {
     if (!ref.current) return;
     const style = JSON.parse(JSON.stringify(DARK_STYLE)) as maplibregl.StyleSpecification;
-    // Más oscuro y sin color, como el mapa de Bob: la ruta y los aviones resaltan.
+    // Darker and colorless, like Bob's map: the route and the aircraft stand out.
     for (const l of style.layers) {
       if (l.type === "raster") {
         (l as maplibregl.RasterLayerSpecification).paint = { "raster-brightness-max": 0.62, "raster-saturation": -1 };
@@ -131,7 +131,7 @@ function InFlightMap(p: MapProps) {
       style,
       center: [0, 25],
       zoom: 1.4,
-      // Arriba a la derecha (como en Bob): abajo la tapa la tarjeta.
+      // Top right (as in Bob): the card covers the bottom.
       attributionControl: false,
       dragRotate: false,
     });
@@ -209,7 +209,7 @@ function InFlightMap(p: MapProps) {
         properties: { icao: a.icao },
         geometry: {
           type: "Point",
-          // El destino con la misma longitud "desenrollada" que la línea.
+          // The destination with the same "unwrapped" longitude as the line.
           coordinates: [i === 1 && planCoords.length ? planCoords[planCoords.length - 1][0] : (lon0 ?? a.lon), a.lat],
         },
       })),
@@ -261,7 +261,7 @@ function InFlightMap(p: MapProps) {
     sync(friendMarker, p.friend, FRIEND_COLOR, p.friend?.name ?? "");
   }, [ready, p.own, p.friend]);
 
-  // Encuadre: la ruta entera (y los aviones) por encima de la tarjeta.
+  // Framing: the whole route (and the aircraft) above the card.
   const fit = () => {
     const map = mapRef.current;
     if (!map) return;
@@ -293,8 +293,8 @@ function InFlightMap(p: MapProps) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.fitSignal]);
-  // La tarjeta creció o encogió (p. ej. al llegar el plan): se re-encuadra
-  // para que la ruta no quede debajo, salvo que el usuario ya movió el mapa.
+  // The card grew or shrank (e.g. when the plan arrives): it re-frames
+  // so the route does not end up underneath, unless the user already moved the map.
   useEffect(() => {
     if (!ready || userMoved.current || p.follow) return;
     if (Math.abs(p.bottomPad - fittedPad.current) < 40) return;
@@ -302,7 +302,7 @@ function InFlightMap(p: MapProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, p.bottomPad]);
 
-  // Seguir mi avión / ir al del otro piloto.
+  // Follow my aircraft / go to the other pilot's.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready || !p.follow || !p.own) return;
@@ -323,7 +323,7 @@ function InFlightMap(p: MapProps) {
   return <div ref={ref} className="absolute inset-0" />;
 }
 
-// ───────────────────────────── piezas de la tarjeta ─────────────────────────────
+// ───────────────────────────── card pieces ─────────────────────────────
 
 function Column({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
@@ -420,7 +420,7 @@ function useAirportPhoto(icao: string | null, name: string | null): string | nul
   return url;
 }
 
-/** Estado del escenario de una pata según el pre-vuelo. */
+/** Scenery state of a leg according to the pre-flight. */
 function sceneryState(checks: PreflightCheck[], leg: "dep" | "arr"): { tone: Tone; key: string } | null {
   const c = checks.find((x) => x.id === `${leg}_scn`);
   if (!c) return null;
@@ -473,8 +473,8 @@ export function InFlightView() {
         .sort((a, b) => (b.endedAt ?? "").localeCompare(a.endedAt ?? ""))[0] ?? null,
     [entries],
   );
-  // Vuelo ya hecho: el último terminado es el de este plan (o no hay plan y
-  // terminó hace poco). Se ve su resultado hasta que llegue otro OFP.
+  // Flight already done: the latest finished one is this plan's (or there is no plan and
+  // it ended a short while ago). Its result is shown until another OFP arrives.
   const doneEntry: FlightLogEntry | null = useMemo(() => {
     if (live || !lastDone?.endedAt) return null;
     const ended = Date.parse(lastDone.endedAt);
@@ -491,7 +491,7 @@ export function InFlightView() {
   const destIcao = (live ? liveRoute?.effectiveDestination : null) ?? doneEntry?.destinationIcao ?? ofp?.destinationIcao ?? null;
   const planMatches = !!ofp && ofp.originIcao === originIcao && ofp.destinationIcao === destIcao;
 
-  // Nombres / ciudades de los aeropuertos.
+  // Names / cities of the airports.
   const [airports, setAirports] = useState<Record<string, AirportBrief>>({});
   useEffect(() => {
     const want = [originIcao, destIcao].filter((x): x is string => !!x && !airports[x]);
@@ -504,7 +504,7 @@ export function InFlightView() {
   const city = (icao: string | null, fallback: string | null | undefined) =>
     (icao && (airports[icao]?.municipality || airports[icao]?.name)) || fallback || "";
 
-  // Coordenadas para el mapa.
+  // Coordinates for the map.
   const originPt: MapAirport | null =
     planMatches && ofp ? { icao: ofp.originIcao, lon: ofp.originLon, lat: ofp.originLat } : doneEntry && doneEntry.originIcao
       ? { icao: doneEntry.originIcao, lon: doneEntry.originLon, lat: doneEntry.originLat }
@@ -520,7 +520,7 @@ export function InFlightView() {
     [planMatches, ofp],
   );
 
-  // Traza propia: la del vuelo abierto (o la del vuelo hecho), cada 10 s.
+  // Own trace: that of the open flight (or of the finished flight), every 10 s.
   const trackFor = liveEntry?.id ?? doneEntry?.id ?? null;
   const [track, setTrack] = useState<Pt[]>([]);
   useEffect(() => {
@@ -550,7 +550,7 @@ export function InFlightView() {
   );
   const ownTrack = useMemo(() => (own && liveEntry ? [...track, [own.lon, own.lat] as Pt] : track), [track, own, liveEntry]);
 
-  // ── El otro piloto (presencia siempre activa; si no, el del duelo) ──
+  // ── The other pilot (presence always on; otherwise, the duel's) ──
   const friend = useCrewLiveStore((s) => s.friend);
   const friendFlight = useCrewLiveStore((s) => s.friendFlight);
   const friendPos = useCrewLiveStore((s) => s.friendPos);
@@ -601,7 +601,7 @@ export function InFlightView() {
     [mateLon, mateLat, mateHdg, mateName],
   );
 
-  // ── Tarjeta del mate: expandir, nombres de aeropuertos, distancia ──
+  // ── Mate's card: expand, airport names, distance ──
   const [mateExpanded, setMateExpanded] = useState(false);
   const [mateAirports, setMateAirports] = useState<Record<string, AirportBrief>>({});
   useEffect(() => {
@@ -636,12 +636,12 @@ export function InFlightView() {
   );
   const launchPlan = useDispatchPlan(launchFlight);
   const trip = useDispatchStore((s) => s.trip);
-  // (03/11) Etapa 8: alternativo y livery en las filas de siempre.
-  // Con un viaje activo estas filas siguen hablando del OFP, no del viaje.
+  // (03/11) Stage 8: alternate and livery in the usual rows.
+  // With an active trip these rows keep talking about the OFP, not the trip.
   const altnNote = planMatches && ofp?.alternateIcaos?.length ? ` · ALTN ${ofp.alternateIcaos.join(", ")}` : "";
   const liveryLine = planMatches && !trip ? liveryNote(launchPlan) : null;
 
-  // ── Columna «Para este vuelo» ──
+  // ── «For this flight» column ──
   const simIcaos = useSimContentStore((s) => s.icaos);
   const sceneryOf = (icao: string | null) => {
     if (!icao) return undefined;
@@ -749,7 +749,7 @@ export function InFlightView() {
           onUserMove={() => setFollow(false)}
         />
 
-        {/* El otro piloto, si está volando. */}
+        {/* The other pilot, if flying. */}
         {mate && (
           <div className="absolute left-3 top-3 max-w-[22rem] rounded-xl border border-fuchsia-500/30 bg-sf-surface/90 shadow-lg backdrop-blur">
             <button
@@ -856,7 +856,7 @@ export function InFlightView() {
           </button>
         </div>
 
-        {/* Tarjeta de abajo (como la de Bob). */}
+        {/* Card below (like Bob's). */}
         <div
           ref={cardRef}
           className="absolute inset-x-3 bottom-3 max-h-[50%] overflow-y-auto rounded-2xl border border-sf-border bg-sf-surface/95 shadow-2xl shadow-black/40 backdrop-blur"
@@ -876,7 +876,7 @@ export function InFlightView() {
                   <RefreshCw className="h-4 w-4" />
                   {t("inflight.plan.refresh")}
                 </button>
-                {/* (02/11) Etapa 6: sin OFP, la secuencia por defecto. */}
+                {/* (02/11) Stage 6: with no OFP, the default sequence. */}
                 {trip && <DispatchSelector flight={null} className="w-60" />}
                 <LaunchButton aircraftIcao={null} />
               </div>
@@ -959,7 +959,7 @@ export function InFlightView() {
                 )}
               </Column>
 
-              {/* Para este vuelo */}
+              {/* For this flight */}
               <Column title={t("inflight.col.needs")}>
                 <div className="space-y-1">
                   <NeedRow
@@ -1041,7 +1041,7 @@ export function InFlightView() {
                           {t("fb.clip.button")}
                         </button>
                       )}
-                      {/* El FlightBook lo lista al cerrarse (motores apagados). */}
+                      {/* The FlightBook lists it when it closes (engines off). */}
                       {resultEntry.endedAt != null && (
                         <button
                           type="button"
@@ -1095,7 +1095,7 @@ export function InFlightView() {
                         ))}
                       </ul>
                     )}
-                    {/* (02/11) Etapa 6: lo principal antes de volar es lanzar. */}
+                    {/* (02/11) Stage 6: the main thing before flying is launching. */}
                     <DispatchSelector flight={launchFlight} className="mt-auto pt-3" />
                     <LaunchButton aircraftIcao={ofp?.aircraftIcao} flight={launchFlight} className="mt-2 w-full" />
                     <button

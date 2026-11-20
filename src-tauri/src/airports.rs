@@ -1,18 +1,18 @@
-//! Dataset de aeropuertos para la vista de mapa.
+//! Airports dataset for the map view.
 //!
-//! Origen: OurAirports (CC0). El mirror estable de GitHub Pages es
+//! Source: OurAirports (CC0). The stable GitHub Pages mirror is
 //! `https://davidmegginson.github.io/ourairports-data/airports.csv`,
-//! pesa ~7MB y trae ~80k filas. Filtramos por `type` (descartamos
-//! heliports/closed/seaplane bases) y por ICAO de 4 letras ASCII.
+//! weighs ~7MB and has ~80k rows. We filter by `type` (discarding
+//! heliports/closed/seaplane bases) and by 4-letter ASCII ICAO.
 //!
-//! Estrategia de actualización:
-//!   · La descarga ocurre en el primer arranque, en background, sin
-//!     bloquear la UI.
-//!   · TTL = 30 días. Si la fila `airports_dataset_fetched_at` en
-//!     `settings` indica un fetch reciente, no hacemos nada.
-//!   · Si la red falla, dejamos lo que haya (o nada en el primer
-//!     arranque). El frontend muestra "cargando aeropuertos…" hasta
-//!     que la tabla tenga >0 filas.
+//! Update strategy:
+//!   · The download happens on the first startup, in the background, without
+//!     blocking the UI.
+//!   · TTL = 30 days. If the `airports_dataset_fetched_at` row in
+//!     `settings` indicates a recent fetch, we do nothing.
+//!   · If the network fails, we leave whatever there is (or nothing on the first
+//!     startup). The frontend shows "loading airports…" until
+//!     the table has >0 rows.
 
 use std::time::Duration;
 
@@ -26,9 +26,9 @@ const SETTING_KEY: &str = "airports_dataset_fetched_at";
 
 const TTL: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
-/// Tipos de aeropuerto que nos interesa pintar en el mapa. El dataset
-/// también contiene `heliport`, `seaplane_base`, `balloonport`,
-/// `closed`; los descartamos para no llenar el mapa de chatarra.
+/// Airport types we want to draw on the map. The dataset
+/// also contains `heliport`, `seaplane_base`, `balloonport`,
+/// `closed`; we discard them so as not to fill the map with junk.
 const ACCEPTED_TYPES: &[&str] = &["large_airport", "medium_airport", "small_airport"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
@@ -45,9 +45,9 @@ pub struct AirportPoint {
     pub municipality: Option<String>,
 }
 
-/// (v4.11.0) Info liviana de aeropuerto por ICAO para el FlightBook:
-/// nombre, ciudad (municipality) y país (ISO-2). El frontend convierte
-/// el ISO a nombre legible con `Intl.DisplayNames`.
+/// (v4.11.0) Lightweight airport info by ICAO for the FlightBook:
+/// name, city (municipality) and country (ISO-2). The frontend converts
+/// the ISO to a readable name with `Intl.DisplayNames`.
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct AirportBrief {
@@ -57,8 +57,8 @@ pub struct AirportBrief {
     pub iso_country: Option<String>,
 }
 
-/// Busca varios aeropuertos por ICAO de una sola consulta. Devuelve sólo
-/// los encontrados (los ICAO sin match simplemente no aparecen).
+/// Looks up several airports by ICAO in a single query. Returns only
+/// the ones found (ICAOs with no match simply don't appear).
 pub async fn lookup_airports(
     pool: &SqlitePool,
     icaos: &[String],
@@ -82,8 +82,8 @@ pub async fn lookup_airports(
     Ok(q.fetch_all(pool).await?)
 }
 
-/// Una fila tal como llega del CSV. Sólo deserializamos lo que vamos
-/// a guardar — cualquier columna nueva en upstream se ignora.
+/// A row as it arrives from the CSV. We only deserialize what we are going
+/// to store; any new column upstream is ignored.
 #[derive(Debug, Deserialize)]
 struct RawAirport {
     #[serde(rename = "ident")]
@@ -102,31 +102,31 @@ struct RawAirport {
     municipality: String,
 }
 
-/// Lanza la descarga del dataset si:
-///   · La tabla está vacía, o
-///   · El timestamp guardado supera el TTL.
+/// Launches the dataset download if:
+///   · The table is empty, or
+///   · The stored timestamp exceeds the TTL.
 ///
-/// Es seguro llamarla varias veces: si está al día, sale rápido.
-/// Esta función sólo se debe invocar desde una tarea async normal —
-/// **no** quemamos el thread principal con la descarga.
+/// It is safe to call several times: if it is up to date, it exits quickly.
+/// This function should only be invoked from a normal async task;
+/// we do **not** burn the main thread with the download.
 pub async fn ensure_dataset(pool: &SqlitePool, http: &reqwest::Client) -> anyhow::Result<()> {
     ensure_dataset_with_app(pool, http, None).await
 }
 
-/// Misma lógica que `ensure_dataset` pero acepta el `AppHandle`
-/// para resolver el recurso bundleado `resources/airports.csv`.
-/// Cuando `app` viene `None` o el recurso no existe, cae a la
-/// descarga HTTP — sirve para builds de desarrollo donde el CSV
-/// no está incluido.
+/// Same logic as `ensure_dataset` but it accepts the `AppHandle`
+/// to resolve the bundled resource `resources/airports.csv`.
+/// When `app` is `None` or the resource does not exist, it falls back to the
+/// HTTP download; this serves development builds where the CSV
+/// is not included.
 ///
-/// Estrategia para que la app funcione "out of the box" en una
-/// instalación nueva sin internet:
-///   1. Si la tabla no necesita refresh, salir.
-///   2. Si app+resource → parse CSV bundleado → persistir.
-///   3. Si fallo → reintentar download HTTP.
+/// Strategy for the app to work "out of the box" on a
+/// fresh install without internet:
+///   1. If the table does not need a refresh, exit.
+///   2. If app+resource → parse the bundled CSV → persist.
+///   3. If it fails → retry the HTTP download.
 ///
-/// Esto cumple el requisito del usuario: distribuir el setup.exe
-/// con la base de datos integrada.
+/// This meets the user's requirement: distribute the setup.exe
+/// with the database built in.
 pub async fn ensure_dataset_with_app(
     pool: &SqlitePool,
     http: &reqwest::Client,
@@ -200,10 +200,10 @@ async fn try_load_bundled(
     .await??;
     let parsed = parse_csv(&bytes)?;
     if parsed.is_empty() {
-        // Placeholder de dev (sólo headers) — devolvemos `false` para
-        // que el caller intente download HTTP. Sin esto, marcaríamos
-        // como "ya cargado" un dataset vacío y la app quedaría sin
-        // aeropuertos hasta el próximo TTL (30d).
+        // Dev placeholder (headers only): we return `false` so that
+        // the caller tries the HTTP download. Without this, we would mark an empty
+        // dataset as "already loaded" and the app would be left without
+        // airports until the next TTL (30d).
         tracing::info!(
             target: "airports",
             "bundle vacío (placeholder dev) — fallback a download"
@@ -217,7 +217,7 @@ async fn try_load_bundled(
 }
 
 async fn needs_refresh(pool: &SqlitePool) -> anyhow::Result<bool> {
-    // Caso 1: tabla vacía → siempre refrescar.
+    // Case 1: empty table → always refresh.
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM airports")
         .fetch_one(pool)
         .await?;
@@ -314,16 +314,16 @@ fn opt_string(s: String) -> Option<String> {
     }
 }
 
-/// Reemplaza el dataset entero. Más simple que diff incremental y
-/// suficiente para una tabla de ~30k filas — la transacción tarda
-/// menos de un segundo en SSD modesta.
+/// Replaces the whole dataset. Simpler than an incremental diff and
+/// sufficient for a table of ~30k rows; the transaction takes
+/// under a second on a modest SSD.
 async fn persist(pool: &SqlitePool, rows: &[AirportPoint]) -> anyhow::Result<()> {
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM airports").execute(&mut *tx).await?;
 
-    // Bulk insert manual: chunks de 500 filas usando placeholders
-    // expandidos. Probamos `execute_many` previamente pero genera un
-    // volumen de roundtrips peor que un único INSERT por chunk.
+    // Manual bulk insert: chunks of 500 rows using expanded
+    // placeholders. We tried `execute_many` earlier but it generates a
+    // worse volume of roundtrips than a single INSERT per chunk.
     const CHUNK: usize = 500;
     for chunk in rows.chunks(CHUNK) {
         let mut sql = String::from(
@@ -355,11 +355,11 @@ async fn persist(pool: &SqlitePool, rows: &[AirportPoint]) -> anyhow::Result<()>
     Ok(())
 }
 
-/// Punto en el mapa para un addon **instalado** en el Community
-/// folder. La fuente de verdad es la tabla `installed_addons` —
-/// no el catálogo de búsquedas (`addons`), que se llena con cada
-/// query del usuario y mostraba en el mapa cosas que sólo había
-/// hojeado, no instalado.
+/// Point on the map for an addon **installed** in the Community
+/// folder. The source of truth is the `installed_addons` table,
+/// not the search catalog (`addons`), which is filled with each
+/// user query and showed on the map things that had only been browsed,
+/// not installed.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AddonOnMap {
@@ -381,22 +381,22 @@ struct InstalledRow {
     addon_icao: Option<String>,
 }
 
-/// Devuelve un punto por instalación con ICAO resolvible. Reglas:
+/// Returns one point per installation with a resolvable ICAO. Rules:
 ///
-///   1. Si la instalación nació de un torrent del catálogo, usamos
-///      el ICAO ya extraído por el parser (`addons.icao`).
-///   2. Si es manual (sin `addon_id`), hacemos un mejor-esfuerzo:
-///      buscamos un patrón `\b[A-Z]{4}\b` en el título y lo
-///      validamos contra la tabla `airports`. Sin coincidencia →
-///      la instalación no aparece en el mapa.
+///   1. If the installation came from a catalog torrent, we use
+///      the ICAO already extracted by the parser (`addons.icao`).
+///   2. If it is manual (no `addon_id`), we do a best effort:
+///      we look for a `\b[A-Z]{4}\b` pattern in the title and
+///      validate it against the `airports` table. No match →
+///      the installation does not appear on the map.
 ///
-/// El INNER-JOIN implícito con `airports` es la red de seguridad
-/// final: cualquier ICAO que no exista en el dataset de OurAirports
-/// (typos, falsos positivos como "MSFS" o "PACK") se descarta.
+/// The implicit INNER-JOIN with `airports` is the final safety
+/// net: any ICAO that does not exist in the OurAirports dataset
+/// (typos, false positives like "MSFS" or "PACK") is discarded.
 pub async fn list_addons_on_map(pool: &SqlitePool) -> anyhow::Result<Vec<AddonOnMap>> {
-    // Paso 1 — cargar el dataset de aeropuertos en memoria. ~30k
-    // entradas con (icao → name/lat/lon) ocupan <2MB y nos ahorran
-    // un round-trip por instalación.
+    // Step 1: load the airports dataset into memory. ~30k
+    // entries with (icao → name/lat/lon) take <2MB and save us
+    // a round-trip per installation.
     let airport_rows: Vec<(String, String, f64, f64)> = sqlx::query_as::<_, (String, String, f64, f64)>(
         "SELECT icao, name, latitude, longitude FROM airports",
     )
@@ -408,21 +408,21 @@ pub async fn list_addons_on_map(pool: &SqlitePool) -> anyhow::Result<Vec<AddonOn
         .collect();
 
     if airports.is_empty() {
-        // Aún no se ha sincronizado el dataset → devolver vacío.
+        // The dataset has not been synced yet → return empty.
         return Ok(Vec::new());
     }
 
-    // Paso 2 — paquetes REALMENTE instalados en Community (v3.1.0).
-    // Antes leíamos `installed_addons` (la tabla del catálogo de
-    // SimFleet — sólo los que el usuario descargó a través de
-    // nuestra app). Eso dejaba fuera todo lo instalado manualmente o
-    // con gestores de terceros — incluyendo TNCM, LFPO y muchos otros
-    // que el usuario reportó como "desaparecidos del mapa".
+    // Step 2: packages REALLY installed in Community (v3.1.0).
+    // Before we read `installed_addons` (SimFleet's catalog table,
+    // only those the user downloaded through
+    // our app). That left out everything installed manually or
+    // with third-party managers, including TNCM, LFPO and many others
+    // the user reported as "disappeared from the map".
     //
-    // Ahora la fuente es `community_packages` (poblada por el scanner
-    // del FS). Filtra a SCENERY con ICAO presente, JOIN con airports
-    // para resolver coords. Esto sí cubre TODOS los aeropuertos de
-    // la carpeta Community, vinieran como vinieran.
+    // Now the source is `community_packages` (populated by the FS
+    // scanner). It filters to SCENERY with an ICAO present, JOIN with airports
+    // to resolve coords. This does cover ALL the airports in
+    // the Community folder, however they got there.
     #[derive(sqlx::FromRow)]
     struct CommunityScenery {
         folder_name: String,
@@ -441,7 +441,7 @@ pub async fn list_addons_on_map(pool: &SqlitePool) -> anyhow::Result<Vec<AddonOn
     .fetch_all(pool)
     .await?;
 
-    // Paso 3 — resolver ICAO + airport para cada uno.
+    // Step 3: resolve ICAO + airport for each one.
     let mut out = Vec::with_capacity(installed.len());
     let mut seen_icaos: std::collections::HashSet<String> =
         std::collections::HashSet::new();
@@ -455,8 +455,8 @@ pub async fn list_addons_on_map(pool: &SqlitePool) -> anyhow::Result<Vec<AddonOn
             .or_else(|| extract_icao_from_title(&row.title));
 
         let Some(icao) = icao_candidate else { continue };
-        // Deduplicar — si dos packs declaran el mismo ICAO (librería
-        // base + scenery detallada, por ejemplo) sólo mostramos uno.
+        // Deduplicate: if two packs declare the same ICAO (base
+        // library + detailed scenery, for example) we only show one.
         if !seen_icaos.insert(icao.clone()) {
             continue;
         }
@@ -481,24 +481,24 @@ pub async fn list_addons_on_map(pool: &SqlitePool) -> anyhow::Result<Vec<AddonOn
     Ok(out)
 }
 
-/// Busca un código ICAO (4 letras ASCII consecutivas) en `title`
-/// con frontera de palabra. No filtra por aeropuerto válido — eso
-/// lo hace el caller via la tabla `airports`. Devuelve la primera
-/// coincidencia, en mayúsculas.
+/// Looks for an ICAO code (4 consecutive ASCII letters) in `title`
+/// with a word boundary. It does not filter by valid airport; the caller
+/// does that via the `airports` table. Returns the first
+/// match, in uppercase.
 ///
-/// Ejemplos:
+/// Examples:
 ///   · `"BravoAirspace MDSD v1.6"` → `Some("MDSD")`
-///   · `"FlyByWire Sound Pack"`    → `Some("PACK")` (descartado por airports)
-///   · `"A320 Livery Premium"`     → `None` (no hay 4-letras consecutivas)
+///   · `"FlyByWire Sound Pack"`    → `Some("PACK")` (discarded by airports)
+///   · `"A320 Livery Premium"`     → `None` (no 4 consecutive letters)
 fn extract_icao_from_title(title: &str) -> Option<String> {
     let upper = title.to_ascii_uppercase();
     let bytes = upper.as_bytes();
     if bytes.len() < 4 {
         return None;
     }
-    // (v1.1.4) Misma heurística que `community_scanner::extract_icao`:
-    // prioriza candidatos precedidos por "AIRPORT-" para que folders
-    // tipo `kaze-airport-mhtg-toncontin` elijan MHTG en vez de KAZE.
+    // (v1.1.4) Same heuristic as `community_scanner::extract_icao`:
+    // it prioritizes candidates preceded by "AIRPORT-" so that folders
+    // like `kaze-airport-mhtg-toncontin` pick MHTG instead of KAZE.
     let mut candidates: Vec<(usize, String)> = Vec::new();
     for i in 0..=bytes.len() - 4 {
         let candidate = &bytes[i..i + 4];
@@ -547,7 +547,7 @@ mod tests {
             extract_icao_from_title("KJFK New York John F. Kennedy"),
             Some("KJFK".to_string())
         );
-        // 5+ letras consecutivas → no es ICAO de 4
+        // 5+ consecutive letters → not a 4-letter ICAO
         assert_eq!(extract_icao_from_title("MDSDX Airport"), None);
         // Sin 4-letras consecutivas
         assert_eq!(extract_icao_from_title("A320 Livery Premium"), None);

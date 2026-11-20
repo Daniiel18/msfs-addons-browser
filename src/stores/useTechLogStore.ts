@@ -7,12 +7,12 @@ import type { TechLogPendingResult } from "../lib/types";
 import { useToastStore } from "./useToastStore";
 
 /**
- * (19/10) Etapa 2 — sincronía con Fenix/PMDG TechLog.
+ * (19/10) Stage 2 — sync with Fenix/PMDG TechLog.
  *
- * `managed` = matrículas (normalizadas) que tiene algún TechLog: para ellas
- * TechLog es la fuente de verdad del mantenimiento (Hangar, FlightBook) y
- * SimFleet no aplica su propio desgaste. `epoch` sube cada vez que TechLog
- * avisa de un cambio (`techlog://changed`) para que los paneles se recarguen.
+ * `managed` = (normalized) registrations that some TechLog has: for them
+ * TechLog is the source of truth for maintenance (Hangar, FlightBook) and
+ * SimFleet does not apply its own wear. `epoch` goes up every time TechLog
+ * reports a change (`techlog://changed`) so the panels reload.
  */
 interface TechLogState {
   managed: Set<string>;
@@ -20,7 +20,7 @@ interface TechLogState {
   loaded: boolean;
   load: () => Promise<void>;
   isManaged: (registration: string | null | undefined) => boolean;
-  /** (19/10) Despacho por matrícula normalizada (para el preflight). */
+  /** (19/10) Dispatch by normalized registration (for the preflight). */
   dispatch: Record<string, PreflightMaintenance>;
   loadDispatch: (registration: string) => Promise<void>;
 }
@@ -63,8 +63,8 @@ export const useTechLogStore = create<TechLogState>((set, get) => ({
       const managed = get().managed.has(key);
       const a = managed ? await api.techlogAircraft(registration) : await api.mxAircraft(registration);
       if (!a) return;
-      // (01/11) Etapa 5a: asientos bloqueados para el aviso del pre-vuelo;
-      // (02/11) 5b: también los de la Cabina propia.
+      // (01/11) Stage 5a: blocked seats for the pre-flight notice;
+      // (02/11) 5b: also those of the own Cabin.
       const seats = await api.techlogSeatInfo(registration).catch(() => null);
       set((s) => ({
         dispatch: {
@@ -79,13 +79,13 @@ export const useTechLogStore = create<TechLogState>((set, get) => ({
         },
       }));
     } catch {
-      /* sin datos de mantenimiento: el preflight lo omite */
+      /* no maintenance data: the preflight skips it */
     }
   },
 }));
 
 let wired = false;
-/** Carga inicial + escucha de cambios de TechLog (una sola vez). */
+/** Initial load + listening for TechLog changes (only once). */
 export function initTechLogSync() {
   if (wired) return;
   wired = true;
@@ -95,11 +95,11 @@ export function initTechLogSync() {
     useTechLogStore.setState((s) => ({ epoch: s.epoch + 1 }));
     void useTechLogStore.getState().load();
   });
-  // (19/10) Etapa 3: el Tech Log de SimFleet aplicó un vuelo.
+  // (19/10) Stage 3: SimFleet's Tech Log applied a flight.
   void listen("mx://changed", () => {
     useTechLogStore.setState((s) => ({ epoch: s.epoch + 1 }));
   });
-  // (20/10) Etapa 4: TechLog aplicó órdenes que estaban en cola.
+  // (20/10) Stage 4: TechLog applied orders that were queued.
   void listen<TechLogPendingResult[]>("techlog://pending", (e) => {
     const done = e.payload ?? [];
     const ok = done.filter((r) => r.ok);

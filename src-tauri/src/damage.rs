@@ -1,20 +1,20 @@
-//! (v3.26.0 — P7.10) Analizador de daños / "vuelo forzado".
+//! (v3.26.0 — P7.10) Damage analyzer / "forced flight".
 //!
-//! MSFS 2020 NO expone daño estructural ni fallo de tren/flaps por
-//! SimConnect (eso es exclusivo de MSFS 2024). Lo que SÍ expone y usamos
-//! como proxy del maltrato al avión, capturado por track sample:
-//!   · OVERSPEED WARNING    → se voló por encima de Vmo/Mmo.
-//!   · WARNING OIL PRESSURE  → presión de aceite fuera de rango (daño motor).
-//!   · STALL WARNING         → entrada en pérdida (migración 031).
-//!   · G FORCE               → sobre-G estructural (ya en g_force).
+//! MSFS 2020 does NOT expose structural damage nor gear/flap failure through
+//! SimConnect (that is exclusive to MSFS 2024). What it DOES expose and we use
+//! as a proxy for mistreatment of the aircraft, captured per track sample:
+//!   · OVERSPEED WARNING    → flew above Vmo/Mmo.
+//!   · WARNING OIL PRESSURE  → oil pressure out of range (engine damage).
+//!   · STALL WARNING         → entered a stall (migration 031).
+//!   · G FORCE               → structural over-G (already in g_force).
 //!
-//! El veredicto resume el vuelo en LIMPIO / FORZADO / DAÑADO:
-//!   · clean   — sin avisos y G dentro de rango normal.
-//!   · forced  — avisos transitorios o G alta (cerca del límite).
-//!   · damaged — fallo de aceite sostenido, sobrevelocidad sostenida o
-//!               G fuera de los límites estructurales (>+3.0 / <-1.0).
-//!   · no_data — el vuelo no capturó estos datos (viejos / imports VAS):
-//!               no se penaliza, sólo se informa.
+//! The verdict summarizes the flight as CLEAN / FORCED / DAMAGED:
+//!   · clean   — no warnings and G within the normal range.
+//!   · forced  — transient warnings or high G (near the limit).
+//!   · damaged — sustained oil failure, sustained overspeed or
+//!               G outside the structural limits (>+3.0 / <-1.0).
+//!   · no_data — the flight did not capture this data (old / VAS imports):
+//!               it is not penalized, only reported.
 
 use serde::Serialize;
 use sqlx::SqlitePool;
@@ -24,18 +24,18 @@ use sqlx::SqlitePool;
 pub struct DamageReport {
     /// "clean" | "forced" | "damaged" | "no_data".
     pub verdict: String,
-    /// false cuando el vuelo no capturó ninguno de estos datos.
+    /// false when the flight captured none of this data.
     pub has_data: bool,
     pub overspeed_samples: i64,
     pub stall_samples: i64,
     pub oil_press_samples: i64,
     pub max_g: Option<f64>,
     pub min_g: Option<f64>,
-    /// Claves i18n de las razones (el frontend las traduce).
+    /// i18n keys of the reasons (the frontend translates them).
     pub reasons: Vec<String>,
 }
 
-/// Analiza la traza de un vuelo y devuelve el veredicto de daños.
+/// Analyzes a flight's track and returns the damage verdict.
 pub async fn analyze(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<DamageReport> {
     let rows = sqlx::query_as::<_, (Option<f64>, Option<i64>, Option<i64>, Option<i64>)>(
         r#"
@@ -103,8 +103,8 @@ pub async fn analyze(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<Damage
     let mut damaged = false;
     let mut forced = false;
 
-    // Presión de aceite: fallo de sistema. Sostenido (>=3 samples ~30s)
-    // = daño; un blip puntual = aviso (forzado).
+    // Oil pressure: system failure. Sustained (>=3 samples ~30s)
+    // = damage; a one-off blip = warning (forced).
     if oil >= 3 {
         damaged = true;
         reasons.push("fb.damage.reason.oil_press".into());
@@ -113,8 +113,8 @@ pub async fn analyze(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<Damage
         reasons.push("fb.damage.reason.oil_press_brief".into());
     }
 
-    // Sobrevelocidad. Sostenida (>=6 samples ~60s) = daño estructural; un
-    // aviso puntual = forzado.
+    // Overspeed. Sustained (>=6 samples ~60s) = structural damage; a
+    // one-off warning = forced.
     if overspeed >= 6 {
         damaged = true;
         reasons.push("fb.damage.reason.overspeed_sustained".into());
@@ -123,7 +123,7 @@ pub async fn analyze(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<Damage
         reasons.push("fb.damage.reason.overspeed".into());
     }
 
-    // Pérdida (stall). Siempre cuenta como forzado.
+    // Stall. It always counts as forced.
     if stall >= 3 {
         forced = true;
         reasons.push("fb.damage.reason.stall".into());
@@ -132,8 +132,8 @@ pub async fn analyze(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<Damage
         reasons.push("fb.damage.reason.stall_brief".into());
     }
 
-    // Fuerza-G. Límites típicos de transporte: +2.5 / -1.0 g. Por encima
-    // con margen = daño estructural.
+    // G-force. Typical transport limits: +2.5 / -1.0 g. Above
+    // with margin = structural damage.
     if let Some(mx) = max_g {
         if mx > 3.0 {
             damaged = true;

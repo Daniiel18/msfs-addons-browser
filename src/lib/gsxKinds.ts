@@ -1,7 +1,7 @@
 import type { GsxParkingKind } from "./types";
 
-/** (19/10) Color de cada tipo de posición de un perfil GSX. Lo comparten
- *  los pines del Scenery map y la lista de gates de la tarjeta. */
+/** (19/10) Color of each position type of a GSX profile. Shared by
+ *  the Scenery map pins and the card's gate list. */
 export const GSX_KIND_COLORS: Record<GsxParkingKind, string> = {
   gate: "#35cdb2",
   parking: "#38bdf8",

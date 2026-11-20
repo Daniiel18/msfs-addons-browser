@@ -2,12 +2,12 @@ import { canonicalAirlineKey, iataToIcao, icaoToIata, icaoToName } from "./airli
 import type { GsxParking } from "./types";
 
 /**
- * (26/10) Aerolíneas de los gates de un perfil de GSX (`airlinecodes`).
+ * (26/10) Airlines of the gates of a GSX profile (`airlinecodes`).
  *
- * Los perfiles mezclan códigos ICAO ("DAL"), IATA ("WS") y agentes de
- * handling ("SWISSPORT", "MENZ"). Cuentan como aerolínea los de 3 letras y los
- * IATA de 2 caracteres que conocemos (con nombre o logo); el resto se ignora.
- * La clave es la misma que usa el filtro del FlightBook (`canonicalAirlineKey`).
+ * Profiles mix ICAO codes ("DAL"), IATA ("WS") and handling
+ * agents ("SWISSPORT", "MENZ"). Those with 3 letters and the 2-character
+ * IATA ones we know (with a name or logo) count as an airline; the rest is ignored.
+ * The key is the same one the FlightBook filter uses (`canonicalAirlineKey`).
  */
 export interface GsxAirline {
   key: string;
@@ -29,7 +29,7 @@ export function gateAirlines(p: GsxParking): GsxAirline[] {
   return [...out.values()];
 }
 
-/** Chips del perfil: cada aerolínea con cuántos gates tiene, de más a menos. */
+/** Profile chips: each airline with how many gates it has, from most to least. */
 export function airlineChips(parkings: GsxParking[]): (GsxAirline & { count: number })[] {
   const byKey = new Map<string, GsxAirline & { count: number }>();
   for (const p of parkings) {
@@ -42,5 +42,5 @@ export function airlineChips(parkings: GsxParking[]): (GsxAirline & { count: num
   return [...byKey.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-/** Clave para cruzar el gate de un vuelo con el del perfil ("Gate 40" ≈ "gate40"). */
+/** Key to match a flight's gate with the profile's ("Gate 40" ≈ "gate40"). */
 export const gateKey = (s: string) => s.toLowerCase().replace(/\s+/g, "");

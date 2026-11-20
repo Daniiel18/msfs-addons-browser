@@ -27,43 +27,43 @@ import { discardInternalDownload } from "../lib/downloadJobs";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * (v2.1.0, refactor v2.2.0) Modal selector multi-archivo.
+ * (v2.1.0, refactor v2.2.0) Multi-file selector modal.
  *
- * Antes (v2.1.x): modal por archivo. Si el usuario soltaba 3 .rar,
- * había 3 modales secuenciales. Si uno fallaba, los siguientes
- * quedaban orphan en la cola.
+ * Before (v2.1.x): one modal per file. If the user dropped 3 .rar files,
+ * there were 3 sequential modals. If one failed, the following ones
+ * were left orphaned in the queue.
  *
- * Ahora (v2.2.0): UN modal con paginación interna. Recibe TODAS las
- * inspecciones de un drop y muestra "Archivo X de N ← →" con
- * checkboxes por archivo. Al pulsar "Install" commitea TODAS las
- * sesiones secuencialmente y reporta el total agregado.
+ * Now (v2.2.0): ONE modal with internal pagination. It receives ALL the
+ * inspections of a drop and shows "File X of N ← →" with
+ * checkboxes per file. On pressing "Install" it commits ALL the
+ * sessions sequentially and reports the aggregated total.
  *
- * (v4.7.0) Tras una instalación exitosa, ofrece BORRAR el/los archivo(s)
- * comprimido(s) original(es) arrastrados (paso de confirmación). Además
- * todos los textos pasan por i18n (`t(...)`) — antes había strings en
- * español hardcoded que se mostraban aunque la app estuviera en inglés.
+ * (v4.7.0) After a successful installation, it offers to DELETE the original
+ * dragged compressed file(s) (confirmation step). Also,
+ * all texts go through i18n (`t(...)`) — before there were hardcoded
+ * Spanish strings that showed even if the app was in English.
  */
 interface Props {
   inspections: DropInspection[];
-  /** (v6.2.74) Ruteo 2020/2024 por sessionId para descargas del embebido. */
+  /** (v6.2.74) 2020/2024 routing by sessionId for embedded-browser downloads. */
   routing?: Map<string, DropRouting>;
   onClose: () => void;
-  /** (Ajustes 19/10) Clic fuera / Escape / X / "Más tarde": aparca el lote
-   *  en Notificaciones en vez de cancelarlo. Sin esta prop, cancela. */
+  /** (Settings 19/10) Click outside / Escape / X / "Later": parks the batch
+   *  in Notifications instead of cancelling it. Without this prop, it cancels. */
   onDefer?: () => void;
   onDone: (reports: DropCommitReport[]) => void;
-  /** (v8.3) Se guardó contenido externo de `archivePath` (en `savedTo`). */
+  /** (v8.3) External content from `archivePath` was saved (in `savedTo`). */
   onSaved?: (archivePath: string, savedTo: string) => void;
-  /** (v8.3) Se instaló algo: el aviso "Instalado" sale ya, antes del paso de
-   *  borrar el archivo (antes era la pantalla "Instalado ✓" del modal). */
+  /** (v8.3) Something was installed: the "Installed" notice appears right away, before the
+   *  step of deleting the file (before it was the modal's "Installed ✓" screen). */
   onInstalled?: (reports: DropCommitReport[]) => void;
 }
 
-/** (v6.2.56) ¿El archivo viene de un navegador embebido de SimFleet? Caen en
- *  una carpeta temporal propia (`simfleet-livery-dl` para liveries de
- *  flightsim.to; `simfleet-mirror-dl` (v7) para descargas de hosters como
- *  modsfire/mixdrop) y se auto-borran tras instalar, sin preguntar. Los que
- *  arrastra el usuario, sí preguntan. */
+/** (v6.2.56) Does the file come from a SimFleet embedded browser? They land in
+ *  their own temporary folder (`simfleet-livery-dl` for flightsim.to
+ *  liveries; `simfleet-mirror-dl` (v7) for downloads from hosters like
+ *  modsfire/mixdrop) and are auto-deleted after installing, without asking. Those
+ *  the user drags do ask. */
 export function isEmbeddedDownload(path: string): boolean {
   const p = path.replace(/\\/g, "/");
   return p.includes("simfleet-livery-dl") || p.includes("simfleet-mirror-dl");
@@ -82,15 +82,15 @@ export function DropSelectModal({
   const [pageIdx, setPageIdx] = useState(0);
   const inspection = inspections[pageIdx];
 
-  // (v2.2.0) Selecciones por sessionId — preservamos el estado al
-  // navegar entre páginas. Cada Set tiene las sourcePath checked.
+  // (v2.2.0) Selections by sessionId — we preserve the state when
+  // navigating between pages. Each Set holds the checked sourcePaths.
   const [selectionsBySession, setSelectionsBySession] = useState<
     Record<string, Set<string>>
   >(() => {
     const init: Record<string, Set<string>> = {};
     for (const insp of inspections) {
-      // (v8.3) Todo marcado salvo lo que el backend propone sin marcar (un
-      // "resto" que sólo trae un readme).
+      // (v8.3) Everything checked except what the backend proposes unchecked (a
+      // "rest" that only brings a readme).
       init[insp.sessionId] = new Set(
         insp.items.filter((it) => it.preselect !== false).map((it) => it.sourcePath),
       );
@@ -98,10 +98,10 @@ export function DropSelectModal({
     return init;
   });
   const [installing, setInstalling] = useState(false);
-  // (v4.11.2) Estado efímero "Instalado ✓" que se muestra ~1s ANTES de
-  // ofrecer borrar el archivo — así se percibe que SÍ se instaló y no
-  // parece que se borra sin instalar.
-  // (v4.7.0) Paso de borrado del archivo original tras instalar.
+  // (v4.11.2) Ephemeral "Installed ✓" state shown for ~1s BEFORE
+  // offering to delete the file — so it is perceived that it DID install and
+  // it does not look like it is deleted without installing.
+  // (v4.7.0) Step of deleting the original file after installing.
   const [deletePrompt, setDeletePrompt] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [pendingReports, setPendingReports] = useState<DropCommitReport[]>([]);
@@ -143,8 +143,8 @@ export function DropSelectModal({
       ...prev,
       [inspection.sessionId]: new Set(),
     }));
-  // (v7) Marca/desmarca un subconjunto de paths (usado por los grupos GSX
-  // por carpeta: "seleccionar todo el FULL", etc.).
+  // (v7) Check/uncheck a subset of paths (used by the GSX groups
+  // by folder: "select all of FULL", etc.).
   const selectPaths = (paths: string[], on: boolean) =>
     setSelectionsBySession((prev) => {
       const next = { ...prev };
@@ -157,7 +157,7 @@ export function DropSelectModal({
       return next;
     });
 
-  // Conteo total para el footer.
+  // Total count for the footer.
   const totalSelected = useMemo(() => {
     let n = 0;
     for (const s of Object.values(selectionsBySession)) n += s.size;
@@ -169,20 +169,20 @@ export function DropSelectModal({
     const reports: DropCommitReport[] = [];
     const committed: string[] = [];
     try {
-      // Commitea cada inspección secuencialmente. Si alguna falla,
-      // seguimos con las siguientes — el reporte agregado lo dice.
+      // Commit each inspection sequentially. If one fails,
+      // we continue with the following ones — the aggregated report says so.
       for (const insp of inspections) {
         const sel = selectionsBySession[insp.sessionId];
         if (!sel || sel.size === 0) {
-          // Skip + cancel para liberar tempdir. (v8.3) Si era una descarga
-          // interna, su archivo se borra y el job queda cancelado.
+          // Skip + cancel to free the tempdir. (v8.3) If it was an internal
+          // download, its file is deleted and the job is left cancelled.
           await api.dropCancel(insp.sessionId).catch(() => {});
           await discardInternalDownload(insp.archivePath, "cancelled");
           continue;
         }
-        // (v8.3) Lo que no va a MSFS (app, instalador, navdata, el "resto"):
-        // carpeta del usuario → se guarda ahí y se abre. ANTES del commit, que
-        // borra la extracción temporal. El backend no lo instala.
+        // (v8.3) What does not go to MSFS (app, installer, navdata, the "rest"):
+        // user's folder → it is saved there and opened. BEFORE the commit, which
+        // deletes the temporary extraction. The backend does not install it.
         const externalItems = insp.items.filter(
           (it) => isExternalKind(it.kind) && sel.has(it.sourcePath),
         );
@@ -224,8 +224,8 @@ export function DropSelectModal({
             r.installedPackages.length > 0 ||
             (r.installedConfigs?.length ?? 0) > 0 ||
             (r.installedLiveries?.length ?? 0) > 0;
-          // (v6.2.56) Descarga del navegador embebido → se BORRA sola tras
-          // instalar (sin confirmar). Archivo que arrastraste → confirm.
+          // (v6.2.56) Download from the embedded browser → it is DELETED automatically after
+          // installing (no confirmation). A file you dragged → confirm.
           if (isEmbeddedDownload(insp.archivePath) && installedSomething) {
             await api.deleteDroppedArchive(insp.archivePath).catch(() => {});
           } else if (installedSomething) {
@@ -249,11 +249,11 @@ export function DropSelectModal({
       setInstalling(false);
     }
 
-    // (v4.7.0 / v4.11.2 / v5.0.1) Si algo se instaló bien, mostramos
-    // "Instalado ✓" ~2s y LUEGO ofrecemos borrar el/los archivo(s). Si
-    // no, cerramos.
-    // (v8.3) El "Instalado" va como aviso normal (onInstalled) y el modal pasa
-    // directo a ofrecer borrar el archivo, sin pantalla intermedia.
+    // (v4.7.0 / v4.11.2 / v5.0.1) If something installed successfully, we show
+    // "Installed ✓" for ~2s and THEN offer to delete the file(s). If
+    // not, we close.
+    // (v8.3) The "Installed" goes as a normal notice (onInstalled) and the modal goes
+    // straight to offering to delete the file, with no intermediate screen.
     const uniqueArchives = Array.from(new Set(committed));
     if (uniqueArchives.length > 0) {
       setPendingReports(reports);
@@ -264,7 +264,7 @@ export function DropSelectModal({
     }
   };
 
-  // (v4.7.0) Resuelve el paso de borrado: borra (o no) y cierra.
+  // (v4.7.0) Resolves the delete step: deletes (or not) and closes.
   const resolveDelete = async (doDelete: boolean) => {
     const archives = deletePrompt ?? [];
     if (doDelete && archives.length > 0) {
@@ -290,23 +290,23 @@ export function DropSelectModal({
     else void cancelAll();
   }
 
-  // Agrupamos por tipo para mostrar secciones.
+  // We group by type to show sections.
   const gsxItems = inspection.items.filter((i) => i.kind === "gsx_profile");
-  // (v7) Sub-agrupar los perfiles GSX por su CARPETA de variante (FULL, LIGHT,
-  // "GSX VDGS", "Aerosoft VDGS"… cada dev nombra distinto) → no una lista plana.
+  // (v7) Sub-group the GSX profiles by their variant FOLDER (FULL, LIGHT,
+  // "GSX VDGS", "Aerosoft VDGS"… each dev names them differently) → not a flat list.
   const gsxGroups = groupGsxByFolder(gsxItems);
   const communityItems = inspection.items.filter(
     (i) => i.kind === "community_package",
   );
-  // (v6.1) Configs de avión (iFly/PMDG) — sección propia, NO mezclar con GSX.
+  // (v6.1) Aircraft configs (iFly/PMDG) — their own section, do NOT mix with GSX.
   const configItems = inspection.items.filter((i) =>
     ["ifly_config", "pmdg_config"].includes(i.kind),
   );
-  // (v6.2.45) Liveries PMDG/iFly en formato abierto — sección propia.
+  // (v6.2.45) PMDG/iFly liveries in open format — their own section.
   const liveryItems = inspection.items.filter((i) =>
     ["pmdg_livery", "ifly_livery"].includes(i.kind),
   );
-  // (v8.3) Lo que no va a MSFS — secciones propias, con destino a carpeta.
+  // (v8.3) What does not go to MSFS — their own sections, with a folder destination.
   const externalContentItems = inspection.items.filter(
     (i) => i.kind === "external_content",
   );
@@ -378,8 +378,8 @@ export function DropSelectModal({
                 </button>
               </header>
 
-              {/* (v6.2.74) Aviso de compatibilidad 2020/2024: dónde se instala
-                  o advertencia si el addon es para otra versión del sim. */}
+              {/* (v6.2.74) 2020/2024 compatibility notice: where it is installed
+                  or a warning if the addon is for another sim version. */}
               {(() => {
                 const note = routing?.get(inspection.sessionId)?.note;
                 if (!note) return null;
@@ -397,7 +397,7 @@ export function DropSelectModal({
                 );
               })()}
 
-              {/* (v2.2.0) Paginación cuando hay varios archivos. */}
+              {/* (v2.2.0) Pagination when there are several files. */}
               {inspections.length > 1 && (
                 <div className="flex items-center justify-between gap-2 border-b border-sf-border bg-sf-surface/60 px-5 py-2">
                   <button
@@ -560,7 +560,7 @@ export function DropSelectModal({
                     destinationHint={t("drop.external.dest")}
                   />
                 )}
-                {/* (v8.3) Notas de instalación de la ficha (aerohub). */}
+                {/* (v8.3) Installation notes from the entry (aerohub). */}
                 {inspection.notes && (
                   <details className="mt-3 rounded-md border border-sf-border bg-sf-surface px-3 py-2 text-xs">
                     <summary className="flex cursor-pointer items-center gap-1.5 font-medium text-sf-text">
@@ -637,10 +637,10 @@ export function DropSelectModal({
 }
 
 
-/** (v4.7.0) Paso de confirmación: ¿borrar el/los archivo(s) original(es)?
- *  (v4.23.0) Exportado: el fast-path de DragDropOverlay (archivos de 1
- *  solo item, p.ej. liveries) lo reutiliza — antes ese camino instalaba
- *  directo y NUNCA ofrecía borrar el archivo (bug reportado). */
+/** (v4.7.0) Confirmation step: delete the original file(s)?
+ *  (v4.23.0) Exported: DragDropOverlay's fast path (single-item
+ *  files, e.g. liveries) reuses it — before, that path installed
+ *  directly and NEVER offered to delete the file (reported bug). */
 export function DeleteConfirm({
   archives,
   deleting,
@@ -723,8 +723,8 @@ function Section({
   selected: Set<string>;
   toggle: (path: string) => void;
   destinationHint: string;
-  /** (v7) Si se pasan, muestra "todo/nada" por-sección (usado en los grupos
-   *  GSX por carpeta: FULL/LIGHT/…). */
+  /** (v7) If passed, it shows "all/none" per section (used in the GSX
+   *  groups by folder: FULL/LIGHT/…). */
   onSelectAll?: () => void;
   onSelectNone?: () => void;
 }) {
@@ -761,8 +761,8 @@ function Section({
       </h3>
       <ul className="space-y-1">
         {items.map((it) => {
-          // (v8.3) Lo externo se nombra por su label (archivo o "resto"): su
-          // sourcePath es la carpeta temporal de extracción.
+          // (v8.3) External content is named by its label (file or "rest"): its
+          // sourcePath is the temporary extraction folder.
           const displayName = isExternalKind(it.kind)
             ? it.label
             : (it.sourcePath.split(/[\\/]/).pop() ?? it.relativePath);
@@ -844,15 +844,15 @@ function formatBytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** (v7) Etiqueta de la CARPETA de variante de un perfil GSX (FULL, LIGHT,
- *  "GSX VDGS", "Aerosoft VDGS"…) = carpeta contenedora dentro del archivo. */
+/** (v7) Label of a GSX profile's variant FOLDER (FULL, LIGHT,
+ *  "GSX VDGS", "Aerosoft VDGS"…) = the containing folder inside the archive. */
 function gsxFolderLabelOf(it: DropItem): string {
   const parts = it.relativePath.replace(/\\/g, "/").split("/").filter(Boolean);
   return parts.length >= 2 ? parts[parts.length - 2] : "";
 }
 
-/** (v7) Agrupa perfiles GSX por su carpeta de variante para no mostrarlos en
- *  una lista plana. Con 0/1 grupo el modal cae al render de siempre. */
+/** (v7) Groups GSX profiles by their variant folder so as not to show them in
+ *  a flat list. With 0/1 groups the modal falls back to the usual render. */
 function groupGsxByFolder(
   items: DropItem[],
 ): Array<{ key: string; label: string; items: DropItem[] }> {
@@ -873,8 +873,8 @@ function groupGsxByFolder(
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** (v2.1.1) Colorea los chips de variantes según su semántica.
- *  Sirve para que el usuario distinga rápidamente VDGS de noVDGS, etc. */
+/** (v2.1.1) Colors the variant chips according to their semantics.
+ *  It lets the user quickly tell VDGS from noVDGS, etc. */
 function variantChipClass(variant: string): string {
   const v = variant.toLowerCase();
   if (v.includes("sin vdgs") || v.includes("novdgs")) {

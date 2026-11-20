@@ -5,7 +5,7 @@ import { cn } from "../lib/cn";
 import { ADDON_SORTS, type AddonSort } from "../lib/addonSort";
 import { useCommunityStore } from "../stores/useCommunityStore";
 
-/** Fecha corta de la última actualización de un addon. */
+/** Short date of an addon's last update. */
 export function fmtUpdate(sqlite: string | null | undefined): string | null {
   if (!sqlite) return null;
   const d = new Date(`${sqlite.replace(" ", "T")}Z`);
@@ -13,7 +13,7 @@ export function fmtUpdate(sqlite: string | null | undefined): string | null {
   return d.toLocaleDateString(getActiveLocale(), { day: "numeric", month: "short", year: "numeric" });
 }
 
-/** (04/11) Etapa 9 — estrellas de sólo lectura, para tarjetas y listas. */
+/** (04/11) Stage 9 — read-only stars, for cards and lists. */
 export function StarsShown({ value, className }: { value: number | null | undefined; className?: string }) {
   if (!value) return null;
   return (
@@ -30,7 +30,7 @@ export function StarsShown({ value, className }: { value: number | null | undefi
   );
 }
 
-/** Estrellas que se pueden cambiar. Pulsar la marcada quita la valoración. */
+/** Stars that can be changed. Pressing the marked one removes the rating. */
 export function StarsPicker({ folder, value }: { folder: string; value: number | null | undefined }) {
   const [hover, setHover] = useState(0);
   const shown = hover || value || 0;
@@ -66,8 +66,8 @@ export function StarsPicker({ folder, value }: { folder: string; value: number |
   );
 }
 
-/** Selector «Ordenar» de Instalados y del Mapa de escenarios. */
-/** (06/11) Un filtro o un agrupado con su nombre delante. */
+/** «Sort» selector of Installed and the Scenery Map. */
+/** (06/11) A filter or a grouping with its name in front. */
 export function LabeledSelect({
   label,
   value,

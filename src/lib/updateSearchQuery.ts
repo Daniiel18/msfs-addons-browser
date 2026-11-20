@@ -1,21 +1,21 @@
 /**
- * Deriva un query de búsqueda razonable a partir de una update
- * disponible. La rama AIRCRAFT del SQL en `catalog_versions_for_community`
- * emite `icao = ""` para paquetes no-SCENERY (aviones, liveries, sounds),
- * así que usar `u.icao` directamente como query produce `search("",
- * source)` → 0 resultados ("Sin resultados para """).
+ * Derives a reasonable search query from an available
+ * update. The AIRCRAFT branch of the SQL in `catalog_versions_for_community`
+ * emits `icao = ""` for non-SCENERY packages (aircraft, liveries, sounds),
+ * so using `u.icao` directly as the query produces `search("",
+ * source)` → 0 results ("No results for """).
  *
- * Heurística:
- *   1. Si `icao` parece un ICAO real (exactamente 4 letras ASCII),
- *      lo usamos tal cual — los catálogos lo soportan bien.
- *   2. Si no, sacamos un keyword del título: primer par de tokens
- *      alfanuméricos ≥ 3 chars, ignorando palabras genéricas tipo
+ * Heuristic:
+ *   1. If `icao` looks like a real ICAO (exactly 4 ASCII letters),
+ *      we use it as is — the catalogs support it well.
+ *   2. Otherwise, we pull a keyword from the title: first pair of
+ *      alphanumeric tokens ≥ 3 chars, ignoring generic words like
  *      "the" / "and" / "pack" / "for".
- *   3. Si por algún motivo no extraemos nada, devolvemos el título
- *      completo trimmed — peor que un keyword pero mejor que vacío.
+ *   3. If for some reason we extract nothing, we return the full
+ *      trimmed title — worse than a keyword but better than empty.
  *
- * Lo usan `NotificationsBell` y `UpdateWizard` para no hacer búsquedas
- * vacías que confunden al usuario.
+ * Used by `NotificationsBell` and `UpdateWizard` to avoid running
+ * empty searches that confuse the user.
  */
 const GENERIC_STOPWORDS = new Set([
   "the",

@@ -34,11 +34,11 @@ import { DetailModal } from "./DetailModal";
 import { useUnits, type Units } from "../lib/units";
 
 /**
- * (01/11) Etapa 5a — página «Flights» de Fenix/PMDG TechLog en SimFleet:
- * cifras, tomas de contacto y lista de vuelos del avión; el detalle tiene las
- * pestañas de TechLog (informe, resumen, cronología, despegue y aterrizaje,
- * sistemas, desgaste y perfil). Se lee de la copia de su base, así que
- * funciona con TechLog cerrado; borrar un vuelo sí lo pide abierto.
+ * (01/11) Stage 5a — "Flights" page of Fenix/PMDG TechLog in SimFleet:
+ * figures, touchdowns and list of the aircraft's flights; the detail has
+ * TechLog's tabs (report, summary, timeline, takeoff and landing,
+ * systems, wear and profile). It is read from the copy of its database, so it
+ * works with TechLog closed; deleting a flight does require it open.
  */
 
 const DETAIL_TABS = ["report", "summary", "timeline", "takeoff", "systems", "wear", "profile"] as const;
@@ -46,7 +46,7 @@ type DetailTab = (typeof DETAIL_TABS)[number];
 
 /** Series del perfil: validadas (daltonismo y contraste) en claro y grafito. */
 const SERIES = { ias: "#22a893", gs: "#8b5cf6" };
-/** Estados de una toma (con etiqueta siempre: nunca sólo el color). */
+/** States of a touchdown (always with a label: never just the color). */
 const TD = { soft: "#34d399", firm: "#fbbf24", hard: "#fb7185" };
 const HARD_FPM = 600;
 const FIRM_FPM = 300;
@@ -92,21 +92,21 @@ const same = (x: number) => x;
 const pairIn = (a: number | null | undefined, b: number | null | undefined, conv: (x: number) => number, unit: string) =>
   `${a == null ? "—" : num(conv(a))} / ${b == null ? "—" : num(conv(b))} ${unit}`;
 
-/** (02/11) Fase del FlightBook ("initial_climb") en el idioma de la app. */
+/** (02/11) FlightBook phase ("initial_climb") in the app's language. */
 function phaseName(p: string): string {
   const k = `fb.checklist.phase.${p}`;
   const v = t(k);
   return v === k ? p : v;
 }
 
-/** (02/11) Regla del FlightBook en la que se perdieron puntos. */
+/** (02/11) FlightBook rule in which points were lost. */
 function ruleName(r: { ruleId: string; label: string }): string {
   const k = `fb.rule.${r.ruleId}`;
   const v = t(k);
   return v === k ? r.label : v;
 }
 
-/** (02/11) Registro de texto de un vuelo del Tech Log propio. */
+/** (02/11) Text log of an own Tech Log flight. */
 function ownTextLog(d: TechLogFlightDetail, reg: string, u: Units): string {
   const f = d.flight;
   const L: string[] = [
@@ -141,7 +141,7 @@ function route(f: TechLogFlightRow): string {
   return `${f.from ?? "?"} → ${f.to ?? "?"}`;
 }
 
-/** Tinta de los gráficos según el tema (rejilla y ejes discretos). */
+/** Chart ink according to the theme (discreet grid and axes). */
 export function useChartInk() {
   const read = () => {
     const cs = getComputedStyle(document.documentElement);
@@ -167,7 +167,7 @@ export function TechLogFlights({
 }: {
   data: TechLogAircraft;
   refreshKey: number;
-  /** Vuelo pedido desde el FlightBook. */
+  /** Flight requested from the FlightBook. */
   focus: { id: number; n: number } | null;
 }) {
   const epoch = useTechLogStore((s) => s.epoch);
@@ -194,8 +194,8 @@ export function TechLogFlights({
   if (page === null || page.flights.length === 0) {
     return <Empty icon={<PlaneLanding className="h-4 w-4" />} text={t("techlog.flights.none", { app: data.appName })} />;
   }
-  // (03/11) Limpieza de vistas: lista y cifras a la vista; el detalle de un
-  // vuelo, con todas sus pestañas, en un modal.
+  // (03/11) Views cleanup: list and figures in view; a flight's
+  // detail, with all its tabs, in a modal.
   const open = page.flights.find((f) => f.id === selected) ?? null;
   return (
     <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
@@ -412,7 +412,7 @@ function FlightDetail({ data, flightId, onDeleted }: { data: TechLogAircraft; fl
     };
   }, [data.registration, flightId, epoch]);
 
-  // (02/11) Vuelos del Tech Log propio: se borran desde el FlightBook.
+  // (02/11) Own Tech Log flights: deleted from the FlightBook.
   const own = data.source === "simfleet";
   const save = async (kind: "log" | "json") => {
     const ext = kind === "log" ? "txt" : "json";
@@ -423,7 +423,7 @@ function FlightDetail({ data, flightId, onDeleted }: { data: TechLogAircraft; fl
     setBusy(kind);
     try {
       if (own && d) {
-        // (02/11) Tech Log propio: lo escribe SimFleet desde lo que ya tiene.
+        // (02/11) Own Tech Log: SimFleet writes it from what it already has.
         const content = kind === "log" ? ownTextLog(d, data.registration, u) : JSON.stringify(d, null, 2);
         await api.saveBinaryFile(path, btoa(unescape(encodeURIComponent(content))));
       } else {
@@ -544,8 +544,8 @@ function Card({ title, children, className }: { title: string; children: React.R
   );
 }
 
-/** (02/11) Vuelos del Tech Log propio: SimFleet no tiene todos los datos de
- *  TechLog; las filas sin dato no se enseñan. */
+/** (02/11) Own Tech Log flights: SimFleet doesn't have all of
+ *  TechLog's data; rows without data are not shown. */
 const HideEmptyRows = createContext(false);
 
 function Row({ k, v, tone }: { k: string; v: React.ReactNode; tone?: string }) {
@@ -907,7 +907,7 @@ function WearTab({ d }: { d: TechLogFlightDetail }) {
   );
 }
 
-/** Perfil del vuelo: tres gráficos con el mismo eje de tiempo (nunca dos escalas en uno). */
+/** Flight profile: three charts with the same time axis (never two scales in one). */
 function ProfileTab({ d }: { d: TechLogFlightDetail }) {
   const ink = useChartInk();
   const u = useUnits();
@@ -989,7 +989,7 @@ function ChartBlock({ title, children }: { title: string; children: React.ReactE
   );
 }
 
-/** Los gráficos sincronizados sólo dibujan la línea: un único recuadro arriba. */
+/** The synchronized charts only draw the line: a single box on top. */
 const NoBox = () => null;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

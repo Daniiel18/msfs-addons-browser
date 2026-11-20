@@ -1,10 +1,10 @@
-//! (02/11) Etapa 5b — pantallas Vuelos, Cabina y Cockpit del Tech Log propio
-//! (aviones sin Fenix/PMDG TechLog), con los mismos tipos que las de TechLog
-//! para que el Hangar las dibuje igual.
+//! (02/11) Stage 5b — Flights, Cabin and Cockpit screens of the own Tech Log
+//! (aircraft without Fenix/PMDG TechLog), with the same types as those of TechLog
+//! so the Hangar draws them the same way.
 //!
-//! · Vuelos: el FlightBook (ruta, horas, pasajeros, toma, nota y su traza
-//!   cada 10 s) más el registro del Tech Log propio (eventos, desgaste,
-//!   defectos que dejó y el informe de vida de piezas).
+//! · Flights: the FlightBook (route, hours, passengers, landing, note and its track
+//!   every 10 s) plus the own Tech Log's record (events, wear,
+//!   defects it left and the part life report).
 
 use std::collections::HashMap;
 
@@ -20,8 +20,8 @@ use crate::techlog_pages::{
     TlFlightsPage, TlLandingSummary, TlScoreItem, TlSeatInfo, TlTrack, TlWear, TRACK_MAX_ROWS,
 };
 
-/// (02/11) Cabina propia: siempre "en vivo" (es de SimFleet). Sin plano si el
-/// avión no tiene cabina de pasajeros (cargueros, avionetas).
+/// (02/11) Own cabin: always "live" (it is SimFleet's). No plan if the
+/// aircraft has no passenger cabin (freighters, light aircraft).
 pub async fn own_cabin(pool: &SqlitePool, registration: &str) -> TlCabinPage {
     let plan = match crate::mx::store::cabin_view(pool, registration).await {
         Ok(Some(mut p)) => {
@@ -43,7 +43,7 @@ pub async fn own_cabin(pool: &SqlitePool, registration: &str) -> TlCabinPage {
     }
 }
 
-/// (02/11) Plazas y asientos bloqueados de la Cabina propia (pre-vuelo).
+/// (02/11) Seats and blocked seats of the own Cabin (pre-flight).
 pub async fn own_seat_info(pool: &SqlitePool, registration: &str) -> Result<Option<TlSeatInfo>> {
     let Some(plan) = crate::mx::store::cabin_view(pool, registration).await? else {
         return Ok(None);
@@ -67,7 +67,7 @@ fn minutes(a: Option<&str>, b: Option<&str>, paused_s: f64) -> Option<f64> {
     Some((m * 10.0).round() / 10.0)
 }
 
-/// Fila de la lista a partir del FlightBook (más lo que dejó en el Tech Log).
+/// List row built from the FlightBook (plus what it left in the Tech Log).
 fn row_of(r: &sqlx::sqlite::SqliteRow, warnings: i64, effects: i64) -> TlFlightRow {
     let s = |c: &str| r.try_get::<Option<String>, _>(c).ok().flatten().filter(|v| !v.is_empty());
     let started = s("started_at");
@@ -104,12 +104,12 @@ fn row_of(r: &sqlx::sqlite::SqliteRow, warnings: i64, effects: i64) -> TlFlightR
     }
 }
 
-/// Eventos guardados por el Tech Log propio para un vuelo.
+/// Events stored by the own Tech Log for a flight.
 fn mx_events(raw: Option<String>) -> Vec<Value> {
     raw.and_then(|s| serde_json::from_str::<Vec<Value>>(&s).ok()).unwrap_or_default()
 }
 
-/// Vuelos de un avión del Tech Log propio (los del FlightBook, recientes primero).
+/// Flights of an own Tech Log aircraft (those of the FlightBook, most recent first).
 pub async fn own_flights(pool: &SqlitePool, registration: &str, limit: i64) -> Result<Option<TlFlightsPage>> {
     let reg = normalize_reg(registration);
     let rows = sqlx::query(
@@ -166,7 +166,7 @@ pub async fn own_flights(pool: &SqlitePool, registration: &str, limit: i64) -> R
     }))
 }
 
-/// Punto de la traza del FlightBook.
+/// FlightBook track point.
 struct Pt {
     t: DateTime<Utc>,
     alt: Option<f64>,
@@ -182,7 +182,7 @@ fn closest(track: &[Pt], at: DateTime<Utc>) -> Option<&Pt> {
     track.iter().min_by_key(|p| (p.t - at).num_milliseconds().abs())
 }
 
-/// Detalle de un vuelo propio con las mismas pestañas que los de TechLog.
+/// Detail of an own flight with the same tabs as those of TechLog.
 pub async fn own_flight_detail(pool: &SqlitePool, registration: &str, flight_id: i64) -> Result<Option<TlFlightDetail>> {
     let reg = normalize_reg(registration);
     let Some(r) = sqlx::query("SELECT * FROM flight_log WHERE id = ?1")
@@ -245,7 +245,7 @@ pub async fn own_flight_detail(pool: &SqlitePool, registration: &str, flight_id:
     })
     .collect();
 
-    // Fases (con hora) y, tras cada una, lo que el Tech Log anotó en ella.
+    // Phases (with time) and, after each one, what the Tech Log noted in it.
     let phases: Vec<(String, String)> =
         sqlx::query_as("SELECT phase, entered_at FROM flight_log_phase WHERE flight_id = ?1 ORDER BY id")
             .bind(flight_id)
@@ -277,7 +277,7 @@ pub async fn own_flight_detail(pool: &SqlitePool, registration: &str, flight_id:
             text: phase.clone(),
             ..Default::default()
         });
-        // El Tech Log apunta sus eventos por fase en mayúsculas ("TAKEOFF").
+        // The Tech Log records its events per phase in uppercase ("TAKEOFF").
         for (i, e) in events_raw.iter().enumerate() {
             let p = e.get("phase").and_then(|v| v.as_str()).unwrap_or_default().to_lowercase();
             if !used[i] && !p.is_empty() && phase.starts_with(&p) {
@@ -324,7 +324,7 @@ pub async fn own_flight_detail(pool: &SqlitePool, registration: &str, flight_id:
     let on = phase_at(&["landing", "taxi_in", "arrived"]);
     let s = |c: &str| r.try_get::<Option<String>, _>(c).ok().flatten().filter(|v| !v.is_empty());
 
-    // La traza es cada 10 s: no vale para la rotación ni el cabeceo en la toma.
+    // The track is every 10 s: it is no good for rotation or pitch at touchdown.
     let takeoff = phase_at(&["takeoff", "takeoff_accel"]).map(|t0| {
         let lift = track
             .iter()
@@ -415,7 +415,7 @@ pub async fn own_flight_detail(pool: &SqlitePool, registration: &str, flight_id:
 mod tests {
     use super::*;
 
-    /// Contra una COPIA de la base: `OWN_DB=<copia> OWN_REG=C-GORP cargo test
+    /// Against a COPY of the database: `OWN_DB=<copy> OWN_REG=C-GORP cargo test
     /// --lib own_pages_real_copy -- --ignored --nocapture`.
     #[tokio::test]
     #[ignore]

@@ -16,17 +16,17 @@ import {
 import type { FlightLogEntry } from "../lib/types";
 
 /**
- * (v6 #3) Live VS — estado del modo competitivo Daniel vs Héctor sobre
+ * (v6 #3) Live VS — state of the Daniel vs Héctor competitive mode over
  * Supabase Realtime.
  *
- * Modelo: ambos pilotos, volando la MISMA ruta el MISMO día, se unen al mismo
- * canal `simfleet-vs-<fecha>-<origen>-<destino>`. Por **presence** cada cliente
- * publica su identidad + OFP; cuando aparece el rival, el botón "Crew VS" se
- * habilita. Por **broadcast** cada cliente emite su lat/lon en vivo y el otro
- * dibuja el avión rival en el routemap existente (no se crea un mapa nuevo).
+ * Model: both pilots, flying the SAME route on the SAME day, join the same
+ * channel `simfleet-vs-<date>-<origin>-<destination>`. Through **presence** each client
+ * publishes its identity + OFP; when the rival appears, the "Crew VS" button is
+ * enabled. Through **broadcast** each client emits its live lat/lon and the other
+ * draws the rival aircraft on the existing routemap (no new map is created).
  *
- * El cliente Supabase corre en el webview; las credenciales salen de Ajustes
- * (no hay nada en código). Si no hay credenciales, todo queda inerte.
+ * The Supabase client runs in the webview; the credentials come from Settings
+ * (nothing in code). If there are no credentials, everything stays inert.
  */
 
 export interface VsOfp {
@@ -53,28 +53,28 @@ export interface VsPos {
   gs: number;
 }
 
-/** (v6.1 #34) Resultado de aterrizaje para la comparativa final del duelo. */
+/** (v6.1 #34) Landing result for the duel's final comparison. */
 export interface VsLanding {
   fpm: number;
   grade: string; // "butter" | "acceptable" | "hard"
 }
 
-/** (v8.3) Métricas del vuelo de un piloto para el duelo terminado. Cada
- *  SimFleet sube las SUYAS (de su FlightBook) a `vs_results` cuando el vuelo
- *  cierra, así el rival las ve aunque no coincidan online. */
+/** (v8.3) A pilot's flight metrics for the finished duel. Each
+ *  SimFleet uploads ITS OWN (from its FlightBook) to `vs_results` when the flight
+ *  closes, so the rival sees them even if they didn't coincide online. */
 export interface VsMetrics {
   maxAltFt: number | null;
   maxGsKt: number | null;
   distanceNm: number | null;
 }
 
-/** (v6.2.2) Avión REAL que cada piloto está volando en el sim (no el del OFP de
- *  SimBrief, que puede no coincidir). Se difunde en el broadcast de posición
- *  para que la ficha muestre la foto/matrícula correctas. */
+/** (v6.2.2) REAL aircraft each pilot is flying in the sim (not the SimBrief
+ *  OFP's, which may not match). It is broadcast in the position broadcast
+ *  so the card shows the correct photo/registration. */
 export interface VsAircraft {
-  registration: string | null; // matrícula real del sim (para la foto)
+  registration: string | null; // real registration from the sim (for the photo)
   aircraftType: string | null; // tipo (ej. "B38M")
-  airlineName: string | null; // aerolínea real (nombre o ICAO, para el logo)
+  airlineName: string | null; // real airline (name or ICAO, for the logo)
 }
 
 interface LiveVsState {
@@ -82,70 +82,70 @@ interface LiveVsState {
   self: VsPilot | null;
   rival: VsPilot | null;
   rivalPos: VsPos | null;
-  /** (v6.2.36) Traza acumulada del rival — se acumula en el STORE (no en
-   *  el mapa) para que esté completa aunque no estés en el FlightBook
-   *  cuando el rival vuela. El mapa la lee tal cual. */
+  /** (v6.2.36) Accumulated rival trace — accumulated in the STORE (not in
+   *  the map) so it is complete even if you are not in the FlightBook when
+   *  the rival flies. The map reads it as is. */
   rivalTrack: { lat: number; lon: number }[];
-  /** Hay rival presente en el mismo canal (misma ruta+día). */
+  /** A rival is present in the same channel (same route+day). */
   matchReady: boolean;
-  /** Última actualización de la posición rival (ms epoch) — para "stale". */
+  /** Last update of the rival position (ms epoch) — for "stale". */
   rivalPosAt: number;
-  /** (v6.1 #34) Aterrizaje propio / del rival (para el resultado del duelo). */
+  /** (v6.1 #34) Own / rival landing (for the duel result). */
   selfLanding: VsLanding | null;
   rivalLanding: VsLanding | null;
-  /** (v6.2.2) Avión REAL en vuelo de cada piloto (del sim, no del OFP). */
+  /** (v6.2.2) REAL aircraft in flight of each pilot (from the sim, not the OFP). */
   selfAircraft: VsAircraft | null;
   rivalAircraft: VsAircraft | null;
-  /** (v6.2.7) Fase del rival (climbing/cruise/…), difundida en el broadcast.
-   *  La usa el panel "Flying now" del rival al hacer clic en su avión. */
+  /** (v6.2.7) Rival's phase (climbing/cruise/…), broadcast in the broadcast.
+   *  Used by the rival's "Flying now" panel on clicking their aircraft. */
   rivalPhase: string | null;
-  /** (v6.2.7) Canal del duelo EN VIVO actual (vacío si no hay). El FlightBook lo
-   *  compara con el del vuelo seleccionado para decidir live vs histórico. */
+  /** (v6.2.7) Current LIVE duel channel (empty if none). The FlightBook compares it
+   *  with the selected flight's to decide live vs historical. */
   currentChannel: string;
-  /** (v6.2.11) Avisos de "Crew VS listo" (duelos completados, ambos aterrizaron)
-   *  pendientes de ver — los muestra la campanita. */
+  /** (v6.2.11) "Crew VS ready" notices (completed duels, both landed)
+   *  pending to be seen — shown by the bell. */
   duelNotices: VsDuelNotice[];
 
   start: (url: string, key: string, self: VsPilot) => void;
   broadcastPos: (pos: VsPos, phase?: string | null) => void;
   broadcastLanding: (result: VsLanding) => void;
-  /** (v6.2.2) Fija el avión real propio (lo difunde el siguiente broadcastPos). */
+  /** (v6.2.2) Sets the own real aircraft (broadcast by the next broadcastPos). */
   setSelfAircraft: (a: VsAircraft) => void;
-  /** (v6.2.11) Descarta un aviso de "Crew VS listo" de la campanita. */
+  /** (v6.2.11) Dismisses a "Crew VS ready" notice from the bell. */
   dismissDuelNotice: (channel: string) => void;
   stop: () => void;
 }
 
-// El cliente/canal NO van en el estado (no serializables) — refs de módulo.
+// The client/channel do NOT go in the state (not serializable) — module refs.
 let client: SupabaseClient | null = null;
 let channel: RealtimeChannel | null = null;
 let currentChannelName = "";
 
 function channelName(ofp: VsOfp): string {
-  // (v7.4.2) En el entorno de pruebas, canal propio (`simfleet-test-vs-…`).
+  // (v7.4.2) In the test environment, its own channel (`simfleet-test-vs-…`).
   return `${vsChannelPrefix()}${ofp.date}-${ofp.origin}-${ofp.dest}`.toLowerCase();
 }
 
 /**
- * (v6.2.2) Persistencia POR-VUELO del resultado del duelo. El modal vivía sólo
- * en memoria, así que el FPM y el avión "no persistían" (#1) y cada vuelo no
- * guardaba lo suyo (#4). Guardamos en localStorage con clave = nombre de canal
- * (fecha+origen+destino), de modo que cada vuelo tiene su propio registro
- * aislado y sobrevive a remount/cierre de la app. Lo transitorio (posición en
- * vivo) NO se persiste.
+ * (v6.2.2) PER-FLIGHT persistence of the duel result. The modal lived only
+ * in memory, so the FPM and the aircraft "didn't persist" (#1) and each flight
+ * didn't keep its own (#4). We save in localStorage keyed by channel name
+ * (date+origin+destination), so each flight has its own
+ * isolated record and survives remount/app close. Transient things (live
+ * position) are NOT persisted.
  */
 interface VsPersisted {
   selfLanding: VsLanding | null;
   rivalLanding: VsLanding | null;
   selfAircraft: VsAircraft | null;
   rivalAircraft: VsAircraft | null;
-  // (v6.2.7) Pilotos del duelo — guardados para poder REVISAR el Crew VS de un
-  // vuelo PASADO (al seleccionarlo en el FlightBook) aunque el rival no esté
-  // online ahora.
+  // (v6.2.7) Duel pilots — saved so the Crew VS of a PAST
+  // flight can be REVIEWED (on selecting it in the FlightBook) even if the rival is not
+  // online now.
   self?: VsPilot | null;
   rival?: VsPilot | null;
-  // (v8.3) Métricas del rival leídas de `vs_results` (las propias salen del
-  // vuelo del FlightBook). Caché para ver el duelo sin conexión.
+  // (v8.3) Rival metrics read from `vs_results` (the own ones come from the
+  // FlightBook flight). Cache to view the duel offline.
   rivalMetrics?: VsMetrics | null;
 }
 
@@ -160,8 +160,8 @@ function loadPersisted(name: string): VsPersisted | null {
   }
 }
 
-/** (v6.2.7) Nombre de canal/clave de duelo a partir de fecha+ruta. El FlightBook
- *  lo usa para cargar el Crew VS del vuelo SELECCIONADO. Igual formato que
+/** (v6.2.7) Channel name/duel key from date+route. The FlightBook
+ *  uses it to load the Crew VS of the SELECTED flight. Same format as
  *  `channelName(ofp)`. */
 export function vsChannelKey(
   date: string,
@@ -171,16 +171,16 @@ export function vsChannelKey(
   return `${vsChannelPrefix()}${date}-${origin}-${dest}`.toLowerCase();
 }
 
-/** (v6.2.7) Carga el snapshot persistido (duelo) de un canal/clave. */
+/** (v6.2.7) Loads the persisted snapshot (duel) of a channel/key. */
 export function loadVsSnapshot(channel: string): VsPersisted | null {
   return loadPersisted(channel);
 }
 
-/** (v6.2.13) Carga el snapshot del duelo de un vuelo TOLERANTE a la fecha: prueba
- *  el día exacto y ±1 día. El canal en vivo se nombra con la fecha de calendario
- *  (UTC) del día del vuelo, y el histórico con `startedAt`; cerca de medianoche /
- *  husos horarios pueden diferir por un día. Devuelve el primer snapshot con
- *  datos (self o rival). */
+/** (v6.2.13) Loads a flight's duel snapshot TOLERANT to the date: tries
+ *  the exact day and ±1 day. The live channel is named with the calendar date
+ *  (UTC) of the flight day, and the historical one with `startedAt`; near midnight /
+ *  across time zones they can differ by a day. Returns the first snapshot with
+ *  data (self or rival). */
 export function findVsSnapshot(
   dateYmd: string,
   origin: string,
@@ -189,8 +189,8 @@ export function findVsSnapshot(
   return findVsSnapshotEntry(dateYmd, origin, dest)?.snapshot ?? null;
 }
 
-/** (v8.3) Igual que `findVsSnapshot` pero devuelve también el canal en el que
- *  se encontró (para leer/guardar las métricas del rival de ese duelo). */
+/** (v8.3) Same as `findVsSnapshot` but it also returns the channel it
+ *  was found in (to read/save the rival's metrics of that duel). */
 export function findVsSnapshotEntry(
   dateYmd: string,
   origin: string,
@@ -206,7 +206,7 @@ export function findVsSnapshotEntry(
   return null;
 }
 
-/** El día exacto y luego ±1 día (ver `findVsSnapshot`). */
+/** The exact day and then ±1 day (see `findVsSnapshot`). */
 function dateCandidates(dateYmd: string): string[] {
   const base = dateYmd.slice(0, 10);
   const candidates = [base];
@@ -218,16 +218,16 @@ function dateCandidates(dateYmd: string): string[] {
   return candidates;
 }
 
-/** (v8.3) Guarda en el snapshot del duelo las métricas del rival. */
+/** (v8.3) Saves the rival's metrics into the duel snapshot. */
 export function saveVsRivalMetrics(channel: string, metrics: VsMetrics) {
   const snap = loadPersisted(channel);
   if (!snap) return;
   savePersisted(channel, { ...snap, rivalMetrics: metrics });
 }
 
-// (v8.3) Cliente Supabase SÓLO REST (sin realtime) para el histórico del Crew
-// VS: leer las métricas del rival de un duelo pasado y completar las propias.
-// Mismas credenciales que Live VS (Ajustes o las embebidas).
+// (v8.3) REST-ONLY Supabase client (no realtime) for the Crew VS history:
+// read the rival's metrics of a past duel and complete the own ones.
+// Same credentials as Live VS (Settings or the embedded ones).
 let restClient: SupabaseClient | null = null;
 let restClientId = "";
 function getRestClient(): SupabaseClient | null {
@@ -263,8 +263,8 @@ function metricsFromRow(row: Record<string, unknown>): VsMetrics | null {
   return m.maxAltFt == null && m.maxGsKt == null && m.distanceNm == null ? null : m;
 }
 
-/** (v8.3) Métricas del rival en un duelo (`null` si aún no las subió o no hay
- *  conexión). El rival es la fila de `rivalIdentity`, o la que no es mía. */
+/** (v8.3) Rival's metrics in a duel (`null` if they haven't uploaded them yet or there is no
+ *  connection). The rival is the `rivalIdentity` row, or the one that isn't mine. */
 export async function fetchVsRivalMetrics(
   channel: string,
   selfIdentity: string | null,
@@ -288,8 +288,8 @@ export async function fetchVsRivalMetrics(
   }
 }
 
-/** Vuelo del FlightBook que corresponde a un duelo (misma ruta; el día exacto
- *  primero y luego ±1). Sólo vuelos terminados con métricas. */
+/** FlightBook flight that corresponds to a duel (same route; the exact day
+ *  first and then ±1). Only finished flights with metrics. */
 function matchDuelEntry(
   entries: FlightLogEntry[],
   date: string,
@@ -316,11 +316,11 @@ function matchDuelEntry(
 
 let metricsSyncRunning = false;
 
-/** (v8.3) Completa en `vs_results` las métricas de MIS duelos que aún no las
- *  tienen (altitud y velocidad máximas, distancia) con los datos del vuelo del
- *  FlightBook. Sirve para los duelos viejos (una sola vez: una fila completada
- *  ya no se vuelve a tocar) y para el duelo de hoy cuando el vuelo cierra.
- *  Sólo actualiza filas que ya existen. Devuelve cuántas completó. */
+/** (v8.3) Completes in `vs_results` the metrics of MY duels that don't have them
+ *  yet (max altitude and speed, distance) with the data of the
+ *  FlightBook flight. Serves old duels (only once: a completed row
+ *  is never touched again) and today's duel when the flight closes.
+ *  It only updates rows that already exist. Returns how many it completed. */
 export async function syncVsMetrics(
   identity: string,
   entries: FlightLogEntry[],
@@ -361,17 +361,17 @@ export async function syncVsMetrics(
       if (!upErr) filled++;
     }
   } catch {
-    /* sin conexión / columnas ausentes → se reintenta en la próxima pasada */
+    /* no connection / missing columns → retried on the next pass */
   } finally {
     metricsSyncRunning = false;
   }
   return filled;
 }
 
-/** (v6.2.13) Regla de propiedad de callsign para la cuenta SimBrief COMPARTIDA:
- *  los callsign de Héctor contienen "357"; todo lo demás es de Daniel. Cada PC
- *  usa esto para elegir SU propio OFP de la lista (y no el del otro) y así no
- *  cruzar números de vuelo entre pilotos. Si las reglas cambian, se edita aquí. */
+/** (v6.2.13) Callsign ownership rule for the SHARED SimBrief account:
+ *  Héctor's callsigns contain "357"; everything else is Daniel's. Each PC
+ *  uses this to pick ITS OWN OFP from the list (and not the other's) so as not to
+ *  mix flight numbers between pilots. If the rules change, edit it here. */
 const HECTOR_CALLSIGN_PATTERN = /357/;
 export function vsCallsignOwner(
   callsign: string | null | undefined,
@@ -379,9 +379,9 @@ export function vsCallsignOwner(
   return callsign && HECTOR_CALLSIGN_PATTERN.test(callsign) ? "hector" : "daniel";
 }
 
-/** (v6.2.11) Aviso de "Crew VS listo" — se genera al COMPLETARSE un duelo
- *  (ambos pilotos aterrizaron). Se muestra en la campanita + toast y persiste
- *  hasta que el usuario lo descarta. */
+/** (v6.2.11) "Crew VS ready" notice — generated when a duel is COMPLETED
+ *  (both pilots landed). Shown in the bell + toast and persists
+ *  until the user dismisses it. */
 export interface VsDuelNotice {
   channel: string;
   origin: string;
@@ -421,9 +421,9 @@ function savePersisted(name: string, data: VsPersisted) {
 }
 
 export const useLiveVsStore = create<LiveVsState>((set, get) => {
-  // (v6.2.2) Vuelca el resultado del duelo actual a localStorage bajo la clave
-  // del canal en curso. Se llama tras cada cambio "duradero" (aterrizaje /
-  // avión), no en cada tick de posición.
+  // (v6.2.2) Dumps the current duel result to localStorage under the
+  // current channel's key. Called after each "durable" change (landing /
+  // aircraft), not on every position tick.
   const persist = () => {
     if (!currentChannelName) return;
     const st = get();
@@ -434,13 +434,13 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
       rivalAircraft: st.rivalAircraft,
       self: st.self,
       rival: st.rival,
-      // (v8.3) No pisar la caché de métricas del rival que guardó el histórico.
+      // (v8.3) Don't overwrite the rival metrics cache saved by the history.
       rivalMetrics: loadPersisted(currentChannelName)?.rivalMetrics ?? null,
     });
   };
 
-  // (v6.2.11) Cuando AMBOS pilotos han aterrizado (duelo completo) y hay rival
-  // real, registra un aviso "Crew VS listo" (campanita + toast). Dedup por canal.
+  // (v6.2.11) When BOTH pilots have landed (complete duel) and there is a real
+  // rival, registers a "Crew VS ready" notice (bell + toast). Dedup by channel.
   const recordDuelIfComplete = () => {
     const st = get();
     if (
@@ -484,11 +484,11 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
     }
   };
 
-  // (v6.2.3) Persistencia COMPARTIDA en Supabase (tabla `vs_results`) para que el
-  // resultado del rival aparezca AUNQUE no coincidan online (#2/#3). El realtime
-  // sólo cubre "ambos conectados a la vez"; esto cubre "uno voló antes / tuvo que
-  // salir y volvió luego". Falla en silencio si la tabla no existe → la app sigue
-  // con realtime + localStorage. (SQL de creación en las notas del release.)
+  // (v6.2.3) SHARED persistence in Supabase (`vs_results` table) so the
+  // rival's result shows up EVEN IF you didn't coincide online (#2/#3). Realtime
+  // only covers "both connected at the same time"; this covers "one flew earlier /
+  // had to leave and came back later". Fails silently if the table doesn't exist → the app continues
+  // with realtime + localStorage. (Creation SQL in the release notes.)
   const upsertResult = () => {
     const st = get();
     const self = st.self;
@@ -516,9 +516,9 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
       ); // ignora errores (tabla ausente / RLS / red)
   };
 
-  // Lee los resultados persistidos de ESTE vuelo y los fusiona. Si el rival no
-  // llegó por presence (offline), lo RECONSTRUYE desde su fila (misma ruta/día
-  // que el propio OFP) para que el botón/modal Crew VS salgan igual.
+  // Reads the persisted results of THIS flight and merges them. If the rival
+  // didn't arrive via presence (offline), it RECONSTRUCTS them from their row (same route/day
+  // as the own OFP) so the Crew VS button/modal appear anyway.
   const fetchPersistedResults = (name: string, selfPilot: VsPilot) => {
     if (!client) return;
     void client
@@ -591,7 +591,7 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
 
   start: (url, key, self) => {
     const name = channelName(self.ofp);
-    // Ya conectados al mismo canal con la misma identidad → nada que hacer.
+    // Already connected to the same channel with the same identity → nothing to do.
     if (channel && currentChannelName === name && get().self?.identity === self.identity) {
       set({ self, currentChannel: name });
       return;
@@ -607,9 +607,9 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
     }
 
     currentChannelName = name;
-    // (v6.2.2) Rehidrata el resultado guardado de ESTE vuelo (si lo hubo) para
-    // que el FPM y el avión persistan tras remount/reinicio. Si es un vuelo
-    // nuevo (otra ruta/día) no habrá registro → pizarra limpia (#4).
+    // (v6.2.2) Rehydrates the saved result of THIS flight (if there was one) so
+    // the FPM and the aircraft persist after remount/restart. If it is a new
+    // flight (another route/day) there will be no record → clean slate (#4).
     const saved = loadPersisted(name);
     set({
       self,
@@ -658,8 +658,8 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
           })
         | undefined;
       if (!p || p.identity === self.identity) return;
-      // (v6.2.2) El avión del rival sólo cambia muy de vez en cuando — sólo
-      // actualizamos (y persistimos) cuando difiere, no en cada tick.
+      // (v6.2.2) The rival's aircraft only changes very rarely — we
+      // only update (and persist) when it differs, not on every tick.
       const prevAc = get().rivalAircraft;
       const acChanged =
         !!p.aircraft &&
@@ -667,9 +667,9 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
           prevAc.registration !== p.aircraft.registration ||
           prevAc.aircraftType !== p.aircraft.aircraftType ||
           prevAc.airlineName !== p.aircraft.airlineName);
-      // (v6.2.36) Acumula la traza del rival AQUÍ (en el store), no en el
-      // mapa: así queda completa aunque no estés en el FlightBook cuando
-      // el rival vuela. Igual criterio anti-salto que el mapa antes.
+      // (v6.2.36) Accumulates the rival's trace HERE (in the store), not in the
+      // map: so it stays complete even if you are not in the FlightBook when
+      // the rival flies. Same anti-jump criterion the map used before.
       const prevTrack = get().rivalTrack;
       let nextTrack = prevTrack;
       const last = prevTrack[prevTrack.length - 1];
@@ -693,13 +693,13 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
       });
       if (acChanged) persist();
     });
-    // (v6.1 #34) Resultado de aterrizaje del rival.
+    // (v6.1 #34) Rival's landing result.
     ch.on("broadcast", { event: "landing" }, ({ payload }) => {
       const p = payload as (VsLanding & { identity?: string }) | undefined;
       if (!p || p.identity === self.identity) return;
       set({ rivalLanding: { fpm: p.fpm, grade: p.grade } });
-      persist(); // (v6.2.2) guarda el aterrizaje del rival para este vuelo
-      recordDuelIfComplete(); // (v6.2.11) aviso si el duelo ya está completo
+      persist(); // (v6.2.2) saves the rival's landing for this flight
+      recordDuelIfComplete(); // (v6.2.11) notice if the duel is already complete
     });
 
     ch.subscribe((status) => {
@@ -710,7 +710,7 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
           name: self.name,
           ofp: self.ofp,
         });
-        // (v6.2.3) Refresca por si el rival voló mientras tanto.
+        // (v6.2.3) Refresh in case the rival flew in the meantime.
         fetchPersistedResults(name, self);
       } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
         set({ connected: false });
@@ -728,8 +728,8 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
     void channel.send({
       type: "broadcast",
       event: "pos",
-      // (v6.2.2) Adjuntamos el avión REAL para que el rival muestre la foto
-      // correcta. (v6.2.7) + la fase, para el panel "Flying now" del rival.
+      // (v6.2.2) We attach the REAL aircraft so the rival shows the correct
+      // photo. (v6.2.7) + the phase, for the rival's "Flying now" panel.
       payload: {
         identity: self?.identity,
         aircraft: get().selfAircraft,
@@ -750,8 +750,8 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
       return; // sin cambios
     }
     set({ selfAircraft: a });
-    persist(); // (v6.2.2) guarda el avión real propio para este vuelo
-    upsertResult(); // (v6.2.3) comparte el avión real con el rival (async)
+    persist(); // (v6.2.2) saves the own real aircraft for this flight
+    upsertResult(); // (v6.2.3) shares the real aircraft with the rival (async)
   },
 
   dismissDuelNotice: (channel) => {
@@ -761,11 +761,11 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
   },
 
   broadcastLanding: (result) => {
-    // Fija el aterrizaje propio (aunque no haya canal) y lo emite al rival.
+    // Sets the own landing (even if there is no channel) and emits it to the rival.
     set({ selfLanding: result });
-    persist(); // (v6.2.2) persiste el FPM propio para este vuelo (#1)
-    upsertResult(); // (v6.2.3) comparte el FPM con el rival aunque esté offline
-    recordDuelIfComplete(); // (v6.2.11) aviso si el duelo ya está completo
+    persist(); // (v6.2.2) persists the own FPM for this flight (#1)
+    upsertResult(); // (v6.2.3) shares the FPM with the rival even if offline
+    recordDuelIfComplete(); // (v6.2.11) notice if the duel is already complete
     if (!channel || !get().connected) return;
     const self = get().self;
     void channel.send({

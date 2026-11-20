@@ -16,7 +16,7 @@ import { AirlineLogo } from "./AirlineLogo";
 import { icaoToName } from "../lib/airlineCodes";
 import { useAircraftPhoto } from "./FlightBookView";
 
-/** ICAO de aerolínea desde el callsign (primeras 3 letras). */
+/** Airline ICAO from the callsign (first 3 letters). */
 function airlineIcao(callsign: string | null | undefined): string | null {
   if (!callsign) return null;
   const m = callsign.toUpperCase().match(/^[A-Z]{3}/);
@@ -24,27 +24,27 @@ function airlineIcao(callsign: string | null | undefined): string | null {
 }
 
 /**
- * (v6 #3) Modal de combate Live VS — comparativa Daniel vs Héctor del MISMO
- * vuelo (misma ruta+día). Muestra para cada piloto: foto del avión
- * (planespotters por matrícula), aerolínea (logo + nombre), modelo, matrícula,
- * capitán; y (v8.3) las métricas del vuelo terminado (altitud y velocidad
- * máximas, distancia). El rival ya se dibuja en el routemap existente — esto
- * es la ficha del duelo.
+ * (v6 #3) Live VS combat modal — comparison of Daniel vs Héctor on the SAME
+ * flight (same route+day). It shows for each pilot: aircraft photo
+ * (planespotters by registration), airline (logo + name), model, registration,
+ * captain; and (v8.3) the metrics of the finished flight (maximum altitude and
+ * speed, distance). The rival is already drawn on the existing routemap — this
+ * is the duel's card.
  */
 export function VsCombatModal({
   entry,
   onClose,
 }: {
-  /** (v6.2.7) Vuelo SELECCIONADO en el FlightBook. Si es el duelo en vivo se
-   *  muestra en tiempo real; si es un vuelo pasado se carga su duelo guardado. */
+  /** (v6.2.7) Flight SELECTED in the FlightBook. If it is the live duel, it is
+   *  shown in real time; if it is a past flight, its saved duel is loaded. */
   entry?: FlightLogEntry | null;
   onClose: () => void;
 }) {
-  // (v6.2.11) Crew VS = HISTÓRICO por vuelo. NO se muestra el duelo en vivo:
-  // cada vuelo enseña SU propio duelo guardado, cargado por el canal del vuelo
-  // seleccionado (fecha de inicio + ruta). El snapshot sólo existe si Héctor
-  // también voló ese vuelo (guarda a ambos pilotos), así que el modal sólo se
-  // abre para duelos reales y completos.
+  // (v6.2.11) Crew VS = HISTORY per flight. The live duel is NOT shown:
+  // each flight shows ITS own saved duel, loaded through the channel of the selected
+  // flight (start date + route). The snapshot only exists if Héctor
+  // also flew that flight (it saves both pilots), so the modal only
+  // opens for real, complete duels.
   const found = useMemo(() => {
     if (!entry?.originIcao || !entry?.destinationIcao || !entry?.startedAt) {
       return null;
@@ -57,9 +57,9 @@ export function VsCombatModal({
   }, [entry?.originIcao, entry?.destinationIcao, entry?.startedAt]);
   const snapshot = found?.snapshot ?? null;
 
-  // (v8.3) Métricas del vuelo terminado: las mías salen del vuelo del
-  // FlightBook; las del rival, de su fila en `vs_results` (las sube su SimFleet
-  // al cerrar el vuelo). Se muestra la caché al instante y se refresca.
+  // (v8.3) Metrics of the finished flight: mine come from the FlightBook's
+  // flight; the rival's, from their row in `vs_results` (their SimFleet uploads them
+  // when closing the flight). The cache is shown instantly and refreshed.
   const [rivalMetrics, setRivalMetrics] = useState<VsMetrics | null>(
     snapshot?.rivalMetrics ?? null,
   );
@@ -95,11 +95,11 @@ export function VsCombatModal({
   const rivalLanding = snapshot?.rivalLanding ?? null;
   const selfAircraft = snapshot?.selfAircraft ?? null;
   const rivalAircraft = snapshot?.rivalAircraft ?? null;
-  // Histórico: sin carrera en vivo (el vuelo ya terminó) → nadie va "líder".
+  // History: no live race (the flight already ended) → nobody is "leading".
   const leader: "self" | "rival" | null = null;
 
-  // (v6.2.13) Basta con que haya datos de UN lado para mostrar el duelo: si el
-  // rival no voló (o aún no llegó su resultado), su ficha sale como "esperando".
+  // (v6.2.13) Data from ONE side is enough to show the duel: if the
+  // rival did not fly (or their result has not arrived yet), their card shows as "waiting".
   if (!self && !rival) return null;
 
   return (
@@ -157,10 +157,10 @@ export function VsCombatModal({
           />
         </div>
 
-        {/* (v6.2.11) Crew VS histórico: sin barra de progreso en vivo (el vuelo
-            ya terminó). Sólo fichas + resultado de aterrizaje. */}
+        {/* (v6.2.11) Historical Crew VS: no live progress bar (the flight
+            already ended). Only cards + landing result. */}
 
-        {/* (v6.1 #34) Resultado del aterrizaje — aparece cuando alguno aterriza. */}
+        {/* (v6.1 #34) Landing result — appears when either one lands. */}
         {(selfLanding || rivalLanding) && (
           <LandingResult
             selfName={self?.name ?? t("vs.you")}
@@ -191,7 +191,7 @@ function LandingResult({
   self: VsLanding | null;
   rival: VsLanding | null;
 }) {
-  // Mejor aterrizaje = FPM más cercano a 0 (menos negativo).
+  // Best landing = FPM closest to 0 (less negative).
   let winner: "self" | "rival" | "tie" | null = null;
   if (self && rival) {
     winner = self.fpm > rival.fpm ? "self" : rival.fpm > self.fpm ? "rival" : "tie";
@@ -265,16 +265,16 @@ function PilotCard({
   accent,
 }: {
   pilot: VsPilot | null;
-  /** (v8.3) Métricas del vuelo terminado (null → "—"). */
+  /** (v8.3) Metrics of the finished flight (null → "—"). */
   metrics: VsMetrics | null;
   isLeader: boolean;
-  /** (v6.2.2) Avión REAL en vuelo (del sim). Manda sobre el del OFP. */
+  /** (v6.2.2) REAL aircraft in flight (from the sim). It rules over the OFP's. */
   live?: VsAircraft | null;
   isYou?: boolean;
   accent: "sky" | "rose";
 }) {
-  // (v6.2.2) Preferimos el avión REAL que vuela el piloto (matrícula del sim)
-  // sobre el del OFP de SimBrief, que puede no coincidir.
+  // (v6.2.2) We prefer the REAL aircraft the pilot flies (the sim's registration)
+  // over the SimBrief OFP's, which may not match.
   const reg = live?.registration || pilot?.ofp.registration || null;
   const acType = live?.aircraftType || pilot?.ofp.aircraft || null;
   const photo = useAircraftPhoto(reg);
@@ -283,7 +283,7 @@ function PilotCard({
   const ring = accent === "sky" ? "ring-sky-500/30" : "ring-rose-500/30";
   const text = accent === "sky" ? "text-sky-300" : "text-rose-300";
 
-  // (v6.2.13) Sin datos de este piloto (no voló / aún no llega su resultado).
+  // (v6.2.13) No data for this pilot (did not fly / their result has not arrived yet).
   if (!pilot) {
     return (
       <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
@@ -329,12 +329,12 @@ function PilotCard({
         )}
       </div>
 
-      {/* Capitán */}
+      {/* Captain */}
       <div className="flex items-center justify-between">
         <span className={`truncate text-sm font-bold ${text}`}>{pilot.name}</span>
       </div>
 
-      {/* Aerolínea */}
+      {/* Airline */}
       <div className="flex items-center gap-2">
         <AirlineLogo icao={alIcao} name={alName} size={18} />
         <span className="truncate text-xs text-sf-text/90">
@@ -342,13 +342,13 @@ function PilotCard({
         </span>
       </div>
 
-      {/* Modelo + matrícula */}
+      {/* Model + registration */}
       <div className="flex items-center justify-between text-[11px] text-sf-muted">
         <span className="font-mono text-sf-text">{acType ?? "—"}</span>
         <span className="font-mono uppercase">{reg ?? "—"}</span>
       </div>
 
-      {/* (v8.3) Métricas del vuelo terminado */}
+      {/* (v8.3) Metrics of the finished flight */}
       <div className="mt-1 grid grid-cols-3 gap-1 rounded-lg bg-sf-surface p-2 text-center">
         <Stat
           icon={<ArrowUp className="h-3 w-3" />}

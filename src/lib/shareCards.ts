@@ -2,11 +2,11 @@ import type { FlightLogEntry } from "./types";
 import type { WrappedStats } from "./wrapped";
 
 /**
- * (v6.2.30 / R7) Generadores de tarjetas SVG compartibles: una para un
- * vuelo concreto y otra para el "Wrapped" anual. Autocontenidas (sólo
- * vector + texto, fuente del sistema) para poder rasterizarlas a PNG en
- * un canvas sin "tainting". Los textos ya vienen traducidos (labels)
- * para no acoplar el generador al i18n.
+ * (v6.2.30 / R7) Generators of shareable SVG cards: one for a specific
+ * flight and another for the yearly "Wrapped". Self-contained (only
+ * vector + text, system font) so they can be rasterized to PNG in
+ * a canvas without "tainting". The texts already come translated (labels)
+ * so as not to couple the generator to i18n.
  */
 
 export interface BuiltCard {
@@ -26,9 +26,9 @@ function esc(s: string): string {
 
 const FONT = "Segoe UI, Roboto, Helvetica, Arial, sans-serif";
 
-// (v7.4.2) Medición real del texto (canvas 2D) para que nada se corte a lo
-// bruto: antes los nombres se truncaban con `slice(0, 26)` → "Miami
-// International Airpor". Fuera del navegador (tests) se aproxima.
+// (v7.4.2) Real text measurement (2D canvas) so nothing gets cut off
+// crudely: before, names were truncated with `slice(0, 26)` → "Miami
+// International Airpor". Outside the browser (tests) it is approximated.
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 function textWidth(text: string, size: number, weight: number): number {
   if (measureCtx === undefined) {
@@ -42,8 +42,8 @@ function textWidth(text: string, size: number, weight: number): number {
   return measureCtx.measureText(text).width;
 }
 
-/** Ajusta `text` a `maxWidth`: primero reduce la fuente hasta `minSize` y,
- *  si aun así no cabe, lo corta en un límite de palabra con "…". */
+/** Fits `text` to `maxWidth`: first shrinks the font down to `minSize` and,
+ *  if it still doesn't fit, cuts it at a word boundary with "…". */
 function fitText(
   text: string,
   maxWidth: number,
@@ -62,14 +62,14 @@ function fitText(
     out = next;
   }
   if (!out) {
-    // Una sola palabra larguísima: corte por caracteres.
+    // A single very long word: cut by characters.
     out = text;
     while (out.length > 1 && textWidth(`${out}…`, s, weight) > maxWidth) out = out.slice(0, -1);
   }
   return { text: `${out}…`, size: s };
 }
 
-/** `<text>` con el texto ya ajustado a `maxWidth`. */
+/** `<text>` with the text already fitted to `maxWidth`. */
 function fittedText(
   attrs: string,
   text: string,
@@ -136,10 +136,10 @@ export function buildFlightCardSvg(
   const ac = e.aircraftTitle || e.aircraftModel || e.aircraftAtcType || "—";
   const airline = e.aircraftAirline || e.airlineIcao || "";
   const fpm = e.landingFpm != null ? `${Math.round(e.landingFpm)} fpm` : "—";
-  // Cada ICAO/nombre tiene media tarjeta (menos un hueco central).
+  // Each ICAO/name gets half the card (minus a central gap).
   const HALF = (W - 80) / 2 - 12;
-  // Mismo tamaño a ambos lados (el menor de los dos ajustes) para que
-  // origen y destino se vean parejos; lo que aún no quepa lleva "…".
+  // Same size on both sides (the smaller of the two fits) so that
+  // origin and destination look even; whatever still doesn't fit gets "…".
   const icaoSize = Math.min(fitText(orig, HALF, 92, 800, 56).size, fitText(dest, HALF, 92, 800, 56).size);
   const nameSize = Math.min(fitText(origName, HALF, 17, 400, 14).size, fitText(destName, HALF, 17, 400, 14).size);
   const gcol = gradeColor(e.scoreGrade);

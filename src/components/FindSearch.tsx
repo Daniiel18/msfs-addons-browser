@@ -2,11 +2,11 @@ import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import { t } from "../lib/i18n";
 
 /**
- * (v4.33.0) Buscador estilo "find in page" del navegador: input +
- * contador `actual/total` + flechas prev/next para navegar entre
- * resultados + botón cerrar. La lógica de "navegar" (scroll a la card
- * en el grid / centrar el nodo en el Link Map) la implementa cada
- * vista vía onPrev/onNext; este componente sólo es la UI.
+ * (v4.33.0) Browser-style "find in page" search: input +
+ * `current/total` counter + prev/next arrows to navigate between
+ * results + close button. The "navigate" logic (scroll to the card
+ * in the grid / center the node in the Link Map) is implemented by each
+ * view via onPrev/onNext; this component is only the UI.
  */
 export function FindSearch({
   value,
@@ -21,9 +21,9 @@ export function FindSearch({
 }: {
   value: string;
   onChange: (v: string) => void;
-  /** nº de resultados que matchean. */
+  /** number of matching results. */
   total: number;
-  /** índice 1-based del resultado activo (0 = ninguno). */
+  /** 1-based index of the active result (0 = none). */
   active: number;
   onPrev: () => void;
   onNext: () => void;

@@ -3,16 +3,16 @@ import { api } from "../lib/tauri";
 import type { AchievementProgress } from "../lib/types";
 
 /**
- * (v7) Logros. Se calculan en el backend a partir del historial de vuelos
- * (`flight_log`), así que no hay estado persistente aquí: sólo el último
- * resultado + un refresh bajo demanda (al abrir el panel) y tras cada vuelo.
+ * (v7) Achievements. They are computed in the backend from the flight history
+ * (`flight_log`), so there is no persistent state here: only the last
+ * result + an on-demand refresh (when opening the panel) and after each flight.
  */
 interface AchievementsState {
   list: AchievementProgress[];
   loading: boolean;
   loadedAt: number | null;
   refresh: () => Promise<void>;
-  /** Refresca sólo si nunca se cargó o pasó más de `maxAgeMs`. */
+  /** Refreshes only if it was never loaded or more than `maxAgeMs` has passed. */
   ensureFresh: (maxAgeMs?: number) => void;
 }
 

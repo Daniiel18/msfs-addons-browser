@@ -1,15 +1,15 @@
 /**
- * (v3.28.0 P7.11 · v3.39.0 #3) Espejo de las preferencias de unidades en
- * localStorage, lectura SÍNCRONA pre-render (igual que i18n).
+ * (v3.28.0 P7.11 · v3.39.0 #3) Mirror of the unit preferences in
+ * localStorage, SYNCHRONOUS pre-render read (same as i18n).
  *
- * (v3.39.0 #3) Unidades POR CATEGORÍA: cada magnitud (peso, altitud,
- * velocidad, V/S, distancia, presión, temperatura) se elige por
- * separado. Los presets Imperial/Métrico son sólo un atajo de UI que
- * rellenan las 6 primeras de golpe (la temperatura es independiente).
+ * (v3.39.0 #3) Units PER CATEGORY: each quantity (weight, altitude,
+ * speed, V/S, distance, pressure, temperature) is chosen
+ * separately. The Imperial/Metric presets are just a UI shortcut that
+ * fill in the first 6 at once (temperature is independent).
  *
- * Vive en su propio módulo —SIN dependencias— para romper el ciclo
- * `units.ts` ⇄ `useSettingsStore.ts` (el store siembra su estado inicial
- * desde estos helpers, y `units.ts` lee el store).
+ * It lives in its own module —with NO dependencies— to break the
+ * `units.ts` ⇄ `useSettingsStore.ts` cycle (the store seeds its initial state
+ * from these helpers, and `units.ts` reads the store).
  */
 
 export type WeightUnit = "kg" | "lb";
@@ -20,8 +20,8 @@ export type DistanceUnit = "nm" | "km" | "mi";
 export type PressureUnit = "inHg" | "hPa";
 export type TempUnit = "C" | "F";
 
-/** (compat) Algunos sitios todavía hablan de "sistema" imperial/métrico
- *  (p.ej. la visibilidad del Weather). Se deriva de las prefs. */
+/** (compat) Some places still talk about the imperial/metric "system"
+ *  (e.g. the Weather's visibility). It is derived from the prefs. */
 export type UnitSystem = "imperial" | "metric";
 
 export interface UnitPrefs {
@@ -34,7 +34,7 @@ export interface UnitPrefs {
   temp: TempUnit;
 }
 
-/** Presets (sin temperatura — esa es independiente). */
+/** Presets (without temperature — that one is independent). */
 export const IMPERIAL_PREFS: Omit<UnitPrefs, "temp"> = {
   weight: "lb",
   altitude: "ft",
@@ -59,7 +59,7 @@ const LS = {
   vs: "simfleet.unit.vs",
   distance: "simfleet.unit.distance",
   pressure: "simfleet.unit.pressure",
-  temp: "simfleet.tempUnit", // (compat) reusa la clave de v3.28.0
+  temp: "simfleet.tempUnit", // (compat) reuses the v3.28.0 key
 } as const;
 
 function read(key: string): string | null {
@@ -97,6 +97,6 @@ export function persistUnitPrefs(p: UnitPrefs): void {
     localStorage.setItem(LS.pressure, p.pressure);
     localStorage.setItem(LS.temp, p.temp);
   } catch {
-    /* la DB sigue siendo la fuente de verdad */
+    /* the DB is still the source of truth */
   }
 }

@@ -14,8 +14,8 @@ import { useGsxLocalStore } from "../stores/useGsxLocalStore";
 import { openInFlightsimTab } from "../lib/flightsimTab";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
-/** (25/10) Abre/cierra el modal de updates pendientes (aviso y tarjeta de
- *  Inicio). */
+/** (25/10) Opens/closes the pending updates modal (notice and Home
+ *  card). */
 export const usePendingUpdatesModal = create<{
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -26,16 +26,16 @@ export const usePendingUpdatesModal = create<{
 
 const isIcao = (s: string) => /^[A-Z]{4}$/i.test(s.trim());
 
-/** (25/10) "Ver en el mapa" sólo para escenarios: el paquete instalado es
- *  SCENERY y la update trae su ICAO (un avión o una utilidad no están en el
- *  mapa). Misma regla en la campanita y en el modal. */
+/** (25/10) "See on the map" only for sceneries: the installed package is
+ *  SCENERY and the update carries its ICAO (an aircraft or a utility is not on the
+ *  map). Same rule in the bell and in the modal. */
 export function updateOnMap(u: AvailableUpdate, packages: CommunityPackage[]): boolean {
   if (!isIcao(u.icao)) return false;
   const pkg = packages.find((p) => p.folderName === u.folderName);
   return (pkg?.contentType ?? "").toUpperCase() === "SCENERY";
 }
 
-/** (25/10) Lo que pinta una tarjeta, venga del catálogo o de flightsim.to. */
+/** (25/10) What a card draws, whether it comes from the catalog or from flightsim.to. */
 interface CardItem {
   key: string;
   title: string;
@@ -43,7 +43,7 @@ interface CardItem {
   sourceName: string;
   icao: string;
   imageUrl: string | null;
-  /** Vacío si no se sabe la versión instalada (perfiles GSX). */
+  /** Empty if the installed version is unknown (GSX profiles). */
   from: string;
   to: string;
   openTooltip: string;
@@ -52,23 +52,23 @@ interface CardItem {
   onIgnore: () => void;
 }
 
-/** (25/10) Cuántas updates hay en total (catálogos + flightsim.to): la
- *  cuenta de Inicio y la del modal son la misma. */
+/** (25/10) How many updates there are in total (catalogs + flightsim.to): the
+ *  Home count and the modal's are the same. */
 export function usePendingUpdatesCount(): number {
   const catalog = useCommunityStore((s) => s.updates.length);
   const fsto = useInstalledFlightsimUpdates().length;
-  // (26/10) Y los perfiles GSX instalados con versión nueva en flightsim.to.
+  // (26/10) And the installed GSX profiles with a new version on flightsim.to.
   const gsx = useGsxLocalStore((s) => s.updates.size);
   return catalog + fsto + gsx;
 }
 
 /**
- * (25/10) Addons con versión nueva en cualquier catálogo (SceneryAddons,
- * Simplaza, aerohub) y en flightsim.to, en tarjetas como las de Explorar: la
- * imagen con su fuente y "Update vX → vY" encima. Clic → su tarjeta en
- * Explorar (catálogos) o su página en la ventana de flightsim.to. Por
- * tarjeta: ignorar esta versión y, en escenarios, verlo en el mapa; abajo,
- * actualizar todas las de catálogo con el asistente.
+ * (25/10) Addons with a new version in any catalog (SceneryAddons,
+ * Simplaza, aerohub) and on flightsim.to, in cards like those of Explore: the
+ * image with its source and "Update vX → vY" on top. Click → its card in
+ * Explore (catalogs) or its page in the flightsim.to window. Per
+ * card: ignore this version and, for sceneries, see it on the map; below,
+ * update all the catalog ones with the wizard.
  */
 export function PendingUpdatesModal() {
   const open = usePendingUpdatesModal((s) => s.open);
@@ -88,8 +88,8 @@ export function PendingUpdatesModal() {
   const ackGsx = useGsxLocalStore((s) => s.ackUpdate);
   const total = updates.length + fstoUpdates.length + gsxUpdates.size;
   const close = () => setOpen(false);
-  // (26/10) ¿Hay sesión en flightsim.to? Sin ella no se ven las
-  // actualizaciones de tu cuenta (GSX y lo bajado de ahí).
+  // (26/10) Is there a session on flightsim.to? Without it your account's
+  // updates are not seen (GSX and what was downloaded from there).
   const [account, setAccount] = useState<FstoAccountStatus | null>(null);
   const [checking, setChecking] = useState(false);
   useEffect(() => {
@@ -98,7 +98,7 @@ export function PendingUpdatesModal() {
 
   useEscapeLayer(() => setOpen(false), open);
 
-  // Si se ignoran todas, no queda nada que enseñar.
+  // If all are ignored, there is nothing left to show.
   useEffect(() => {
     if (open && total === 0) setOpen(false);
   }, [open, total, setOpen]);
@@ -133,9 +133,9 @@ export function PendingUpdatesModal() {
       onMap: updateOnMap(u, packages) ? () => onMap(u) : undefined,
       onIgnore: () => void dismissUpdate(u.folderName),
     })),
-    // Su página en la pestaña flightsim.to de Explorar, como los demás
-    // catálogos. Abrirla para re-descargar avanza la versión de referencia,
-    // como ignorarla.
+    // Its page in Explore's flightsim.to tab, like the other
+    // catalogs. Opening it to re-download advances the reference version,
+    // like ignoring it.
     ...fstoUpdates.map((u) => ({
       key: `fsto:${u.folderName}`,
       title: u.title ?? u.folderName,
@@ -154,9 +154,9 @@ export function PendingUpdatesModal() {
       },
       onIgnore: () => ackFsto(u.folderName),
     })),
-    // (26/10) Perfiles GSX instalados con versión nueva en flightsim.to (de
-    // tu cuenta): su página en la pestaña flightsim.to; el mapa, en su
-    // escenario si lo tienes.
+    // (26/10) Installed GSX profiles with a new version on flightsim.to (from
+    // your account): their page in the flightsim.to tab; the map, on their
+    // scenery if you have it.
     ...[...gsxUpdates.values()].map((g) => {
       const scenery = packages.find(
         (p) => (p.icao ?? "").toUpperCase() === g.icao && (p.contentType ?? "").toUpperCase() === "SCENERY",
@@ -281,8 +281,8 @@ export function PendingUpdatesModal() {
   );
 }
 
-/** Tarjeta de una update: misma cabecera que las de Explorar (imagen,
- *  fuente/ICAO a la izquierda, "Update vX → vY" a la derecha). */
+/** Card of an update: same header as those of Explore (image,
+ *  source/ICAO on the left, "Update vX → vY" on the right). */
 function UpdateCard({ item: u }: { item: CardItem }) {
   const { sourceName, onOpen, onMap, onIgnore } = u;
   const [failed, setFailed] = useState(false);

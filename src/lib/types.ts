@@ -4,12 +4,12 @@ export interface DownloadMethod {
   kind: DownloadKind;
   name: string;
   url: string;
-  /** (v7) Partes ADICIONALES de un archivo multi-parte (Skybound). Cuando
-   *  está presente, `url` es la parte 1 y el resto se baja/une en el backend.
-   *  El frontend sólo lo transporta de vuelta a `start_download`. */
+  /** (v7) ADDITIONAL parts of a multi-part file (Skybound). When
+   *  it is present, `url` is part 1 and the rest is downloaded/joined in the backend.
+   *  The frontend only carries it back to `start_download`. */
   parts?: string[];
-  /** (v7) Clave del archivo (Skybound la indica en la ficha). El frontend sólo
-   *  la transporta; el backend la usa al extraer para no pedir contraseña. */
+  /** (v7) File key (Skybound states it on the listing). The frontend only
+   *  carries it; the backend uses it when extracting so as not to ask for a password. */
   password?: string | null;
 }
 
@@ -26,11 +26,11 @@ export interface Addon {
   downloadMethods: DownloadMethod[];
   /** Featured thumbnail scraped from the source's search page, if present. */
   imageUrl: string | null;
-  /** Fecha de publicación scrapeada del listado. ISO-8601 cuando
-   *  el `<time datetime>` estaba presente; texto crudo si sólo
-   *  había contenido visible; `null` cuando el parser no halló nada. */
+  /** Publication date scraped from the listing. ISO-8601 when
+   *  the `<time datetime>` was present; raw text if there was only
+   *  visible content; `null` when the parser found nothing. */
   releasedAt: string | null;
-  /** (v8.3) Notas de instalación de la ficha (aerohub). */
+  /** (v8.3) Installation notes from the listing (aerohub). */
   notes?: string | null;
 }
 
@@ -40,7 +40,7 @@ export interface SourceDescriptor {
   homeUrl: string;
 }
 
-/** Página de catálogo cuando el usuario no ha tecleado búsqueda. */
+/** Catalog page when the user hasn't typed a search. */
 export interface BrowsePage {
   addons: Addon[];
   page: number;
@@ -57,12 +57,12 @@ export type DownloadPhase =
   | "cancelled"
   | "error";
 
-/** (26/10) Lectura de la cuenta de flightsim.to ("My Downloads"). */
+/** (26/10) Reading of the flightsim.to account ("My Downloads"). */
 export interface FstoAccountStatus {
-  /** `null`: todavía no se leyó nunca. */
+  /** `null`: it has never been read yet. */
   loggedIn: boolean | null;
   checkedAt: string | null;
-  /** Descargas de la cuenta con versión nueva (instaladas o no). */
+  /** Account downloads with a new version (installed or not). */
   updates: number;
 }
 
@@ -83,15 +83,15 @@ export interface DownloadJob {
   error: string | null;
   installPath: string | null;
   createdAt: string;
-  /** (25/10) Imagen del addon en su catálogo (fila del panel). */
+  /** (25/10) Addon image in its catalog (panel row). */
   imageUrl: string | null;
-  /** (25/10) Se puede pausar ahora mismo (torrent, descarga directa o la
-   *  del navegador de la ventana de hoster). */
+  /** (25/10) Can be paused right now (torrent, direct download or the
+   *  hoster window's browser one). */
   pausable: boolean;
-  /** (25/10) Sigue desde lo ya bajado, también tras reiniciar o tras un
-   *  fallo (torrents y descargas directas de SimFleet). */
+  /** (25/10) Continues from what was already downloaded, also after restarting or after a
+   *  failure (torrents and SimFleet direct downloads). */
   resumable: boolean;
-  /** (04/11) Carpeta de Community que esta descarga sustituye al terminar. */
+  /** (04/11) Community folder that this download replaces when it finishes. */
   replaces?: string | null;
 }
 
@@ -101,8 +101,8 @@ export interface CommunityInfo {
   exists: boolean;
 }
 
-/** Resultado de extraer + copiar un archivo a Community. Espejo del
- *  `InstallResult` de Rust (`install/mod.rs`). */
+/** Result of extracting + copying a file to Community. Mirror of Rust's
+ *  `InstallResult` (`install/mod.rs`). */
 export interface InstalledPackage {
   name: string;
   installPath: string;
@@ -112,9 +112,9 @@ export interface InstalledPackage {
 export interface InstallResult {
   packages: InstalledPackage[];
   totalBytes: number;
-  /** Si el archivo era un instalador (.exe/.msi) en vez de un
-   *  paquete MSFS. Cuando viene poblado, `packages` está vacío y
-   *  el frontend debe ofrecer al usuario abrir el instalador. */
+  /** If the file was an installer (.exe/.msi) instead of an
+   *  MSFS package. When populated, `packages` is empty and
+   *  the frontend must offer the user to open the installer. */
   installerPayload: InstallerPayload | null;
 }
 
@@ -124,16 +124,16 @@ export interface InstallerPayload {
   otherInstallers: string[];
 }
 
-/** (v6 #1) Cross-link 2020/2024 — un paquete a enlazar en la otra Community. */
+/** (v6 #1) 2020/2024 cross-link — a package to link in the other Community. */
 export interface CrossLinkPkg {
   name: string;
   sourcePath: string;
 }
 
-/** (v6 #1) Oferta de cross-link emitida por el backend tras instalar un
- *  escenario "MSFS 2020/2024" cuando ambas versiones están instaladas. */
+/** (v6 #1) Cross-link offer emitted by the backend after installing an
+ *  "MSFS 2020/2024" scenery when both versions are installed. */
 export interface CrossLinkOffer {
-  /** "msfs2020" | "msfs2024" — la OTRA versión (destino del enlace). */
+  /** "msfs2020" | "msfs2024" — the OTHER version (target of the link). */
   otherVersion: string;
   /** Etiqueta legible ("MSFS 2020" / "MSFS 2024"). */
   otherLabel: string;
@@ -142,7 +142,7 @@ export interface CrossLinkOffer {
   packages: CrossLinkPkg[];
 }
 
-/** (v6 #1) Resultado de crear los junctions. */
+/** (v6 #1) Result of creating the junctions. */
 export interface CrossLinkResult {
   linked: string[];
   skipped: string[];
@@ -162,7 +162,7 @@ export interface HangarLanding {
   grade: string;
 }
 
-/** (v6 #2a) Hangar — un avión agregado por matrícula/modelo. */
+/** (v6 #2a) Hangar — an aircraft aggregated by registration/model. */
 export interface HangarAircraft {
   key: string;
   registration: string | null;
@@ -180,7 +180,7 @@ export interface HangarAircraft {
   /** "good" | "watch" | "alert" */
   health: string;
   lastFlightAt: string | null;
-  /** (v8.3) Incluye los traslados: si después hubo uno, su destino. */
+  /** (v8.3) Includes ferries: if there was one afterwards, its destination. */
   lastIcao: string | null;
   lastAirportName: string | null;
   recentLandings: HangarLanding[];
@@ -196,23 +196,23 @@ export interface HangarAirport {
   visits: number;
 }
 
-/** (v6.1 #29) Conteo genérico etiqueta→nº de vuelos (aerolíneas, tipos…). */
+/** (v6.1 #29) Generic label→number of flights count (airlines, types…). */
 export interface HangarCount {
   label: string;
   code: string | null;
   count: number;
-  /** (26/10) Clave de agrupación para pedir su ficha (`hangarInsight`). */
+  /** (26/10) Grouping key to request its card (`hangarInsight`). */
   key?: string | null;
 }
 
-/** (26/10) Qué vuelos entran en una ficha del Hangar. */
+/** (26/10) Which flights go into a Hangar card. */
 export interface HangarInsightFilter {
   kind: "type" | "airline" | "airports";
   key?: string | null;
   icaos?: string[];
 }
 
-/** (26/10) Ficha de un tipo de avión, aerolínea, destino o país. */
+/** (26/10) Card of an aircraft type, airline, destination or country. */
 export interface HangarInsight {
   flights: number;
   totalNm: number;
@@ -241,7 +241,7 @@ export interface HangarInsight {
   }[];
 }
 
-/** (v6 #2a) Bundle de analítica del Hangar. */
+/** (v6 #2a) Hangar analytics bundle. */
 export interface HangarAnalytics {
   totalFlights: number;
   totalNm: number;
@@ -257,31 +257,31 @@ export interface HangarAnalytics {
   bestLandings: HangarLanding[];
 }
 
-/** (v6.2.17) Config de grabación de Best Landings (motor: windows-capture,
- *  WGC + encoder por hardware). `clipSeconds`/`unlimited` se retiraron en
- *  v6.2.18: el clip cubre toda la aproximación final, sin recorte. */
+/** (v6.2.17) Best Landings recording config (engine: windows-capture,
+ *  WGC + hardware encoder). `clipSeconds`/`unlimited` were removed in
+ *  v6.2.18: the clip covers the whole final approach, with no trimming. */
 export interface RecordingConfig {
   enabled: boolean;
   /** 0 = Arriba · 1 = Abajo (OSD) */
   osdPosition: number;
   outputPath: string;
-  /** Capturar también el micrófono (no soportado por el motor nuevo). */
+  /** Also capture the microphone (not supported by the new engine). */
   captureMicrophone: boolean;
   maxClips: number;
-  /** Mostrar el OSD de aterrizaje (toast con el FPM) al tocar pista. */
+  /** Show the landing OSD (toast with the FPM) on touching the runway. */
   osdEnabled: boolean;
-  /** FPS de grabación (30 = rendimiento, 60 = fluido). */
+  /** Recording FPS (30 = performance, 60 = smooth). */
   fps: number;
 }
 
-/** (v6 #2b) Estado del motor de grabación. */
+/** (v6 #2b) State of the recording engine. */
 export interface EngineStatus {
-  /** true si el motor está disponible (Windows). */
+  /** true if the engine is available (Windows). */
   available: boolean;
   engine: string;
 }
 
-/** (v6 #2b) Un clip de aterrizaje grabado. */
+/** (v6 #2b) A recorded landing clip. */
 export interface LandingClip {
   id: string;
   path: string;
@@ -295,7 +295,7 @@ export interface LandingClip {
   favorite: boolean;
   durationS: number;
   isTest: boolean;
-  /** (8.4.x) Vuelo del FlightBook al que pertenece (clips nuevos). */
+  /** (8.4.x) FlightBook flight it belongs to (new clips). */
   flightId?: number | null;
 }
 
@@ -313,12 +313,12 @@ export interface PilotProfile {
   totalPoints: number;
 }
 
-/** Vuelo persistido del historial SimBrief. La app va acumulando
- *  uno por refresh contra la API pública (que solo expone el
- *  último OFP). El mapa pinta una LineString por cada uno. */
-/** (v3.32.0 #4/#6) Briefing del OFP más reciente de SimBrief: METAR/TAF
- *  reales (vida real) de origen/destino/alterno + NOTAMs. Efímero: se
- *  pide on-demand y sólo se muestra si matchea origen+destino del vuelo. */
+/** Persisted flight of the SimBrief history. The app accumulates
+ *  one per refresh against the public API (which only exposes the
+ *  latest OFP). The map draws one LineString for each. */
+/** (v3.32.0 #4/#6) Briefing of the latest SimBrief OFP: real-life
+ *  METAR/TAF for origin/destination/alternate + NOTAMs. Ephemeral: it is
+ *  requested on demand and only shown if it matches the flight's origin+destination. */
 export interface SimBriefNotam {
   location: string | null;
   text: string;
@@ -337,7 +337,7 @@ export interface SimBriefBriefing {
   generatedAt: string | null;
 }
 
-/** (v4.11.0) Info liviana de aeropuerto por ICAO (nombre/ciudad/país). */
+/** (v4.11.0) Lightweight airport info by ICAO (name/city/country). */
 export interface AirportBrief {
   icao: string;
   name: string;
@@ -345,20 +345,20 @@ export interface AirportBrief {
   isoCountry: string | null;
 }
 
-/** (24/10) Dinero gastado en un aeropuerto por grupo de servicios. */
+/** (24/10) Money spent at an airport by service group. */
 export interface AirportCardMoney {
   /** catering | boarding | ground | water | bus | deice | fuel | other | landing */
   group: string;
   usd: number;
 }
 
-/** (24/10) Tarjeta de aeropuerto del FlightBook (clic en el mapa). */
+/** (24/10) FlightBook airport card (click on the map). */
 export interface AirportCardData {
   icao: string;
   name: string | null;
   municipality: string | null;
   isoCountry: string | null;
-  /** (26/10) Para el foco del mapa y la foto satélite de respaldo. */
+  /** (26/10) For the map focus and the fallback satellite photo. */
   latitude: number | null;
   longitude: number | null;
   departures: number;
@@ -371,7 +371,7 @@ export interface AirportCardData {
   avgFpm: number | null;
   landingsMeasured: number;
   bestLandingAt: string | null;
-  /** Tus aviones aparcados ahí ahora. */
+  /** Your aircraft parked there now. */
   parked: string[];
   topGate: string | null;
   topGateCount: number;
@@ -381,7 +381,7 @@ export interface AirportCardData {
   lastVisitLabel: string | null;
 }
 
-/** (26/10) Una pista (o helipuerto) de un aeropuerto (OurAirports). */
+/** (26/10) A runway (or heliport) of an airport (OurAirports). */
 export interface AirportRunway {
   /** "08/26", "H1"… */
   ident: string;
@@ -396,7 +396,7 @@ export interface AirportRunway {
   he: [number, number] | null;
 }
 
-/** (v4.10.0) Un punto del plan de ruta (navlog de SimBrief). */
+/** (v4.10.0) A point of the route plan (SimBrief navlog). */
 export interface RouteFix {
   ident: string;
   fixType: string | null;
@@ -425,22 +425,22 @@ export interface SimBriefFlight {
   estTimeEnrouteS: number | null;
   generatedAt: string | null;
   fetchedAt: string;
-  /** (v1.1.0) Pasajeros planificados del OFP. Lo usa el watcher al
-   *  OUT para pre-popular `flightLog.passengers` automáticamente. */
+  /** (v1.1.0) Planned passengers from the OFP. Used by the watcher at
+   *  OUT to pre-populate `flightLog.passengers` automatically. */
   paxCount: number | null;
-  /** Carga útil planificada en kg (normalizada desde lbs si aplica). */
+  /** Planned payload in kg (normalized from lbs if applicable). */
   cargoKg: number | null;
   /** Combustible planificado a quemar (taxi+enroute) en kg. */
   fuelBurnKg: number | null;
-  /** "lbs" o "kgs" del OFP — sólo trazabilidad. */
+  /** "lbs" or "kgs" from the OFP — traceability only. */
   units: string | null;
-  /** (v4.17.0) Matrícula (registration) del OFP — usada por la doble
-   *  validación del link y mostrada en el modal de confirmación. */
+  /** (v4.17.0) Registration of the OFP — used by the link's double
+   *  validation and shown in the confirmation modal. */
   aircraftReg?: string | null;
   /** (03/11) Aeropuertos alternativos del plan, en orden. */
   alternateIcaos?: string[];
-  /** (v4.10.0) Puntos del plan de ruta (navlog). Vacío si el OFP no
-   *  trae navlog. Se usa para dibujar la ruta planificada en el mapa. */
+  /** (v4.10.0) Route plan points (navlog). Empty if the OFP
+   *  has no navlog. Used to draw the planned route on the map. */
   routeFixes?: RouteFix[];
 }
 
@@ -450,13 +450,13 @@ export interface SimBriefRefreshResult {
   flight: SimBriefFlight | null;
 }
 
-/** Estado del watcher de "vuelo en curso". Dos capas:
- *  · `simRunning` — proceso MSFS detectado (sysinfo).
- *  · `simconnectConnected` — handshake real con SimConnect.dll;
- *    los campos `currentLat/Lon/AltFt/GroundSpeedKt/onGround`
- *    están poblados en vivo (refresco cada segundo).
- *  El cruce con la última OFP de SimBrief sigue rellenando los
- *  campos de origen/destino aunque SimConnect no esté disponible. */
+/** State of the "flight in progress" watcher. Two layers:
+ *  · `simRunning` — MSFS process detected (sysinfo).
+ *  · `simconnectConnected` — real handshake with SimConnect.dll;
+ *    the `currentLat/Lon/AltFt/GroundSpeedKt/onGround` fields
+ *    are populated live (refreshed every second).
+ *  Cross-matching with the latest SimBrief OFP still fills in the
+ *  origin/destination fields even if SimConnect isn't available. */
 export interface FlightStatus {
   simRunning: boolean;
   simconnectConnected: boolean;
@@ -465,38 +465,38 @@ export interface FlightStatus {
   destinationIcao: string | null;
   destinationName: string | null;
   aircraftIcao: string | null;
-  /** (v6.2.2) Avión REAL en vuelo (del sim, no del OFP) — para Crew VS. */
+  /** (v6.2.2) REAL aircraft in flight (from the sim, not the OFP) — for Crew VS. */
   aircraftRegistration?: string | null;
   aircraftAirline?: string | null;
   distanceNm: number | null;
-  /** Posición en vivo del user aircraft (sólo con SimConnect). */
+  /** Live position of the user aircraft (SimConnect only). */
   currentLat: number | null;
   currentLon: number | null;
   currentAltFt: number | null;
   currentGroundSpeedKt: number | null;
-  /** (v1.1.4) Rumbo verdadero 0..360°. Usado para rotar el icono
-   *  del avión en el mapa del FlightBook. */
+  /** (v1.1.4) True heading 0..360°. Used to rotate the aircraft
+   *  icon on the FlightBook map. */
   currentHeadingDeg: number | null;
   onGround: boolean | null;
-  /** (v0.1.25) Fase granular: "preflight" | "engine_running" |
+  /** (v0.1.25) Granular phase: "preflight" | "engine_running" |
    *  "pushback" | "taxi_out" | "takeoff" | "climbing" | "cruise" |
    *  "descent" | "approach" | "landed_rollout" | "taxi_in" |
-   *  "parking" | "deboarding". `null` cuando SimConnect no está
-   *  conectado o no se pudo derivar todavía. */
+   *  "parking" | "deboarding". `null` when SimConnect isn't
+   *  connected or it couldn't be derived yet. */
   phaseLabel: string | null;
-  /** (v3.0.0) Gate / parking actual cuando el avión está en tierra.
-   *  Se popula desde SimConnect Facility Data API al conectar
-   *  (request "preflight") y se persiste en el flight_log al OUT.
-   *  Ejemplos: "A34", "C7", "Ramp 4", "Gate 12B". */
+  /** (v3.0.0) Current gate / parking when the aircraft is on the ground.
+   *  Populated from the SimConnect Facility Data API on connecting
+   *  ("preflight" request) and persisted to flight_log at OUT.
+   *  Examples: "A34", "C7", "Ramp 4", "Gate 12B". */
   currentGate: string | null;
-  /** (v3.0.0) ICAO del aeropuerto más cercano al avión (nearest).
-   *  Se usa en el frontend para detener el auto-refresh de SimBrief
-   *  cuando el plan ya coincide con la posición actual. */
+  /** (v3.0.0) ICAO of the airport nearest to the aircraft (nearest).
+   *  Used in the frontend to stop the SimBrief auto-refresh
+   *  when the plan already matches the current position. */
   currentAirportIcao: string | null;
   lastCheckedAt: string;
 }
 
-/** Resultado de un backup de la carpeta Community. */
+/** Result of a backup of the Community folder. */
 export interface BackupResult {
   outputPath: string;
   packageCount: number;
@@ -504,7 +504,7 @@ export interface BackupResult {
   elapsedMs: number;
 }
 
-/** Resultado de un export del inventario. */
+/** Result of an inventory export. */
 export interface ExportResult {
   outputPath: string;
   rowCount: number;
@@ -512,8 +512,8 @@ export interface ExportResult {
 
 export type ExportFormat = "csv" | "txt" | "json";
 
-/** Snapshot de las preferencias de la app. Lo devuelve
- *  `getAppSettings`; el frontend lo guarda en `useSettingsStore`. */
+/** Snapshot of the app's preferences. Returned by
+ *  `getAppSettings`; the frontend stores it in `useSettingsStore`. */
 export interface AppSettings {
   showSimconnectLines: boolean;
   checkUpdatesOnStart: boolean;
@@ -523,11 +523,11 @@ export interface AppSettings {
   onboardingCompleted: boolean;
   /** Tema visual: "dark" o "light". */
   theme: string;
-  /** (v3.1.0) Idioma de la UI: "auto" | "es" | "en". Auto resuelve
-   *  contra `navigator.language` al primer arranque. */
+  /** (v3.1.0) UI language: "auto" | "es" | "en". Auto resolves
+   *  against `navigator.language` on first launch. */
   language: string;
-  /** (v3.39.0 #3) Unidades POR CATEGORÍA. Reactivo en toda la UI
-   *  (FlightBook, Weather, Performance, badge). Valores: weight kg|lb,
+  /** (v3.39.0 #3) Units PER CATEGORY. Reactive across the whole UI
+   *  (FlightBook, Weather, Performance, badge). Values: weight kg|lb,
    *  altitude ft|m, speed kt|kmh|mph, vs fpm|ms, distance nm|km|mi,
    *  pressure inHg|hPa. */
   unitWeight: string;
@@ -543,22 +543,22 @@ export interface AppSettings {
   communityPath: string | null;
   logsPath: string | null;
   appDataPath: string | null;
-  /** (v5.1.0) Versión de MSFS activa: "msfs2020" | "msfs2024". Vacío =
-   *  no elegida → el frontend muestra el modal de elección al arrancar. */
+  /** (v5.1.0) Active MSFS version: "msfs2020" | "msfs2024". Empty =
+   *  not chosen → the frontend shows the selection modal at startup. */
   simVersion: string;
   /** (v6 #3) Live VS — credenciales de Supabase Realtime (multiplayer). */
   vsSupabaseUrl: string;
   vsSupabaseKey: string;
   /** (v7) Discord Rich Presence activo. */
   discordRpcEnabled: boolean;
-  /** (v7) Application ID del portal de Discord. */
+  /** (v7) Application ID of the Discord portal. */
   discordAppId: string;
 }
 
-/** Vuelo registrado por el watcher de SimConnect. A diferencia de
- *  `SimBriefFlight` (que captura *planes*), esto captura el vuelo
- *  efectivamente volado. `endedAt = null` indica un vuelo en curso
- *  o interrumpido (la app cerró antes del aterrizaje). */
+/** Flight recorded by the SimConnect watcher. Unlike
+ *  `SimBriefFlight` (which captures *plans*), this captures the flight
+ *  actually flown. `endedAt = null` indicates a flight in progress
+ *  or interrupted (the app closed before landing). */
 export interface FlightLogEntry {
   id: number;
   startedAt: string;
@@ -573,65 +573,65 @@ export interface FlightLogEntry {
   destinationName: string | null;
   aircraftTitle: string | null;
   aircraftAtcType: string | null;
-  /** (v3.5.0) `ATC MODEL` — referencia interna del addon. Permite
-   *  agrupar vuelos por tipo de avión aunque la livery cambie. */
+  /** (v3.5.0) `ATC MODEL` — internal addon reference. Allows
+   *  grouping flights by aircraft type even if the livery changes. */
   aircraftModel: string | null;
-  /** (v3.5.0) `ATC AIRLINE` — aerolínea visible configurada en el
-   *  Hangar / livery del avión. */
+  /** (v3.5.0) `ATC AIRLINE` — visible airline configured in the
+   *  aircraft's Hangar / livery. */
   aircraftAirline: string | null;
-  /** (v3.5.0) `ATC ID` — matrícula real ("EC-MXY"). En MSFS 2024
-   *  reemplaza a `ATC TAIL NUMBER` (deprecada). */
+  /** (v3.5.0) `ATC ID` — real registration ("EC-MXY"). In MSFS 2024
+   *  it replaces `ATC TAIL NUMBER` (deprecated). */
   aircraftRegistration: string | null;
   distanceNm: number | null;
-  /** Duración total entre `startedAt` y `endedAt` en segundos. */
+  /** Total duration between `startedAt` and `endedAt` in seconds. */
   flightTimeS: number | null;
   maxAltitudeFt: number | null;
-  /** Vertical speed (FPM) en el momento del touchdown — negativo
-   *  = descenso. -100 a -500 es un "buen aterrizaje"; -600 a
-   *  -1000 áspero; bajo -1000 abusivo. `null` si no se capturó. */
+  /** Vertical speed (FPM) at the moment of touchdown — negative
+   *  = descent. -100 to -500 is a "good landing"; -600 to
+   *  -1000 firm; below -1000 abusive. `null` if it wasn't captured. */
   landingFpm: number | null;
-  /** Ground speed máxima durante el vuelo (knots). */
+  /** Maximum ground speed during the flight (knots). */
   maxGroundSpeedKt: number | null;
-  /** True airspeed máxima durante el vuelo (knots). */
+  /** Maximum true airspeed during the flight (knots). */
   maxTrueAirspeedKt: number | null;
-  /** Parking spot / gate de salida — typically "Position: lat,lon"
-   *  cuando no detectamos parking específico. */
+  /** Departure parking spot / gate — typically "Position: lat,lon"
+   *  when we don't detect a specific parking. */
   departureGate: string | null;
   arrivalGate: string | null;
-  /** Pasajeros (manual hasta integración GSX). */
+  /** Passengers (manual until GSX integration). */
   passengers: number | null;
-  /** Carga útil en kg (manual). */
+  /** Payload in kg (manual). */
   cargoKg: number | null;
-  /** Combustible consumido en kg — automático cuando SimConnect
-   *  estaba conectado al OUT (initial fuel) y al IN (final fuel). */
+  /** Fuel consumed in kg — automatic when SimConnect
+   *  was connected at OUT (initial fuel) and at IN (final fuel). */
   fuelUsedKg: number | null;
-  /** Segundos totales con el sim pausado durante el vuelo. Ya
-   *  están restados del `flightTimeS` (block time real). */
+  /** Total seconds with the sim paused during the flight. Already
+   *  subtracted from `flightTimeS` (real block time). */
   pausedSeconds: number;
   source: string;
-  /** (v3.6.0 Phase H) Número de vuelo VA ("DL115"). Para VAS-ACARS
-   *  viene del summary; para SimConnect del cross-match con el OFP
-   *  de SimBrief al iniciar el vuelo. */
+  /** (v3.6.0 Phase H) VA flight number ("DL115"). For VAS-ACARS
+   *  it comes from the summary; for SimConnect from the cross-match with the SimBrief
+   *  OFP when the flight starts. */
   flightNumber: string | null;
   /** (v3.6.0) Callsign ATC ("DAL115"). Misma fuente que flightNumber. */
   callsign: string | null;
-  /** (v3.6.0) ICAO de aerolínea (3 letras: "DAL", "IBE"). Canónico
-   *  para agrupar por aerolínea — más robusto que `aircraftAirline`. */
+  /** (v3.6.0) Airline ICAO (3 letters: "DAL", "IBE"). Canonical
+   *  for grouping by airline — more robust than `aircraftAirline`. */
   airlineIcao: string | null;
-  /** (v3.6.0) `completed` | `partial`. La UI sólo muestra `completed`. */
+  /** (v3.6.0) `completed` | `partial`. The UI only shows `completed`. */
   status: string;
   /** (v3.6.0 Epic E) Score total alcanzado (suma de items). */
   scoreTotal: number | null;
-  /** (v3.6.0) Score máximo posible (suma de points_max). */
+  /** (v3.6.0) Maximum possible score (sum of points_max). */
   scoreMax: number | null;
   /** (v3.6.0) Grade derivada del %: 'A'|'B'|'C'|'D'|'F'. */
   scoreGrade: string | null;
   /**
-   * (v4.0.0 P7.6b iter 3) `true` si el aterrizaje tuvo rebote
-   * (Stream B detectó 2+ flancos 0→1 de SIM_ON_GROUND con
-   * radio_alt < 50ft). La UI lo marca con un badge "Bouncing
-   * Detected" al lado del FPM. Coincide con la detección de
-   * LandingToast.
+   * (v4.0.0 P7.6b iter 3) `true` if the landing had a bounce
+   * (Stream B detected 2+ 0→1 edges of SIM_ON_GROUND with
+   * radio_alt < 50ft). The UI marks it with a "Bouncing
+   * Detected" badge next to the FPM. Matches LandingToast's
+   * detection.
    */
   bounced: boolean;
   /**
@@ -640,14 +640,14 @@ export interface FlightLogEntry {
    * aircraft that do not publish it.
    */
   maxBrakeTempC: number | null;
-  /** (v4.16.1 #5b) METAR real de salida/llegada (vida real) capturado del
-   *  OFP de SimBrief al finalizar — para consulta histórica. `null` para
-   *  imports VAS / vuelos sin OFP. */
+  /** (v4.16.1 #5b) Real departure/arrival METAR (real life) captured from the
+   *  SimBrief OFP on finishing — for historical lookup. `null` for
+   *  VAS imports / flights without an OFP. */
   metarOrigin?: string | null;
   metarDest?: string | null;
 }
 
-/** (v3.6.0 Phase H — Epic E) Reporte de scoring para un vuelo. */
+/** (v3.6.0 Phase H — Epic E) Scoring report for a flight. */
 export interface ScoreReport {
   flightId: number;
   total: number;
@@ -670,18 +670,18 @@ export interface ScoreItem {
   evidence: unknown;
 }
 
-/** (v3.6.0 Phase H — Epic D) Tag de aerolínea para los chips
- *  horizontales sobre el mapa. */
+/** (v3.6.0 Phase H — Epic D) Airline tag for the horizontal
+ *  chips above the map. */
 export interface AirlineTag {
-  /** ICAO 3-letter — preferido. `null` para fallback por aircraft_airline. */
+  /** 3-letter ICAO — preferred. `null` for fallback by aircraft_airline. */
   icao: string | null;
   /** Nombre legible mostrado en el chip. */
   name: string;
-  /** Cantidad de vuelos completados — para badge "N flights". */
+  /** Number of completed flights — for the "N flights" badge. */
   flightCount: number;
 }
 
-/** (v3.6.0 Phase H — Epic D) KPIs agregados de una aerolínea. */
+/** (v3.6.0 Phase H — Epic D) Aggregated KPIs of an airline. */
 export interface AirlineKpis {
   airlineIcao: string | null;
   airlineName: string | null;
@@ -694,18 +694,18 @@ export interface AirlineKpis {
   avgLandingFpm: number | null;
 }
 
-/** (v6.1) Ledger económico por aerolínea. El backend arranca cada aerolínea
- *  con un valor base realista ("banco") y acumula ingresos (billetes +
- *  ancillaries) vs costes (fuel, catering, handling, mantenimiento, tasas y
- *  fees de GSX) consumiendo los vuelos actuales. La pantalla aún no existe;
- *  este es el contrato que consumirá cuando se construya. */
+/** (v6.1) Economic ledger per airline. The backend starts each airline
+ *  with a realistic base value ("bank") and accumulates revenue (tickets +
+ *  ancillaries) vs costs (fuel, catering, handling, maintenance, fees and
+ *  GSX fees) by consuming the current flights. The screen doesn't exist yet;
+ *  this is the contract it will consume when built. */
 export interface AirlineLedger {
   /** Clave de ledger (ICAO o nombre normalizado). */
   key: string;
   icao: string | null;
   name: string;
   lowcost: boolean;
-  /** Operador de carga (sin pasajeros; ingreso por flete). */
+  /** Cargo operator (no passengers; freight revenue). */
   cargo: boolean;
   /** Valor base USD ("banco"). */
   valuation: number;
@@ -724,40 +724,40 @@ export interface AirlineLedger {
   costHandling: number;
   costMaintenance: number;
   costFees: number;
-  /** Media de FPM al tocar pista (negativo). null si ningún vuelo lo midió. */
+  /** Average FPM on touching the runway (negative). null if no flight measured it. */
   avgLandingFpm: number | null;
-  /** Satisfacción del pasajero 0-100 (la afecta el FPM de aterrizaje). */
+  /** Passenger satisfaction 0-100 (affected by the landing FPM). */
   satisfaction: number | null;
-  /** Nº de vuelos cuyos costes salieron de facturas GSX reales. */
+  /** Number of flights whose costs came from real GSX invoices. */
   gsxFlights: number;
-  /** Aviones distintos comprados (matrículas/liveries voladas). */
+  /** Distinct aircraft purchased (registrations/liveries flown). */
   fleetSize: number;
-  /** Inversión total en flota (USD) — ya descontada del saldo. */
+  /** Total fleet investment (USD) — already deducted from the balance. */
   fleetValue: number;
-  /** (v8.3) Costo de los traslados (ya incluido en `costs`) y cuántos hubo. */
+  /** (v8.3) Cost of ferries (already included in `costs`) and how many there were. */
   costFerry: number;
   ferries: number;
-  /** (v8.3 · 6.2c) Operación autónoma (ya incluida en revenue / costs y en
-   *  el desglose): días completos operados, vuelos reales, ingresos, costos
-   *  (con fijos), costos fijos y flota del último día. */
+  /** (v8.3 · 6.2c) Autonomous operation (already included in revenue / costs and in
+   *  the breakdown): full days operated, real flights, revenue, costs
+   *  (with fixed), fixed costs and fleet of the last day. */
   autoDays: number;
   autoFlights: number;
   autoRevenue: number;
   autoCosts: number;
   costFixed: number;
   autoFleet: number;
-  /** (v8.3) Carga de tus vuelos (kg; del OFP de SimBrief o estimada) y
-   *  pasajeros y carga estimados de la operación autónoma. Los pasajeros de
-   *  tus vuelos están en `passengers` (los cargueros, como mucho 3). */
+  /** (v8.3) Cargo of your flights (kg; from the SimBrief OFP or estimated) and
+   *  estimated passengers and cargo of the autonomous operation. The passengers of
+   *  your flights are in `passengers` (freighters, at most 3). */
   cargoKg: number;
   autoPax: number;
   autoCargoKg: number;
 }
 
-/** (v8.3 · Etapa 6.1) Traslado (vuelo de posicionamiento sin pasajeros). */
+/** (v8.3 · Stage 6.1) Ferry (positioning flight without passengers). */
 export interface Ferry {
   id: number;
-  /** Matrícula normalizada (A-Z0-9). */
+  /** Normalized registration (A-Z0-9). */
   registration: string;
   fromIcao: string;
   toIcao: string;
@@ -770,14 +770,14 @@ export interface Ferry {
   flightId: number | null;
 }
 
-/** (v8.3) Costo y duración de un traslado. */
+/** (v8.3) Cost and duration of a ferry. */
 export interface FerryQuote {
   fromIcao: string;
   toIcao: string;
   distanceNm: number;
-  /** Bloque real del trayecto (base del costo). */
+  /** Real block time of the trip (basis of the cost). */
   blockMinutes: number;
-  /** (24/10) Lo que tarda en llegar si se pide (5 min). */
+  /** (24/10) How long it takes to arrive if requested (5 min). */
   arriveMinutes?: number;
   costFuel: number;
   costCrew: number;
@@ -786,126 +786,126 @@ export interface FerryQuote {
   costTotal: number;
 }
 
-/** (v8.3 · Etapa 6.2a) Estado de los vuelos reales de OpenSky. */
+/** (v8.3 · Stage 6.2a) State of the real OpenSky flights. */
 export interface OpenSkyStatus {
-  /** La build trae claves de OpenSky (cifradas) y se pueden usar. */
+  /** The build carries OpenSky keys (encrypted) and they can be used. */
   configured: boolean;
-  /** (v8.3) Hay claves pero falta (o no sirve) el código de activación. */
+  /** (v8.3) Keys exist but the activation code is missing (or invalid). */
   needsCode: boolean;
   running: boolean;
   lastFetchAt: string | null;
   lastError: string | null;
-  /** Ventanas de 2 h de los 2 últimos días UTC cerrados: bajadas / pendientes. */
+  /** 2 h windows of the last 2 closed UTC days: downloaded / pending. */
   windowsDone: number;
   windowsPending: number;
-  /** Vuelos guardados del último día UTC cerrado (`lastDay`, AAAA-MM-DD). */
+  /** Saved flights of the last closed UTC day (`lastDay`, YYYY-MM-DD). */
   flightsLastDay: number;
   lastDay: string | null;
   flightsTotal: number;
   creditsToday: number;
   dailyBudget: number;
-  /** Créditos que le quedan hoy a la cuenta, según OpenSky. */
+  /** Credits the account has left today, according to OpenSky. */
   remaining: number | null;
   airlines: { icao: string; flights: number }[];
-  /** (6.2b) Aviones en la base local, versión de la base de OpenSky
-   *  (Last-Modified) y consultas a adsbdb hoy. */
+  /** (6.2b) Aircraft in the local database, version of the OpenSky database
+   *  (Last-Modified) and adsbdb queries today. */
   aircraftDbRows: number;
   aircraftDbVersion: string | null;
   adsbdbToday: number;
 }
 
-/** (v8.3 · Etapa 6.2b) Avión de la flota real de una aerolínea. */
+/** (v8.3 · Stage 6.2b) Aircraft of an airline's real fleet. */
 export interface FleetAircraft {
   icao24: string | null;
   registration: string | null;
   typecode: string | null;
   model: string | null;
   flights30d: number;
-  /** Último aterrizaje visto (Unix, s) y su aeropuerto. */
+  /** Last landing seen (Unix, s) and its airport. */
   lastSeen: number | null;
   lastAirport: string | null;
-  /** Avión del usuario (lo voló con esta aerolínea). */
+  /** User aircraft (flew it with this airline). */
   mine: boolean;
 }
 
-/** (v8.3) Flota real: vistos volando en 30 días + aviones del usuario. */
+/** (v8.3) Real fleet: seen flying in 30 days + user aircraft. */
 export interface AirlineFleet {
   airlineIcao: string;
   aircraft: FleetAircraft[];
   seen: number;
   mine: number;
-  /** Registrados a su nombre (base 2024) sin vuelos vistos. */
+  /** Registered in its name (2024 database) with no flights seen. */
   registeredNotSeen: number;
-  /** Vistos sin matrícula ni tipo conocidos (aún). */
+  /** Seen with no known registration or type (yet). */
   unknown: number;
   dbReady: boolean;
 }
 
-/** (v8.3) Resultado de una descarga de OpenSky. */
+/** (v8.3) Result of an OpenSky download. */
 export interface OpenSkySyncReport {
   windows: number;
   kept: number;
   credits: number;
-  /** Por qué paró antes de terminar ("daily_budget", "rate_limited", …). */
+  /** Why it stopped before finishing ("daily_budget", "rate_limited", …). */
   stopped: string | null;
 }
 
-/** (v8.3) Dónde está un avión: su último aterrizaje o traslado. */
+/** (v8.3) Where an aircraft is: its last landing or ferry. */
 export interface AircraftLocation {
   registration: string;
-  /** Aeropuerto donde está — o al que va, si hay traslado en curso. */
+  /** Airport where it is — or where it is going, if a ferry is in progress. */
   icao: string | null;
   airportName: string | null;
   since: string | null;
-  /** El usuario lo está volando (vuelo sin cerrar). */
+  /** The user is flying it (unclosed flight). */
   inFlight: boolean;
-  /** Traslado en curso (aún no ha llegado). */
+  /** Ferry in progress (hasn't arrived yet). */
   ferry: Ferry | null;
   model: string | null;
-  /** (6.2d) La ubicación la dio un vuelo REAL del avión (OpenSky). */
+  /** (6.2d) The location came from a REAL flight of the aircraft (OpenSky). */
   real: boolean;
-  /** (6.2d) Código Mode-S del avión real (si está en la base de aviones). */
+  /** (6.2d) Mode-S code of the real aircraft (if it is in the aircraft database). */
   icao24: string | null;
   /** (6.2d) Reserva activa. */
   reservation: Reservation | null;
-  /** (6.2d) El avión real ahora mismo (OpenSky en vivo), si se pudo ver. */
+  /** (6.2d) The real aircraft right now (live OpenSky), if it could be seen. */
   live: { airborne: boolean; callsign: string | null } | null;
 }
 
-/** (v8.3 · Etapa 6.2d) Reserva: el avión queda para el usuario al aterrizar. */
+/** (v8.3 · Stage 6.2d) Reservation: the aircraft stays for the user on landing. */
 export interface Reservation {
   id: number;
   reservedAt: string;
   expiresAt: string;
-  /** Estaba volando de verdad al reservarlo. */
+  /** It was actually flying when it was booked. */
   airborne: boolean;
   /** Aterrizaje detectado en vivo. */
   landedIcao: string | null;
   landedAt: string | null;
 }
 
-/** (v6.1) Punto de la curva de saldo en el tiempo (gráfica del detalle). */
+/** (v6.1) Point of the balance curve over time (detail chart). */
 export interface BalancePoint {
   /** Timestamp ISO-8601 del evento. */
   t: string;
   /** Saldo ("banco") acumulado tras este evento. */
   balance: number;
-  /** (v8.3) Saldo sin compras de aviones: la curva se dibuja con este valor
-   *  para que cada vuelo se note; las compras van como marcas. */
+  /** (v8.3) Balance without aircraft purchases: the curve is drawn with this value
+   *  so each flight is noticeable; purchases go as marks. */
   operating: number;
-  /** Variación del saldo en este evento. */
+  /** Change in the balance at this event. */
   delta: number;
-  /** Etiqueta legible (ruta, hora de operación, compra o mantenimiento). */
+  /** Readable label (route, operation time, purchase or maintenance). */
   label: string;
   /** "start" | "flight" | "purchase" | "maint" | "ferry" | "auto". */
   kind: string;
 }
 
-/** (v6.1) Decisiones de gestión por aerolínea (el "ecosistema"). Alimentan el
- *  P&L: el nivel de mantenimiento mueve coste/satisfacción; cada servicio a
- *  bordo añade ingreso ancillary. */
+/** (v6.1) Management decisions per airline (the "ecosystem"). They feed the
+ *  P&L: the maintenance level moves cost/satisfaction; each onboard
+ *  service adds ancillary revenue. */
 export interface AirlinePolicy {
-  /** 0 = básico, 1 = estándar, 2 = premium. */
+  /** 0 = basic, 1 = standard, 2 = premium. */
   maintenanceLevel: number;
   snacks: boolean;
   meals: boolean;
@@ -915,11 +915,11 @@ export interface AirlinePolicy {
   extraBaggage: boolean;
 }
 
-/** (v6.1) Componente mantenible de una aeronave (estilo EFB de PMDG). */
+/** (v6.1) Maintainable component of an aircraft (PMDG EFB style). */
 export interface MaintComponent {
   /** id: tires/brakes/engine_oil/hydraulics/fire_bottles/oxygen/egt/idg. */
   id: string;
-  /** Zona de la silueta: engines/gears/fuselage. */
+  /** Silhouette zone: engines/gears/fuselage. */
   zone: string;
   /** Desgaste 0-100. */
   wearPct: number;
@@ -929,25 +929,25 @@ export interface MaintComponent {
   actionCost: number;
 }
 
-/** (v6.1) Estado de mantenimiento de una aeronave, derivado de sus vuelos. */
-/** (v6.1 datos reales) Telemetría real del sim agregada por aeronave. */
+/** (v6.1) Maintenance state of an aircraft, derived from its flights. */
+/** (v6.1 real data) Real sim telemetry aggregated per aircraft. */
 export interface RealTelemetry {
-  /** Nº de vuelos que aportaron telemetría real de motor. */
+  /** Number of flights that contributed real engine telemetry. */
   flightsWithData: number;
   /** Ciclos (≈ vuelos). */
   cycles: number;
-  /** Horas de vuelo acumuladas. */
+  /** Accumulated flight hours. */
   hours: number;
   /** Pico de EGT (°C) registrado. */
   peakEgtC: number | null;
-  /** Pico de temperatura de aceite (°C). */
+  /** Peak oil temperature (°C). */
   peakOilTempC: number | null;
-  /** Pico de temperatura de frenos (°C) — sólo con LVar del addon. */
+  /** Peak brake temperature (°C) — only with the addon's LVar. */
   peakBrakeTempC: number | null;
-  /** (v6.1 Layer 2) Desgaste de neumático real máximo (%) — sólo si el addon
-   *  lo publica (iniBuilds). Fuente del desgaste de neumáticos cuando existe. */
+  /** (v6.1 Layer 2) Real max tire wear (%) — only if the addon
+   *  publishes it (iniBuilds). Source of tire wear when it exists. */
   peakTireWearPct: number | null;
-  /** Aterrizaje más duro (FPM, negativo). */
+  /** Hardest landing (FPM, negative). */
   worstLandingFpm: number | null;
 }
 
@@ -955,10 +955,10 @@ export interface AircraftMaint {
   registration: string;
   model: string | null;
   flights: number;
-  /** Peor componente (para ordenar y pintar la silueta). */
+  /** Worst component (to sort and paint the silhouette). */
   overallWear: number;
   components: MaintComponent[];
-  /** (v6.1) Telemetría real del sim que respalda el desgaste. */
+  /** (v6.1) Real sim telemetry backing the wear. */
   telemetry: RealTelemetry;
 }
 
@@ -969,9 +969,9 @@ export interface MaintRecord {
   servicedAt: string;
 }
 
-/** Estadísticas agregadas que pinta la vista «Dashboard». Sale de
- *  `community_packages` + `compute_available`; el backend hace todo
- *  el group-by en SQL para que la UI sólo renderice. */
+/** Aggregated statistics painted by the «Dashboard» view. It comes from
+ *  `community_packages` + `compute_available`; the backend does the whole
+ *  group-by in SQL so the UI only renders. */
 export interface DashboardStats {
   totalPackages: number;
   totalSizeBytes: number;
@@ -985,13 +985,13 @@ export interface DashboardStats {
   aircraftCount: number;
 }
 
-/** (v7.3.0) Centro de salud de addons — reporte read-only para el Dashboard. */
+/** (v7.3.0) Addon health center — read-only report for the Dashboard. */
 export interface SimCompatMismatch {
   folderName: string;
   title: string;
-  /** "2020" | "2024" — la Community donde está instalado. */
+  /** "2020" | "2024" — the Community where it is installed. */
   communitySim: string;
-  /** "2020" | "2024" — el sim para el que fue compilado (campo `builder`). */
+  /** "2020" | "2024" — the sim it was compiled for (`builder` field). */
   builderSim: string;
   installPath: string;
 }
@@ -1009,7 +1009,7 @@ export interface OrphanLivery {
   folderName: string;
   title: string;
   sizeBytes: number;
-  /** Container del avión base que referencia (el que falta). */
+  /** Container of the base aircraft it references (the one that is missing). */
   base: string | null;
 }
 
@@ -1042,9 +1042,9 @@ export interface PackageRef {
   contentType: string | null;
 }
 
-/** Punto serializado por `airports::list_addons_on_map` — un addon
- *  del catálogo local cuyo ICAO existe en la tabla de aeropuertos.
- *  Lo consume la vista de mapa. */
+/** Point serialized by `airports::list_addons_on_map` — an addon
+ *  from the local catalog whose ICAO exists in the airports table.
+ *  Consumed by the map view. */
 export interface AddonOnMap {
   addonId: string;
   source: string;
@@ -1055,10 +1055,10 @@ export interface AddonOnMap {
   longitude: number;
 }
 
-/** Paquete real que vive en el folder Community, leído por el
- *  scanner. `latitude`/`longitude` se rellenan cuando el ICAO es
- *  resolvible contra la tabla de aeropuertos. */
-/** (v6.1) Una livery dentro de un pack (entrada `[FLTSIM.N]` del aircraft.cfg). */
+/** Real package living in the Community folder, read by the
+ *  scanner. `latitude`/`longitude` are filled in when the ICAO is
+ *  resolvable against the airports table. */
+/** (v6.1) A livery inside a pack (`[FLTSIM.N]` entry of aircraft.cfg). */
 export interface PackLivery {
   title: string;
   registration: string | null;
@@ -1078,85 +1078,85 @@ export interface CommunityPackage {
   icao: string | null;
   sizeBytes: number | null;
   folderModifiedAt: string | null;
-  /** Cuántas dependencies declara el manifest. AIRCRAFT con
-   *  deps>0 son liveries (dependen del aircraft base). */
+  /** How many dependencies the manifest declares. AIRCRAFT with
+   *  deps>0 are liveries (they depend on the base aircraft). */
   dependenciesCount: number;
   scannedAt: string;
   airportName: string | null;
   latitude: number | null;
   longitude: number | null;
-  /** (v4.24.1) Computado en el backend: true si el paquete es una
-   *  librería/complemento (AIRAC, night lights, enhancements,
-   *  excludes…) y NO un aeropuerto. Única fuente de verdad compartida
-   *  entre el mapa y el conteo del dashboard. */
+  /** (v4.24.1) Computed in the backend: true if the package is a
+   *  library/complement (AIRAC, night lights, enhancements,
+   *  excludes…) and NOT an airport. Single source of truth shared
+   *  between the map and the dashboard count. */
   isLibraryPack?: boolean;
-  /** (v4.25.0) Estado del paquete en el sim. `false` = SimFleet
-   *  renombró su layout.json → layout.json.disabled y MSFS lo ignora.
-   *  Optional para el modo demo; tratar undefined como activo. */
+  /** (v4.25.0) State of the package in the sim. `false` = SimFleet
+   *  renamed its layout.json → layout.json.disabled and MSFS ignores it.
+   *  Optional for demo mode; treat undefined as active. */
   enabled?: boolean;
-  /** (v4.28.0) JSON-encoded array de los containers que viven en
-   *  `SimObjects/Airplanes` del paquete (p.ej. ["FNX_320"]). Si está
-   *  vacío, el paquete no aporta avión propio (no es AIRCRAFT). */
+  /** (v4.28.0) JSON-encoded array of the containers living in the package's
+   *  `SimObjects/Airplanes` (e.g. ["FNX_320"]). If it is
+   *  empty, the package contributes no aircraft of its own (it is not AIRCRAFT). */
   simobjectDirsJson?: string;
-  /** (v4.28.0) JSON-encoded array de los `base_container` referenciados
-   *  por los `aircraft.cfg` del paquete (último componente del path).
-   *  Si TODOS los base_containers están en `simobjectDirsJson` →
-   *  AIRCRAFT self-contained; si apuntan fuera → LIVERY. */
+  /** (v4.28.0) JSON-encoded array of the `base_container`s referenced
+   *  by the package's `aircraft.cfg` files (last path component).
+   *  If ALL base_containers are in `simobjectDirsJson` →
+   *  self-contained AIRCRAFT; if they point outside → LIVERY. */
   baseContainersJson?: string;
-  /** (v4.31.0) true si tiene geometría 3D propia bajo
-   *  SimObjects/Airplanes (avión real). ⚠️ Poco fiable para clasificar:
-   *  falso en aviones encriptados (PMDG/Fenix), verdadero en mods de cabina. */
+  /** (v4.31.0) true if it has its own 3D geometry under
+   *  SimObjects/Airplanes (real aircraft). ⚠️ Unreliable for classifying:
+   *  false on encrypted aircraft (PMDG/Fenix), true on cockpit mods. */
   hasOwnModel?: boolean;
-  /** (03/11) JSON: tipos ICAO que declara el `aircraft.cfg`. */
+  /** (03/11) JSON: ICAO types declared by the `aircraft.cfg`. */
   icaoTypesJson?: string;
-  /** (04/11) Última actualización real: encender y apagar no la cambian. */
+  /** (04/11) Real last update: enabling and disabling don't change it. */
   lastUpdate?: string | null;
-  /** (04/11) Estrellas del usuario (1-5). */
+  /** (04/11) User's stars (1-5). */
   rating?: number | null;
-  /** (05/11) Carpeta real, si en Community es un enlace. */
+  /** (05/11) Real folder, if in Community it is a link. */
   linkTarget?: string | null;
-  /** (05/11) Esa carpeta real es de un instalador: SimFleet no la reemplaza
-   *  ni la borra. */
+  /** (05/11) That real folder belongs to an installer: SimFleet doesn't replace
+   *  or delete it. */
   linkManaged?: boolean;
-  /** (05/11) Dónde más está este paquete (`Community2024`). */
+  /** (05/11) Where else this package is (`Community2024`). */
   alsoIn?: string | null;
-  /** (06/11) Tipo que le dio el usuario. Manda sobre el detectado. */
+  /** (06/11) Type given by the user. Takes precedence over the detected one. */
   userType?: AddonUserType | null;
-  /** (06/11) JSON: etiquetas del usuario. */
+  /** (06/11) JSON: user's tags. */
   userTagsJson?: string | null;
-  /** (v7.2.2) true si algún container trae su MODELO DE VUELO
-   *  (flight_model.cfg / .air). Señal DEFINITIVA de avión: vale para los
-   *  encriptados (PMDG/Fenix/iniBuilds) y excluye liveries/mods (cabina,
-   *  luces, texturas) que declaran content_type=AIRCRAFT sin serlo. */
+  /** (v7.2.2) true if any container carries its FLIGHT MODEL
+   *  (flight_model.cfg / .air). DEFINITIVE signal of an aircraft: valid for
+   *  encrypted ones (PMDG/Fenix/iniBuilds) and excludes liveries/mods (cockpit,
+   *  lights, textures) that declare content_type=AIRCRAFT without being one. */
   hasFlightModel?: boolean;
-  /** (v4.31.0) false si el paquete no trae manifest.json → 3rd-party. */
+  /** (v4.31.0) false if the package has no manifest.json → 3rd-party. */
   hasManifest?: boolean;
 }
 
-/** (v4.25.0) Reporte de un toggle enable/disable (individual con
- *  cascada, o masivo). `changed` incluye los addons alcanzados por la
- *  cascada del Link Map para animar los switches en cadena. */
+/** (v4.25.0) Report of an enable/disable toggle (individual with
+ *  cascade, or bulk). `changed` includes the addons reached by the
+ *  Link Map cascade to animate the switches in a chain. */
 export interface ToggleReport {
   enabled: boolean;
   changed: string[];
   failed: { path: string; error: string }[];
 }
 
-/** (v4.25.0) Arista dirigida del Link Map: source (paquete base, p.ej.
- *  el aircraft) → target (dependiente: livery, soundpack, tweak).
- *  origin 'auto' = sembrada desde manifest.dependencies en cada scan;
- *  'manual' = creada por el usuario. */
+/** (v4.25.0) Directed edge of the Link Map: source (base package, e.g.
+ *  the aircraft) → target (dependent: livery, soundpack, tweak).
+ *  origin 'auto' = seeded from manifest.dependencies on each scan;
+ *  'manual' = created by the user. */
 export interface AddonLink {
   id: number;
   sourceFolder: string;
   targetFolder: string;
   origin: "auto" | "manual";
-  /** (05/11) El enlace solo vale en ciertos vuelos. Solo en los manuales. */
+  /** (05/11) The link only applies to certain flights. Only on the manual ones. */
   conditions?: LinkConditions | null;
 }
 
-/** (05/11) Dentro de un tipo basta con uno; entre tipos, hay que cumplirlos
- *  todos. Espejo de `link_conditions::LinkConditions` (Rust). */
+/** (05/11) Within one type one is enough; across types, all must
+ *  be met. Mirror of `link_conditions::LinkConditions` (Rust). */
 export interface LinkConditions {
   country: string[];
   airport: string[];
@@ -1164,50 +1164,50 @@ export interface LinkConditions {
   airline: string[];
 }
 
-/** (v4.25.0) Posición persistida de un nodo en el lienzo del Link Map. */
+/** (v4.25.0) Persisted position of a node on the Link Map canvas. */
 export interface AddonNodePosition {
   folderName: string;
   x: number;
   y: number;
 }
 
-/** (v5.0.0) Una opción del motor de rendimiento (FPS) de un aeropuerto:
- *  un grupo de archivos `.bgl` opcionales (autos, pasajeros, GSE…) que
- *  se pueden desactivar renombrándolos a `.bgl.off`. `files` es un array
- *  porque una opción puede tocar 2-3 archivos a la vez. Espejo de
+/** (v5.0.0) An option of an airport's performance (FPS) engine:
+ *  a group of optional `.bgl` files (cars, passengers, GSE…) that
+ *  can be disabled by renaming them to `.bgl.off`. `files` is an array
+ *  because an option can touch 2-3 files at once. Mirror of
  *  `perf_config::PerfOption` (Rust). */
-/** (v5.0.0) Una operación de archivo dentro de una opción multiestado. */
+/** (v5.0.0) A file operation inside a multi-state option. */
 export interface PerfOp {
-  /** Ruta relativa al addon del `.bgl` activo. */
+  /** Path relative to the addon of the active `.bgl`. */
   path: string;
-  /** Ruta de la forma DESACTIVADA, literal de la nota (`.disabled`,
-   *  `.off`, `.bak`, `.HD`…). No se asume la extensión. */
+  /** Path of the DISABLED form, literal from the note (`.disabled`,
+   *  `.off`, `.bak`, `.HD`…). The extension is not assumed. */
   disabledPath: string;
-  /** Al APLICAR la opción, ¿este archivo queda activo (`.bgl`)? Para un
-   *  swap, unos van true y otros false. */
+  /** On APPLYING the option, does this file end up active (`.bgl`)? For a
+   *  swap, some are true and others false. */
   activeWhenApplied: boolean;
 }
 
 export interface PerfOption {
   id: string;
-  /** Etiqueta LITERAL del dev (nota de la página) cuando `fromNote`; por
-   *  categoría (inglés) para el escaneo local — el frontend la localiza. */
+  /** LITERAL label from the dev (page note) when `fromNote`; by
+   *  category (English) for the local scan — the frontend localizes it. */
   label: string;
   description: string;
-  /** Estimado teórico de ahorro, ej. "+2–5 FPS". */
+  /** Theoretical savings estimate, e.g. "+2–5 FPS". */
   fpsHint: string;
   category: string;
-  /** true si la opción vino de la nota "Optional Configuration". */
+  /** true if the option came from the "Optional Configuration" note. */
   fromNote: boolean;
-  /** Operaciones de archivo (multiestado: BGL ⇄ OFF por archivo). */
+  /** File operations (multi-state: BGL ⇄ OFF per file). */
   ops: PerfOp[];
-  /** Estado actual: ¿la opción está APLICADA? (todos los ops en su estado
-   *  aplicado). */
+  /** Current state: is the option APPLIED? (all ops in their applied
+   *  state). */
   applied: boolean;
 }
 
-/** (v5.0.0) Manifiesto de rendimiento leído de
- *  `config/simfleet_perf.json` dentro del addon. */
+/** Performance manifest read from
+ *  `config/simfleet_perf.json` inside the addon. */
 export interface PerfConfig {
   icao: string | null;
   folderName: string;
@@ -1216,19 +1216,19 @@ export interface PerfConfig {
   options: PerfOption[];
 }
 
-/** (v5.0.0) Resultado de un toggle de rendimiento. */
+/** (v5.0.0) Result of a performance toggle. */
 export interface PerfToggleResult {
   option: PerfOption;
   renamed: number;
 }
 
-/** Resultado de un scan de la carpeta Community. */
+/** Result of a Community folder scan. */
 export interface ScanReport {
   packages: CommunityPackage[];
   skippedNoManifest: number;
   skippedInvalidManifest: number;
   communityPath: string;
-  /** (05/11) Enlaces cuya carpeta real ya no existe. */
+  /** (05/11) Links whose real folder no longer exists. */
   brokenLinks?: BrokenLink[];
 }
 
@@ -1237,25 +1237,25 @@ export interface BrokenLink {
   target: string;
 }
 
-/** (v3.0.0 / v3.1.0) Livery de aircraft addon detectada en Community.
- *  Una entrada por cada `[fltsim.N]` dentro de los `aircraft.cfg` de
- *  cualquier paquete `{vendor}-aircraft-{model}[-liveries]`. Cubre
+/** (v3.0.0 / v3.1.0) Aircraft addon livery detected in Community.
+ *  One entry for each `[fltsim.N]` inside the `aircraft.cfg` files of
+ *  any `{vendor}-aircraft-{model}[-liveries]` package. Covers
  *  PMDG, Fenix, iniBuilds, FlyByWire, etc. */
 export interface PmdgLivery {
   /** Vendor: "pmdg" | "fnx" | "inibuilds" | "fbw" | "aerosoft" | ... */
   vendor: string;
-  /** Modelo a nivel de paquete: "77er" | "77w" | "738" | "320" |
-   *  "a350" | "crj" | ... Cuando el paquete contiene múltiples
-   *  variantes (CRJ 550/700/900/1000), `variantFolder` distingue. */
+  /** Package-level model: "77er" | "77w" | "738" | "320" |
+   *  "a350" | "crj" | ... When the package contains multiple
+   *  variants (CRJ 550/700/900/1000), `variantFolder` tells them apart. */
   model: string;
-  /** Sub-modelo concreto: nombre del subdirectorio en
-   *  SimObjects/Airplanes/. Para Aerosoft CRJ aquí aparece
-   *  "Aerosoft_CRJ_700", "Aerosoft_CRJ_900", etc. Null cuando hay
-   *  un único variant en el paquete. */
+  /** Specific sub-model: name of the subdirectory in
+   *  SimObjects/Airplanes/. For Aerosoft CRJ it shows up here as
+   *  "Aerosoft_CRJ_700", "Aerosoft_CRJ_900", etc. Null when there is
+   *  a single variant in the package. */
   variantFolder: string | null;
-  /** Nombre del paquete tal como aparece en Community. */
+  /** Package name as it appears in Community. */
   packageFolder: string;
-  /** `title` de la sección [fltsim.N]. */
+  /** `title` of the [fltsim.N] section. */
   title: string;
   /** `ui_variation` o `ui_type` — nombre amigable. */
   variation: string | null;
@@ -1265,14 +1265,14 @@ export interface PmdgLivery {
   airline: string | null;
   /** `texture` — subcarpeta del livery. */
   texture: string | null;
-  /** Data URL del thumbnail (base64 JPG/PNG) o `null` si el livery
-   *  no trae imagen renderizable. El backend filtra DDS porque el
-   *  WebView no las soporta. */
+  /** Thumbnail data URL (base64 JPG/PNG) or `null` if the livery
+   *  has no renderable image. The backend filters out DDS because the
+   *  WebView doesn't support them. */
   thumbnailDataUrl: string | null;
 }
 
 
-/** Una actualización detectada al cruzar Community con el catálogo. */
+/** An update detected by cross-checking Community with the catalog. */
 export interface AvailableUpdate {
   folderName: string;
   title: string;
@@ -1282,22 +1282,22 @@ export interface AvailableUpdate {
   source: string;
   addonId: string;
   pageUrl: string;
-  /** (25/10) Imagen y desarrollador del addon en el catálogo (tarjeta del
-   *  modal de updates). `null` hasta que el catálogo la vuelve a listar. */
+  /** (25/10) Addon image and developer in the catalog (card of the
+   *  updates modal). `null` until the catalog lists it again. */
   imageUrl: string | null;
   developer: string;
 }
 
-/** Changelog scrapeado del detail page. Lista de líneas en orden. */
+/** Changelog scraped from the detail page. List of lines in order. */
 export interface Changelog {
   sourceUrl: string;
   lines: string[];
 }
 
-/** Input para `update_flight_log_entry` (v0.1.25). Cada campo es
- *  opcional — el frontend envía sólo los que el usuario editó.
- *  `null` en un Option significa "borrar este campo" para strings;
- *  para números no aplica, simplemente omites la clave. */
+/** Input for `update_flight_log_entry` (v0.1.25). Every field is
+ *  optional — the frontend sends only those the user edited.
+ *  `null` in an Option means "clear this field" for strings;
+ *  for numbers it doesn't apply, you just omit the key. */
 export interface UpdateFlightInput {
   flightTimeS?: number | null;
   passengers?: number | null;
@@ -1305,30 +1305,30 @@ export interface UpdateFlightInput {
   fuelUsedKg?: number | null;
   departureGate?: string | null;
   arrivalGate?: string | null;
-  /** (v3.5.0 F2) Matrícula del avión. Necesaria para que el lookup
-   *  de foto en planespotters funcione cuando el livery no contenía
-   *  un tail real (ej. liveries Fenix con códigos internos). */
+  /** (v3.5.0 F2) Aircraft registration. Needed so the planespotters
+   *  photo lookup works when the livery didn't contain
+   *  a real tail (e.g. Fenix liveries with internal codes). */
   aircraftRegistration?: string | null;
-  /** (v4.0.0 — P6.2) ICAO de origen/destino editables. El watcher
-   *  a veces detecta mal el aeropuerto de spawn, o un vuelo VAS
-   *  importado trae un ICAO erróneo. El backend hace .to_uppercase()
-   *  antes de persistir. */
+  /** (v4.0.0 — P6.2) Editable origin/destination ICAO. The watcher
+   *  sometimes detects the spawn airport wrongly, or an imported VAS
+   *  flight carries a wrong ICAO. The backend does .to_uppercase()
+   *  before persisting. */
   originIcao?: string | null;
   destinationIcao?: string | null;
-  /** (19/10) Nº de vuelo y callsign corregidos a mano ("" = borrar). */
+  /** (19/10) Flight number and callsign corrected by hand ("" = clear). */
   flightNumber?: string | null;
   callsign?: string | null;
 }
 
-/** (v3.5.0 F2) Reporte tras borrar todos los vuelos de una fuente. */
+/** (v3.5.0 F2) Report after deleting all flights from a source. */
 export interface DeleteBySourceReport {
   flightsDeleted: number;
   tracksDeleted: number;
 }
 
-/** Punto individual de la traza de un vuelo (v0.1.23). Una fila
- *  por muestreo (~cada 10s) en `flight_log_track`. El frontend los
- *  pide para pintar la ruta real del vuelo en el mapa. */
+/** Individual point of a flight's trace (v0.1.23). One row
+ *  per sampling (~every 10s) in `flight_log_track`. The frontend
+ *  requests them to draw the flight's real route on the map. */
 export interface FlightTrackPoint {
   lat: number;
   lon: number;
@@ -1337,9 +1337,9 @@ export interface FlightTrackPoint {
   ts: string;
 }
 
-/** (v4.0.0 P7.9b) Weather capturado por sample durante el vuelo.
- *  Lo lee el Weather modal para dibujar viento/temp/precip reales
- *  de vuelos pasados sin depender de APIs de clima histórico. */
+/** (v4.0.0 P7.9b) Weather captured per sample during the flight.
+ *  Read by the Weather modal to draw real wind/temp/precip
+ *  of past flights without depending on historical weather APIs. */
 export interface WeatherSample {
   ts: string;
   lat: number;
@@ -1351,15 +1351,15 @@ export interface WeatherSample {
   baroHpa: number | null;
   visibilityM: number | null;
   precipState: number | null;
-  /** (v3.19.0 P7.9c) Cobertura de nubes REAL (Open-Meteo) %, 0..100.
-   *  Capturada durante el vuelo en la posición del avión. */
+  /** (v3.19.0 P7.9c) REAL cloud cover (Open-Meteo) %, 0..100.
+   *  Captured during the flight at the aircraft's position. */
   cloudCoverPct: number | null;
   cloudLowPct: number | null;
   cloudMidPct: number | null;
   cloudHighPct: number | null;
 }
 
-/** (v3.26.0 — P7.10) Veredicto de daños/forzado del vuelo. */
+/** (v3.26.0 — P7.10) Damage/overstress verdict of the flight. */
 export interface DamageReport {
   verdict: "clean" | "forced" | "damaged" | "no_data";
   hasData: boolean;
@@ -1371,11 +1371,11 @@ export interface DamageReport {
   reasons: string[];
 }
 
-/** (v4.0.0 — P5) Punto completo con telemetría extendida para el
- *  Performance modal. Incluye attitude, lights/gear/flaps y 6
- *  métricas × 4 engine slots. Para vuelos VAS imports muchos
- *  campos vienen `null` — el modal detecta series vacías y oculta
- *  las curvas correspondientes. */
+/** (v4.0.0 — P5) Full point with extended telemetry for the
+ *  Performance modal. Includes attitude, lights/gear/flaps and 6
+ *  metrics × 4 engine slots. For VAS-imported flights many
+ *  fields come `null` — the modal detects empty series and hides
+ *  the corresponding curves. */
 export interface FlightTrackFullPoint {
   ts: string;
   lat: number;
@@ -1416,23 +1416,23 @@ export interface FlightTrackFullPoint {
   engOilPress4: number | null;
 }
 
-/** Reporte de la desinstalación total (v0.1.19). El backend borra
- *  el folder en CADA Community detectada + carpetas extras
- *  (Documents\MSFS Sceneries\…). Devuelve qué paths se eliminaron
- *  y cuáles fallaron para que la UI pueda enseñar el resultado. */
+/** Report of the total uninstall (v0.1.19). The backend deletes
+ *  the folder in EACH detected Community + extra folders
+ *  (Documents\MSFS Sceneries\…). Returns which paths were deleted
+ *  and which failed so the UI can show the result. */
 export interface UninstallReport {
   folderName: string;
   removedPaths: string[];
   failedPaths: { path: string; error: string }[];
-  /** (05/11) Carpetas reales de los enlaces quitados, que siguen en disco. */
+  /** (05/11) Real folders of the removed links, which remain on disk. */
   keptTargets?: string[];
   dbRowsCleared: number;
 }
 
-/** Diagnóstico exhaustivo del estado de detección de updates para
- *  un paquete concreto. Lo devuelve `diagnose_update_for_package`.
- *  La UI lo consume para enseñar al usuario qué eslabón rompe la
- *  cadena cuando una update no aparece. */
+/** Exhaustive diagnostics of the update detection state for
+ *  a specific package. Returned by `diagnose_update_for_package`.
+ *  The UI consumes it to show the user which link breaks
+ *  the chain when an update doesn't show up. */
 export interface UpdateDiagnostic {
   folderName: string;
   package: DiagPackage | null;
@@ -1475,7 +1475,7 @@ export interface DiagWouldEmit {
   source: string;
 }
 
-/** Resumen del refresh activo de updates. */
+/** Summary of the active updates refresh. */
 export interface RefreshSummary {
   icaosChecked: number;
   queriesRun: number;
@@ -1485,25 +1485,25 @@ export interface RefreshSummary {
   elapsedMs: number;
 }
 
-/** Información de actualización publicada en GitHub Releases.
- *  Espejo de `updater::UpdateInfo` (Rust). Sólo llega al frontend
- *  cuando hay una versión estrictamente mayor. */
+/** Update information published on GitHub Releases.
+ *  Mirror of `updater::UpdateInfo` (Rust). It only reaches the frontend
+ *  when there is a strictly greater version. */
 export interface UpdateInfo {
   currentVersion: string;
   latestVersion: string;
   releaseUrl: string;
-  /** URL del primer asset Windows (.msix/.msi/.exe). `null` cuando la
-   *  release todavía no tiene binarios publicados. */
+  /** URL of the first Windows asset (.msix/.msi/.exe). `null` when the
+   *  release doesn't have binaries published yet. */
   assetUrl: string | null;
-  /** Cuerpo Markdown de la release tal como llega de la API. */
+  /** Markdown body of the release as it comes from the API. */
   notesMarkdown: string;
-  /** Fecha ISO-8601 de publicación. */
+  /** ISO-8601 publication date. */
   publishedAt: string | null;
 }
 
-/** (v6.2.4) Estado de actualización de GSX/couatl (FSDreamTeam). El backend
- *  parsea `couatl_liveupdate_notes.html` y compara con la versión instalada
- *  persistida. */
+/** (v6.2.4) GSX/couatl (FSDreamTeam) update state. The backend
+ *  parses `couatl_liveupdate_notes.html` and compares with the persisted
+ *  installed version. */
 export interface GsxUpdateInfo {
   installedVersion: string;
   latestVersion: string | null;
@@ -1512,25 +1512,25 @@ export interface GsxUpdateInfo {
   notesUrl: string;
 }
 
-/** (v6.2.8) Estado de actualización del AIRAC (datos de navegación). El ciclo
- *  vigente se calcula del calendario fijo de 28 días; no hay scraping. */
+/** (v6.2.8) AIRAC (navigation data) update state. The current
+ *  cycle is computed from the fixed 28-day calendar; no scraping. */
 export interface AiracUpdateInfo {
   installedCycle: string;
   latestCycle: string;
   effectiveDate: string;
   hasUpdate: boolean;
-  /** (v7.4.2) "navigraph" = leído de la navdata instalada en la Community;
-   *  "manual" = marca guardada al pulsar "Actualizar" en la app. */
+  /** (v7.4.2) "navigraph" = read from the navdata installed in Community;
+   *  "manual" = mark saved on pressing "Update" in the app. */
   installedSource: "navigraph" | "manual";
-  /** (v7.4.2) Próximo ciclo y su fecha efectiva (YYYY-MM-DD). */
+  /** (v7.4.2) Next cycle and its effective date (YYYY-MM-DD). */
   nextCycle: string;
   nextEffectiveDate: string;
 }
 
-/** Perfil GSX Pro disponible en flightsim.to para un ICAO concreto.
- *  Espejo serializado de `gsx::GsxProfile` (Rust) — el comando
- *  `gsx_lookup` devuelve cero o varios. */
-/** (19/10) Etapa 2 — sincronía con Fenix/PMDG TechLog. */
+/** GSX Pro profile available on flightsim.to for a specific ICAO.
+ *  Serialized mirror of `gsx::GsxProfile` (Rust) — the
+ *  `gsx_lookup` command returns zero or several. */
+/** (19/10) Stage 2 — sync with Fenix/PMDG TechLog. */
 export type TechLogSource = "fenix" | "pmdg" | "simfleet" | "other";
 
 export interface TechLogDefect {
@@ -1553,7 +1553,7 @@ export interface TechLogDefect {
   restrictions: string | null;
   /** (06/11) TechLog 1.2: informe escrito del defecto. */
   report?: string | null;
-  /** (06/11) TechLog 1.2: cuándo llega el repuesto (sólo en vivo). */
+  /** (06/11) TechLog 1.2: when the spare part arrives (live only). */
   partsExpectedUtc?: string | null;
   /** (13/11) TechLog 1.3.5: "Performance" | "Non-performance" | "Cabin". */
   label?: string | null;
@@ -1571,11 +1571,11 @@ export interface TechLogPart {
   /** "Ok" | "Degraded" | "Failed" */
   status: string;
   repairs: number;
-  /** (26/10) Bajo el umbral de "gastada" del catálogo. */
+  /** (26/10) Below the catalog's "worn" threshold. */
   worn: boolean;
 }
 
-/** (26/10) Contadores del avión (vista de estado: motores y APU). */
+/** (26/10) Aircraft counters (status view: engines and APU). */
 export interface TechLogStats {
   blockHours: number;
   landings: number;
@@ -1600,7 +1600,7 @@ export interface TechLogConsumable {
   status: string;
   serviceKind: string;
   serviceLabel: string;
-  /** (23/10) El nivel lo lleva el avión del sim (Fenix TechLog 2.2: aceite de motor): no se rellena. */
+  /** (23/10) The level is carried by the sim aircraft (Fenix TechLog 2.2: engine oil): it is not filled in. */
   followsSim?: boolean;
 }
 
@@ -1613,23 +1613,23 @@ export interface TechLogCheck {
   hoursLeft: number | null;
   /** (13/11) TechLog 1.3.5: chequeo pesado (A-check, C-check). */
   heavy?: boolean;
-  /** (13/11) Horas de trabajo del chequeo. */
+  /** (13/11) Work hours of the check. */
   workHours?: number | null;
-  /** (13/11) Intervalo en horas de vuelo. */
+  /** (13/11) Interval in flight hours. */
   intervalFh?: number | null;
   /** (13/11) Intervalo en ciclos. */
   intervalFc?: number | null;
-  /** (13/11) Intervalo en días. */
+  /** (13/11) Interval in days. */
   intervalDays?: number | null;
-  /** (13/11) Vencimiento por horas de vuelo. */
+  /** (13/11) Due by flight hours. */
   dueFh?: number | null;
   /** (13/11) Vencimiento por ciclos. */
   dueFc?: number | null;
 }
 
-/** (06/11) Lo que añade el TechLog unificado. Combustible y fiabilidad sólo
- *  llegan con TechLog abierto y este avión activo. */
-/** (13/11) Carga de motores (desgaste acumulado por vuelos). */
+/** (06/11) What the unified TechLog adds. Fuel and reliability only
+ *  arrive with TechLog open and this aircraft active. */
+/** (13/11) Engine load (wear accumulated by flights). */
 export interface TechLogEngineLoad {
   chargedPct: number[];
   lastFlightId: number | null;
@@ -1644,21 +1644,21 @@ export interface TechLogExtras {
   simbriefFactor: string | null;
   systemsFhPerFailure: number | null;
   cabinFhPerFailure: number | null;
-  /** (13/11) TechLog 1.3.5: avión carguero. */
+  /** (13/11) TechLog 1.3.5: freighter aircraft. */
   freighter?: boolean;
   /** (13/11) "new" | "used". */
   origin?: string | null;
-  /** (13/11) Total de vuelos del avión. */
+  /** (13/11) Total flights of the aircraft. */
   flightCount?: number | null;
-  /** (13/11) Ciclos restantes de piezas con vida limitada (LLP). */
+  /** (13/11) Remaining cycles of life-limited parts (LLP). */
   llpCycles?: number | null;
-  /** (13/11) % de pérdida de empuje por motor. */
+  /** (13/11) % thrust loss per engine. */
   thrustLossPct?: number[];
   /** (13/11) Ciclo AIRAC activo. */
   navCycle?: string | null;
-  /** (13/11) Capacidades del avión cargado ("cockpit:pmdg", "perf:pmdg"…). */
+  /** (13/11) Capabilities of the loaded aircraft ("cockpit:pmdg", "perf:pmdg"…). */
   capabilities?: string[];
-  /** (13/11) Condiciones activas (daño estructural, etc.). */
+  /** (13/11) Active conditions (structural damage, etc.). */
   conditions?: unknown[];
   /** (13/11) Carga de motores. */
   engineLoad?: TechLogEngineLoad | null;
@@ -1670,7 +1670,7 @@ export interface TechLogAircraft {
   tabletUrl: string;
   /** TechLog abierto. */
   running: boolean;
-  /** Este avión es el activo de un TechLog abierto → acciones posibles. */
+  /** This aircraft is the active one of an open TechLog → possible actions. */
   active: boolean;
   airframeId: number;
   registration: string;
@@ -1682,20 +1682,20 @@ export interface TechLogAircraft {
   egtMarginC: number[];
   dispatch: { status: "GO" | "GO_MEL" | "NO_GO" | string; reasons: string[] };
   defects: TechLogDefect[];
-  /** Sólo las gastadas, degradadas o falladas. */
+  /** Only the worn, degraded or failed ones. */
   parts: TechLogPart[];
-  /** (26/10) Todas las piezas (vista de estado). */
+  /** (26/10) All the parts (status view). */
   allParts?: TechLogPart[];
   stats?: TechLogStats;
-  /** (20/10) `avgRemainingPct` = vida media restante de todas las piezas. */
+  /** (20/10) `avgRemainingPct` = average remaining life of all the parts. */
   condition: { good: number; low: number; failed: number; avgRemainingPct: number };
   consumables: TechLogConsumable[];
   checks: TechLogCheck[];
   lastSeenUtc: string | null;
-  /** (24/10) Por qué una orden quedaría en cola: el simulador está cerrado,
-   *  tiene otro avión o no está estacionado. `null`: las órdenes salen ya. */
+  /** (24/10) Why an order would be queued: the simulator is closed,
+   *  has another aircraft or isn't parked. `null`: orders go out right away. */
   orderWait?: "sim_closed" | "not_loaded" | "not_parked" | string | null;
-  /** (24/10) Trabajo en curso en TechLog (tiempos realistas): se cobra al terminar. */
+  /** (24/10) Work in progress in TechLog (realistic times): charged when it finishes. */
   pendingWork?: string | null;
   extras?: TechLogExtras | null;
 }
@@ -1726,18 +1726,18 @@ export interface TechLogActionRequest {
   ids?: number[];
   until?: string;
   key?: string;
-  /** (20/10) Texto de la orden si queda en cola ("Reparar · Brake 3"). */
+  /** (20/10) Text of the order if it is queued ("Repair · Brake 3"). */
   label?: string;
 }
 
-/** (20/10) Resultado de una orden: `queued` = en cola (el sim tiene otro avión). */
+/** (20/10) Result of an order: `queued` = queued (the sim has another aircraft). */
 export interface TechLogActionResult {
   ok: boolean;
   message: string;
   queued?: boolean;
 }
 
-/** (14/11) Un fallo que SimFleet tiene puesto en el avión por una pieza de su Tech Log. */
+/** (14/11) A failure SimFleet has set on the aircraft because of a part of its Tech Log. */
 export interface MxAppliedFailure {
   failureId: string;
   registration: string;
@@ -1748,27 +1748,27 @@ export interface MxAppliedFailure {
   title: string | null;
 }
 
-/** (14/11) Fallos en el avión desde el Tech Log de SimFleet (Fenix sin TechLog). */
+/** (14/11) Failures on the aircraft from SimFleet's Tech Log (Fenix without TechLog). */
 export interface MxFailuresStatus {
   enabled: boolean;
-  /** "idle" sin avión compatible · "techlog" manda TechLog · "active" · "off" · "unreachable" el avión aún no responde. */
+  /** "idle" no compatible aircraft · "techlog" TechLog is in charge · "active" · "off" · "unreachable" the aircraft doesn't respond yet. */
   state: "idle" | "techlog" | "active" | "off" | "unreachable" | "eula";
   registration: string | null;
   applied: MxAppliedFailure[];
-  /** Con "unreachable": por qué no se llegó al avión. */
+  /** With "unreachable": why the aircraft could not be reached. */
   detail: string | null;
-  /** Cuándo se aceptó la EULA de PMDG; sin ella no se tocan los PMDG. */
+  /** When PMDG's EULA was accepted; without it PMDG aircraft are not touched. */
   pmdgEula: string | null;
 }
 
-/** (16/11) Arreglo de AMD Adrenalin: una línea de lo que dijo un paso. */
+/** (16/11) AMD Adrenalin fix: a line of what a step said. */
 export type AdrenalinLineKind = "step" | "ok" | "info" | "warn" | "fail" | "would" | "done";
 export interface AdrenalinLine {
   k: AdrenalinLineKind;
   text: string;
 }
 
-/** (16/11) Una revisión del arreglo de Adrenalin (registro). */
+/** (16/11) A check of the Adrenalin fix (log). */
 export interface AdrenalinRun {
   id: number;
   startedAt: string;
@@ -1783,22 +1783,22 @@ export interface AdrenalinStatus {
   installed: boolean;
   enabled: boolean;
   running: boolean;
-  /** "real" · "sandbox" pruebas sobre copias · "readOnly" pruebas, solo revisa. */
+  /** "real" · "sandbox" tests on copies · "readOnly" tests, only checks. */
   mode: "real" | "sandbox" | "readOnly";
-  /** Sigue la tarea programada del script. */
+  /** The script's scheduled task is still there. */
   oldTask: boolean;
-  /** Existe la tarea de SimFleet que solo cierra Adrenalin (permiso para corregir). */
+  /** The SimFleet task that only closes Adrenalin exists (permission to fix). */
   canFix: boolean;
   skippedAt: string | null;
   skipped: string | null;
-  /** Días seguidos sin tener que corregir nada (si la última salió limpia). */
+  /** Consecutive days without having to fix anything (if the last one came out clean). */
   quietDays: number | null;
   idleDays: number;
   fixDir: string | null;
   profiles: { sim: string; date: string }[];
 }
 
-/** (16/11) La EULA de PMDG, leída del PMDG instalado. */
+/** (16/11) PMDG's EULA, read from the installed PMDG. */
 export interface PmdgEula {
   package: string;
   text: string;
@@ -1814,13 +1814,13 @@ export interface TechLogPendingOrder {
   createdAt: string;
 }
 
-/** (23/10) Luces de cabina del Fenix (TechLog 2.1). */
+/** (23/10) Fenix cabin lights (TechLog 2.1). */
 export type TechLogCabinLights = "Bright" | "Dim1" | "Dim2" | "Off";
 
 /**
- * (23/10) Cabina del Fenix cargado en el sim (página "Cabin" de TechLog 2.1).
- * `values` usa las claves de TechLog (`cabWaterPct`, `cabDoorD1L`…); las
- * booleanas llegan como 0/1 y las que el Fenix no da, no están.
+ * (23/10) Cabin of the Fenix loaded in the sim (TechLog 2.1's "Cabin" page).
+ * `values` uses TechLog's keys (`cabWaterPct`, `cabDoorD1L`…); booleans
+ * arrive as 0/1 and those the Fenix doesn't provide are absent.
  */
 export interface TechLogCabin {
   live: boolean;
@@ -1840,7 +1840,7 @@ export interface TechLogReadings {
   }[];
 }
 
-/** (20/10) Orden de la cola ya aplicada (evento `techlog://pending`). */
+/** (20/10) Queue order already applied (`techlog://pending` event). */
 export interface TechLogPendingResult {
   registration: string;
   label: string;
@@ -1858,27 +1858,27 @@ export interface TechLogFlight {
   summary: string | null;
   events: { phase: string | null; kind: string; severity: string; text: string }[];
   wear: { item: string; amount: number; unit: string }[];
-  /** (19/10) Despegó con ítems NO-GO abiertos (violación de despacho). */
+  /** (19/10) Took off with open NO-GO items (dispatch violation). */
   dispatchViolation: boolean;
 }
 
 // ── (01/11) Etapa 5a: pantallas Cockpit, Cabina y Vuelos de Fenix/PMDG TechLog ──
 
-/** Dónde está el avión para su TechLog: `live` = es su avión activo. */
+/** Where the aircraft is for its TechLog: `live` = it is its active aircraft. */
 export type TechLogPageState = "live" | "not_active" | "closed" | "unsupported" | "unmanaged";
 
 export interface TechLogCockpitControl {
   id: string;
   name: string;
-  /** "step" (posiciones con nombre) | "level" (de 0 a `max`). */
+  /** "step" (named positions) | "level" (from 0 to `max`). */
   kind: string;
   max: number | null;
   positions: { value: number; label: string }[];
   saved: number | null;
   live: number | null;
-  /** Entra en el perfil (casilla «Keep» de TechLog). */
+  /** Goes into the profile (TechLog's «Keep» checkbox). */
   keep: boolean;
-  /** TechLog nunca lo ha leído: no se compara. */
+  /** TechLog has never read it: it isn't compared. */
   never: boolean;
 }
 
@@ -1897,18 +1897,18 @@ export interface TechLogCockpitZone {
 export interface TechLogCockpitProfile {
   id: number;
   name: string;
-  /** Se restaura solo al cargar el avión en frío y oscuro. */
+  /** It restores itself when loading the aircraft cold and dark. */
   auto: boolean;
 }
 
 export interface TechLogCockpit {
   registration: string | null;
-  /** El simulador tiene el avión: se puede leer y mover. */
+  /** The simulator has the aircraft: it can be read and moved. */
   connected: boolean;
   /** Tarea en curso de TechLog; `null` = libre. */
   busy: string | null;
   last: string | null;
-  /** «Restaurar al cargar en frío y oscuro» (general). */
+  /** «Restore on loading cold and dark» (general). */
   restore: boolean;
   savedUtc: string | null;
   savedAirport: string | null;
@@ -1943,7 +1943,7 @@ export interface TechLogCockpitRequest {
   profile?: number | null;
   name?: string;
   on?: boolean;
-  /** Mando (`set`/`keep`) o panel (`restore` de un solo panel). */
+  /** Control (`set`/`keep`) or panel (`restore` of a single panel). */
   id?: string;
   value?: number;
   keep?: boolean;
@@ -1956,16 +1956,16 @@ export interface TechLogSeat {
   cycles: number;
   /** Piezas rotas del asiento. */
   broken: string[];
-  /** Vida que le queda a su pieza más gastada (%). */
+  /** Life left of its most worn part (%). */
   worstRemainingPct: number | null;
   blocked: boolean;
-  /** (02/11) Cabina propia: claves de lo roto y cada pieza con su orden. */
+  /** (02/11) Own cabin: keys of what is broken and each part with its order. */
   brokenKeys?: string[];
   items?: { id: number; key: string; remainingPct: number; status: string }[];
 }
 
 export interface TechLogFitting {
-  /** Id de pieza de TechLog: reparar / reemplazar usan las órdenes de piezas. */
+  /** TechLog part id: repair / replace use the parts orders. */
   id: number;
   key: string;
   name: string;
@@ -2001,12 +2001,12 @@ export interface TechLogCabinPage {
   state: TechLogPageState;
   source: TechLogSource | null;
   activeRegistration: string | null;
-  /** Fecha de la cabina guardada cuando no llega en vivo. */
+  /** Date of the saved cabin when it doesn't arrive live. */
   savedAt: string | null;
   plan: TechLogCabinPlan | null;
 }
 
-/** Plazas y asientos bloqueados (aviso del pre-vuelo). */
+/** Seats and blocked seats (preflight warning). */
 export interface TechLogSeatInfo {
   total: number;
   blocked: string[];
@@ -2041,7 +2041,7 @@ export interface TechLogFlightRow {
   landing: TechLogLandingSummary | null;
   /** Eventos de aviso o alerta. */
   warnings: number;
-  /** Defectos y restricciones que dejó el vuelo. */
+  /** Defects and restrictions the flight left behind. */
   effects: number;
 }
 
@@ -2054,7 +2054,7 @@ export interface TechLogFlightsPage {
 export interface TechLogFlightEvent {
   id: number;
   utc: string | null;
-  /** Segundos desde la apertura del vuelo. */
+  /** Seconds since the flight was opened. */
   t: number | null;
   phase: string | null;
   altFt: number | null;
@@ -2093,7 +2093,7 @@ export interface TechLogReportItem {
   stage: string;
 }
 
-/** Vida de las piezas antes y después del vuelo. */
+/** Life of the parts before and after the flight. */
 export interface TechLogReport {
   before: { good: number; low: number; failed: number };
   after: { good: number; low: number; failed: number };
@@ -2104,7 +2104,7 @@ export interface TechLogReport {
   crossed: TechLogReportItem[];
 }
 
-/** Despegue tal cual lo guarda TechLog (cada versión puede traer más o menos). */
+/** Takeoff as TechLog stores it (each version may carry more or fewer fields). */
 export interface TechLogTakeoff {
   runway?: string | null;
   airport?: string | null;
@@ -2135,7 +2135,7 @@ export interface TechLogLandingGate {
   maxBank?: number | null;
 }
 
-/** Una toma tal cual la guarda TechLog. */
+/** A capture as TechLog stores it. */
 export interface TechLogLanding {
   index?: number;
   utc?: string | null;
@@ -2172,7 +2172,7 @@ export interface TechLogLanding {
   peakBrakeTempC?: number[] | null;
 }
 
-/** Traza del vuelo reducida (columnas `t`, `alt`, `ias`, `gs`, `vs`, …). */
+/** Reduced flight trace (columns `t`, `alt`, `ias`, `gs`, `vs`, …). */
 export interface TechLogTrack {
   columns: string[];
   rows: (number | null)[][];
@@ -2199,14 +2199,14 @@ export interface TechLogFlightDetail {
   wear: TechLogFlightWearItem[];
   report: TechLogReport | null;
   track: TechLogTrack | null;
-  /** Hay registro de texto del vuelo. */
+  /** There is a text log of the flight. */
   hasLog: boolean;
-  /** (02/11) Vuelos del Tech Log propio: combustible gastado y puntos perdidos por regla. */
+  /** (02/11) Own Tech Log flights: fuel burned and points lost per rule. */
   fuelBurnKg?: number | null;
   scoreItems?: { ruleId: string; label: string; lost: number }[];
 }
 
-/** (19/10) Tipo de posición de un perfil GSX (para colorear pines). */
+/** (19/10) Position type of a GSX profile (to color pins). */
 export type GsxParkingKind =
   | "gate"
   | "parking"
@@ -2216,21 +2216,21 @@ export type GsxParkingKind =
   | "pad"
   | "other";
 
-/** (19/10) Un gate/parking del perfil GSX instalado de un aeropuerto. */
+/** (19/10) A gate/parking of an airport's installed GSX profile. */
 export interface GsxParking {
   name: string;
   lat: number;
   lon: number;
   kind: GsxParkingKind;
-  /** (26/10) `airlinecodes` del perfil tal cual (ICAO, IATA o handling);
-   *  vacío = sirve a cualquier aerolínea. Ver `lib/gsxAirlines.ts`. */
+  /** (26/10) The profile's `airlinecodes` as is (ICAO, IATA or handling);
+   *  empty = it serves any airline. See `lib/gsxAirlines.ts`. */
   airlines: string[];
 }
 
-/** (19/10) Gates y parkings del perfil GSX instalado de un aeropuerto. */
+/** (19/10) Gates and parkings of an airport's installed GSX profile. */
 export interface GsxAirportParkings {
   icao: string;
-  /** INI de GSX del que salen (el más reciente de ese ICAO). */
+  /** GSX INI they come from (the most recent for that ICAO). */
   fileName: string;
   parkings: GsxParking[];
 }
@@ -2242,43 +2242,43 @@ export interface GsxProfile {
   thumbnail: string | null;
   authorName: string | null;
   simulator: string | null;
-  /** (v6.2.44) Versión publicada + fecha de update (de la API filter). */
+  /** (v6.2.44) Published version + update date (from the filter API). */
   version?: string | null;
   updatedAt?: string | null;
-  /** (v6.2.64) Descargas + rating (0-5) + nº de votos — para el modal de oferta. */
+  /** (v6.2.64) Downloads + rating (0-5) + number of votes — for the offer modal. */
   downloads?: number | null;
   rating?: number | null;
   ratingCount?: number | null;
 }
 
-/** (v6.2.44) Aviso de update de un perfil GSX instalado. */
+/** (v6.2.44) Update notice for an installed GSX profile. */
 export interface GsxProfileUpdate {
   icao: string;
   hasUpdate: boolean;
   latestVersion: string | null;
   link: string;
-  /** (26/10) Título e imagen en flightsim.to (de la cuenta), si los hay. */
+  /** (26/10) Title and image on flightsim.to (from the account), if any. */
   title?: string | null;
   thumbnail?: string | null;
 }
 
-/** (v7) Progreso de un logro. Espejo de `achievements::AchievementProgress`.
- *  El nombre/descripción salen de i18n (`ach.<id>.name` / `ach.<id>.desc`). */
+/** (v7) Progress of an achievement. Mirror of `achievements::AchievementProgress`.
+ *  The name/description come from i18n (`ach.<id>.name` / `ach.<id>.desc`). */
 export interface AchievementProgress {
   id: string;
   /** flights | landings | exploration | aircraft | airline | milestones */
   category: string;
-  /** Clave del icono para la medalla. */
+  /** Icon key for the medal. */
   icon: string;
   current: number;
   tiers: number[];
-  /** Índice del nivel alcanzado (0 = bronce…), null si aún no desbloquea. */
+  /** Index of the level reached (0 = bronze…), null if not yet unlocked. */
   tier: number | null;
   nextThreshold: number | null;
   unlocked: boolean;
 }
 
-/** (v6.2.74) Compatibilidad 2020/2024 de una descarga de flightsim.to. */
+/** (v6.2.74) 2020/2024 compatibility of a flightsim.to download. */
 export interface FlightsimMeta {
   fileId: string;
   title: string | null;
@@ -2287,7 +2287,7 @@ export interface FlightsimMeta {
   link: string;
 }
 
-/** (v6.2.74) Destinos Community por versión de MSFS + versión activa. */
+/** (v6.2.74) Community destinations per MSFS version + active version. */
 export interface CommunityTargets {
   currentIs2024: boolean;
   has2020: boolean;
@@ -2296,40 +2296,40 @@ export interface CommunityTargets {
   folder2024: string | null;
 }
 
-/** (v6.2.60) Update de un addon descargado de flightsim.to por el embebido.
- *  Espejo de `flightsim_track::FlightsimUpdate`. Indexado por `folderName`
- *  (= carpeta de Community) para casar el badge en Addons. */
+/** (v6.2.60) Update of an addon downloaded from flightsim.to by the embedded one.
+ *  Mirror of `flightsim_track::FlightsimUpdate`. Indexed by `folderName`
+ *  (= Community folder) to match the badge in Addons. */
 export interface FlightsimUpdate {
   folderName: string;
   fileId: string;
   title: string | null;
   hasUpdate: boolean;
-  /** Versión instalada (baseline). */
+  /** Installed version (baseline). */
   currentVersion: string | null;
-  /** Versión actual publicada en flightsim.to. */
+  /** Current version published on flightsim.to. */
   latestVersion: string | null;
-  /** URL de la página del addon (para re-descargar). */
+  /** URL of the addon page (to re-download). */
   link: string;
-  /** (v6.2.75) Imagen del addon en flightsim.to (para la card/modal). */
+  /** (v6.2.75) Addon image on flightsim.to (for the card/modal). */
   thumbnail: string | null;
 }
 
-/** (v2.0.0) Resultado de instalar perfil(es) GSX. Espejo de
- *  `commands::gsx::GsxInstallReport`. `archiveKind` es "single"
- *  (un .ini/.py suelto), "zip" o "rar". */
+/** (v2.0.0) Result of installing GSX profile(s). Mirror of
+ *  `commands::gsx::GsxInstallReport`. `archiveKind` is "single"
+ *  (a loose .ini/.py), "zip" or "rar". */
 export interface GsxInstallReport {
   archiveKind: string;
   installedFiles: string[];
   skippedFiles: string[];
 }
 
-/** (v2.1.0) Item detectado dentro de un archivo dropeado. Espejo de
+/** (v2.1.0) Item detected inside a dropped file. Mirror of
  *  `drop_install::DropItem`. */
 export interface DropItem {
   /** "gsx_profile" | "community_package" | "pmdg_livery" | "ifly_livery" |
-   *  "pmdg_config" | "ifly_config" | (v8.3) "external_content" (nada va a
-   *  MSFS: se guarda en una carpeta) | "external_rest" (lo que sobra junto a
-   *  contenido de MSFS) */
+   *  "pmdg_config" | "ifly_config" | (v8.3) "external_content" (nothing goes to
+   *  MSFS: saved to a folder) | "external_rest" (what is left next to
+   *  MSFS content) */
   kind: string;
   label: string;
   icao: string | null;
@@ -2338,89 +2338,89 @@ export interface DropItem {
   sourcePath: string;
   relativePath: string;
   sizeBytes: number;
-  /** (v2.1.1) Primeras líneas del .ini, útil para distinguir items
-   *  con el mismo filename pero diferente contenido. */
+  /** (v2.1.1) First lines of the .ini, useful to tell apart items
+   *  with the same filename but different content. */
   description: string | null;
-  /** (v8.3) Marcado por defecto en el modal (false: un "resto" sin .exe). */
+  /** (v8.3) Checked by default in the modal (false: a "rest" without .exe). */
   preselect?: boolean;
 }
 
-/** (v2.1.0) Resultado de la inspección de un archivo dropeado. */
+/** (v2.1.0) Result of the inspection of a dropped file. */
 export interface DropInspection {
   sessionId: string;
   archivePath: string;
   items: DropItem[];
-  /** True si el archivo era un .ini/.py suelto. Skip modal. */
+  /** True if the file was a loose .ini/.py. Skip modal. */
   isSingle: boolean;
-  /** (v5.2.0) True si lo dropeado era una CARPETA — no se ofrece borrar
-   *  el original. */
+  /** (v5.2.0) True if what was dropped was a FOLDER — deleting the
+   *  original is not offered. */
   isFolder?: boolean;
-  /** (v8.3) Sólo frontend: nombre del addon de la descarga (catálogo) para
-   *  la carpeta del contenido externo, y sus notas de instalación. */
+  /** (v8.3) Frontend only: name of the download's addon (catalog) for
+   *  the external content folder, and its installation notes. */
   displayName?: string;
   notes?: string | null;
 }
 
-/** (v8.3) Contenido externo guardado en la carpeta del usuario. */
+/** (v8.3) External content saved to the user's folder. */
 export interface SavedExternal {
-  /** Carpeta creada, o el archivo copiado si `isFile`. */
+  /** Folder created, or the copied file if `isFile`. */
   path: string;
   isFile: boolean;
 }
 
-/** (v2.1.0) Resultado de instalar los items seleccionados. */
+/** (v2.1.0) Result of installing the selected items. */
 export interface DropCommitReport {
   installedGsx: string[];
   installedPackages: string[];
-  /** (v6.1) Configs de avión (iFly/PMDG) instaladas en su carpeta work. */
+  /** (v6.1) Aircraft configs (iFly/PMDG) installed in their work folder. */
   installedConfigs?: string[];
   /** (v6.2.45) Liveries PMDG/iFly instaladas en Community (formato abierto). */
   installedLiveries?: string[];
   errors: string[];
 }
 
-/** (v2.0.0) Estado de la integración con Google Drive. Espejo de
+/** (v2.0.0) State of the Google Drive integration. Mirror of
  *  `cloud_sync::CloudConfig`. */
 export interface CloudConfig {
   connected: boolean;
   hasCredentials: boolean;
-  /** (v7.4.2) Google revocó/expiró la sesión (`invalid_grant`): reconectar. */
+  /** (v7.4.2) Google revoked/expired the session (`invalid_grant`): reconnect. */
   sessionExpired: boolean;
   userEmail: string | null;
   lastSyncAt: string | null;
 }
 
-/** (v2.0.0) Inicio del flow OAuth — la URL que la UI abre en el
- *  navegador del usuario y el puerto del listener loopback. */
+/** (v2.0.0) Start of the OAuth flow — the URL the UI opens in the
+ *  user's browser and the loopback listener's port. */
 export interface CloudOauthStart {
   authUrl: string;
   redirectUri: string;
   port: number;
 }
 
-/** (v2.0.0) Evento emitido al terminar el flow OAuth. */
+/** (v2.0.0) Event emitted when the OAuth flow ends. */
 export interface CloudOauthCompletedEvent {
   ok: boolean;
   userEmail: string | null;
   error: string | null;
 }
 
-/** (v4.14.0 #2) Progreso de transferencia cloud (evento `cloud://progress`).
- *  La velocidad (MB/s) y el ETA los deriva el frontend de los deltas de
- *  `transferred` entre eventos consecutivos. */
+/** (v4.14.0 #2) Cloud transfer progress (`cloud://progress` event).
+ *  The speed (MB/s) and ETA are derived by the frontend from the deltas of
+ *  `transferred` between consecutive events. */
 export interface CloudProgress {
   /** "upload" | "download". */
   phase: "upload" | "download";
   /** Bytes transferidos hasta ahora. */
   transferred: number;
-  /** Tamaño total en bytes. 0 = desconocido. */
+  /** Total size in bytes. 0 = unknown. */
   total: number;
-  /** true en el último evento de la fase. */
+  /** true on the last event of the phase. */
   done: boolean;
 }
 
-/** (v2.0.0) Reporte tras un sync exitoso — cuenta uploads y
- *  downloads por colección. */
+/** (v2.0.0) Report after a successful sync — counts uploads and
+ *  downloads per collection. */
 export interface CloudSyncReport {
   uploadedFlights: number;
   uploadedTracks: number;
@@ -2430,28 +2430,28 @@ export interface CloudSyncReport {
   downloadedSettings: number;
 }
 
-/** (v3.5.0 F3) Reporte del upload-only — solo conteos enviados. */
+/** (v3.5.0 F3) Upload-only report — only counts of what was sent. */
 export interface CloudUploadReport {
   uploadedFlights: number;
   uploadedTracks: number;
   uploadedSettings: number;
 }
 
-/** (v3.5.0 F3) Reporte del download-missing — los nuevos vuelos que
- *  se trajeron del cloud y los que se omitieron por estar ya en local. */
+/** (v3.5.0 F3) Download-missing report — the new flights that
+ *  were brought from the cloud and those skipped for already being local. */
 export interface CloudDownloadReport {
   cloudFlights: number;
   newFlights: number;
   skippedExisting: number;
   newTracks: number;
   newSettings: number;
-  /** (24/10) Vuelos borrados aquí porque se borraron en otra PC. */
+  /** (24/10) Flights deleted here because they were deleted on another PC. */
   deletedFlights: number;
-  /** (24/10) Cambios del libro traídos (Tech Log, cobros, líneas GSX…). */
+  /** (24/10) Ledger changes brought in (Tech Log, charges, GSX lines…). */
   ledgerChanges: number;
 }
 
-/** (v2.0.2) Un paso del diagnóstico de Cloud Sync. Espejo de
+/** (v2.0.2) A step of the Cloud Sync diagnostics. Mirror of
  *  `cloud_sync::CloudTestStep`. */
 export interface CloudTestStep {
   name: string;
@@ -2459,61 +2459,61 @@ export interface CloudTestStep {
   detail: string;
 }
 
-/** (v2.0.2) Reporte completo del diagnóstico. */
+/** (v2.0.2) Full diagnostics report. */
 export interface CloudTestReport {
   overallOk: boolean;
   steps: CloudTestStep[];
   hint: string | null;
 }
 
-/** (v3.5.0) Reporte de la purga del cloud. Conteos del snapshot
- *  remoto antes de borrarlo + flag si el archivo existía. */
+/** (v3.5.0) Cloud purge report. Counts of the remote snapshot
+ *  before deleting it + a flag for whether the file existed. */
 export interface CloudPurgeReport {
   deletedFlights: number;
   deletedTracks: number;
   deletedSettings: number;
-  /** True si encontramos y borramos el snapshot file de Drive.
-   *  False si no había snapshot (purga = no-op exitoso). */
+  /** True if we found and deleted the snapshot file in Drive.
+   *  False if there was no snapshot (purge = successful no-op). */
   fileDeleted: boolean;
 }
 
-/** (v3.5.0) Reporte de la importación del LOGBOOK.BIN de MSFS.
- *  `sourcePath` y `sim` son `null` cuando no se encontró logbook. */
+/** (v3.5.0) Report of the MSFS LOGBOOK.BIN import.
+ *  `sourcePath` and `sim` are `null` when no logbook was found. */
 export interface MsfsLogbookImportReport {
   sourcePath: string | null;
-  /** "msfs-2020" | "msfs-2024" | null si no se encontró logbook. */
+  /** "msfs-2020" | "msfs-2024" | null if no logbook was found. */
   sim: string | null;
   candidatesFound: number;
   importedCount: number;
   skippedDuplicates: number;
 }
 
-/** (v3.5.0 F2) Candidato VAS-ACARS detectado en disco — un archivo
- *  `.bin` por vuelo. */
+/** (v3.5.0 F2) VAS-ACARS candidate detected on disk — one `.bin`
+ *  file per flight. */
 export interface VasFlightCandidate {
   uuid: string;
   path: string;
   sizeBytes: number;
 }
 
-/** (v3.5.0 F2) Reporte del import de VAS-ACARS. `sourceDir` null
- *  significa que VAS-ACARS no está instalado (carpeta no existe). */
+/** (v3.5.0 F2) VAS-ACARS import report. `sourceDir` null
+ *  means VAS-ACARS is not installed (folder doesn't exist). */
 export interface VasImportReport {
   sourceDir: string | null;
   candidatesFound: number;
   importedCount: number;
-  /** Vuelos que ya existían (por external_id) y se actualizaron con
-   *  campos derivados nuevos (matrícula, airline, gate). Permite
-   *  re-import sin perder ediciones manuales de timestamps. */
+  /** Flights that already existed (by external_id) and were updated with
+   *  new derived fields (registration, airline, gate). Allows
+   *  re-import without losing manual timestamp edits. */
   updatedCount: number;
   skippedDuplicates: number;
-  /** Archivos que no pudieron parsearse (corruptos, versión
-   *  incompatible, etc.). Para diagnóstico — no son errores fatales. */
+  /** Files that could not be parsed (corrupt, incompatible
+   *  version, etc.). For diagnostics — they are not fatal errors. */
   skippedInvalid: number;
 }
 
-/** (v2.0.1) Estado del folder sync — alternativa simple a OAuth.
- *  Espejo de `cloud_sync::FolderSyncConfig`. */
+/** (v2.0.1) Folder sync state — a simple alternative to OAuth.
+ *  Mirror of `cloud_sync::FolderSyncConfig`. */
 export interface FolderSyncConfig {
   folderPath: string | null;
   lastSyncAt: string | null;
@@ -2521,7 +2521,7 @@ export interface FolderSyncConfig {
   dataFileExists: boolean;
 }
 
-/** (v2.0.1) Reporte tras un save al folder. */
+/** (v2.0.1) Report after a save to the folder. */
 export interface FolderSyncSaveReport {
   outputPath: string;
   bytesWritten: number;
@@ -2530,7 +2530,7 @@ export interface FolderSyncSaveReport {
   settings: number;
 }
 
-/** (v2.0.1) Reporte tras un load desde folder. */
+/** (v2.0.1) Report after a load from the folder. */
 export interface FolderSyncLoadReport {
   sourcePath: string;
   bytesRead: number;
@@ -2539,31 +2539,31 @@ export interface FolderSyncLoadReport {
   restoredSettings: number;
 }
 
-/** Fila del historial persistente. Espejo de `repo::InstalledAddonRow`. */
+/** Row of the persistent history. Mirror of `repo::InstalledAddonRow`. */
 export interface InstalledAddon {
   id: string;
-  /** ID del addon de origen, si esta instalación nació de un torrent
-   *  resuelto desde el catálogo. `null` para instalaciones manuales. */
+  /** ID of the source addon, if this installation came from a torrent
+   *  resolved from the catalog. `null` for manual installations. */
   addonId: string | null;
-  /** ID del source ("sceneryaddons", "simplaza"), si aplica. */
+  /** ID of the source ("sceneryaddons", "simplaza"), if applicable. */
   source: string | null;
-  /** Título legible — para manuales, suele ser el nombre del archivo. */
+  /** Readable title — for manual ones, usually the file name. */
   title: string;
-  /** Carpeta dentro de Community (la que copiamos). */
+  /** Folder inside Community (the one we copied). */
   name: string | null;
   developer: string | null;
   version: string | null;
   installPath: string;
   sizeBytes: number | null;
-  /** ISO-8601 (UTC) — viene como TEXT desde SQLite. */
+  /** ISO-8601 (UTC) — comes as TEXT from SQLite. */
   installedAt: string;
 }
 
 // ---------------------------------------------------------------------------
-// (02/11) Etapa 6 — secuencia de arranque (apps, webs, carpetas y el simulador)
+// (02/11) Stage 6 — startup sequence (apps, webs, folders and the simulator)
 // ---------------------------------------------------------------------------
 
-/** (07/11) Etapa F — cómo se ve un documento dentro de SimFleet. */
+/** (07/11) Stage F — how a document is shown inside SimFleet. */
 export interface AddonDocPreview {
   kind: "pdf" | "text" | "markdown" | "external";
   text: string | null;
@@ -2578,7 +2578,7 @@ export interface ContentChange {
 export interface ContentPackage {
   name: string;
   active: boolean;
-  /** Por qué no se puede cambiar. `null`: se puede. */
+  /** Why it can't be changed. `null`: it can. */
   locked: "base" | "system" | null;
   kind: string;
 }
@@ -2592,18 +2592,18 @@ export interface ContentBackup {
 export interface ContentReport {
   users: string[];
   user: string | null;
-  /** Huella del archivo leído: se comprueba al aplicar. */
+  /** Fingerprint of the file read: checked when applying. */
   stamp: string | null;
   simRunning: boolean;
   unknownFormat: boolean;
   packages: ContentPackage[];
   community: number;
-  /** Lo que ajustaste y MSFS deshizo. */
+  /** What you adjusted and MSFS undid. */
   drift: ContentChange[];
   backups: ContentBackup[];
 }
 
-/** (07/11) Etapa F — un script que aún no tiene tu permiso. */
+/** (07/11) Stage F — a script that doesn't have your permission yet. */
 export interface LaunchScriptPermission {
   name: string;
   path: string;
@@ -2613,19 +2613,19 @@ export interface LaunchScriptPermission {
 
 export type LaunchStepKind = "app" | "web" | "folder" | "sim" | "script";
 export type LaunchOpen = "normal" | "minimized" | "admin";
-/** Espera ANTES del paso: segundos, MSFS abierto (menú) o avión cargado. */
+/** Wait BEFORE the step: seconds, MSFS open (menu) or aircraft loaded. */
 export type LaunchWait = "seconds" | "menu" | "loaded";
-/** `exit` = se cierra al salir del simulador. */
+/** `exit` = closes on leaving the simulator. */
 export type LaunchClose = "stay" | "exit";
 
 export interface LaunchStep {
   id: string;
   kind: LaunchStepKind;
   name: string;
-  /** Ruta del .exe, dirección web o carpeta (vacío en el simulador). */
+  /** Path of the .exe, web address or folder (empty for the simulator). */
   target: string;
   args: string;
-  /** Procesos de la app cuando se abre con un lanzador. */
+  /** App processes when it is opened with a launcher. */
   process: string[];
   open: LaunchOpen;
   wait: LaunchWait;
@@ -2637,11 +2637,11 @@ export interface LaunchSequence {
   /** 0 = nueva. */
   id: number;
   name: string;
-  /** Tipos ICAO del OFP que la usan (A20N, B738…). */
+  /** ICAO types of the OFP that use it (A20N, B738…). */
   aircraft: string[];
   isDefault: boolean;
   steps: LaunchStep[];
-  /** Pasos cuyo .exe o carpeta ya no existe. */
+  /** Steps whose .exe or folder no longer exists. */
   missing?: string[];
 }
 
@@ -2681,11 +2681,11 @@ export interface LaunchRunStep {
   kind: LaunchStepKind | "addons";
   status: LaunchRunStatus;
   wait: LaunchWait;
-  /** Fin de la espera en segundos (epoch ms). */
+  /** End of the wait in seconds (epoch ms). */
   waitUntilMs: number | null;
-  /** Código: not_found, uac_cancelled, no_sim, failed:… */
+  /** Code: not_found, uac_cancelled, no_sim, failed:… */
   error: string | null;
-  /** (03/11) Resultado del paso de addons. */
+  /** (03/11) Result of the addons step. */
   addons?: { on: number; off: number; failed: number } | null;
 }
 
@@ -2693,25 +2693,25 @@ export interface LaunchRun {
   runId: number;
   sequenceId: number;
   name: string;
-  /** «Probar todo»: sin simulador ni esperas. */
+  /** «Test all»: without simulator or waits. */
   testAll: boolean;
-  /** `stopped`: un script falló y detuvo el arranque. */
+  /** `stopped`: a script failed and stopped the startup. */
   state: "running" | "done" | "cancelled" | "stopped";
   current: number | null;
   steps: LaunchRunStep[];
-  /** Apps que se cerrarán al salir del simulador. */
+  /** Apps that will be closed on leaving the simulator. */
   closing: string[];
-  /** (03/11) Se cambiaron addons con el simulador abierto. */
+  /** (03/11) Addons were changed with the simulator open. */
   restartSim?: boolean;
 }
 
-// (03/11) Etapa 7 — modos de lanzamiento y conjuntos de addons.
+// (03/11) Stage 7 — launch modes and addon sets.
 export type DispatchMode = "just" | "add" | "focus" | "set";
 
 export interface ContentSet {
   id: number;
   name: string;
-  /** `user` lo guarda el usuario; `restore` es automático antes de apagar. */
+  /** `user` is saved by the user; `restore` is automatic before shutting down. */
   kind: "user" | "restore";
   enabled: string[];
   known: string[];
@@ -2725,27 +2725,27 @@ export interface DispatchState {
   keep: string[];
   sets: ContentSet[];
   pendingRestore: number | null;
-  /** (03/11) Encender también el escenario del alternativo. */
+  /** (03/11) Also turn on the alternate's scenery. */
   useAlternate: boolean;
   /** (04/11) Viaje de varias paradas activo. */
   trip: DispatchTrip | null;
-  /** (05/11) Escenario elegido por aeropuerto cuando hay varios encendidos. */
+  /** (05/11) Scenery chosen per airport when several are turned on. */
   sceneryChoices: SceneryChoice[];
-  /** (06/11) Último conjunto aplicado o guardado. */
+  /** (06/11) Last set applied or saved. */
   activeSet: number | null;
 }
 
-/** (06/11) Optimizador: lo que se revisa de MSFS y de este PC. */
+/** (06/11) Optimizer: what is checked of MSFS and of this PC. */
 export interface GpuInfo {
   name: string;
   driverVersion: string | null;
   driverDate: string | null;
 }
 
-/** Lo que dice `UserCfg.opt`. Solo se lee. */
+/** What `UserCfg.opt` says. Read only. */
 export interface SimSettings {
   adapter: string | null;
-  /** Nombra una tarjeta que este PC no tiene. */
+  /** Names a card this PC doesn't have. */
   otherAdapter: boolean;
   preset: string | null;
   antiAliasing: string | null;
@@ -2783,10 +2783,10 @@ export interface CleanedCache {
   skippedFiles: number;
 }
 
-/** (06/11) Tipos que se pueden poner a mano en Instalados. */
+/** (06/11) Types that can be set by hand in Installed. */
 export type AddonUserType = "AIRCRAFT" | "LIVERY" | "INSTRUMENT" | "MISC";
 
-/** (06/11) METAR de un aeropuerto (clima real). */
+/** (06/11) METAR of an airport (real weather). */
 export interface AirportMetar {
   icao: string;
   raw: string;
@@ -2798,7 +2798,7 @@ export interface AirportMetar {
   observedAt: number | null;
 }
 
-/** (05/11) Aeropuerto que trae el propio simulador. */
+/** (05/11) Airport that the simulator itself brings. */
 export interface SimAirport {
   icao: string;
   publisher: string;
@@ -2807,32 +2807,32 @@ export interface SimAirport {
   longitude: number | null;
 }
 
-/** (05/11) Un perfil GSX del disco. */
+/** (05/11) A GSX profile from disk. */
 export interface GsxLocalProfile {
   icao: string;
   file: string;
   path: string;
   creator: string | null;
-  /** Desarrollador de escenario que nombra el archivo, según el catálogo. */
+  /** Scenery developer that the file names, according to the catalog. */
   sceneryDev: string | null;
 }
 
-/** (05/11) Qué hacer en un aeropuerto con varios escenarios encendidos. */
+/** (05/11) What to do at an airport with several sceneries turned on. */
 export interface SceneryChoice {
   icao: string;
-  /** Carpeta del escenario elegido. */
+  /** Folder of the chosen scenery. */
   folder: string | null;
-  /** No avisar en este aeropuerto: se quedan todos encendidos. */
+  /** Don't warn at this airport: they all stay on. */
   ignored: boolean;
 }
 
-/** (04/11) Varios vuelos en un día: paradas en orden y tipo de avión. */
+/** (04/11) Several flights in a day: stops in order and aircraft type. */
 export interface DispatchTrip {
   stops: string[];
   aircraft: string | null;
 }
 
-/** (04/11) Un manual, guía o nota que trae un addon. */
+/** (04/11) A manual, guide or note that an addon brings. */
 export interface AddonDoc {
   folder: string;
   name: string;
@@ -2841,11 +2841,11 @@ export interface AddonDoc {
   sizeBytes: number;
 }
 
-/** (03/11) Una livery instalada con su matrícula. */
+/** (03/11) An installed livery with its registration. */
 export interface LiveryEntry {
   folder: string;
   title: string;
-  /** Sin guiones ni espacios, en mayúsculas. */
+  /** Without hyphens or spaces, in uppercase. */
   registration: string;
 }
 
@@ -2855,7 +2855,7 @@ export interface DispatchChanges {
   restoreName?: string | null;
   markPending?: boolean;
   clearPending?: boolean;
-  /** (06/11) Conjunto que queda como activo al aplicar esto. */
+  /** (06/11) Set that remains active on applying this. */
   activeSet?: number | null;
 }
 

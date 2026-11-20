@@ -70,9 +70,9 @@ function PackageRow({
 }
 
 /**
- * (07/11) Etapa F — apaga contenido de fábrica de MSFS 2024 en `Content.xml`.
- * Se marca, se revisa y se aplica de una vez: antes de escribir hay copia con
- * fecha, y con MSFS abierto no se puede.
+ * (07/11) Stage F — turns off MSFS 2024 factory content in `Content.xml`.
+ * It is marked, reviewed and applied all at once: before writing there is a
+ * dated copy, and it cannot be done with MSFS open.
  */
 export function ContentXmlPanel() {
   const [report, setReport] = useState<ContentReport | null>(null);
@@ -147,7 +147,7 @@ export function ContentXmlPanel() {
   const turningOff = changes.filter((c) => !c.active).length;
   const touchesLibrary = (report?.packages ?? []).some((p) => p.kind === "library" && marked.get(p.name) === false);
 
-  // Sin marcas, el filtro «Solo los marcados» dejaría la lista vacía.
+  // With no marks, the «Only marked» filter would leave the list empty.
   const clearMarks = () => {
     setMarked(new Map());
     setStatus((s) => (s === "changed" ? "all" : s));

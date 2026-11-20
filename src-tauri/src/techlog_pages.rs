@@ -1,15 +1,15 @@
-//! (01/11) Etapa 5a — pantallas Cockpit, Cabina y Vuelos de Fenix/PMDG
-//! TechLog en Hangar → avión → Mantenimiento (las del riel de TechLog).
+//! (01/11) Stage 5a — Cockpit, Cabin and Flights screens of Fenix/PMDG
+//! TechLog in Hangar → aircraft → Maintenance (those of TechLog's rail).
 //!
-//! · Cockpit y Cabina salen de la API en vivo, que sólo sirve el avión ACTIVO
-//!   de TechLog (el del simulador). La última cabina vista de cada matrícula
-//!   queda en los ajustes de SimFleet: si ese avión no es el activo se enseña
-//!   esa, con su fecha.
-//! · Vuelos sale de la COPIA de solo lectura de `techlog.db` (como el resto de
-//!   la sincronía): cualquier avión, con TechLog abierto o cerrado. Borrar un
-//!   vuelo y su JSON exacto sí piden TechLog abierto.
-//! · Asientos bloqueados (aviso del pre-vuelo): defectos abiertos o diferidos
-//!   de asiento con `seat_blocked`, también de la copia.
+//! · Cockpit and Cabin come from the live API, which only serves TechLog's
+//!   ACTIVE aircraft (the one in the simulator). The last cabin seen for each
+//!   registration is kept in SimFleet's settings: if that aircraft is not the active
+//!   one, that one is shown, with its date.
+//! · Flights come from the read-only COPY of `techlog.db` (like the rest of
+//!   the sync): any aircraft, with TechLog open or closed. Deleting a
+//!   flight and its exact JSON do require TechLog to be open.
+//! · Blocked seats (pre-flight notice): open or deferred seat
+//!   defects with `seat_blocked`, also from the copy.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -25,7 +25,7 @@ use crate::techlog::{self, airframe_reg, opt_str, TlActionResult, TlSource};
 use crate::tl_i18n;
 
 // ---------------------------------------------------------------------------
-// Lectura tolerante (TechLog cambia de versión: nada de esto debe romper)
+// Tolerant reading (TechLog changes version: none of this must break)
 // ---------------------------------------------------------------------------
 
 fn text(v: &Value, k: &str) -> Option<String> {
@@ -75,13 +75,13 @@ fn col_json(r: &SqliteRow, c: &str) -> Option<Value> {
 }
 
 // ---------------------------------------------------------------------------
-// Dónde está el avión para TechLog
+// Where the aircraft is for TechLog
 // ---------------------------------------------------------------------------
 
 struct Where {
     source: TlSource,
     running: bool,
-    /// Matrícula del avión activo de ese TechLog (como la escribe TechLog).
+    /// Registration of that TechLog's active aircraft (as TechLog writes it).
     active: Option<String>,
 }
 
@@ -104,8 +104,8 @@ impl Where {
     }
 }
 
-/// TechLog que lleva esta matrícula (normalizada), si está abierto y cuál es
-/// su avión activo. `None` si ningún TechLog la conoce.
+/// TechLog that carries this registration (normalized), if it is open and what
+/// its active aircraft is. `None` if no TechLog knows it.
 async fn locate(reg: &str) -> Option<Where> {
     let source = *techlog::managed_registrations().await.get(reg)?;
     let running = techlog::is_running(source).await;
@@ -118,7 +118,7 @@ async fn locate(reg: &str) -> Option<Where> {
     Some(Where { source, running, active })
 }
 
-/// Copia de la base de su TechLog con el `id` y la variante del avión.
+/// Copy of its TechLog's database with the aircraft's `id` and variant.
 async fn open_airframe(reg: &str) -> Result<Option<(TlSource, SqliteConnection, i64, String)>> {
     let Some(source) = techlog::managed_registrations().await.get(reg).copied() else {
         return Ok(None);
@@ -143,7 +143,7 @@ async fn open_airframe(reg: &str) -> Result<Option<(TlSource, SqliteConnection, 
 }
 
 // ---------------------------------------------------------------------------
-// Cockpit — perfiles del estado del cockpit
+// Cockpit — cockpit state profiles
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -158,15 +158,15 @@ pub struct TlCockpitPosition {
 pub struct TlCockpitControl {
     pub id: String,
     pub name: String,
-    /// "step" (posiciones con nombre) | "level" (de 0 a `max`).
+    /// "step" (named positions) | "level" (from 0 to `max`).
     pub kind: String,
     pub max: Option<f64>,
     pub positions: Vec<TlCockpitPosition>,
     pub saved: Option<f64>,
     pub live: Option<f64>,
-    /// Entra en el perfil (casilla «Keep» de TechLog).
+    /// Part of the profile (TechLog's «Keep» checkbox).
     pub keep: bool,
-    /// TechLog nunca lo ha leído: no se compara.
+    /// TechLog has never read it: it is not compared.
     pub never: bool,
 }
 
@@ -191,7 +191,7 @@ pub struct TlCockpitZone {
 pub struct TlCockpitProfile {
     pub id: i64,
     pub name: String,
-    /// Se restaura solo al cargar el avión en frío y oscuro.
+    /// Restored automatically when the aircraft is loaded cold and dark.
     pub auto: bool,
 }
 
@@ -199,13 +199,13 @@ pub struct TlCockpitProfile {
 #[serde(rename_all = "camelCase")]
 pub struct TlCockpit {
     pub registration: Option<String>,
-    /// El simulador tiene el avión: se puede leer y mover.
+    /// The simulator has the aircraft: it can be read and moved.
     pub connected: bool,
     /// Tarea en curso de TechLog ("Reading"…); `None` = libre.
     pub busy: Option<String>,
-    /// Última frase de TechLog sobre el cockpit.
+    /// TechLog's last sentence about the cockpit.
     pub last: Option<String>,
-    /// «Restaurar al cargar en frío y oscuro» (general).
+    /// «Restore when loading cold and dark» (general).
     pub restore: bool,
     pub saved_utc: Option<String>,
     pub saved_airport: Option<String>,
@@ -283,7 +283,7 @@ pub struct TlCockpitPage {
     pub cockpit: Option<TlCockpit>,
 }
 
-/// Cockpit de una matrícula: en vivo sólo si es el avión activo de su TechLog.
+/// Cockpit of a registration: live only if it is the active aircraft of its TechLog.
 pub async fn cockpit(registration: &str) -> TlCockpitPage {
     let reg = airframe_reg(registration);
     let Some(w) = locate(&reg).await else {
@@ -317,13 +317,13 @@ pub struct TlCockpitRequest {
     pub profile: Option<i64>,
     pub name: Option<String>,
     pub on: Option<bool>,
-    /// Mando (`set`/`keep`) o panel (`restore` de un solo panel).
+    /// Control (`set`/`keep`) or panel (`restore` of a single panel).
     pub id: Option<String>,
     pub value: Option<f64>,
     pub keep: Option<bool>,
 }
 
-/// Orden al cockpit del avión ACTIVO (las mismas que la página de TechLog).
+/// Order to the ACTIVE aircraft's cockpit (the same ones as TechLog's page).
 pub async fn cockpit_action(req: TlCockpitRequest) -> Result<TlActionResult> {
     let reg = airframe_reg(&req.registration);
     let source = techlog::active_source_for(&reg)
@@ -370,7 +370,7 @@ pub async fn cockpit_action(req: TlCockpitRequest) -> Result<TlActionResult> {
 }
 
 // ---------------------------------------------------------------------------
-// Cabina — plano de asientos y equipos (galleys, baños, sistemas)
+// Cabin — seat map and equipment (galleys, lavatories, systems)
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -382,15 +382,15 @@ pub struct TlSeat {
     pub cycles: f64,
     /// Piezas rotas del asiento.
     pub broken: Vec<String>,
-    /// Vida que le queda a su pieza más gastada (%).
+    /// Life remaining on its most worn part (%).
     pub worst_remaining_pct: Option<f64>,
     pub blocked: bool,
-    /// (02/11) Cabina propia: claves de lo roto y cada pieza con su orden.
+    /// (02/11) Own cabin: keys of what is broken and each part with its order.
     pub broken_keys: Vec<String>,
     pub items: Vec<TlSeatItem>,
 }
 
-/// (02/11) Pieza de un asiento de la Cabina propia (reemplazar = orden de pieza).
+/// (02/11) Part of a seat in the own Cabin (replace = part order).
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TlSeatItem {
@@ -403,7 +403,7 @@ pub struct TlSeatItem {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TlFitting {
-    /// Id de pieza de TechLog: reparar / reemplazar = las órdenes de piezas.
+    /// TechLog part id: repair / replace = the part orders.
     pub id: i64,
     pub key: String,
     pub name: String,
@@ -496,7 +496,7 @@ fn v_some(v: Option<&Value>) -> Option<Value> {
     v.filter(|x| !x.is_null()).cloned()
 }
 
-/// Nombres en el idioma de la app (la caché guarda los de TechLog).
+/// Names in the app's language (the cache stores TechLog's).
 pub(crate) fn localize_plan(p: &mut TlCabinPlan) {
     for s in &mut p.seats {
         for b in &mut s.broken {
@@ -516,7 +516,7 @@ pub struct TlCabinPage {
     pub state: &'static str,
     pub source: Option<TlSource>,
     pub active_registration: Option<String>,
-    /// Fecha de la cabina guardada cuando no llega en vivo.
+    /// Date of the saved cabin when it does not arrive live.
     pub saved_at: Option<String>,
     pub plan: Option<TlCabinPlan>,
 }
@@ -541,7 +541,7 @@ async fn cached_plan(pool: &SqlitePool, reg: &str) -> Option<CabinCache> {
 }
 
 async fn save_plan(pool: &SqlitePool, reg: &str, plan: &TlCabinPlan) {
-    // La página se refresca cada 15 s: sólo se escribe si la cabina cambió.
+    // The page refreshes every 15 s: it is only written if the cabin changed.
     static LAST: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
     let Ok(sig) = serde_json::to_string(plan) else { return };
     {
@@ -566,8 +566,8 @@ async fn save_plan(pool: &SqlitePool, reg: &str, plan: &TlCabinPlan) {
     }
 }
 
-/// Plano de cabina: en vivo si es el avión activo (y se guarda); si no, el
-/// último visto.
+/// Cabin map: live if it is the active aircraft (and it is saved); otherwise, the
+/// last one seen.
 pub async fn cabin_plan(pool: &SqlitePool, registration: &str) -> TlCabinPage {
     let reg = airframe_reg(registration);
     let Some(w) = locate(&reg).await else {
@@ -614,20 +614,20 @@ pub async fn cabin_plan(pool: &SqlitePool, registration: &str) -> TlCabinPage {
 }
 
 // ---------------------------------------------------------------------------
-// Asientos bloqueados (aviso del pre-vuelo)
+// Blocked seats (pre-flight notice)
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TlSeatInfo {
-    /// Asientos de pasajero del avión.
+    /// Passenger seats of the aircraft.
     pub total: i64,
     /// Asientos bloqueados ("12C"…).
     pub blocked: Vec<String>,
 }
 
-/// Asiento bloqueado por un defecto: `seat_blocked` puede traer el asiento
-/// o sólo marcarlo (entonces es su `position`).
+/// Seat blocked by a defect: `seat_blocked` may carry the seat
+/// or only mark it (then it is its `position`).
 fn blocked_seat(seat_blocked_text: Option<String>, seat_blocked_int: Option<i64>, position: Option<String>) -> Option<String> {
     let mark = seat_blocked_text
         .map(|s| s.trim().to_string())
@@ -668,7 +668,7 @@ pub async fn seat_info(pool: &SqlitePool, registration: &str) -> Result<Option<T
         .collect();
     blocked.sort();
     blocked.dedup();
-    // Plazas: las del último plano visto; si no, las del catálogo de SimFleet.
+    // Seats: those of the last map seen; otherwise, those of SimFleet's catalog.
     let total = match cached_plan(pool, &reg).await {
         Some(c) if !c.plan.seats.is_empty() => c.plan.seats.len() as i64,
         _ => {
@@ -716,11 +716,11 @@ pub struct TlFlightRow {
     pub landing: Option<TlLandingSummary>,
     /// Eventos de aviso o alerta (no informativos).
     pub warnings: i64,
-    /// Defectos y restricciones que dejó el vuelo.
+    /// Defects and restrictions the flight left behind.
     pub effects: i64,
 }
 
-/// Toma principal: la última que no fue un toque y despegue.
+/// Main takeoff: the last one that was not a touch-and-go.
 fn main_landing(ls: &[Value]) -> Option<&Value> {
     ls.iter().rev().find(|l| !flag(l, "touchAndGo")).or_else(|| ls.last())
 }
@@ -777,7 +777,7 @@ pub struct TlFlightsPage {
     pub flights: Vec<TlFlightRow>,
 }
 
-/// Vuelos de un avión en su TechLog (más recientes primero).
+/// Flights of an aircraft in its TechLog (most recent first).
 pub async fn flights(registration: &str, limit: i64) -> Result<Option<TlFlightsPage>> {
     let reg = airframe_reg(registration);
     let Some((source, mut conn, airframe, _)) = open_airframe(&reg).await? else {
@@ -804,7 +804,7 @@ async fn flight_rows(conn: &mut SqliteConnection, airframe: i64, limit: i64) -> 
 pub struct TlEvent {
     pub id: i64,
     pub utc: Option<String>,
-    /// Segundos desde la apertura del vuelo.
+    /// Seconds since the flight was opened.
     pub t: Option<f64>,
     pub phase: Option<String>,
     pub alt_ft: Option<f64>,
@@ -867,7 +867,7 @@ pub struct TlReportItem {
     pub stage: String,
 }
 
-/// Informe de vida de las piezas antes y después del vuelo.
+/// Parts life report before and after the flight.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TlReport {
@@ -880,7 +880,7 @@ pub struct TlReport {
     pub crossed: Vec<TlReportItem>,
 }
 
-/// Traza del vuelo (1 Hz en TechLog), reducida para dibujar el perfil.
+/// Flight track (1 Hz in TechLog), reduced to draw the profile.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TlTrack {
@@ -912,7 +912,7 @@ pub struct TlFlightDetail {
     pub wear: Vec<TlWear>,
     pub report: Option<TlReport>,
     pub track: Option<TlTrack>,
-    /// Hay registro de texto del vuelo.
+    /// There is a text log of the flight.
     pub has_log: bool,
     /// (02/11) Etapa 5b, vuelos del Tech Log propio: combustible gastado
     /// (SimFleet no guarda OUT/OFF/ON/IN) y puntos perdidos por regla.
@@ -920,7 +920,7 @@ pub struct TlFlightDetail {
     pub score_items: Vec<TlScoreItem>,
 }
 
-/// (02/11) Regla del FlightBook en la que se perdieron puntos.
+/// (02/11) FlightBook rule in which points were lost.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TlScoreItem {
@@ -931,7 +931,7 @@ pub struct TlScoreItem {
 
 pub(crate) const TRACK_MAX_ROWS: usize = 900;
 
-/// Traza gzip de `flight_track` → columnas + filas (como mucho 900).
+/// Gzip track from `flight_track` → columns + rows (at most 900).
 fn decode_track(gz: &[u8]) -> Option<TlTrack> {
     let mut txt = String::new();
     flate2::read::GzDecoder::new(gz).read_to_string(&mut txt).ok()?;
@@ -998,8 +998,8 @@ pub(crate) fn localize_detail(d: &mut TlFlightDetail) {
     }
 }
 
-/// Detalle de un vuelo de ese avión (informe, cronología, despegue y tomas,
-/// sistemas, desgaste y perfil).
+/// Detail of a flight of that aircraft (report, timeline, takeoff and landings,
+/// systems, wear and profile).
 pub async fn flight_detail(registration: &str, flight_id: i64) -> Result<Option<TlFlightDetail>> {
     let reg = airframe_reg(registration);
     let Some((source, mut conn, airframe, _)) = open_airframe(&reg).await? else {
@@ -1123,7 +1123,7 @@ async fn detail_from(conn: &mut SqliteConnection, airframe: i64, flight_id: i64)
     Ok(Some(d))
 }
 
-/// Registro de texto de un vuelo (su archivo; si no, la API).
+/// Text log of a flight (its file; otherwise, the API).
 async fn flight_log_text(reg: &str, flight_id: i64) -> Result<Option<String>> {
     let Some((source, mut conn, airframe, _)) = open_airframe(reg).await? else {
         return Ok(None);
@@ -1146,17 +1146,17 @@ async fn flight_log_text(reg: &str, flight_id: i64) -> Result<Option<String>> {
     Ok(None)
 }
 
-/// JSON del vuelo: el exacto de TechLog si está abierto; si no, el detalle.
+/// Flight JSON: TechLog's exact one if it is open; otherwise, the detail.
 async fn flight_json(reg: &str, flight_id: i64) -> Result<Option<String>> {
     let Some(source) = techlog::managed_registrations().await.get(reg).copied() else {
         return Ok(None);
     };
-    // Que el vuelo sea de ESTE avión antes de pedírselo a TechLog.
+    // Check that the flight belongs to THIS aircraft before asking TechLog for it.
     let Some(detail) = flight_detail(reg, flight_id).await? else {
         return Ok(None);
     };
     if techlog::is_running(source).await {
-        // Tal cual lo exporta TechLog (sin reordenar sus claves).
+        // Exactly as TechLog exports it (without reordering its keys).
         if let Ok(txt) = techlog::api_get_text(source, &format!("/api/flights/{flight_id}/export")).await {
             if serde_json::from_str::<Value>(&txt).is_ok() {
                 return Ok(Some(txt));
@@ -1166,7 +1166,7 @@ async fn flight_json(reg: &str, flight_id: i64) -> Result<Option<String>> {
     Ok(Some(serde_json::to_string_pretty(&detail)?))
 }
 
-/// Guarda el registro (`kind = "log"`) o el JSON (`"json"`) en `path`.
+/// Saves the log (`kind = "log"`) or the JSON (`"json"`) to `path`.
 pub async fn flight_save(registration: &str, flight_id: i64, kind: &str, path: &str) -> Result<()> {
     let reg = airframe_reg(registration);
     let content = match kind {
@@ -1180,7 +1180,7 @@ pub async fn flight_save(registration: &str, flight_id: i64, kind: &str, path: &
     Ok(())
 }
 
-/// Borra un vuelo en TechLog (irreversible; TechLog tiene que estar abierto).
+/// Deletes a flight in TechLog (irreversible; TechLog has to be open).
 pub async fn flight_delete(registration: &str, flight_id: i64) -> Result<TlActionResult> {
     let reg = airframe_reg(registration);
     let Some((source, mut conn, airframe, _)) = open_airframe(&reg).await? else {
@@ -1280,8 +1280,8 @@ mod tests {
         assert_eq!((p.fittings[0].id, p.fittings[0].repair_to_pct, p.fittings[0].work.is_none()), (522, Some(70.0), true));
     }
 
-    /// Contra una COPIA de `techlog.db` (nunca la de TechLog):
-    /// `TL_DB=<copia> cargo test --lib techlog_pages_real_copy -- --ignored --nocapture`.
+    /// Against a COPY of `techlog.db` (never TechLog's own):
+    /// `TL_DB=<copy> cargo test --lib techlog_pages_real_copy -- --ignored --nocapture`.
     #[tokio::test]
     #[ignore]
     async fn techlog_pages_real_copy() {

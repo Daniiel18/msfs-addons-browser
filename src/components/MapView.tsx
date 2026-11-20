@@ -48,10 +48,10 @@ import { gsxSearchUrl, openInFlightsimTab } from "../lib/flightsimTab";
 import { AddonSortSelect, LabeledSelect, StarsShown, fmtUpdate } from "./AddonStars";
 import { compareAddons, readSort, saveSort, type AddonSort } from "../lib/addonSort";
 
-// (v4.28.0) Persistencia del FILTRO GSX y del texto de search del
-// sidebar — el usuario reportó: "el filtrado de gsx y no gsx se
-// pierde al cambiar de pantalla". Vive en localStorage como todo lo
-// demás de esta vista.
+// (v4.28.0) Persistence of the GSX FILTER and the sidebar's search
+// text. The user reported: "the GSX and non-GSX filtering
+// is lost when switching screens". It lives in localStorage like everything
+// else in this view.
 const GSX_FILTER_KEY = "simfleet.map.gsxFilter";
 const SEARCH_FILTER_KEY = "simfleet.map.filter";
 const SORT_KEY = "simfleet.map.sort";
@@ -74,27 +74,27 @@ function readSearchFilter(): string {
 }
 
 /**
- * Vista de mapa mundial con sidebar lateral.
+ * World map view with a side sidebar.
  *
  * Layout:
  *   ┌──────────────────────────────────────┬──────────────┐
  *   │                                      │  Sidebar:    │
- *   │            MapLibre canvas           │  - lista     │
- *   │  (clusters verdes, popup al click)   │  - search    │
+ *   │            MapLibre canvas           │  - list      │
+ *   │  (green clusters, popup on click)    │  - search    │
  *   │                                      │  - updates   │
  *   └──────────────────────────────────────┴──────────────┘
  *
- * Fuente de datos: `useCommunityStore` (alimentado por el scanner
- * del backend). El componente no toca la red — sólo escucha los
- * cambios de `packages` y `updates` para repintar.
+ * Data source: `useCommunityStore` (fed by the backend's
+ * scanner). The component does not touch the network; it only listens to
+ * `packages` and `updates` changes to repaint.
  */
 export function MapView() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  // Bandera para hacer un único `fitBounds` automático cuando los
-  // datos llegan por primera vez. Sin esto, los marcadores quedaban
-  // fuera del viewport inicial y el usuario tenía que hacer zoom out
-  // manualmente para verlos.
+  // Flag to do a single automatic `fitBounds` when the
+  // data arrives for the first time. Without it, the markers ended up
+  // outside the initial viewport and the user had to zoom out
+  // manually to see them.
   const didAutoFitRef = useRef(false);
 
   const allPackages = useCommunityStore((s) => s.packages);
@@ -102,23 +102,23 @@ export function MapView() {
   const focused = useCommunityStore((s) => s.focused);
   const setFocused = useCommunityStore((s) => s.setFocused);
   const lastScanError = useCommunityStore((s) => s.lastScanError);
-  // (v4.26.0) Tema de la app — el basemap lo sigue (oscuro/claro).
+  // (v4.26.0) App theme: the basemap follows it (dark/light).
   const theme = useSettingsStore((s) => s.settings.theme);
-  // (Ajustes 19/10) El listado de aeropuertos ya no se oculta (se quitó
-  // el botón "Ocultar listado" a pedido del usuario).
-  // (v4.26.0) Tras un map.setStyle() hay que re-añadir el source y el
-  // layer de markers (setStyle los borra). Este contador fuerza el
-  // re-run del efecto del geojson cuando el estilo nuevo carga.
+  // (Settings 19/10) The airport list is no longer hidden (the
+  // "Hide list" button was removed at the user's request).
+  // (v4.26.0) After a map.setStyle() the marker source and
+  // layer must be re-added (setStyle deletes them). This counter forces the
+  // geojson effect to re-run when the new style loads.
   const [styleEpoch, setStyleEpoch] = useState(0);
   const handlersBoundRef = useRef(false);
-  // (v4.27.0) Filtros y búsqueda SUBIDOS al padre para que afecten
-  // también al GeoJSON del mapa (antes solo filtraban la sidebar) y
-  // para que la búsqueda matchee por NOMBRE del aeropuerto, no solo
-  // por ICAO/folder.
-  // (v4.28.0) Persistidos en localStorage — sobreviven al remount al
-  // cambiar de pestaña (pedido explícito del usuario).
+  // (v4.27.0) Filters and search LIFTED to the parent so they also affect
+  // the map's GeoJSON (before they only filtered the sidebar) and
+  // so the search matches by airport NAME, not only
+  // by ICAO/folder.
+  // (v4.28.0) Persisted in localStorage: they survive the remount when
+  // switching tabs (explicit user request).
   const [filter, setFilterState] = useState(readSearchFilter);
-  // (04/11) Etapa 9: orden de la lista lateral.
+  // (04/11) Stage 9: order of the side list.
   const [sort, setSortState] = useState<AddonSort>(() => readSort(SORT_KEY));
   const setSort = (s: AddonSort) => {
     setSortState(s);
@@ -145,23 +145,23 @@ export function MapView() {
       // localStorage no disponible — el estado en memoria sigue ok.
     }
   };
-  // (v4.0.0 — P3.1) Necesitamos el set de ICAOs con GSX al nivel del
-  // padre para alimentar el GeoJSON con la prop `hasGsx`. El layer del
-  // mapa luego pinta rojo los puntos sin GSX (mismo patrón que el
-  // ámbar de updates).
+  // (v4.0.0 — P3.1) We need the set of ICAOs with GSX at the parent
+  // level to feed the GeoJSON with the `hasGsx` prop. The map layer
+  // then paints points without GSX red (same pattern as the amber of
+  // updates).
   const gsxInstalledIcaos = useGsxLocalStore((s) => s.installedIcaos);
 
-  // Aquí sólo viven aeropuertos reales — SCENERY + ICAO resuelto
-  // en la tabla `airports` (OurAirports). Eso excluye liveries,
-  // sound packs, GSX profile mods, replacements, etc., que el
-  // usuario reporta como "no son aeropuertos". Esos pasan a la
-  // pestaña "Addons" automáticamente vía `isAddon`.
+  // Only real airports live here: SCENERY + ICAO resolved
+  // in the `airports` table (OurAirports). That excludes liveries,
+  // sound packs, GSX profile mods, replacements, etc., which the
+  // user reports as "not airports". Those move to the
+  // "Addons" tab automatically via `isAddon`.
   const packages = useMemo(
     () => allPackages.filter(isAirport),
     [allPackages],
   );
 
-  // (06/11) País, creador, grupos y ruta del último OFP.
+  // (06/11) Country, creator, groups and route of the last OFP.
   const countries = useDispatchStore((s) => s.countries);
   const [country, setCountry] = useState("");
   const [creator, setCreator] = useState("");
@@ -188,7 +188,7 @@ export function MapView() {
       .ensureCountries([...new Set(packages.map((p) => p.icao?.toUpperCase() ?? ""))].filter(Boolean));
   }, [packages]);
 
-  // (06/11) Volar desde o hasta aquí: se termina en SimBrief.
+  // (06/11) Fly from or to here: it finishes in SimBrief.
   const [planDraft, setPlanDraft] = useState<Record<PlanEnd, string | null>>({ orig: null, dest: null });
   const setPlanEnd = (end: PlanEnd, icao: string) => setPlanDraft((d) => ({ ...d, [end]: icao }));
   const planReady = !!planDraft.orig && !!planDraft.dest;
@@ -198,7 +198,7 @@ export function MapView() {
     setPlanDraft({ orig: null, dest: null });
   };
 
-  // (06/11) Selección por zona.
+  // (06/11) Selection by zone.
   const [zoneOn, setZoneOn] = useState(false);
   const [zonePicked, setZonePicked] = useState<string[] | null>(null);
   const zonePackages = useMemo(
@@ -206,18 +206,18 @@ export function MapView() {
     [zonePicked, allPackages],
   );
 
-  // (v4.27.0) Aplicación de filtros — mismo pool para sidebar y mapa.
-  // Antes el GeoJSON usaba `packages` (sin filtrar) y la sidebar el
-  // pool filtrado; eso causaba que "No GSX" no escondiera los markers
-  // del mapa.
+  // (v4.27.0) Filter application: same pool for sidebar and map.
+  // Before the GeoJSON used `packages` (unfiltered) and the sidebar the
+  // filtered pool; that caused "No GSX" not to hide the map's
+  // markers.
   const visible = useMemo(() => {
     const q = filter.trim().toLowerCase();
     let pool = packages;
     if (q) {
-      // (v5.0.0 N3) Filtra + RANKEA por relevancia: ICAO/nombre exacto
-      // primero, luego prefijos, y por último coincidencias parciales
-      // (folder/creator). Antes "eham" podía listar SIKK arriba sólo por
-      // un includes en el folder.
+      // (v5.0.0 N3) Filters + RANKS by relevance: exact ICAO/name
+      // first, then prefixes, and lastly partial matches
+      // (folder/creator). Before "eham" could list SIKK on top just
+      // because of an includes on the folder.
       const score = (p: CommunityPackage): number => {
         const icao = (p.icao ?? "").toLowerCase();
         const name = (p.airportName ?? "").toLowerCase();
@@ -245,7 +245,7 @@ export function MapView() {
     if (country) pool = pool.filter((p) => countryOf(p) === country);
     if (creator) pool = pool.filter((p) => matchesCreator(p, creator));
     if (nearOn) pool = pool.filter((p) => nearRoute.has(p.folderName));
-    // Por nombre se mantiene el orden de siempre (y el ranking de la búsqueda).
+    // By name the usual order is kept (and the search ranking).
     return sort === "name" ? pool : [...pool].sort(compareAddons(sort));
   }, [packages, filter, gsxFilter, gsxInstalledIcaos, sort, country, creator, nearOn, nearRoute, countries]);
 
@@ -269,21 +269,21 @@ export function MapView() {
     }
     return null;
   }, [group, visible, countries]);
-  // Marcadores del mapa = exactamente lo visible en la sidebar.
+  // Map markers = exactly what is visible in the sidebar.
   const geolocated = visible;
-  // (v4.24.1) El CONTEO del chip cuenta AEROPUERTOS (ICAOs distintos),
-  // no paquetes: dos sceneries del mismo aeropuerto (LEBL ×2) = 1.
-  // Igual que el KPI del dashboard (DISTINCT icao en backend).
-  // El chip de la esquina del mapa cuenta ICAOs DISTINTOS — ahora del
-  // pool visible (refleja "X aeropuertos coinciden con el filtro").
+  // (v4.24.1) The chip's COUNT counts AIRPORTS (distinct ICAOs),
+  // not packages: two sceneries of the same airport (LEBL ×2) = 1.
+  // Same as the dashboard KPI (DISTINCT icao in the backend).
+  // The chip in the map's corner counts DISTINCT ICAOs, now from the
+  // visible pool (it reflects "X airports match the filter").
   const distinctAirports = useMemo(
     () => new Set(visible.map((p) => p.icao!.toUpperCase())).size,
     [visible],
   );
-  // Conteos crudos por bucket GSX — alimentan los chips de la sidebar.
-  // (v4.31.0) Conteos GSX/No-GSX por ICAO DISTINTO (no por paquete),
-  // para que GSX + No-GSX == nº de aeropuertos del chip/dashboard.
-  // Antes contaba paquetes: LEBL ×2 sumaba 2 y daba 135+24=159 vs 155.
+  // Raw counts per GSX bucket: they feed the sidebar chips.
+  // (v4.31.0) GSX/No-GSX counts per DISTINCT ICAO (not per package),
+  // so that GSX + No-GSX == number of airports of the chip/dashboard.
+  // Before it counted packages: LEBL ×2 added 2 and gave 135+24=159 vs 155.
   const { gsxCount, noGsxCount } = useMemo(() => {
     const withGsx = new Set<string>();
     const withoutGsx = new Set<string>();
@@ -293,14 +293,14 @@ export function MapView() {
       if (gsxInstalledIcaos.has(icao)) withGsx.add(icao);
       else withoutGsx.add(icao);
     }
-    // Un ICAO con AL MENOS un scenery con GSX cuenta como GSX (no en ambos).
+    // An ICAO with AT LEAST one scenery with GSX counts as GSX (not in both).
     for (const icao of withGsx) withoutGsx.delete(icao);
     return { gsxCount: withGsx.size, noGsxCount: withoutGsx.size };
   }, [packages, gsxInstalledIcaos]);
 
-  // Paquete enfocado para centrar la cámara, resaltar la sidebar y
-  // mostrar la card contextual flotante (v4.25.0 — sustituye al
-  // modal emergente en esta vista).
+  // Focused package to center the camera, highlight the sidebar and
+  // show the floating contextual card (v4.25.0: replaces the
+  // popup modal in this view).
   const focusedPkg = useMemo(
     () => allPackages.find((p) => p.folderName === focused) ?? null,
     [allPackages, focused],
@@ -311,9 +311,9 @@ export function MapView() {
     [updates, focused],
   );
 
-  // Sólo las updates de paquetes que están en el mapa (SCENERY +
-  // ICAO + coords). Las de AIRCRAFT/MISC viven en la pestaña
-  // Addons y no deberían contar en el indicador del mapa.
+  // Only the updates of packages that are on the map (SCENERY +
+  // ICAO + coords). Those of AIRCRAFT/MISC live in the Addons
+  // tab and should not count in the map's indicator.
   const updatesByFolder = useMemo(() => {
     const folderSet = new Set(packages.map((p) => p.folderName));
     const m = new Map<string, AvailableUpdate>();
@@ -323,16 +323,16 @@ export function MapView() {
     return m;
   }, [updates, packages]);
 
-  // Inicializa MapLibre una vez. Auto-fit al mundo entero al
-  // mount y en cada resize del contenedor — así el usuario siempre
-  // ve el mapamundi completo sin importar que la ventana esté en
-  // pantalla completa o reducida.
+  // Initializes MapLibre once. Auto-fit to the whole world on
+  // mount and on every container resize, so the user always
+  // sees the full world map no matter whether the window is
+  // fullscreen or reduced.
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
     const map = new maplibregl.Map({
       container: containerRef.current,
-      // El estilo inicial respeta el tema vigente al montar; los
-      // cambios posteriores los maneja el efecto de tema (setStyle).
+      // The initial style respects the current theme at mount; later
+      // changes are handled by the theme effect (setStyle).
       style: styleFor(useSettingsStore.getState().settings.theme),
       center: [0, 20],
       zoom: 1,
@@ -349,22 +349,22 @@ export function MapView() {
     map.touchZoomRotate.disableRotation();
     mapRef.current = map;
 
-    // Función para encajar el mundo dentro del viewport actual.
-    // La invocamos al cargar y cuando el contenedor cambia de
-    // tamaño (resize de ventana, fullscreen toggle, etc.).
+    // Function to fit the world inside the current viewport.
+    // We call it on load and when the container changes
+    // size (window resize, fullscreen toggle, etc.).
     const fitWorld = () => {
       const b = new maplibregl.LngLatBounds([-170, -55], [170, 75]);
       map.fitBounds(b, { padding: 30, duration: 0, animate: false });
     };
     map.on("load", fitWorld);
 
-    // ResizeObserver — cuando el contenedor cambia de tamaño,
-    // recentramos. Usar `map.resize()` y `fitWorld` mantiene el
-    // canvas y el viewport sincronizados.
+    // ResizeObserver: when the container changes size,
+    // we recenter. Using `map.resize()` and `fitWorld` keeps the
+    // canvas and the viewport in sync.
     const ro = new ResizeObserver(() => {
       map.resize();
-      // Sólo re-fit si el usuario no ha hecho zoom in (zoom < 3
-      // implica vista mundial). Así no rompemos su navegación.
+      // Only re-fit if the user has not zoomed in (zoom < 3
+      // means world view). This way we don't break their navigation.
       if (map.getZoom() < 3) fitWorld();
     });
     ro.observe(containerRef.current);
@@ -376,26 +376,26 @@ export function MapView() {
     };
   }, []);
 
-  // (v4.26.0) El basemap sigue al tema de la app: CARTO dark_all en
-  // modo oscuro, OSM estándar en claro. setStyle borra sources/layers
-  // custom — cuando el estilo nuevo termina de cargar bumpeamos
-  // styleEpoch para que el efecto del geojson re-añada los markers.
+  // (v4.26.0) The basemap follows the app's theme: CARTO dark_all in
+  // dark mode, standard OSM in light. setStyle deletes custom
+  // sources/layers; when the new style finishes loading we bump
+  // styleEpoch so the geojson effect re-adds the markers.
   const themeAppliedRef = useRef(theme);
   useEffect(() => {
     const map = mapRef.current;
-    // El mount ya creó el mapa con el estilo del tema actual — solo
-    // reaccionamos a CAMBIOS posteriores.
+    // The mount already created the map with the current theme's style; we only
+    // react to later CHANGES.
     if (!map || themeAppliedRef.current === theme) return;
     themeAppliedRef.current = theme;
-    handlersBoundRef.current = false; // setStyle borra TODOS los listeners
+    handlersBoundRef.current = false; // setStyle deletes ALL the listeners
     map.setStyle(styleFor(theme));
-    // (v4.27.0) `style.load` es el evento de carga COMPLETA del estilo
-    // nuevo (no `styledata`, que dispara durante la carga y dejaba a
-    // los aeropuertos sin pintarse hasta el siguiente remount).
+    // (v4.27.0) `style.load` is the event for the COMPLETE load of the new
+    // style (not `styledata`, which fires during loading and left the
+    // airports unpainted until the next remount).
     map.once("style.load", () => setStyleEpoch((e) => e + 1));
   }, [theme]);
 
-  // (05/11) Escenarios que compiten con otro encendido del mismo aeropuerto.
+  // (05/11) Sceneries that compete with another one turned on at the same airport.
   const sceneryChoices = useDispatchStore((s) => s.sceneryChoices);
   const duplicated = useMemo(
     () =>
@@ -414,10 +414,10 @@ export function MapView() {
     const map = mapRef.current;
     if (!map) return;
 
-    // Antes hacíamos auto-fit a los datos; ahora preferimos siempre
-    // mantener la vista mundial (lo encajamos en el efecto de mount).
-    // Si el usuario quiere ir a un aeropuerto concreto usa la
-    // sidebar (que llama `easeTo` con zoom alto).
+    // Before we auto-fit to the data; now we prefer to always
+    // keep the world view (we fit it in the mount effect).
+    // If the user wants to go to a specific airport they use the
+    // sidebar (which calls `easeTo` with a high zoom).
     const fitToData = () => {
       didAutoFitRef.current = true;
     };
@@ -429,28 +429,28 @@ export function MapView() {
         fitToData();
         return;
       }
-      // Clustering deshabilitado — el usuario quiere ver TODOS los
-      // markers desde el primer zoom sin tener que acercar. Con ~100
-      // puntos repartidos por el mundo el solapamiento es mínimo;
-      // los pocos casos donde hay 2-3 aeropuertos pegados (Madrid +
-      // Cuatro Vientos, Tokio Haneda + Narita) los dejamos como
-      // discos individuales que el usuario puede separar haciendo
-      // zoom.
+      // Clustering disabled: the user wants to see ALL the
+      // markers from the first zoom without having to zoom in. With ~100
+      // points spread around the world the overlap is minimal;
+      // the few cases with 2-3 airports close together (Madrid +
+      // Cuatro Vientos, Tokyo Haneda + Narita) we leave as
+      // individual discs that the user can separate by
+      // zooming.
       map.addSource("packages", {
         type: "geojson",
         data: geojson,
       });
 
-      // (v4.0.0 — P3.1) Color del marker según prioridad:
-      //   1. **Ámbar** (`#f59e0b`) — hay update disponible (señal más
-      //      accionable, sobre-escribe cualquier otro estado).
-      //   2. **Rojo** (`#ef4444`) — no tiene perfil GSX local
-      //      (oportunidad clara: el usuario puede ir a flightsim.to
-      //      a bajarlo). Igual estilo visual que el badge GSX rojo
-      //      que ya existe en MapView sidebar.
-      //   3. **Verde** (`#10b981`) — al día y con GSX (estado nominal).
-      // Stroke blanco para garantizar contraste contra el azul del
-      // océano del basemap.
+      // (v4.0.0 — P3.1) Marker color by priority:
+      //   1. **Amber** (`#f59e0b`): there is an update available (the most
+      //      actionable signal, overrides any other state).
+      //   2. **Red** (`#ef4444`): it has no local GSX profile
+      //      (a clear opportunity: the user can go to flightsim.to
+      //      to download it). Same visual style as the red GSX badge
+      //      that already exists in the MapView sidebar.
+      //   3. **Green** (`#10b981`): up to date and with GSX (nominal state).
+      // White stroke to guarantee contrast against the blue of the
+      // basemap's ocean.
       map.addLayer({
         id: "package-point",
         type: "circle",
@@ -459,13 +459,13 @@ export function MapView() {
           "circle-color": [
             "case",
             ["==", ["get", "hasUpdate"], true],
-            "#f59e0b", // ámbar — update disponible (prioridad max)
+            "#f59e0b", // amber: update available (max priority)
             ["==", ["get", "hasGsx"], false],
             "#ef4444", // rojo — sin perfil GSX
-            "#10b981", // verde — al día y con GSX
+            "#10b981", // green: up to date and with GSX
           ],
           "circle-radius": 6,
-          // (05/11) Anillo ámbar: otro escenario encendido del mismo aeropuerto.
+          // (05/11) Amber ring: another scenery turned on at the same airport.
           "circle-stroke-width": ["case", ["==", ["get", "duplicate"], true], 3, 1.5],
           "circle-stroke-color": [
             "case",
@@ -476,15 +476,15 @@ export function MapView() {
         },
       });
 
-      // (v4.26.0) Los handlers se registran UNA sola vez — tras un
-      // setStyle (cambio de tema) el layer se re-añade con el mismo
-      // id y los handlers existentes siguen funcionando; sin este
-      // guard se duplicarían en cada cambio de tema.
+      // (v4.26.0) The handlers are registered ONLY once: after a
+      // setStyle (theme change) the layer is re-added with the same
+      // id and the existing handlers keep working; without this
+      // guard they would be duplicated on every theme change.
       if (!handlersBoundRef.current) {
         handlersBoundRef.current = true;
-        // Click en un punto: enfoca el aeropuerto. (v4.25.0) Ya NO se
-        // abre el modal — la card contextual flotante con acordeón +
-        // acciones aparece sola al enfocar.
+        // Click on a point: focuses the airport. (v4.25.0) The modal is NO longer
+        // opened; the floating contextual card with accordion +
+        // actions appears on its own when focusing.
         map.on("click", "package-point", (e) => {
           const feat = e.features?.[0];
           if (!feat) return;
@@ -501,16 +501,16 @@ export function MapView() {
         });
       }
 
-      // Primera vez con layers — encuadrar a los datos.
+      // First time with layers: fit to the data.
       fitToData();
     };
 
-    // (v4.26.0) Tras un setStyle (tema) hay que esperar a que el estilo
-    // NUEVO cargue para re-añadir el source (styleEpoch re-ejecuta esto).
-    // (19/10 fix) NO usar `isStyleLoaded()`: es false mientras cargan
-    // teselas (al mover el mapa) y `style.load` no vuelve a dispararse, así
-    // que la actualización se perdía. `apply` hace setData si el source
-    // existe; si el estilo aún no admite capas, reintentamos en `idle`.
+    // (v4.26.0) After a setStyle (theme) we have to wait for the NEW
+    // style to load to re-add the source (styleEpoch re-runs this).
+    // (19/10 fix) Do NOT use `isStyleLoaded()`: it is false while tiles
+    // load (when moving the map) and `style.load` does not fire again, so
+    // the update was lost. `apply` does setData if the source
+    // exists; if the style does not yet admit layers, we retry on `idle`.
     const run = () => {
       try {
         apply();
@@ -521,8 +521,8 @@ export function MapView() {
     run();
   }, [geojson, setFocused, styleEpoch]);
 
-  // (05/11) Aeropuertos del simulador: pines grises, solo si los pides y solo
-  // donde no tienes escenario propio.
+  // (05/11) Simulator airports: gray pins, only if you ask for them and only
+  // where you have no scenery of your own.
   const simAirports = useSimContentStore((s) => s.airports);
   const simHandlersRef = useRef(false);
   const [showSim, setShowSim] = useState(() => {
@@ -537,7 +537,7 @@ export function MapView() {
       try {
         localStorage.setItem(SHOW_SIM_KEY, on ? "0" : "1");
       } catch {
-        // Sin almacenamiento, vale para esta sesión.
+        // Without storage, it is valid for this session.
       }
       return !on;
     });
@@ -609,7 +609,7 @@ export function MapView() {
     run();
   }, [showSim, simPoints, styleEpoch]);
 
-  // (06/11) La ruta del último OFP, mientras se miran los escenarios cercanos.
+  // (06/11) The route of the last OFP, while looking at nearby sceneries.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -655,8 +655,8 @@ export function MapView() {
     }
   }, [nearOn, route, styleEpoch]);
 
-  // Cuando cambia el paquete enfocado (por click en sidebar o
-  // marker), centramos la cámara. El modal se renderiza aparte.
+  // When the focused package changes (by click on the sidebar or
+  // marker), we center the camera. The modal is rendered separately.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !focusedPkg) return;
@@ -665,13 +665,13 @@ export function MapView() {
     map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 9), duration: 600 });
   }, [focusedPkg]);
 
-  // (19/10) GATES Y PARKINGS DEL PERFIL GSX. Al enfocar un aeropuerto con
-  // perfil GSX instalado cargamos sus posiciones (INI de GSX en disco), el
-  // mapa se acerca al aeropuerto y cada gate/parking aparece como un pin con
-  // su nombre. A ese zoom entra el satélite para reconocer la plataforma.
+  // (19/10) GATES AND PARKING SPOTS OF THE GSX PROFILE. When focusing an airport with an
+  // installed GSX profile we load its positions (GSX INI on disk), the
+  // map zooms to the airport and each gate/parking spot appears as a pin with
+  // its name. At that zoom the satellite comes in to recognize the apron.
   const [gsxParkings, setGsxParkings] = useState<GsxAirportParkings | null>(null);
   const [pickedParking, setPickedParking] = useState<string | null>(null);
-  // (26/10) Gates del chip de aerolínea de la tarjeta (`null` = todos).
+  // (26/10) Gates of the card's airline chip (`null` = all).
   const [gsxVisible, setGsxVisible] = useState<Set<string> | null>(null);
   const focusedIcao = focusedPkg?.icao?.toUpperCase() ?? null;
   const focusedHasGsx = !!focusedIcao && gsxInstalledIcaos.has(focusedIcao);
@@ -694,7 +694,7 @@ export function MapView() {
     };
   }, [focusedIcao, focusedHasGsx]);
 
-  // Capas: satélite (sólo con zoom de aeropuerto) + pines + etiquetas.
+  // Layers: satellite (only at airport zoom) + pins + labels.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -721,7 +721,7 @@ export function MapView() {
         maxzoom: 19,
         attribution: "Imagery © Esri",
       });
-      // Debajo de los aeropuertos y pines; aparece desde zoom 12.5.
+      // Below the airports and pins; appears from zoom 12.5.
       map.addLayer(
         {
           id: "gsx-sat",
@@ -789,9 +789,9 @@ export function MapView() {
         map.getCanvas().style.cursor = "";
       });
     };
-    // (19/10 fix) Al pasar de un aeropuerto a otro el mapa está cargando
-    // teselas: `isStyleLoaded()` daba false y esperábamos un `style.load`
-    // que nunca llega → se quedaban los gates del aeropuerto anterior.
+    // (19/10 fix) When going from one airport to another the map is loading
+    // tiles: `isStyleLoaded()` gave false and we waited for a `style.load`
+    // that never arrives → the previous airport's gates stayed.
     const run = () => {
       try {
         apply();
@@ -802,8 +802,8 @@ export function MapView() {
     run();
   }, [gsxParkings, styleEpoch]);
 
-  // Encuadre: al llegar las posiciones, el mapa se acerca al aeropuerto
-  // (dejando sitio a la tarjeta de la derecha).
+  // Framing: when the positions arrive, the map zooms to the airport
+  // (leaving room for the card on the right).
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !gsxParkings) return;
@@ -816,7 +816,7 @@ export function MapView() {
     });
   }, [gsxParkings]);
 
-  // (26/10) Chip de aerolínea de la tarjeta: sólo sus pines (y etiquetas).
+  // (26/10) The card's airline chip: only its pins (and labels).
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -828,7 +828,7 @@ export function MapView() {
     }
   }, [gsxVisible, gsxParkings, styleEpoch]);
 
-  // Gate elegido (lista de la tarjeta o click en el pin): resaltar y centrar.
+  // Chosen gate (card list or click on the pin): highlight and center.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.getLayer("gsx-parking-picked")) return;
@@ -844,21 +844,21 @@ export function MapView() {
     }
   }, [pickedParking, gsxParkings]);
 
-  // NOTA: las líneas de rutas SimBrief + SimConnect vivían acá
-  // antes; las migramos al componente `RoutesMapView` que se monta
-  // dentro de `FlightBookView`. El usuario pidió que esta vista
-  // sólo muestre escenarios (aeropuertos del catálogo) y que las
-  // rutas tengan su propio mapa elegante en FlightBook.
+  // NOTE: the SimBrief + SimConnect route lines lived here
+  // before; we migrated them to the `RoutesMapView` component mounted
+  // inside `FlightBookView`. The user asked for this view
+  // to show only sceneries (catalog airports) and for the
+  // routes to have their own elegant map in the FlightBook.
 
   return (
-    // (v4.26.0) Layout: HANDLE de colapso pegado al borde izquierdo
-    // de la app + listado de aeropuertos a la IZQUIERDA + mapa a la
-    // derecha (antes el listado iba a la derecha). El handle es una
-    // columna fina full-height — mismo patrón que el FlightBook.
-    /* (v4.29.0) `h-full`: el shell de la app es flex column y main
-       tiene flex-1 overflow-hidden, así que esta vista llena el
-       espacio disponible exacto del main. `overflow-hidden` evita
-       cualquier scroll residual; el wheel se queda en el mapa. */
+    // (v4.26.0) Layout: collapse HANDLE glued to the app's left edge
+    // + airport list on the LEFT + map on the
+    // right (before the list was on the right). The handle is a thin
+    // full-height column, the same pattern as the FlightBook.
+    /* (v4.29.0) `h-full`: the app shell is a flex column and main
+       has flex-1 overflow-hidden, so this view fills the
+       exact available space of main. `overflow-hidden` avoids
+       any residual scroll; the wheel stays on the map. */
     <div
       className="grid h-full min-h-[520px] grid-cols-[360px_1fr] gap-3 overflow-hidden xl:grid-cols-[400px_1fr]"
     >
@@ -999,10 +999,10 @@ export function MapView() {
           <div className="pointer-events-auto inline-flex items-center gap-2 rounded-md bg-slate-950/80 px-3 py-1.5 text-xs text-sf-text backdrop-blur ring-1 ring-sf-border">
             <MapPin className="h-3.5 w-3.5 text-emerald-300" />
             {distinctAirports} {distinctAirports === 1 ? t("map.airport_singular") : t("map.airport_plural")}
-            {/* El contador del mapa muestra sólo updates de SCENERY
-                (los que sí están pintados como markers). Antes
-                contábamos `updates.length` total e incluía AIRCRAFT,
-                así que decía "4" cuando en el mapa solo había 1. */}
+            {/* The map counter shows only SCENERY updates
+   (the ones that are in fact painted as markers). Before
+   we counted the total `updates.length` and it included AIRCRAFT,
+   so it said "4" when there was only 1 on the map. */}
             {updatesByFolder.size > 0 && (
               <button
                 onClick={() => useCommunityStore.getState().startUpdateAll()}
@@ -1022,9 +1022,9 @@ export function MapView() {
           )}
         </div>
 
-        {/* (v4.25.0) Card contextual del aeropuerto seleccionado —
-            cabecera con preview + acordeón "Ficha técnica" + acciones
-            críticas siempre visibles. Sustituye al modal en esta vista. */}
+        {/* (v4.25.0) Contextual card of the selected airport:
+   header with preview + "Tech sheet" accordion + critical
+   actions always visible. It replaces the modal in this view. */}
         <AnimatePresence>
           {focusedPkg && (
             <MapAirportCard
@@ -1063,7 +1063,7 @@ function Sidebar({
   extraFilters,
   sections,
 }: {
-  /** (06/11) País, creador, grupos y ruta. */
+  /** (06/11) Country, creator, groups and route. */
   extraFilters: ReactNode;
   sections: PackageGroup<CommunityPackage>[] | null;
   visible: CommunityPackage[];
@@ -1093,12 +1093,12 @@ function Sidebar({
   const renderRow = (p: CommunityPackage) => {
       const update = updatesByFolder.get(p.folderName);
       const isFocused = focused === p.folderName;
-      // (v2.0.0) ¿Tiene perfil GSX local para este ICAO? Sólo
-      // tiene sentido en sceneries con ICAO definido.
+      // (v2.0.0) Does it have a local GSX profile for this ICAO? It only
+      // makes sense for sceneries with a defined ICAO.
       const hasGsx =
         !!p.icao && gsxInstalledIcaos.has(p.icao.toUpperCase());
-      // (v6.2.44) ¿Ese perfil GSX instalado tiene update? Badge
-      // ámbar clickeable → link del perfil en flightsim.to.
+      // (v6.2.44) Does that installed GSX profile have an update? Clickable
+      // amber badge → profile link on flightsim.to.
       const gsxUpdate = p.icao
         ? gsxUpdates.get(p.icao.toUpperCase())
         : undefined;
@@ -1109,10 +1109,10 @@ function Sidebar({
             isFocused ? "bg-brand-500/15" : "hover:bg-sf-raised/70"
           }`}
         >
-          {/* Click principal: enfocar en el mapa. (v4.25.0) El
-              enfoque también muestra la card contextual con la
-              ficha técnica y las acciones — el botón "i" y el
-              modal desaparecieron de esta vista. */}
+          {/* Main click: focus on the map. (v4.25.0) The
+   focus also shows the contextual card with the
+   tech sheet and the actions; the "i" button and the
+   modal disappeared from this view. */}
           <button
             onClick={() => onFocus(p.folderName)}
             className="flex flex-1 items-start gap-2 text-left"
@@ -1166,10 +1166,10 @@ function Sidebar({
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      // (v6.2.58) Click → marcar como manejado (limpia el
-                      // badge). (26/10) Abre el perfil exacto que marcó tu
-                      // cuenta de flightsim.to (o la búsqueda del ICAO) en
-                      // la pestaña flightsim.to de Explorar.
+                      // (v6.2.58) Click → mark as handled (clears the
+                      // badge). (26/10) Opens the exact profile flagged by your
+                      // flightsim.to account (or the ICAO search) in
+                      // the flightsim.to tab of Explore.
                       gsxAckUpdate(p.icao!);
                       openInFlightsimTab(gsxUpdate.link || gsxSearchUrl(p.icao!));
                     }}
@@ -1190,10 +1190,10 @@ function Sidebar({
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      // (v2.1.1) URL canónica de búsqueda GSX en
-                      // flightsim.to — el `?q=ICAO` filtra dentro
-                      // de la subcategoría gsx-pro.
-                      // (26/10) En la pestaña flightsim.to de Explorar.
+                      // (v2.1.1) Canonical GSX search URL on
+                      // flightsim.to: the `?q=ICAO` filters within
+                      // the gsx-pro subcategory.
+                      // (26/10) In the flightsim.to tab of Explore.
                       openInFlightsimTab(gsxSearchUrl(p.icao!));
                     }}
                     className="inline-flex items-center gap-0.5 rounded bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-300/80 ring-1 ring-rose-500/30 hover:bg-rose-500/20 hover:text-rose-200"
@@ -1209,11 +1209,11 @@ function Sidebar({
                   </span>
                 )}
               </div>
-              {/* (v4.31.0) Nombre REAL del aeropuerto (de la
-                  tabla airports). Muchos packs traen un title
-                  genérico ("Airport" en los DominicDesignTeam);
-                  airportName da "Chubu Centrair International
-                  Airport". Fallback al title si no hay nombre. */}
+              {/* (v4.31.0) REAL airport name (from the
+   airports table). Many packs carry a generic
+   title ("Airport" in the DominicDesignTeam ones);
+   airportName gives "Chubu Centrair International
+   Airport". Fallback to the title if there is no name. */}
               <div className="mt-0.5 truncate text-xs text-sf-text">
                 {p.airportName ?? p.title}
               </div>
@@ -1313,10 +1313,10 @@ function Sidebar({
   );
 }
 
-/** (05/11) Recuerda si se ven los aeropuertos del simulador. */
+/** (05/11) Remembers whether the simulator's airports are shown. */
 const SHOW_SIM_KEY = "simfleet.map.showSimAirports";
 
-/** (06/11) Formulario de SimBrief con la ruta rellena. Hace falta sesión iniciada. */
+/** (06/11) SimBrief form with the route filled in. A signed-in session is needed. */
 export function simbriefDispatchUrl(orig: string, dest: string, type: string | null | undefined): string {
   const query = new URLSearchParams({ orig, dest });
   if (type) query.set("type", type);
@@ -1349,10 +1349,10 @@ function buildGeoJSON(
           packageVersion: p.packageVersion,
           hasUpdate: updatesByFolder.has(p.folderName),
           duplicate: duplicated.has(p.folderName),
-          // (v4.0.0 — P3.1) `hasGsx` por feature. Si el ICAO no está
-          // en el set local de perfiles GSX → false → marker rojo en
-          // el paint expression. Sceneries sin ICAO se asumen "OK"
-          // (no podemos correlacionar — irían como verdes).
+          // (v4.0.0 — P3.1) `hasGsx` per feature. If the ICAO is not
+          // in the local set of GSX profiles → false → red marker in
+          // the paint expression. Sceneries without ICAO are assumed "OK"
+          // (we cannot correlate, they would go as green).
           hasGsx:
             !p.icao || gsxInstalledIcaos.has(p.icao.toUpperCase()),
         },
@@ -1365,18 +1365,18 @@ function buildGeoJSON(
 }
 
 /**
- * (v4.0.0 — P2) Chip de filtro GSX / NO GSX en el sidebar de Scenery.
+ * (v4.0.0 — P2) GSX / NO GSX filter chip in the Scenery sidebar.
  *
  * UX:
- *   · No activo → borde y bg neutros, count con tipografía pareja.
- *   · Activo (mutuamente exclusivo entre los dos chips):
- *       - "gsx" → tono violet (mismo accent que el badge GSX existente).
- *       - "no-gsx" → tono slate (visualmente "ausencia").
- *   · Click en el chip activo lo desactiva → caller resetea a "all".
+ *   · Not active → neutral border and bg, count with matching typography.
+ *   · Active (mutually exclusive between the two chips):
+ *       - "gsx" → violet tone (same accent as the existing GSX badge).
+ *       - "no-gsx" → slate tone (visually "absence").
+ *   · Click on the active chip deactivates it → the caller resets to "all".
  *
- * El count se renderiza dentro de la pill con bg semi-transparente
- * para que se lea contra el accent. Mismo patrón visual que los
- * type-chips de AddonsView.
+ * The count is rendered inside the pill with a semi-transparent bg
+ * so it reads against the accent. Same visual pattern as the
+ * type-chips of AddonsView.
  */
 function GsxFilterChip({
   active,
@@ -1421,11 +1421,11 @@ function GsxFilterChip({
   );
 }
 
-/** (v4.26.0) Basemap según el tema de la app: CARTO dark_all (mismo
- *  proveedor de labels que usa el FlightBook) cuando la app está en
- *  oscuro, OSM estándar en claro. */
-// (19/10) Color de cada tipo de posición GSX (paleta compartida con la
-// lista de la tarjeta, en lib/gsxKinds.ts).
+/** (v4.26.0) Basemap according to the app's theme: CARTO dark_all (same
+ *  labels provider the FlightBook uses) when the app is in
+ *  dark, standard OSM in light. */
+// (19/10) Color of each GSX position type (palette shared with the
+// card's list, in lib/gsxKinds.ts).
 const GSX_KIND_COLOR_EXPR = [
   "match",
   ["get", "kind"],
@@ -1437,11 +1437,11 @@ function styleFor(theme: string): maplibregl.StyleSpecification {
   return theme === "light" ? OSM_STYLE : DARK_STYLE;
 }
 
-// (v7.4.2) Antes: CARTO `dark_all`. CARTO pasó a exigir API key y sus tiles
-// devuelven una imagen "API KEY REQUIRED" → el mapa salía tapado. Ahora: Esri
-// Dark Gray Canvas (base + capa de nombres), mismo look oscuro, sin clave y
-// del mismo servidor que el satélite del FlightBook.
-// (8.4.x) Exportado: también lo usa la pantalla «En vuelo».
+// (v7.4.2) Before: CARTO `dark_all`. CARTO started requiring an API key and its tiles
+// return an "API KEY REQUIRED" image → the map came out covered. Now: Esri
+// Dark Gray Canvas (base + names layer), same dark look, no key and
+// from the same server as the FlightBook satellite.
+// (8.4.x) Exported: the «In flight» screen also uses it.
 export const DARK_STYLE: maplibregl.StyleSpecification = {
   version: 8,
   sources: {
@@ -1471,7 +1471,7 @@ const OSM_STYLE: maplibregl.StyleSpecification = {
   sources: {
     osm: {
       type: "raster",
-      // (v7.4.2) Host único oficial (los subdominios a/b/c están deprecados).
+      // (v7.4.2) Single official host (the a/b/c subdomains are deprecated).
       tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
       tileSize: 256,
       attribution:

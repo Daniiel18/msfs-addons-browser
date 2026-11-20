@@ -8,17 +8,17 @@ interface Props {
 }
 
 /**
- * Una sola píldora debajo del buscador con el conteo de perfiles
- * GSX que existen en flightsim.to para el ICAO buscado. Click →
- * abre la búsqueda en flightsim.to con `?q=ICAO`.
+ * A single pill below the search box with the count of GSX
+ * profiles that exist on flightsim.to for the searched ICAO. Click →
+ * opens the search on flightsim.to with `?q=ICAO`.
  *
- * Sólo se renderiza cuando el query es exactamente un ICAO de 4
- * letras ASCII — para queries free-text (`"frankfurt"`, `"asobo"`)
- * no tiene sentido consultar GSX, esconder el badge evita
- * confusión.
+ * It is only rendered when the query is exactly a 4-letter
+ * ASCII ICAO; for free-text queries (`"frankfurt"`, `"asobo"`)
+ * querying GSX makes no sense, and hiding the badge avoids
+ * confusion.
  *
- * El backend (`gsx_lookup`) cachea 24h en SQLite, así que repetir
- * el mismo ICAO durante el día es instantáneo.
+ * The backend (`gsx_lookup`) caches for 24h in SQLite, so repeating
+ * the same ICAO during the day is instant.
  */
 export function GsxSearchSummary({ query }: Props) {
   const trimmed = query.trim();

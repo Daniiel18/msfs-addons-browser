@@ -1,10 +1,10 @@
 import { airportRegion, regionBadgeClass } from "../lib/oaciRegion";
 
 /**
- * (v5.0.0) Micro-badge de región/país a partir del ICAO. Color por
- * continente. Compartido por la card del Map, la sidebar y los nodos de
- * aeropuerto del Link Map para que el usuario identifique de un vistazo
- * a qué región pertenece cada aeropuerto.
+ * (v5.0.0) Region/country micro-badge from the ICAO. Color by
+ * continent. Shared by the Map card, the sidebar and the Link Map's
+ * airport nodes so the user can identify at a glance
+ * which region each airport belongs to.
  */
 export function RegionBadge({
   icao,
@@ -13,7 +13,7 @@ export function RegionBadge({
 }: {
   icao: string | null | undefined;
   className?: string;
-  /** Muestra el nombre del país junto al código (false = solo código). */
+  /** Shows the country name next to the code (false = code only). */
   showLabel?: boolean;
 }) {
   const r = airportRegion(icao);

@@ -64,7 +64,7 @@ const FEATURES: Feat[] = [
   },
 ];
 
-// Paginado dinámico: 4 novedades por página.
+// Dynamic pagination: 4 news items per page.
 const PAGES: Feat[][] = [];
 for (let i = 0; i < FEATURES.length; i += 4) {
   PAGES.push(FEATURES.slice(i, i + 4));
@@ -87,7 +87,7 @@ export function isWhatsNewPending(): boolean {
   }
 }
 
-/** Evento que dispara el modal al cerrarse, para encadenar el tour. */
+/** Event that the modal fires when it closes, to chain the tour. */
 export const WHATS_NEW_CLOSED_EVENT = "simfleet:whatsnew-closed";
 
 const UI = {
@@ -110,7 +110,7 @@ export function WhatsNewModal() {
     if (isWhatsNewPending()) setOpen(true);
   }, []);
 
-  // Cuenta atrás por página: se reinicia al abrir y al cambiar de página.
+  // Per-page countdown: restarts on opening and on page change.
   useEffect(() => {
     if (!open) return;
     setLeft(PER_PAGE_SECONDS);
@@ -136,7 +136,7 @@ export function WhatsNewModal() {
       /* ignore */
     }
     setOpen(false);
-    // Avisa a App.tsx que ya se cerró → recién ahí abre el tour de bienvenida.
+    // Tells App.tsx that it has closed → only then does it open the welcome tour.
     try {
       window.dispatchEvent(new Event(WHATS_NEW_CLOSED_EVENT));
     } catch {
@@ -161,7 +161,7 @@ export function WhatsNewModal() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
         >
-          {/* Sin onClick de cierre: el fondo es un bloqueo, no una salida. */}
+          {/* No close onClick: the backdrop is a block, not an exit. */}
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}

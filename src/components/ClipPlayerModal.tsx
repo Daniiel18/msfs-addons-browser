@@ -7,8 +7,8 @@ import { t } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * (8.4.x) Reproductor del video de aterrizaje dentro de SimFleet (desde el
- * FlightBook), con "Mostrar en la carpeta" y "Abrir en el reproductor".
+ * (8.4.x) Landing video player inside SimFleet (from the
+ * FlightBook), with "Show in folder" and "Open in player".
  */
 export function ClipPlayerModal({
   clip,
@@ -16,7 +16,7 @@ export function ClipPlayerModal({
   onClose,
 }: {
   clip: LandingClip;
-  /** Ruta del vuelo ("KSFO → CYYC") o similar. */
+  /** Flight route ("KSFO → CYYC") or similar. */
   title: string;
   onClose: () => void;
 }) {

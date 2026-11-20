@@ -66,10 +66,10 @@ import { AddonSortSelect, LabeledSelect, StarsShown, fmtUpdate } from "./AddonSt
 import { compareAddons, readSort, saveSort, type AddonSort } from "../lib/addonSort";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
-/** (v4.29.0) Píldoras estilo MSFS Marketplace — 5 buckets limpios.
- *  STRICT NO-AIRPORTS: cualquier paquete clasificado como SCENERY
- *  (no-airport-mods) cae en SOUND_MISC, no contamina las otras
- *  categorías. Los aeropuertos REALES viven exclusivamente en Map. */
+/** (v4.29.0) MSFS Marketplace-style pills — 5 clean buckets.
+ *  STRICT NO-AIRPORTS: any package classified as SCENERY
+ *  (no-airport-mods) falls into SOUND_MISC, it does not pollute the other
+ *  categories. REAL airports live exclusively in Map. */
 type PillFilter =
   | "ALL"
   | "AIRCRAFT"
@@ -94,8 +94,8 @@ function pillMatches(pill: PillFilter, ty: DerivedType): boolean {
     case "LIVERY":
       return ty === "LIVERY";
     case "SOUND_MISC":
-      // Sound packs, VFX, replacements, mods — todo lo que no es
-      // avión/livery/utility pero ESTÁ clasificado.
+      // Sound packs, VFX, replacements, mods — everything that is not
+      // aircraft/livery/utility but IS classified.
       return ty === "MISC" || ty === "SCENERY";
     case "UTILITIES":
       return ty === "INSTRUMENT";
@@ -105,29 +105,29 @@ function pillMatches(pill: PillFilter, ty: DerivedType): boolean {
 }
 
 /**
- * Vista de addons no-escenario: aviones, liveries, instrumentos,
+ * Non-scenery addons view: aircraft, liveries, instruments,
  * misc, unknown.
  *
- * (v4.25.0) Rediseño "panel de control" estilo My Content:
- *   · Fila de métricas: addons totales, activos, desactivados y
- *     storage total en disco.
- *   · Batch actions: Enable All / Disable All (con confirmación) +
- *     Refresh (re-scan de Community).
- *   · Píldoras de categoría (sin Airports — viven en el Map).
- *   · Cards con toggle físico para encender/apagar el addon en el
- *     sim (renombra layout.json; cascada vía Link Map) + botón de
- *     metadatos que abre el modal de detalle.
- *   · Vista alternativa **Link Map**: grafo de dependencias con
- *     activación en cascada (LinkMapView).
+ * (v4.25.0) "Control panel" redesign in the style of My Content:
+ *   · Metrics row: total addons, active, disabled and
+ *     total storage on disk.
+ *   · Batch actions: Enable All / Disable All (with confirmation) +
+ *     Refresh (Community re-scan).
+ *   · Category pills (without Airports — they live in the Map).
+ *   · Cards with a physical toggle to turn the addon on/off in the
+ *     sim (renames layout.json; cascade via Link Map) + a
+ *     metadata button that opens the detail modal.
+ *   · Alternative **Link Map** view: dependency graph with
+ *     cascade activation (LinkMapView).
  */
 export function AddonsView() {
   const allPackages = useCommunityStore((s) => s.packages);
   const detailsFor = useCommunityStore((s) => s.detailsFor);
   const openDetails = useCommunityStore((s) => s.openDetails);
   const updates = useCommunityStore((s) => s.updates);
-  // (v6.2.60) Updates de addons descargados de flightsim.to (folderName → info).
+  // (v6.2.60) Updates of addons downloaded from flightsim.to (folderName → info).
   const flightsimUpdates = useFlightsimUpdateStore((s) => s.updates);
-  // (v6.2.72) TODOS los addons rastreados de flightsim.to → "Centro" (filtro).
+  // (v6.2.72) ALL the addons tracked from flightsim.to → "Hub" (filter).
   const flightsimTracked = useFlightsimUpdateStore((s) => s.tracked);
   const flightsimFolders = useMemo(
     () => new Set(flightsimTracked.map((u) => u.folderName)),
@@ -136,7 +136,7 @@ export function AddonsView() {
   const ackFlightsimUpdate = useFlightsimUpdateStore((s) => s.ackUpdate);
   const openFlightsimUpdate = (u: FlightsimUpdate) => {
     ackFlightsimUpdate(u.folderName); // limpia el badge + avanza baseline
-    openInFlightsimTab(u.link); // (26/10) su página en la pestaña flightsim.to de Explorar
+    openInFlightsimTab(u.link); // (26/10) its page in the Browse flightsim.to tab
   };
   const scanning = useCommunityStore((s) => s.scanning);
   const rescan = useCommunityStore((s) => s.rescan);
@@ -144,12 +144,12 @@ export function AddonsView() {
   const pushToast = useToastStore((s) => s.push);
 
   const [filter, setFilter] = useState("");
-  // (06/11) Creador, etiqueta, agrupado y selección para editar en lote.
+  // (06/11) Creator, tag, grouping and selection for batch editing.
   const [creator, setCreator] = useState("");
   const [tag, setTag] = useState("");
   const [groupBy, setGroupBy] = useState<AddonGroup>(() => readChoice(GROUP_KEY, ADDON_GROUPS, "type"));
   const [selected, setSelected] = useState<Set<string> | null>(null);
-  // (03/11) Limpieza de vistas: abre en una categoría, la última que usaste.
+  // (03/11) View cleanup: opens in a category, the last one you used.
   const [typeFilter, setTypeFilter] = useState<PillFilter>(() => {
     try {
       const saved = localStorage.getItem(CATEGORY_KEY);
@@ -172,16 +172,16 @@ export function AddonsView() {
     setSortState(s);
     saveSort(SORT_KEY, s);
   };
-  // (v6.2.72) Centro de flightsim.to: al activarlo, el grid muestra SOLO los
-  // addons que bajaste de flightsim.to (rastreados), con su estado de update.
+  // (v6.2.72) flightsim.to Hub: when turned on, the grid shows ONLY the
+  // addons you downloaded from flightsim.to (tracked), with their update status.
   const [flightsimOnly, setFlightsimOnly] = useState(false);
-  // (v4.33.0) Resultado activo del find-in-page del grid (1-based).
+  // (v4.33.0) Active result of the grid's find-in-page (1-based).
   const [searchActive, setSearchActive] = useState(1);
-  // (v4.27.0) Vista activa: el Link Map es ahora la vista por defecto
-  // (pedido del usuario), persistente entre sesiones. Las píldoras y
-  // el buscador SOLO se muestran cuando la vista es grid (el Link Map
-  // tiene su propio search/Manage Links en el lienzo).
-  // (Rediseño F3) + vista "list" (tabla como en el mockup).
+  // (v4.27.0) Active view: the Link Map is now the default view
+  // (user request), persistent between sessions. The pills and
+  // the search box are ONLY shown when the view is grid (the Link Map
+  // has its own search/Manage Links on the canvas).
+  // (Redesign F3) + "list" view (table as in the mockup).
   const [view, setView] = useState<"grid" | "list" | "linkmap" | "docs">(() => {
     try {
       const saved = localStorage.getItem("simfleet.addons.view");
@@ -198,10 +198,10 @@ export function AddonsView() {
     }
   }, [view]);
 
-  // (v6.2.27 / R4) La paleta Ctrl+K puede saltar aquí con un filtro
-  // pre-cargado (nombre/ICAO de un paquete instalado). Lo consumimos
-  // una vez: forzamos vista grid (donde vive el buscador), fijamos el
-  // filtro y limpiamos la semilla para no re-aplicarla.
+  // (v6.2.27 / R4) The Ctrl+K palette can jump here with a
+  // preloaded filter (name/ICAO of an installed package). We consume it
+  // once: we force the grid view (where the search box lives), set the
+  // filter and clear the seed so as not to re-apply it.
   const addonsSeed = useAppStore((s) => s.addonsSeedFilter);
   const clearAddonsSeed = useAppStore((s) => s.clearAddonsSeed);
   useEffect(() => {
@@ -212,7 +212,7 @@ export function AddonsView() {
     setSearchActive(1);
     clearAddonsSeed();
   }, [addonsSeed, clearAddonsSeed]);
-  // (v4.25.0) Confirmación pendiente de un batch (null = ninguna).
+  // (v4.25.0) Pending confirmation of a batch (null = none).
   const [confirmBatch, setConfirmBatch] = useState<"enable" | "disable" | null>(
     null,
   );
@@ -221,17 +221,17 @@ export function AddonsView() {
     if (!batchBusy) setConfirmBatch(null);
   }, confirmBatch !== null);
   useEscapeLayer(() => setMenu(false), menu);
-  // (v5.0.0 N4) ¿El batch incluye también los aeropuertos? En el Link Map
-  // se muestran aviones Y aeropuertos, así que Enable/Disable All debe
-  // poder alcanzarlos (en el grid los aeropuertos no se listan).
+  // (v5.0.0 N4) Does the batch also include the airports? The Link Map
+  // shows aircraft AND airports, so Enable/Disable All must
+  // be able to reach them (in the grid the airports are not listed).
   const [batchInclAirports, setBatchInclAirports] = useState(false);
 
-  // Excluimos escenarios — son del MapView. Lo que queda son
-  // AIRCRAFT, LIVERY (derivado), INSTRUMENT, MISC, UNKNOWN.
-  // (v4.26.0) Los títulos duplicados (manifest genérico: dos
-  // "737-800", varias "Liveries") se desambiguan con un sufijo
-  // derivado del folder — el mismo displayTitle se usa en el grid y
-  // en el Link Map.
+  // We exclude sceneries — they belong to MapView. What remains is
+  // AIRCRAFT, LIVERY (derived), INSTRUMENT, MISC, UNKNOWN.
+  // (v4.26.0) Duplicate titles (generic manifest: two
+  // "737-800", several "Liveries") are disambiguated with a suffix
+  // derived from the folder — the same displayTitle is used in the grid and
+  // in the Link Map.
   const addons = useMemo(() => {
     const base = allPackages.filter(isAddon);
     const display = disambiguateTitles(base);
@@ -243,16 +243,16 @@ export function AddonsView() {
     }));
   }, [allPackages]);
 
-  // (v4.33.0) Aeropuertos instalados — el Link Map los muestra en una
-  // zona aparte agrupados por país (siguen en el Map scenery también).
+  // (v4.33.0) Installed airports — the Link Map shows them in a
+  // separate zone grouped by country (they are also still in the scenery Map).
   const airports = useMemo(
     () => allPackages.filter(isAirport),
     [allPackages],
   );
 
-  // (v6.2.72) Items del Centro de flightsim.to: TODOS los paquetes rastreados,
-  // INCLUIDOS los aeropuertos (que el grid normal excluye). Sin esto, un
-  // escenario bajado de flightsim.to no aparecía al filtrar.
+  // (v6.2.72) Hub items for flightsim.to: ALL the tracked packages,
+  // INCLUDING airports (which the normal grid excludes). Without this, a
+  // scenery downloaded from flightsim.to did not show up when filtering.
   const flightsimItems = useMemo(() => {
     const base = allPackages.filter((p) => flightsimFolders.has(p.folderName));
     const display = disambiguateTitles(base);
@@ -270,7 +270,7 @@ export function AddonsView() {
     return m;
   }, [addons]);
 
-  // Tipos presentes en el orden canónico.
+  // Types present in canonical order.
   const presentTypes = useMemo<DerivedType[]>(() => {
     const order: DerivedType[] = [
       "AIRCRAFT",
@@ -282,16 +282,16 @@ export function AddonsView() {
     return order.filter((t) => (counts.get(t) ?? 0) > 0);
   }, [counts]);
 
-  // (03/11) Una categoría sin addons abre «Todos»: nunca una pantalla vacía.
+  // (03/11) A category without addons opens «All»: never an empty screen.
   useEffect(() => {
     if (addons.length > 0 && typeFilter !== "ALL" && !addons.some(({ t }) => pillMatches(typeFilter, t))) {
       setTypeFilter("ALL");
     }
   }, [addons, typeFilter]);
 
-  // (v4.25.0) Métricas globales del panel. Storage = suma de bytes de
-  // todos los addons no-escenario; enabled trata undefined (demo)
-  // como activo.
+  // (v4.25.0) Global metrics of the panel. Storage = sum of bytes of
+  // all the non-scenery addons; enabled treats undefined (demo)
+  // as active.
   const metrics = useMemo(() => {
     let enabled = 0;
     let bytes = 0;
@@ -309,15 +309,15 @@ export function AddonsView() {
 
   const visible = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    // (v4.32.0) Sinónimos de vendor: el usuario escribe "fenix" pero
-    // los folders/manifests usan "fnx"; "flybywire" vs "fbw"; etc. Sin
-    // esto, buscar "fenix" sólo matcheaba el avión base (title "Fenix
-    // Airbus A320") y NO sus liveries (folder "fnx-aircraft-320-…").
+    // (v4.32.0) Vendor synonyms: the user types "fenix" but
+    // the folders/manifests use "fnx"; "flybywire" vs "fbw"; etc. Without
+    // this, searching "fenix" only matched the base aircraft (title "Fenix
+    // Airbus A320") and NOT its liveries (folder "fnx-aircraft-320-…").
     const expanded = expandVendorQuery(q);
-    // Fuente: con el Centro de flightsim.to activo usamos TODO lo rastreado
-    // (incluye aeropuertos); si no, el set normal de addons.
+    // Source: with the flightsim.to Hub active we use EVERYTHING tracked
+    // (includes airports); otherwise, the normal set of addons.
     const source = flightsimOnly ? flightsimItems : addons;
-    // (03/11) El Link Map no tiene categorías: sus acciones en lote van sobre todo.
+    // (03/11) The Link Map has no categories: its batch actions apply to everything.
     const pill = view === "linkmap" ? "ALL" : typeFilter;
     const compare = compareAddons(sort);
     return source
@@ -332,7 +332,7 @@ export function AddonsView() {
       .sort((a, b) => compare(a.p, b.p));
   }, [addons, flightsimItems, filter, typeFilter, flightsimOnly, view, sort, creator, tag]);
 
-  // (06/11) Otros grupos; «Tipo» es el de siempre, más abajo.
+  // (06/11) Other groups; «Type» is the usual one, further below.
   const sections = useMemo(() => {
     const own = ({ p }: { p: CommunityPackage }) => p;
     if (groupBy === "creator") return groupByCreator(visible, own);
@@ -352,9 +352,9 @@ export function AddonsView() {
     setSelected(next);
   };
 
-  // (v4.33.0) Navegación del find-in-page: avanza el resultado activo
-  // (con wrap) y hace scroll a esa card. Las cards llevan
-  // data-folder=<folderName> para localizarlas en el DOM.
+  // (v4.33.0) Find-in-page navigation: advances the active result
+  // (with wrap) and scrolls to that card. The cards carry
+  // data-folder=<folderName> to locate them in the DOM.
   const stepSearch = (delta: number) => {
     const total = visible.length;
     if (total === 0) return;
@@ -371,8 +371,8 @@ export function AddonsView() {
     }
   };
 
-  // (v4.25.0) Batch Enable/Disable sobre los addons VISIBLES (lo que
-  // el filtro actual muestra es lo que se toca — predecible).
+  // (v4.25.0) Batch Enable/Disable on the VISIBLE addons (what
+  // the current filter shows is what gets touched — predictable).
   const runBatch = async (enabled: boolean) => {
     setBatchBusy(true);
     try {
@@ -401,8 +401,8 @@ export function AddonsView() {
     }
   };
 
-  // Agrupar por tipo cuando no hay filtro de tipo activo. En cada
-  // grupo se respeta el orden elegido, que ya trae `visible`.
+  // Group by type when there is no active type filter. In each
+  // group the chosen order is respected, which `visible` already carries.
   const grouped = useMemo(() => {
     const m = new Map<DerivedType, { p: CommunityPackage; t: DerivedType }[]>();
     for (const item of visible) {
@@ -426,15 +426,15 @@ export function AddonsView() {
   );
 
   return (
-    /* (v4.29.0) flex column de altura completa: header fijo arriba +
-       cuerpo scrolleable internamente (overflow-y-auto en wrapper de
-       cards/grafo). El body de la app NO scrollea — la rueda sobre
-       Addons mueve solo el grid/lienzo, no la app entera. */
+    /* (v4.29.0) Full-height flex column: fixed header on top + body
+       scrollable internally (overflow-y-auto on the cards/graph
+       wrapper). The app's body does NOT scroll — the wheel over
+       Addons moves only the grid/canvas, not the whole app. */
     <div className="flex h-full flex-col gap-3 overflow-hidden">
-      {/* (Rediseño F3) Cabecera: título + métricas a la izquierda, acciones
-          en lote y selector de vista a la derecha. Debajo, en una sola fila,
-          los filtros por tipo y el buscador (sólo Grid/Lista: el Link Map
-          tiene su propio buscador en el lienzo). */}
+      {/* (Redesign F3) Header: title + metrics on the left, batch actions
+          and view selector on the right. Below, in a single row,
+          the type filters and the search box (Grid/List only: the Link Map
+          has its own search box on the canvas). */}
       <header className="shrink-0 space-y-2.5">
         <BrokenLinksNotice />
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -442,7 +442,7 @@ export function AddonsView() {
             <h1 className="text-xl font-semibold tracking-tight text-sf-text">
               {t("addons.title")}
             </h1>
-            {/* (03/11) Las cifras, en una línea bajo el título. */}
+            {/* (03/11) The figures, in one line under the title. */}
             <p className="mt-0.5 truncate text-sm text-sf-muted">
               {metrics.total} {t("addons.metrics.addons")} · {metrics.enabled} {t("addons.metrics.enabled")} ·{" "}
               {metrics.disabled} {t("addons.metrics.disabled")} · {formatStorage(metrics.bytes)} {t("addons.metrics.storage")}
@@ -468,7 +468,7 @@ export function AddonsView() {
               />
             )}
 
-            {/* (v4.25.0 · Rediseño F3) Selector de vista Grid / Lista / Link Map. */}
+            {/* (v4.25.0 · Redesign F3) View selector Grid / List / Link Map. */}
             <div
               data-tour-id="addons-view-switch"
               className="flex shrink-0 overflow-hidden rounded-lg border border-sf-border bg-sf-surface p-0.5"
@@ -499,7 +499,7 @@ export function AddonsView() {
               />
             </div>
 
-            {/* Acciones en lote: operan sobre los addons visibles. */}
+            {/* Batch actions: they operate on the visible addons. */}
             <div data-tour-id="addons-batch" className="relative shrink-0">
               <button
                 onClick={() => setMenu((m) => !m)}
@@ -560,7 +560,7 @@ export function AddonsView() {
                       <RefreshCcw className="h-3.5 w-3.5" />
                       {t("addons.batch.refresh")}
                     </button>
-                    {/* (03/11) Etapa 7: conjuntos, restauración y «Nunca apagar». */}
+                    {/* (03/11) Stage 7: sets, restore and «Never turn off». */}
                     <button
                       onClick={() => {
                         setMenu(false);
@@ -578,10 +578,10 @@ export function AddonsView() {
           </div>
         </div>
 
-        {/* (v4.25.0) Píldoras de categoría — All / Aircraft / Liveries /
-            Utilities / Others. SIN Airports (viven en Map scenery).
-            (v4.27.0) Solo fuera del Link Map: el grafo se centra en
-            relaciones, no en filtros por tipo. */}
+        {/* (v4.25.0) Category pills — All / Aircraft / Liveries /
+            Utilities / Others. WITHOUT Airports (they live in the scenery Map).
+            (v4.27.0) Only outside the Link Map: the graph focuses on
+            relationships, not on type filters. */}
         {(view === "grid" || view === "list") && (
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex w-full min-w-0 flex-wrap gap-1.5">
@@ -627,11 +627,11 @@ export function AddonsView() {
                 label={t("addons.chip.unclassified")}
                 count={counts.get("UNKNOWN") ?? 0}
               />
-              {/* (v6.2.72) Centro de flightsim.to: filtra a lo que bajaste de ahí.
-                  (v7.2.1) Basamos el chip en los items REALMENTE instalados
-                  (flightsimItems), no en el nº de filas rastreadas: si una fila quedó
-                  huérfana (el addon se desinstaló fuera de la app) el filtro no la
-                  puede mostrar → antes el chip decía "2" pero el grid salía vacío. */}
+              {/* (v6.2.72) flightsim.to Hub: filters to what you downloaded from there.
+                  (v7.2.1) We base the chip on the items ACTUALLY installed
+                  (flightsimItems), not on the number of tracked rows: if a row ended up
+                  orphaned (the addon was uninstalled outside the app) the filter cannot
+                  show it → before, the chip said "2" but the grid came out empty. */}
               {flightsimItems.length > 0 && (
                 <>
                   <span className="mx-0.5 h-5 w-px self-center bg-sf-border" aria-hidden />
@@ -695,9 +695,9 @@ export function AddonsView() {
         )}
       </header>
 
-      {/* (v4.29.0) Cuerpo scrolleable: en modo grid las cards pueden
-          ser muchas (~300) y necesitan scroll vertical INTERNO; en
-          Link Map el lienzo llena el espacio sin scroll. */}
+      {/* (v4.29.0) Scrollable body: in grid mode the cards can
+          be many (~300) and need INTERNAL vertical scroll; in
+          Link Map the canvas fills the space with no scroll. */}
       <div className={`min-h-0 flex-1 ${view !== "linkmap" ? "overflow-y-auto pr-1" : "overflow-hidden"}`}>
       {view === "linkmap" ? (
         <LinkMapView addons={addons} airports={airports} />
@@ -705,7 +705,7 @@ export function AddonsView() {
         <AddonDocsView />
       ) : (
         <>
-          {/* (v6.2.72) Centro de flightsim.to: resumen cuando el filtro está on. */}
+          {/* (v6.2.72) flightsim.to Hub: summary when the filter is on. */}
           {flightsimOnly && (
             <div className="mb-3 flex items-center gap-3 rounded-lg border border-sky-500/20 bg-sky-500/5 px-4 py-2 text-xs text-sf-text/90">
               <Globe2 className="h-4 w-4 shrink-0 text-sky-400" />
@@ -745,7 +745,7 @@ export function AddonsView() {
               ))}
             </div>
           ) : typeFilter !== "ALL" || filter.trim() !== "" || flightsimOnly ? (
-            // Lista plana — el usuario ya filtró, no agrupamos.
+            // Flat list — the user already filtered, we do not group.
             <ItemsView
               mode={view}
               items={visible}
@@ -756,7 +756,7 @@ export function AddonsView() {
               selected={selected}
             />
           ) : (
-            // Agrupado por tipo con cabeceras.
+            // Grouped by type with headers.
             <div className="space-y-5">
               {presentTypes.map((t) => {
                 const items = grouped.get(t) ?? [];
@@ -785,14 +785,14 @@ export function AddonsView() {
             </div>
           )}
 
-          {/* (v3.0.0 / v3.1.0 / v3.1.3) Sección Aircraft Liveries —
-              escaneo dedicado de paquetes `*-aircraft-*` (PMDG + Fenix +
-              iniBuilds + FlyByWire…) con parsing del aircraft.cfg.
-              Recibe el filtro de búsqueda global del header.
-              v3.1.3: SÓLO se muestra cuando typeFilter es "ALL" o
-              "LIVERY". Antes aparecía también con AIRCRAFT / MISC /
-              UNKNOWN seleccionados, lo que el usuario reportó como
-              "se cuela en todos los filtros". */}
+          {/* (v3.0.0 / v3.1.0 / v3.1.3) Aircraft Liveries section —
+              dedicated scan of `*-aircraft-*` packages (PMDG + Fenix +
+              iniBuilds + FlyByWire…) with parsing of aircraft.cfg.
+              Receives the header's global search filter.
+              v3.1.3: it is ONLY shown when typeFilter is "ALL" or
+              "LIVERY". Before it also appeared with AIRCRAFT / MISC /
+              UNKNOWN selected, which the user reported as
+              "it sneaks into all the filters". */}
           {(typeFilter === "ALL" || typeFilter === "LIVERY") && (
             <AircraftLiveriesSection filter={filter} />
           )}
@@ -808,8 +808,8 @@ export function AddonsView() {
         />
       )}
 
-      {/* (v4.25.0) Confirmación de batch — apagar/encender N addons de
-          golpe toca el filesystem de Community; merece un "¿seguro?". */}
+      {/* (v4.25.0) Batch confirmation — turning N addons off/on at
+          once touches Community's filesystem; it deserves an "are you sure?". */}
       {confirmBatch && (
         <div role="dialog" aria-modal="true"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm"
@@ -833,7 +833,7 @@ export function AddonsView() {
                 ? t("addons.batch.confirm_enable.body")
                 : t("addons.batch.confirm_disable.body")}
             </p>
-            {/* (v5.0.0 N4) Opción para incluir también los aeropuertos. */}
+            {/* (v5.0.0 N4) Option to also include the airports. */}
             {airports.length > 0 && (
               <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-md border border-sf-border bg-sf-surface px-3 py-2 text-xs text-sf-text/90">
                 <input
@@ -880,8 +880,8 @@ export function AddonsView() {
   );
 }
 
-/** (v4.25.0) Formatea bytes como storage humano (GB con 2 decimales
- *  estilo "205.86 GB", MB para totales chicos). */
+/** (v4.25.0) Formats bytes as human storage (GB with 2 decimals
+ *  like "205.86 GB", MB for small totals). */
 export function formatStorage(bytes: number): string {
   const gb = bytes / 1_000_000_000;
   if (gb >= 1) return `${gb.toFixed(2)} GB`;
@@ -944,8 +944,8 @@ function AircraftLiveriesSection({ filter }: { filter: string }) {
   const [liveries, setLiveries] = useState<PmdgLivery[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // (v3.2.0) Estado expandido POR VENDOR — cada uno con su propio
-  // toggle. Default todos colapsados al cargar para no inundar la UI.
+  // (v3.2.0) Expanded state PER VENDOR — each with its own
+  // toggle. Default all collapsed on load so as not to flood the UI.
   const [expandedVendors, setExpandedVendors] = useState<Set<string>>(
     new Set(),
   );
@@ -958,8 +958,8 @@ function AircraftLiveriesSection({ filter }: { filter: string }) {
       .then((data) => {
         if (cancelled) return;
         setLiveries(data);
-        // Auto-expandir el primer vendor con liveries para que el
-        // usuario vea contenido al primer paint.
+        // Auto-expand the first vendor with liveries so the
+        // user sees content on first paint.
         const firstVendor = data[0]?.vendor;
         if (firstVendor) {
           setExpandedVendors(new Set([firstVendor]));
@@ -976,7 +976,7 @@ function AircraftLiveriesSection({ filter }: { filter: string }) {
     };
   }, []);
 
-  // Aplica el filtro global del header sobre los liveries.
+  // Applies the header's global filter on the liveries.
   const q = filter.trim().toLowerCase();
   const filtered = useMemo(() => {
     if (!liveries) return [] as PmdgLivery[];
@@ -1019,10 +1019,10 @@ function AircraftLiveriesSection({ filter }: { filter: string }) {
     return null;
   }
 
-  // (v3.2.0) Group by VENDOR — cada vendor su propio collapse. Antes
-  // todo en un único collapse "Aircraft Liveries". Ahora un collapse
-  // independiente por vendor (PMDG Liveries / Fenix Liveries / etc.)
-  // con los modelos del vendor adentro.
+  // (v3.2.0) Group by VENDOR — each vendor its own collapse. Before,
+  // everything was in a single "Aircraft Liveries" collapse. Now an
+  // independent collapse per vendor (PMDG Liveries / Fenix Liveries / etc.)
+  // with the vendor's models inside.
   const byVendor = new Map<string, PmdgLivery[]>();
   for (const l of filtered) {
     const arr = byVendor.get(l.vendor) ?? [];
@@ -1047,7 +1047,7 @@ function AircraftLiveriesSection({ filter }: { filter: string }) {
       {vendorEntries.map(([vendor, items]) => {
         const v = vendorLabel(vendor);
         const isOpen = expandedVendors.has(vendor);
-        // Subgrupos por modelo dentro de cada vendor.
+        // Subgroups by model within each vendor.
         const byModel = new Map<string, PmdgLivery[]>();
         for (const l of items) {
           const arr = byModel.get(l.model) ?? [];
@@ -1159,8 +1159,8 @@ function LiveryCard({
             {liv.tailNumber}
           </span>
         )}
-        {/* (v6.2.49) Desinstalar (aparece al hover). Dos pasos para evitar
-            borrados accidentales. */}
+        {/* (v6.2.49) Uninstall (appears on hover). Two steps to avoid accidental
+            deletions. */}
         {!confirming ? (
           <button
             onClick={() => setConfirming(true)}
@@ -1234,7 +1234,7 @@ function CardsGrid({
   flightsimUpdates: Map<string, FlightsimUpdate>;
   onFlightsimUpdate: (u: FlightsimUpdate) => void;
   onOpen: (folder: string) => void;
-  /** (06/11) Con esto, las tarjetas se marcan en vez de abrirse. */
+  /** (06/11) With this, the cards get checked instead of opening. */
   selected: Set<string> | null;
 }) {
   return (
@@ -1255,7 +1255,7 @@ function CardsGrid({
   );
 }
 
-/** (Rediseño F3) Elige Grid o Lista para un conjunto de addons. */
+/** (Redesign F3) Chooses Grid or List for a set of addons. */
 function ItemsView({
   mode,
   ...rest
@@ -1266,19 +1266,19 @@ function ItemsView({
   flightsimUpdates: Map<string, FlightsimUpdate>;
   onFlightsimUpdate: (u: FlightsimUpdate) => void;
   onOpen: (folder: string) => void;
-  /** (06/11) Con esto, las tarjetas se marcan en vez de abrirse. */
+  /** (06/11) With this, the cards get checked instead of opening. */
   selected: Set<string> | null;
 }) {
   return mode === "list" ? <PackageTable {...rest} /> : <CardsGrid {...rest} />;
 }
 
-/** (Rediseño F3) Columnas compartidas por la cabecera y las filas de la Lista. */
+/** (Redesign F3) Columns shared by the List's header and rows. */
 const LIST_COLS =
   "grid-cols-[minmax(0,1fr)_7.5rem_6rem_5.5rem_4.75rem_5.5rem_8.5rem_2.25rem]";
 
-/** (Rediseño F3) Vista Lista: una fila por addon con miniatura, tipo,
- *  versión, tamaño, interruptor y acceso a detalles. Mismas acciones que
- *  las tarjetas del Grid. */
+/** (Redesign F3) List view: one row per addon with thumbnail, type,
+ *  version, size, switch and access to details. Same actions as
+ *  the Grid's cards. */
 function PackageTable({
   items,
   updates,
@@ -1292,7 +1292,7 @@ function PackageTable({
   flightsimUpdates: Map<string, FlightsimUpdate>;
   onFlightsimUpdate: (u: FlightsimUpdate) => void;
   onOpen: (folder: string) => void;
-  /** (06/11) Con esto, las tarjetas se marcan en vez de abrirse. */
+  /** (06/11) With this, the cards get checked instead of opening. */
   selected: Set<string> | null;
 }) {
   return (
@@ -1342,10 +1342,10 @@ function PackageRow({
   flightsimUpdate?: FlightsimUpdate;
   onFlightsimUpdate: (u: FlightsimUpdate) => void;
   onClick: () => void;
-  /** (06/11) Modo selección: marcado o no. Sin él, no se está seleccionando. */
+  /** (06/11) Selection mode: checked or not. Without it, there is no selecting. */
   picked?: boolean;
 }) {
-  // Mismas fuentes de miniatura que PackageCard.
+  // Same thumbnail sources as PackageCard.
   const skipThumb = looksLikePlaceholderTitle(pkg.title);
   const thumb = useThumbnail(pkg.folderName, skipThumb);
   const fstoThumb = useFlightsimUpdateStore((s) => s.thumbs).get(pkg.folderName);
@@ -1356,8 +1356,8 @@ function PackageRow({
 
   return (
     <li>
-      {/* div clickable (no <button>): la fila anida el toggle y el botón
-          de detalles. data-addon-card: lo usa el find-in-page. */}
+      {/* clickable div (not <button>): the row nests the toggle and the details
+          button. data-addon-card: used by find-in-page. */}
       <div
         data-addon-card={pkg.folderName}
         onClick={onClick}
@@ -1460,8 +1460,8 @@ function PackageRow({
   );
 }
 
-/** (Rediseño F3) Botón del selector de vista Grid / Lista / Link Map. */
-/** (06/11) Casilla del modo selección. */
+/** (Redesign F3) Button of the Grid / List / Link Map view selector. */
+/** (06/11) Selection mode checkbox. */
 function PickBox({ picked }: { picked?: boolean }) {
   if (picked === undefined) return null;
   return (
@@ -1477,7 +1477,7 @@ function PickBox({ picked }: { picked?: boolean }) {
   );
 }
 
-/** (06/11) Etiquetas del usuario. */
+/** (06/11) User tags. */
 function TagChips({ pkg }: { pkg: CommunityPackage }) {
   const tags = packageTags(pkg);
   if (tags.length === 0) return null;
@@ -1566,15 +1566,15 @@ function PackageCard({
   flightsimUpdate?: FlightsimUpdate;
   onFlightsimUpdate: (u: FlightsimUpdate) => void;
   onClick: () => void;
-  /** (06/11) Modo selección: marcado o no. Sin él, no se está seleccionando. */
+  /** (06/11) Selection mode: checked or not. Without it, there is no selecting. */
   picked?: boolean;
 }) {
-  // Skip de thumbnails para títulos con keywords de placeholder
-  // (NTEST, PAINTKIT, TEMPLATE, etc.) — muchos addons dejan el
-  // PNG gris "PLACEHOLDER" en esos casos.
+  // Skip thumbnails for titles with placeholder keywords
+  // (NTEST, PAINTKIT, TEMPLATE, etc.) — many addons leave the gray
+  // "PLACEHOLDER" PNG in those cases.
   const skipThumb = looksLikePlaceholderTitle(pkg.title);
   const thumb = useThumbnail(pkg.folderName, skipThumb);
-  // (v6.2.75) Si el addon vino de flightsim.to, preferimos SU imagen.
+  // (v6.2.75) If the addon came from flightsim.to, we prefer ITS image.
   const fstoThumb = useFlightsimUpdateStore((s) => s.thumbs).get(pkg.folderName);
   const shownThumb = fstoThumb ?? thumb;
   const sizeLabel =
@@ -1583,9 +1583,9 @@ function PackageCard({
 
   return (
     <li>
-      {/* div clickable (no <button>) — el footer anida el toggle y el
-          botón de metadatos, y HTML no permite button dentro de button.
-          data-addon-card: lo usa el find-in-page para hacer scroll. */}
+      {/* clickable div (not <button>) — the footer nests the toggle and the
+          metadata button, and HTML does not allow a button inside a button.
+          data-addon-card: used by find-in-page to scroll. */}
       <div
         data-addon-card={pkg.folderName}
         onClick={onClick}
@@ -1594,8 +1594,8 @@ function PackageCard({
         onKeyDown={(e) => e.key === "Enter" && onClick()}
         className="group flex h-full w-full cursor-pointer flex-col overflow-hidden rounded-xl border border-sf-border bg-sf-surface text-left transition-colors hover:border-brand-500/40 hover:bg-sf-surface"
       >
-        {/* Thumbnail rectangular arriba (16:9). Cuando el addon está
-            apagado, la imagen se apaga con él (grayscale + dim). */}
+        {/* Rectangular thumbnail on top (16:9). When the addon is
+            off, the image turns off with it (grayscale + dim). */}
         <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden bg-gradient-to-br from-slate-800 to-slate-950">
           {shownThumb ? (
             <img
@@ -1611,14 +1611,14 @@ function PackageCard({
               }}
             />
           ) : (
-            // (v4.26.0) Sin thumbnail → arte tipado (gradiente +
-            // iniciales + marca de agua) en vez del fondo vacío.
+            // (v4.26.0) No thumbnail → typed art (gradient +
+            // initials + watermark) instead of the empty background.
             <div className={`h-full w-full ${enabled ? "" : "opacity-40 grayscale"}`}>
               <AddonFallbackArt derived={derived} title={pkg.title} />
             </div>
           )}
-          {/* Badges superpuestos sobre la imagen — tipo, 3rd-party,
-              update y estado. */}
+          {/* Badges overlaid on the image — type, 3rd-party,
+              update and status. */}
           <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap gap-1">
             <span className={typeBadgeClass(derived)}>
               {typeLabel(derived)}
@@ -1633,9 +1633,9 @@ function PackageCard({
                 Update
               </span>
             )}
-            {/* (v6.2.60) Update de flightsim.to (baseline por file_id). Badge
-                CLICKEABLE — abre la página del addon en el embebido. Va con
-                pointer-events-auto porque el contenedor los desactiva. */}
+            {/* (v6.2.60) flightsim.to update (baseline by file_id). CLICKABLE
+                badge — opens the addon's page in the embedded browser. It goes with
+                pointer-events-auto because the container disables them. */}
             {flightsimUpdate && (
               <button
                 type="button"
@@ -1675,8 +1675,8 @@ function PackageCard({
             <span className="truncate">{fmtUpdate(pkg.lastUpdate)}</span>
           </div>
           <TagChips pkg={pkg} />
-          {/* (v4.25.0) Footer estilo My Content: toggle físico a la
-              izquierda, tamaño + botón de metadatos a la derecha. */}
+          {/* (v4.25.0) My Content-style footer: physical toggle on the
+              left, size + metadata button on the right. */}
           <div className="mt-auto flex items-center gap-2 pt-2.5">
             <ToggleSwitch on={enabled} busy={busy} onToggle={toggle} small />
             <button
@@ -1750,7 +1750,7 @@ function typeBadgeClass(t: DerivedType): string {
   }
 }
 
-/** (05/11) Enlaces de Community que apuntan a una carpeta que ya no existe. */
+/** (05/11) Community links that point to a folder that no longer exists. */
 function BrokenLinksNotice() {
   const links = useCommunityStore((s) => s.brokenLinks);
   const rescan = useCommunityStore((s) => s.rescan);

@@ -1,8 +1,8 @@
 /**
- * (v7) Medalla de un logro: cinta + disco metálico por nivel + icono propio +
- * pips de nivel. El mismo sistema para los 23 logros — el nivel (bronce →
- * diamante) cambia el metal, así que la medalla evoluciona con el progreso.
- * `tier = null` (aún sin desbloquear) → medalla en gris.
+ * (v7) Achievement medal: ribbon + metallic disc per tier + own icon +
+ * tier pips. The same system for all 23 achievements — the tier (bronze →
+ * diamond) changes the metal, so the medal evolves with progress.
+ * `tier = null` (not yet unlocked) → gray medal.
  */
 
 export const TIERS = [
@@ -60,14 +60,14 @@ export function MedalBadge({
   size = 62,
 }: {
   icon: string;
-  /** Índice del nivel alcanzado; null = bloqueado (gris). */
+  /** Index of the tier reached; null = locked (gray). */
   tier: number | null;
   size?: number;
 }) {
   const locked = tier == null;
   const idx = Math.min(Math.max(tier ?? 0, 0), TIERS.length - 1);
   const C = locked ? LOCKED : TIERS[idx];
-  // Ids únicos por instancia para que los degradados no colisionen.
+  // Unique ids per instance so the gradients do not collide.
   const uid = `${icon}-${locked ? "x" : idx}`;
   const n = idx + 1;
   const x0 = 50 - ((n - 1) * 5.5) / 2;

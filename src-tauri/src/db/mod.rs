@@ -34,12 +34,12 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
         );
     }
 
-    // (v6.2.24) BACKUP automático de la DB antes de aplicar migraciones
-    // NUEVAS. El historial de vuelos es valioso (cientos de miles de puntos
-    // de track); si una migración saliera mal, `msfs-addons.db.bak` permite
-    // recuperar. Solo se copia cuando de verdad hay migraciones pendientes
-    // (no en cada arranque) y tras un checkpoint del WAL para que la copia
-    // sea consistente. Un solo .bak rotativo (el del último upgrade).
+    // (v6.2.24) Automatic BACKUP of the DB before applying NEW
+    // migrations. The flight history is valuable (hundreds of thousands of
+    // track points); if a migration went wrong, `msfs-addons.db.bak` allows
+    // recovery. It is only copied when there really are pending migrations
+    // (not on every startup) and after a WAL checkpoint so the copy
+    // is consistent. A single rotating .bak (the last upgrade's).
     let migrator = sqlx::migrate!("./migrations");
     let applied: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations")
         .fetch_one(&pool)
@@ -62,9 +62,9 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
         }
     }
 
-    // (v3.7.1) Migración con logging explícito por si falla — sin
-    // esto un fallo se propagaba silencioso (el `?` mata el setup de
-    // Tauri sin que veamos qué pasó).
+    // (v3.7.1) Migration with explicit logging in case it fails — without
+    // this a failure propagated silently (the `?` kills Tauri's setup
+    // without us seeing what happened).
     match migrator.run(&pool).await {
         Ok(()) => tracing::info!("db: migraciones aplicadas OK"),
         Err(e) => {
@@ -101,16 +101,16 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
         }
     }
 
-    // (v4.0.2) Mantenimiento automático al arrancar — ventana segura
-    // (el watcher aún no escribe). NO destructivo: diagnóstico + libera
-    // el WAL (que llegaba a cientos de MB y hacía cada conexión lenta) +
-    // configura auto-checkpoint para que no vuelva a inflarse.
+    // (v4.0.2) Automatic maintenance at startup — safe window
+    // (the watcher is not writing yet). NON-destructive: diagnostics + frees
+    // the WAL (which reached hundreds of MB and made every connection slow) +
+    // configures auto-checkpoint so it does not bloat again.
     run_db_maintenance(&pool).await;
 
-    // (v3.24.0) Tras el dedup masivo de track points (migración 033) la
-    // DB queda con muchas páginas libres. Las recuperamos con VACUUM —
-    // que NO puede correr dentro de una transacción, por eso va acá
-    // (fuera de la migración sqlx) y no dentro del .sql.
+    // (v3.24.0) After the massive track point dedup (migration 033) the
+    // DB is left with many free pages. We reclaim them with VACUUM —
+    // which CANNOT run inside a transaction, which is why it goes here
+    // (outside the sqlx migration) and not inside the .sql.
     if let Err(e) = vacuum_if_bloated(&pool).await {
         tracing::warn!("db: vacuum_if_bloated falló (no fatal): {e:#}");
     }
@@ -118,24 +118,24 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
     Ok(pool)
 }
 
-/// (v4.0.2) Mantenimiento automático de la base de datos al arrancar.
+/// (v4.0.2) Automatic database maintenance at startup.
 ///
-/// Corre en `init()`, ANTES de que el watcher de SimConnect empiece a
-/// escribir — ventana segura sin escritores concurrentes. Es **no
-/// destructivo**: no borra ni un solo vuelo ni track point del usuario.
+/// It runs in `init()`, BEFORE the SimConnect watcher starts
+/// writing — a safe window with no concurrent writers. It is **non-
+/// destructive**: it does not delete a single flight or track point of the user.
 ///
-///   1. **Diagnóstico**: tamaño real de la DB, espacio libre, filas por
-///      tabla y top vuelos por nº de track points. Esto revela QUÉ está
-///      inflando la DB (típicamente imports VAS-ACARS muy densos) para
-///      poder diseñar después una poda PRECISA y segura.
-///   2. **Checkpoint del WAL (TRUNCATE)**: vuelca el `.db-wal` al archivo
-///      principal y lo trunca a 0. El usuario tenía un WAL de ~211 MB que
-///      hacía que cada conexión del pool tardara >2 s en adquirirse
-///      (warnings `slow_acquire`). Esto también reduce la contención de
-///      disco con MSFS (que streamea escenario del mismo disco).
-///   3. **wal_autocheckpoint**: mantiene el WAL pequeño (~4 MB) de aquí
-///      en adelante para que no se vuelva a inflar.
-///   4. **optimize**: refresca estadísticas de índices.
+///   1. **Diagnostics**: real DB size, free space, rows per
+///      table and top flights by number of track points. This reveals WHAT is
+///      bloating the DB (typically very dense VAS-ACARS imports) so that
+///      a PRECISE and safe pruning can be designed later.
+///   2. **WAL checkpoint (TRUNCATE)**: dumps the `.db-wal` into the main
+///      file and truncates it to 0. The user had a ~211 MB WAL that
+///      made each pool connection take >2 s to acquire
+///      (`slow_acquire` warnings). This also reduces disk contention
+///      with MSFS (which streams scenery from the same disk).
+///   3. **wal_autocheckpoint**: keeps the WAL small (~4 MB) from here
+///      on so it does not bloat again.
+///   4. **optimize**: refreshes index statistics.
 async fn run_db_maintenance(pool: &SqlitePool) {
     if let Err(e) = log_db_diagnostics(pool).await {
         tracing::warn!("db: diagnóstico falló (no fatal): {e:#}");
@@ -147,16 +147,16 @@ async fn run_db_maintenance(pool: &SqlitePool) {
         Ok(_) => tracing::info!("db: WAL checkpoint(TRUNCATE) OK — WAL liberado"),
         Err(e) => tracing::warn!("db: WAL checkpoint falló (no fatal): {e:#}"),
     }
-    // ~1000 páginas × 4 KB ≈ 4 MB de WAL máximo antes de auto-checkpoint.
+    // ~1000 pages × 4 KB ≈ 4 MB of WAL max before auto-checkpoint.
     let _ = sqlx::query("PRAGMA wal_autocheckpoint = 1000")
         .execute(pool)
         .await;
     let _ = sqlx::query("PRAGMA optimize").execute(pool).await;
 }
 
-/// (v4.0.2) Loguea métricas de tamaño de la DB y conteos por tabla.
-/// Pensado para que, viendo el `simfleet.log`, sepamos exactamente qué
-/// tabla/vuelo está inflando la base — sin adivinar ni borrar a ciegas.
+/// (v4.0.2) Logs DB size metrics and per-table counts.
+/// Meant so that, looking at `simfleet.log`, we know exactly which
+/// table/flight is bloating the database — without guessing or deleting blindly.
 async fn log_db_diagnostics(pool: &SqlitePool) -> anyhow::Result<()> {
     let page_count: i64 = sqlx::query_scalar("PRAGMA page_count")
         .fetch_one(pool)
@@ -201,8 +201,8 @@ async fn log_db_diagnostics(pool: &SqlitePool) -> anyhow::Result<()> {
     for (fid, c) in top {
         tracing::info!("db diag: vuelo {} → {} track points", fid, c);
     }
-    // Muestra de timestamps — necesaria para conocer el formato exacto
-    // ANTES de cualquier poda por tiempo (evita borrar lo que no toca).
+    // Sample of timestamps — needed to know the exact format
+    // BEFORE any time-based pruning (avoids deleting what should not be).
     let sample: Vec<(String,)> =
         sqlx::query_as("SELECT ts FROM flight_log_track ORDER BY id DESC LIMIT 3")
             .fetch_all(pool)
@@ -214,17 +214,17 @@ async fn log_db_diagnostics(pool: &SqlitePool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// (v3.24.0) Corre `VACUUM` una sola vez si el archivo tiene mucho
-/// espacio libre (típico tras el dedup masivo de la migración 033 que
-/// borró los track points duplicados). Sólo se dispara con freelist
-/// grande (~40 MB); tras compactar, el freelist baja y no se repite en
-/// arranques siguientes, así que no penaliza el inicio normal.
+/// (v3.24.0) Runs `VACUUM` only once if the file has a lot of
+/// free space (typical after the massive dedup of migration 033 that
+/// deleted the duplicate track points). It only fires with a large
+/// freelist (~40 MB); after compacting, the freelist drops and it does not repeat on
+/// later startups, so it does not penalize normal startup.
 async fn vacuum_if_bloated(pool: &SqlitePool) -> anyhow::Result<()> {
     let freelist: i64 = sqlx::query_scalar("PRAGMA freelist_count")
         .fetch_one(pool)
         .await
         .unwrap_or(0);
-    const THRESHOLD_PAGES: i64 = 10_000; // ~40 MB con páginas de 4 KB
+    const THRESHOLD_PAGES: i64 = 10_000; // ~40 MB with 4 KB pages
     if freelist > THRESHOLD_PAGES {
         tracing::info!(
             "db: {} páginas libres (> {}) → VACUUM para recuperar disco",
@@ -317,10 +317,10 @@ pub mod repo {
     use crate::sources::Addon;
 
     pub async fn upsert_addon(pool: &SqlitePool, addon: &Addon) -> anyhow::Result<()> {
-        // `released_at` se actualiza con `COALESCE(?, released_at)` —
-        // si el scraper no extrajo fecha esta vez, conservamos la
-        // anterior. Algunos posts viejos pierden el `<time>` cuando
-        // el theme cambia.
+        // `released_at` is updated with `COALESCE(?, released_at)` —
+        // if the scraper did not extract a date this time, we keep the
+        // previous one. Some old posts lose the `<time>` when
+        // the theme changes.
         sqlx::query(
             r#"
             INSERT INTO addons (id, source, title, developer, name, version, icao, simulator, page_url, released_at, image_url)
@@ -358,9 +358,9 @@ pub mod repo {
         Ok(())
     }
 
-    /// (v5.0.0) Devuelve `(page_url, icao)` del addon de catálogo por su
-    /// id — para que la descarga pueda bajar la nota "Optional
-    /// Configuration" de su página al instalar.
+    /// (v5.0.0) Returns `(page_url, icao)` of the catalog addon by its
+    /// id — so the download can fetch the "Optional
+    /// Configuration" note from its page on install.
     pub async fn get_addon_page(
         pool: &SqlitePool,
         addon_id: &str,
@@ -373,8 +373,8 @@ pub mod repo {
         Ok(row.filter(|(url, _)| !url.is_empty()))
     }
 
-    /// (25/10) `(source, name, icao)` de un addon del catálogo: con qué
-    /// buscarlo de nuevo en su fuente para abrir su tarjeta.
+    /// (25/10) `(source, name, icao)` of a catalog addon: what to use to
+    /// search for it again in its source to open its card.
     pub async fn addon_lookup(
         pool: &SqlitePool,
         addon_id: &str,
@@ -385,10 +385,10 @@ pub mod repo {
             .await?)
     }
 
-    /// Contexto necesario para registrar una instalación en DB. Los
-    /// campos opcionales se usan cuando tenemos un addon-origen
-    /// (descarga por torrent desde una fuente conocida); para una
-    /// instalación manual basta con `title` + `install_path` + `size`.
+    /// Context needed to register an installation in the DB. The optional
+    /// fields are used when we have a source addon
+    /// (torrent download from a known source); for a manual
+    /// installation `title` + `install_path` + `size` is enough.
     #[derive(Debug, Clone)]
     pub struct InstallRecord {
         pub id: String,
@@ -402,9 +402,9 @@ pub mod repo {
         pub size_bytes: Option<i64>,
     }
 
-    /// Inserta una fila nueva en `installed_addons`. No hace upsert: cada
-    /// instalación es un evento independiente, aunque se sobrescriba una
-    /// previa del mismo addon — eso nos deja ver el historial completo.
+    /// Inserts a new row into `installed_addons`. It does no upsert: each
+    /// installation is an independent event, even if it overwrites a
+    /// previous one of the same addon — that lets us see the full history.
     pub async fn record_install(pool: &SqlitePool, rec: &InstallRecord) -> anyhow::Result<()> {
         sqlx::query(
             r#"
@@ -429,9 +429,9 @@ pub mod repo {
         Ok(())
     }
 
-    /// Elimina una fila del historial. No toca el disco — el borrado
-    /// físico de la carpeta en Community es un paso aparte (y por
-    /// ahora opcional, confirmado por el usuario).
+    /// Deletes a row from the history. It does not touch the disk — the physical
+    /// deletion of the folder in Community is a separate step (and for
+    /// now optional, confirmed by the user).
     pub async fn forget_install(pool: &SqlitePool, id: &str) -> anyhow::Result<()> {
         sqlx::query("DELETE FROM installed_addons WHERE id = ?1")
             .bind(id)
@@ -440,10 +440,10 @@ pub mod repo {
         Ok(())
     }
 
-    /// Fila enriquecida que viaja al frontend. Los campos adicionales
-    /// (vs la definición antigua) son los denormalizados en la migración
-    /// 002 para que las instalaciones manuales — sin fila en `addons` —
-    /// también se puedan mostrar sin JOIN.
+    /// Enriched row that travels to the frontend. The additional fields
+    /// (vs the old definition) are those denormalized in migration
+    /// 002 so that manual installations — without a row in `addons` —
+    /// can also be displayed without a JOIN.
     #[derive(Debug, serde::Serialize, sqlx::FromRow)]
     #[serde(rename_all = "camelCase")]
     pub struct InstalledAddonRow {
@@ -473,9 +473,9 @@ pub mod repo {
         Ok(rows)
     }
 
-    /// Fila bruta de la caché de GSX. Devolvemos el JSON sin parsear
-    /// porque la deserialización vive en `gsx::cache_get` — así el
-    /// repo no depende del struct concreto del scraper.
+    /// Raw row of the GSX cache. We return the JSON unparsed
+    /// because deserialization lives in `gsx::cache_get` — so the
+    /// repo does not depend on the scraper's concrete struct.
     #[derive(Debug, sqlx::FromRow)]
     pub struct GsxCacheRow {
         pub profiles_json: String,
@@ -495,9 +495,9 @@ pub mod repo {
         Ok(row)
     }
 
-    /// Inserta o reemplaza la entrada de caché para `icao`. El payload
-    /// debe ser un JSON serializado de `Vec<GsxProfile>` — vacío vale
-    /// como negative cache para no reintentar contra flightsim.to.
+    /// Inserts or replaces the cache entry for `icao`. The payload
+    /// must be a serialized JSON of `Vec<GsxProfile>` — empty counts
+    /// as a negative cache so as not to retry against flightsim.to.
     pub async fn set_gsx_lookup(
         pool: &SqlitePool,
         icao: &str,
@@ -523,11 +523,11 @@ pub mod repo {
     // Community packages
     // -----------------------------------------------------------------
 
-    /// Fila enriquecida con coordenadas resueltas (cuando el ICAO
-    /// del paquete existe en `airports`). Es lo que pinta el mapa.
-    /// Usamos Option para lat/lon porque hay paquetes legítimos sin
-    /// ICAO conocido (livery packs, sound packs) — siguen apareciendo
-    /// en la lista lateral pero no en el mapa.
+    /// Enriched row with resolved coordinates (when the package's
+    /// ICAO exists in `airports`). It is what the map draws.
+    /// We use Option for lat/lon because there are legitimate packages without a
+    /// known ICAO (livery packs, sound packs) — they still appear
+    /// in the side list but not on the map.
     #[derive(Debug, Clone, serde::Serialize, sqlx::FromRow)]
     #[serde(rename_all = "camelCase")]
     pub struct CommunityPackageRow {
@@ -543,50 +543,50 @@ pub mod repo {
         pub folder_modified_at: Option<String>,
         pub dependencies_count: i64,
         pub scanned_at: String,
-        /// (v4.25.0) Estado del paquete en el sim. `false` = el toggle
-        /// renombró layout.json → layout.json.disabled y MSFS lo
-        /// ignora. El scanner lo recalcula del FS en cada scan.
+        /// (v4.25.0) State of the package in the sim. `false` = the toggle
+        /// renamed layout.json → layout.json.disabled and MSFS
+        /// ignores it. The scanner recalculates it from the FS on every scan.
         pub enabled: bool,
-        /// (v4.28.0) Contenedores SimObjects/Airplanes propios del
-        /// paquete (JSON-encoded). El frontend los necesita para
-        /// distinguir un avión real (con sus propios containers) de
-        /// una livery (sin containers o con base_container fuera).
+        /// (v4.28.0) The package's own SimObjects/Airplanes
+        /// containers (JSON-encoded). The frontend needs them to
+        /// tell a real aircraft (with its own containers) from
+        /// a livery (without containers or with an external base_container).
         #[sqlx(default)]
         pub simobject_dirs_json: String,
-        /// (v4.28.0) Valores de `base_container` del aircraft.cfg
-        /// (último componente del path, JSON-encoded).
+        /// (v4.28.0) `base_container` values from aircraft.cfg
+        /// (last path component, JSON-encoded).
         #[sqlx(default)]
         pub base_containers_json: String,
-        /// (v4.31.0) true si tiene geometría 3D propia (avión real vs
-        /// modificación de texturas/cabina). ⚠️ Poco fiable para clasificar:
-        /// falso en aviones encriptados, verdadero en mods de cabina.
+        /// (v4.31.0) true if it has its own 3D geometry (real aircraft vs
+        /// texture/cockpit modification). ⚠️ Unreliable for classifying:
+        /// false on encrypted aircraft, true on cockpit mods.
         pub has_own_model: bool,
-        /// (v7.2.2) true si algún container trae su modelo de vuelo
-        /// (flight_model.cfg / .air). Señal DEFINITIVA de avión — vale para los
-        /// encriptados (PMDG/Fenix/iniBuilds) y excluye liveries/mods.
+        /// (v7.2.2) true if any container carries its flight model
+        /// (flight_model.cfg / .air). DEFINITIVE aircraft signal — it holds for
+        /// encrypted ones (PMDG/Fenix/iniBuilds) and excludes liveries/mods.
         #[sqlx(default)]
         pub has_flight_model: bool,
-        /// (v4.31.0) false si el paquete no trae manifest.json (3rd-party).
+        /// (v4.31.0) false if the package has no manifest.json (3rd-party).
         pub has_manifest: bool,
-        /// (03/11) Tipos ICAO que declara el `aircraft.cfg` (JSON).
+        /// (03/11) ICAO types declared by the `aircraft.cfg` (JSON).
         pub icao_types_json: String,
-        /// (04/11) Última actualización real del addon.
+        /// (04/11) Real last update of the addon.
         pub last_update: Option<String>,
-        /// (04/11) Estrellas del usuario (1-5).
+        /// (04/11) User's stars (1-5).
         pub rating: Option<i64>,
-        /// (05/11) Carpeta real, si en Community es un enlace.
+        /// (05/11) Real folder, if in Community it is a link.
         #[sqlx(default)]
         pub link_target: Option<String>,
-        /// (05/11) Esa carpeta real es de un instalador.
+        /// (05/11) That real folder belongs to an installer.
         #[sqlx(default)]
         pub link_managed: bool,
-        /// (05/11) Dónde más está este paquete (`Community2024`).
+        /// (05/11) Where else this package is (`Community2024`).
         #[sqlx(default)]
         pub also_in: Option<String>,
-        /// (06/11) Tipo que le dio el usuario. Manda sobre el detectado.
+        /// (06/11) Type given by the user. It rules over the detected one.
         #[sqlx(default)]
         pub user_type: Option<String>,
-        /// (06/11) Etiquetas del usuario (JSON).
+        /// (06/11) User's labels (JSON).
         #[sqlx(default)]
         pub user_tags_json: Option<String>,
         /// (v4.29.0) Ruta absoluta del thumbnail resuelto durante el
@@ -598,10 +598,10 @@ pub mod repo {
         pub airport_name: Option<String>,
         pub latitude: Option<f64>,
         pub longitude: Option<f64>,
-        /// (v4.24.1) Computado en Rust (no es columna): true si el
-        /// paquete parece librería/complemento (AIRAC, night lights,
-        /// enhancements, excludes…). El mapa lo usa para NO pintarlo y
-        /// el dashboard para no contarlo — misma lógica para ambos.
+        /// (v4.24.1) Computed in Rust (not a column): true if the
+        /// package looks like a library/complement (AIRAC, night lights,
+        /// enhancements, excludes…). The map uses it to NOT draw it and
+        /// the dashboard to not count it — same logic for both.
         #[sqlx(default)]
         pub is_library_pack: bool,
     }
@@ -650,8 +650,8 @@ pub mod repo {
         )
         .fetch_all(pool)
         .await?;
-        // (v4.24.1) Clasificación library/complemento computada acá —
-        // única fuente de verdad compartida con el dashboard.
+        // (v4.24.1) Library/complement classification computed here —
+        // single source of truth shared with the dashboard.
         let mut rows = rows;
         for r in &mut rows {
             r.is_library_pack =
@@ -660,7 +660,7 @@ pub mod repo {
         Ok(rows)
     }
 
-    /// (04/11) Guarda o, sin estrellas, quita la valoración de un addon.
+    /// (04/11) Saves or, without stars, removes an addon's rating.
     pub async fn set_addon_rating(pool: &SqlitePool, folder: &str, stars: Option<i64>) -> anyhow::Result<()> {
         match stars {
             Some(n) if !(1..=5).contains(&n) => anyhow::bail!("valoración fuera de rango: {n}"),
@@ -686,13 +686,13 @@ pub mod repo {
     }
 
     // -----------------------------------------------------------------
-    // (v4.25.0) Link Map — aristas y posiciones del grafo de addons
+    // (v4.25.0) Link Map — edges and positions of the addon graph
     // -----------------------------------------------------------------
 
-    /// Arista dirigida del grafo de dependencias: `source` (paquete
-    /// base, p.ej. el aircraft) → `target` (dependiente: livery,
-    /// soundpack, tweak). `origin` = 'auto' (sembrada del manifest)
-    /// o 'manual' (creada por el usuario en el Link Map).
+    /// Directed edge of the dependency graph: `source` (base
+    /// package, e.g. the aircraft) → `target` (dependent: livery,
+    /// soundpack, tweak). `origin` = 'auto' (seeded from the manifest)
+    /// or 'manual' (created by the user in the Link Map).
     #[derive(Debug, Clone, serde::Serialize, sqlx::FromRow)]
     #[serde(rename_all = "camelCase")]
     pub struct AddonLinkRow {
@@ -702,7 +702,7 @@ pub mod repo {
         pub origin: String,
         #[serde(skip)]
         pub conditions_json: Option<String>,
-        /// (05/11) El enlace solo vale en ciertos vuelos.
+        /// (05/11) The link only applies on certain flights.
         #[sqlx(skip)]
         pub conditions: Option<crate::link_conditions::LinkConditions>,
     }
@@ -719,8 +719,8 @@ pub mod repo {
         Ok(rows)
     }
 
-    /// (05/11) Pone o quita la condición de un enlace manual. `false` si no hay
-    /// ese enlace manual: los automáticos no llevan condición.
+    /// (05/11) Sets or removes the condition of a manual link. `false` if there is no
+    /// such manual link: automatic ones carry no condition.
     pub async fn set_addon_link_conditions(
         pool: &SqlitePool,
         source_folder: &str,
@@ -785,7 +785,7 @@ pub mod repo {
         Ok(())
     }
 
-    /// Posición persistida de un nodo en el lienzo del Link Map.
+    /// Persisted position of a node on the Link Map canvas.
     #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, sqlx::FromRow)]
     #[serde(rename_all = "camelCase")]
     pub struct AddonNodePosition {
@@ -828,9 +828,9 @@ pub mod repo {
         Ok(())
     }
 
-    /// Devuelve los ICAO únicos detectados en Community que tienen
-    /// `package_version`. Es la lista que el detector de actualizaciones
-    /// usa para ir a interrogar las fuentes.
+    /// Returns the unique ICAOs detected in Community that have a
+    /// `package_version`. It is the list the update detector
+    /// uses to go and query the sources.
     pub async fn community_icaos_with_version(
         pool: &SqlitePool,
     ) -> anyhow::Result<Vec<String>> {
@@ -847,11 +847,11 @@ pub mod repo {
         Ok(rows.into_iter().map(|(s,)| s).collect())
     }
 
-    /// Términos de búsqueda extra para refrescar updates de
-    /// AIRCRAFT/INSTRUMENT/MISC. Como esos no tienen ICAO, usamos
-    /// la primera palabra distintiva del título — suficiente para
-    /// que el scraper de Simplaza/SceneryAddons devuelva el addon
-    /// correcto cuando existe.
+    /// Extra search terms to refresh updates for
+    /// AIRCRAFT/INSTRUMENT/MISC. Since those have no ICAO, we use
+    /// the first distinctive word of the title — enough for
+    /// the Simplaza/SceneryAddons scraper to return the right addon
+    /// when it exists.
     pub async fn community_addon_keywords_with_version(
         pool: &SqlitePool,
     ) -> anyhow::Result<Vec<String>> {
@@ -880,10 +880,10 @@ pub mod repo {
         Ok(keywords.into_iter().collect())
     }
 
-    /// Una update detectada: el paquete local + la mejor versión que
-    /// hay en el catálogo (`addons.version`) para el mismo ICAO.
-    /// La comparación de versiones la hacemos en Rust (no SQL) porque
-    /// SQLite no entiende semver.
+    /// A detected update: the local package + the best version
+    /// in the catalog (`addons.version`) for the same ICAO.
+    /// We do the version comparison in Rust (not SQL) because
+    /// SQLite does not understand semver.
     #[derive(Debug, Clone, sqlx::FromRow)]
     pub struct UpdateCandidate {
         pub folder_name: String,
@@ -894,16 +894,16 @@ pub mod repo {
         pub catalog_source: String,
         pub catalog_addon_id: String,
         pub catalog_page_url: String,
-        /// (v4.16.3) Creator del manifest + developer del catálogo — el match
-        /// creator↔developer se hace AHORA en Rust (`compute_available`)
-        /// normalizando a solo alfanuméricos, robusto ante guiones Unicode
-        /// (en-dash "–" del catálogo vs "-" ASCII del manifest, etc.).
+        /// (v4.16.3) Manifest creator + catalog developer — the
+        /// creator↔developer match is NOW done in Rust (`compute_available`)
+        /// normalizing to alphanumerics only, robust against Unicode dashes
+        /// (the catalog's en-dash "–" vs the manifest's ASCII "-", etc.).
         #[sqlx(default)]
         pub creator: String,
         #[sqlx(default)]
         pub developer: String,
-        /// (25/10) Nombre e imagen del addon en el catálogo: desempate entre
-        /// variantes (777-200ER/LR) y la tarjeta del modal de updates.
+        /// (25/10) Addon name and image in the catalog: tie-breaker between
+        /// variants (777-200ER/LR) and the updates modal's card.
         #[sqlx(default)]
         pub catalog_name: String,
         #[sqlx(default)]
@@ -968,21 +968,21 @@ pub mod repo {
         Ok(())
     }
 
-    /// Devuelve **todos** los matches catalog ↔ community por ICAO.
-    /// Un mismo `folder_name` puede aparecer N veces (uno por cada
-    /// addon en el catálogo con ese ICAO). El caller (`updates.rs`)
-    /// agrupa por folder y se queda con el de **mayor versión** —
-    /// no con el más reciente, que es lo que daba notificaciones
-    /// equivocadas (la última fuente buscada ganaba aunque tuviera
-    /// versión inferior).
+    /// Returns **all** catalog ↔ community matches by ICAO.
+    /// The same `folder_name` can appear N times (one for each
+    /// addon in the catalog with that ICAO). The caller (`updates.rs`)
+    /// groups by folder and keeps the one with the **highest version** —
+    /// not the most recent, which is what gave wrong
+    /// notifications (the last source searched won even with a
+    /// lower version).
     // -----------------------------------------------------------------
-    // Updates descartadas por el usuario ("marcar como vista")
+    // Updates dismissed by the user ("mark as seen")
     // -----------------------------------------------------------------
 
-    /// Inserta o reemplaza una entrada — una update queda oculta
-    /// hasta que el usuario pulse "Recargar", la instale, o salga una
-    /// VERSIÓN MÁS NUEVA que la descartada (v6.2.22: el descarte guarda
-    /// la versión del catálogo; descartar v1.0.2 no silencia v1.0.3).
+    /// Inserts or replaces an entry — an update stays hidden
+    /// until the user presses "Reload", installs it, or a
+    /// NEWER VERSION than the dismissed one comes out (v6.2.22: the dismissal stores
+    /// the catalog's version; dismissing v1.0.2 does not silence v1.0.3).
     pub async fn dismiss_update(
         pool: &SqlitePool,
         folder_name: &str,
@@ -1004,9 +1004,9 @@ pub mod repo {
         Ok(())
     }
 
-    /// Limpia todas las descartadas — el panel de notificaciones
-    /// llama a esto antes de cada refresh manual para que las
-    /// pendientes siempre vuelvan a aparecer.
+    /// Clears all the dismissed ones — the notifications panel
+    /// calls this before each manual refresh so that
+    /// pending ones always show up again.
     pub async fn clear_dismissed_updates(pool: &SqlitePool) -> anyhow::Result<()> {
         sqlx::query("DELETE FROM dismissed_updates")
             .execute(pool)
@@ -1014,9 +1014,9 @@ pub mod repo {
         Ok(())
     }
 
-    /// Devuelve folder_name → versión descartada. Lo cargamos una
-    /// vez en `compute_available` y filtramos en memoria — más
-    /// barato que JOIN cuando hay sólo decenas de filas.
+    /// Returns folder_name → dismissed version. We load it once
+    /// in `compute_available` and filter in memory — cheaper
+    /// than a JOIN when there are only dozens of rows.
     pub async fn list_dismissed_versions(
         pool: &SqlitePool,
     ) -> anyhow::Result<std::collections::HashMap<String, String>> {
@@ -1028,10 +1028,10 @@ pub mod repo {
     }
 
     // -----------------------------------------------------------------
-    // (02/11) Versión del catálogo que instaló SimFleet en cada carpeta
+    // (02/11) Catalog version that SimFleet installed in each folder
     // -----------------------------------------------------------------
 
-    /// Versión del catálogo de un addon en este momento.
+    /// Catalog version of an addon at this moment.
     pub async fn addon_version(pool: &SqlitePool, addon_id: &str) -> Option<String> {
         sqlx::query_scalar::<_, Option<String>>("SELECT version FROM addons WHERE id = ?1")
             .bind(addon_id)
@@ -1043,8 +1043,8 @@ pub mod repo {
             .filter(|v| !v.trim().is_empty())
     }
 
-    /// Apunta que SimFleet instaló `version` de ese addon del catálogo en esa
-    /// carpeta de Community (la última instalación manda).
+    /// Records that SimFleet installed `version` of that catalog addon in that
+    /// Community folder (the last installation rules).
     pub async fn record_catalog_install(
         pool: &SqlitePool,
         folder_name: &str,
@@ -1071,7 +1071,7 @@ pub mod repo {
         Ok(())
     }
 
-    /// (carpeta en minúsculas, addon) → versión del catálogo instalada.
+    /// (lowercase folder, addon) → installed catalog version.
     pub async fn catalog_installs(
         pool: &SqlitePool,
     ) -> anyhow::Result<std::collections::HashMap<(String, String), String>> {
@@ -1086,36 +1086,36 @@ pub mod repo {
     }
 
     // -----------------------------------------------------------------
-    // Diagnóstico de updates
+    // Update diagnostics
     // -----------------------------------------------------------------
 
-    /// Snapshot estructurado de toda la cadena de detección de
-    /// updates para un paquete concreto. Lo expone un comando Tauri
-    /// para que la UI pueda mostrar exactamente qué eslabón está
-    /// fallando — sin pedirle al usuario que mire logs ni edite
-    /// SQL a mano.
+    /// Structured snapshot of the whole update detection
+    /// chain for a specific package. A Tauri command exposes it
+    /// so the UI can show exactly which link is
+    /// failing — without asking the user to look at logs or edit
+    /// SQL by hand.
     #[derive(Debug, Clone, serde::Serialize)]
     #[serde(rename_all = "camelCase")]
     pub struct UpdateDiagnostic {
         pub folder_name: String,
-        /// Filas de `community_packages` para ese folder. Si vacío,
-        /// el paquete ni siquiera está escaneado en DB.
+        /// Rows of `community_packages` for that folder. If empty,
+        /// the package is not even scanned into the DB.
         pub package: Option<DiagPackage>,
-        /// Match en la tabla `airports` por el ICAO del paquete.
-        /// `None` si el ICAO no está en OurAirports (o el paquete
-        /// no tiene ICAO).
+        /// Match in the `airports` table by the package's ICAO.
+        /// `None` if the ICAO is not in OurAirports (or the package
+        /// has no ICAO).
         pub airport_match: Option<DiagAirport>,
-        /// Filas de `addons` con el mismo ICAO. Sirve para ver qué
-        /// versiones tiene el catálogo cacheadas.
+        /// Rows of `addons` with the same ICAO. It serves to see which
+        /// versions the catalog has cached.
         pub catalog_entries: Vec<DiagCatalog>,
-        /// Filas en `update_check_cache` para este ICAO — útil para
-        /// ver si el refresh está saltándose la query por TTL.
+        /// Rows in `update_check_cache` for this ICAO — useful to
+        /// see whether the refresh is skipping the query due to the TTL.
         pub cache_entries: Vec<DiagCache>,
-        /// Razón por la cual la update **no** está apareciendo, en
-        /// lenguaje humano. `None` cuando sí hay update visible.
+        /// Reason why the update is **not** showing up, in
+        /// plain language. `None` when there is a visible update.
         pub blocker: Option<String>,
-        /// Si todo está bien y hay update, los detalles que se
-        /// emitirían en el panel de notificaciones.
+        /// If everything is fine and there is an update, the details that
+        /// would be emitted in the notifications panel.
         pub would_emit: Option<DiagWouldEmit>,
     }
 
@@ -1161,18 +1161,18 @@ pub mod repo {
         pub source: String,
     }
 
-    /// (v5.2.0) Predicado SQL que excluye entradas del catálogo
-    /// etiquetadas EXCLUSIVAMENTE para el otro simulador. Los escenarios
-    /// y addons de MSFS 2024 NO son compatibles con 2020 y viceversa, así
-    /// que ofrecer un 2024 como "update" de un paquete 2020 (mismo
-    /// ICAO+dev) era incorrecto. La tabla `addons` es persistente y puede
-    /// contener filas del otro sim (de una sesión previa, o de posts
-    /// "MSFS 2024" cacheados), de ahí el filtro aquí y no solo en el scrape.
+    /// (v5.2.0) SQL predicate that excludes catalog entries
+    /// labeled EXCLUSIVELY for the other simulator. MSFS 2024 sceneries
+    /// and addons are NOT compatible with 2020 and vice versa, so
+    /// offering a 2024 one as an "update" of a 2020 package (same
+    /// ICAO+dev) was incorrect. The `addons` table is persistent and may
+    /// contain rows from the other sim (from a previous session, or from cached
+    /// "MSFS 2024" posts), hence the filter here and not only in the scrape.
     ///
-    /// Conservador a propósito: mantiene "MSFS 2020/2024" (compatible con
-    /// ambos) y las filas SIN etiqueta (`simulator` vacío/NULL — p.ej.
-    /// aviones de Simplaza). Solo descarta lo marcado únicamente para el
-    /// sim contrario. Devuelve `&'static str` sin "AND" inicial.
+    /// Conservative on purpose: it keeps "MSFS 2020/2024" (compatible with
+    /// both) and rows WITHOUT a label (`simulator` empty/NULL — e.g.
+    /// Simplaza aircraft). It only discards what is marked solely for the
+    /// opposite sim. Returns `&'static str` without a leading "AND".
     fn sim_catalog_filter() -> &'static str {
         if crate::sim::is_2024() {
             "NOT (COALESCE(a.simulator,'') LIKE '%2020%' AND COALESCE(a.simulator,'') NOT LIKE '%2024%')"
@@ -1184,11 +1184,11 @@ pub mod repo {
     pub async fn catalog_versions_for_community(
         pool: &SqlitePool,
     ) -> anyhow::Result<Vec<UpdateCandidate>> {
-        // **SCENERY: ICAO + creator/developer match** — el match por
-        // ICAO solo permitía falsos positivos como "Aerosoft EBBR
-        // v1.0.5 → JustSim v1.1.0". Ahora exigimos que el creator
-        // del manifest matchee por substring (case-insensitive) con
-        // el developer del catálogo.
+        // **SCENERY: ICAO + creator/developer match** — matching by
+        // ICAO alone allowed false positives like "Aerosoft EBBR
+        // v1.0.5 → JustSim v1.1.0". Now we require the manifest's creator
+        // to match by substring (case-insensitive) the catalog's
+        // developer.
         let sim_filter = sim_catalog_filter();
         let scenery_sql = format!(
             "{}\n              AND {}",
@@ -1225,52 +1225,52 @@ pub mod repo {
         .fetch_all(pool)
         .await?;
 
-        // **AIRCRAFT/INSTRUMENT/MISC: creator + título** —
-        // Simplaza distribuye sobre todo aviones; sus updates jamás
-        // aparecían cuando el detector exigía ICAO + airports.
-        // Match por: creator coincide Y nombre del catálogo es
-        // substring del título (o viceversa).
+        // **AIRCRAFT/INSTRUMENT/MISC: creator + title** —
+        // Simplaza mostly distributes aircraft; its updates never
+        // appeared when the detector required ICAO + airports.
+        // Match by: creator matches AND the catalog name is a
+        // substring of the title (or vice versa).
         //
-        // **Filtros anti-falsos-positivos** (en orden de impacto):
+        // **Anti-false-positive filters** (in order of impact):
         //
-        //   1. Asimetría livery/sound/etc — el bug que reportó el
-        //      usuario: tener PMDG 737-600 (avión base) en Community
-        //      hacía aparecer "Boeing 737-600 Liveries by PMDG" como
-        //      update porque ambos tienen "737-600" en el nombre y
-        //      "PMDG" como creator. Un avión base NUNCA puede ser
-        //      "actualizado" por un livery pack — son artefactos
-        //      distintos. La lista de tokens cubre los content-type
-        //      tags que la comunidad usa por convención.
+        //   1. Livery/sound/etc asymmetry — the bug the user
+        //      reported: having PMDG 737-600 (base aircraft) in Community
+        //      made "Boeing 737-600 Liveries by PMDG" appear as an
+        //      update because both have "737-600" in the name and
+        //      "PMDG" as creator. A base aircraft can NEVER be
+        //      "updated" by a livery pack — they are different
+        //      artifacts. The token list covers the content-type
+        //      tags the community uses by convention.
         //
-        //   2. `LENGTH(cp.title) >= 6` — un título de 1-2 palabras
-        //      genéricas ("Liveries", "Mods", "Pack") matchea con
-        //      casi cualquier addon del mismo creator.
+        //   2. `LENGTH(cp.title) >= 6` — a title of 1-2 generic
+        //      words ("Liveries", "Mods", "Pack") matches with
+        //      almost any addon from the same creator.
         //
-        //   3. Lista negra de títulos triviales (case-insensitive).
-        // Reglas para AIRCRAFT/INSTRUMENT/MISC (v0.1.9, mucho más
-        // estrictas que v0.1.8):
+        //   3. Blacklist of trivial titles (case-insensitive).
+        // Rules for AIRCRAFT/INSTRUMENT/MISC (v0.1.9, much more
+        // strict than v0.1.8):
         //
-        //   1. Creator del manifest matchea con developer del catálogo
-        //      (substring bidireccional).
-        //   2. Hay un EXISTS en `installed_addons` que liga el folder
-        //      a este addon_id concreto. Esto significa que el usuario
-        //      DESCARGÓ este paquete via la app — no estamos
-        //      adivinando vía heurística de título.
-        //   3. Si NO hay link explícito, igual aceptamos pero con
-        //      filtros agresivos: overlap de tokens >= 60% del
-        //      nombre del catálogo, Y todos los anti-categoría
-        //      (livery/sound/preset/etc) tienen que pasar.
+        //   1. The manifest's creator matches the catalog's developer
+        //      (bidirectional substring).
+        //   2. There is an EXISTS in `installed_addons` that links the folder
+        //      to this specific addon_id. This means the user
+        //      DOWNLOADED this package via the app — we are not
+        //      guessing via a title heuristic.
+        //   3. If there is NO explicit link, we still accept but with
+        //      aggressive filters: token overlap >= 60% of the
+        //      catalog name, AND all the anti-category ones
+        //      (livery/sound/preset/etc) must pass.
         //
-        // El usuario reportó como bug v0.1.8: tenía PMDG 737-600
-        // base aircraft instalado y aparecía como "update" un
-        // livery pack del catálogo. Aunque el filtro asimétrico
-        // estaba (y debería catch eso), el caso real fallaba.
-        // v0.1.9: cuando NO hay link explícito, EXIGIMOS overlap
-        // de longitud + ABSENCE de palabras "categoría" en el
-        // nombre del catálogo (no asimétrico — directamente
-        // rechazamos cualquier livery/sound/preset/mod/paint/
-        // texture/profile/config en a.name si el paquete instalado
-        // no fue linkeado por el usuario).
+        // The user reported as a v0.1.8 bug: they had the PMDG 737-600
+        // base aircraft installed and a livery pack from the catalog showed up as an "update".
+        // Although the asymmetric filter was there
+        // (and should catch that), the real case failed.
+        // v0.1.9: when there is NO explicit link, we REQUIRE a length
+        // overlap + ABSENCE of "category" words in the
+        // catalog name (not asymmetric — we directly
+        // reject any livery/sound/preset/mod/paint/
+        // texture/profile/config in a.name if the installed package
+        // was not linked by the user).
         let aircraft_sql = format!(
             "{}\n              AND {}",
             r#"
@@ -1430,12 +1430,12 @@ pub mod repo {
 
     // ─────────── download_jobs (v0.1.21 — resume tras cierre) ───────────
 
-    /// Persiste el estado actual de un job — usado tanto al crear
-    /// como al actualizar. INSERT OR REPLACE para que cada llamada
-    /// sea idempotente y simple.
+    /// Persists a job's current state — used both when creating
+    /// and when updating. INSERT OR REPLACE so that each call
+    /// is idempotent and simple.
     ///
-    /// `created_at` se respeta en updates (no se sobreescribe con
-    /// `now`) — el caller pasa el valor original del job.
+    /// `created_at` is respected on updates (it is not overwritten with
+    /// `now`) — the caller passes the job's original value.
     pub async fn upsert_download_job(
         pool: &SqlitePool,
         job: &DownloadJob,
@@ -1495,8 +1495,8 @@ pub mod repo {
         Ok(())
     }
 
-    /// Borra el job de DB. Lo invoca el manager cuando el usuario
-    /// pulsa "✕" sobre una entrada del panel de descargas.
+    /// Deletes the job from the DB. The manager invokes it when the user
+    /// presses "✕" on an entry in the downloads panel.
     pub async fn delete_download_job(pool: &SqlitePool, id: &str) -> anyhow::Result<()> {
         sqlx::query("DELETE FROM download_jobs WHERE id = ?1")
             .bind(id)
@@ -1505,10 +1505,10 @@ pub mod repo {
         Ok(())
     }
 
-    /// Lee todos los jobs persistidos. Orden estable por `created_at`
-    /// para que la UI los pinte como los dejó el usuario antes de
-    /// cerrar. Filas con phases desconocidas se ignoran (defensa
-    /// contra futuros cambios de enum).
+    /// Reads all the persisted jobs. Stable order by `created_at`
+    /// so the UI paints them as the user left them before
+    /// closing. Rows with unknown phases are ignored (defense
+    /// against future enum changes).
     pub async fn list_download_jobs(pool: &SqlitePool) -> anyhow::Result<Vec<DownloadJob>> {
         let rows: Vec<DownloadJobRow> = sqlx::query_as(
             r#"
@@ -1556,7 +1556,7 @@ pub mod repo {
         Ok(out)
     }
 
-    /// (25/10) Imagen del addon en el catálogo (para su fila en Descargas).
+    /// (25/10) Addon image from the catalog (for its row in Downloads).
     pub async fn addon_image(pool: &SqlitePool, addon_id: &str) -> Option<String> {
         sqlx::query_scalar::<_, Option<String>>("SELECT image_url FROM addons WHERE id = ?1")
             .bind(addon_id)

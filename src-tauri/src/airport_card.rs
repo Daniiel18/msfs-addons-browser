@@ -1,9 +1,9 @@
-//! (24/10) Tarjeta de aeropuerto del FlightBook (clic en un aeropuerto del
-//! mapa): despegues y aterrizajes, pasajeros que subieron y bajaron, dinero
-//! gastado ahí (servicios de GSX ya repartidos por vuelo + tasas de
-//! aterrizaje), aterrizajes (mejor y media), tus aviones aparcados ahí, gate
-//! más usado, ruta más volada y última visita. La foto viene de Wikipedia y se
-//! guarda en caché local.
+//! (24/10) FlightBook airport card (click on an airport on the
+//! map): takeoffs and landings, passengers who boarded and left, money
+//! spent there (GSX services already split per flight + landing
+//! fees), landings (best and average), your aircraft parked there, most
+//! used gate, most flown route and last visit. The photo comes from Wikipedia and is
+//! cached locally.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -15,7 +15,7 @@ use sqlx::SqlitePool;
 use crate::airline_economy::{classify, landing_fee, normalize_reg};
 use crate::flight_log::FlightLogEntry;
 
-/// Dinero gastado en el aeropuerto por un grupo de servicios.
+/// Money spent at the airport by a group of services.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MoneyRow {
@@ -31,7 +31,7 @@ pub struct AirportCard {
     pub name: Option<String>,
     pub municipality: Option<String>,
     pub iso_country: Option<String>,
-    /// (26/10) Para el foco del mapa y la foto satélite de respaldo.
+    /// (26/10) For the map focus and the fallback satellite photo.
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
     pub departures: i64,
@@ -40,13 +40,13 @@ pub struct AirportCard {
     pub pax_disembarked: i64,
     pub money: Vec<MoneyRow>,
     pub money_total: f64,
-    /// fpm del aterrizaje más suave ahí (negativo) y la media.
+    /// fpm of the smoothest landing there (negative) and the average.
     pub best_fpm: Option<i64>,
     pub avg_fpm: Option<i64>,
     pub landings_measured: i64,
-    /// Hora del mejor aterrizaje (para encontrar su clip).
+    /// Time of the best landing (to find its clip).
     pub best_landing_at: Option<String>,
-    /// Tus aviones aparcados ahí ahora (matrícula tal como la usas).
+    /// Your aircraft parked there now (registration as you use it).
     pub parked: Vec<String>,
     pub top_gate: Option<String>,
     pub top_gate_count: i64,
@@ -56,7 +56,7 @@ pub struct AirportCard {
     pub last_visit_label: Option<String>,
 }
 
-/// Grupo de un servicio de GSX (por tipo de recibo y descripción).
+/// Group of a GSX service (by receipt type and description).
 fn service_group(kind: &str, service: &str) -> &'static str {
     let s = service.to_ascii_lowercase();
     let has = |k: &[&str]| k.iter().any(|x| s.contains(x));
@@ -74,9 +74,9 @@ fn service_group(kind: &str, service: &str) -> &'static str {
 
 const GROUP_ORDER: [&str; 9] = ["catering", "boarding", "ground", "water", "bus", "deice", "fuel", "other", "landing"];
 
-/// Agrega los vuelos (completados) y las líneas de GSX que tocan `icao`.
-/// `pax`: pasajeros del P&L por vuelo (estimados si no se registraron);
-/// `gsx`: (tipo, servicio, USD) de las líneas cobradas en ese aeropuerto.
+/// Aggregates the (completed) flights and the GSX lines that touch `icao`.
+/// `pax`: passengers from the per-flight P&L (estimated if not recorded);
+/// `gsx`: (type, service, USD) of the lines charged at that airport.
 fn tally(icao: &str, entries: &[FlightLogEntry], pax: &HashMap<i64, i64>, gsx: &[(String, String, f64)]) -> AirportCard {
     let is = |x: &Option<String>| x.as_deref().is_some_and(|v| v.eq_ignore_ascii_case(icao));
     let mut card = AirportCard { icao: icao.to_string(), ..Default::default() };
@@ -105,12 +105,12 @@ fn tally(icao: &str, entries: &[FlightLogEntry], pax: &HashMap<i64, i64>, gsx: &
             if let Some(g) = e.arrival_gate.as_deref().map(str::trim).filter(|g| !g.is_empty()) {
                 *gates.entry(g.to_string()).or_default() += 1;
             }
-            // Vuelos de antes de v3.10 guardaron el fpm en positivo (como
-            // el FlightBook: siempre −|fpm|).
+            // Flights from before v3.10 saved fpm as positive (like
+            // the FlightBook: always −|fpm|).
             if let Some(f) = e.landing_fpm.filter(|f| *f != 0) {
                 fpms.push((-f.abs(), when.clone()));
             }
-            // Tasa de aterrizaje del vuelo (la que cobra Finanzas).
+            // Landing rate of the flight (the one Finances charges).
             if pax.contains_key(&e.id) {
                 let (size, _) = classify(e.aircraft_model.as_deref().or(e.aircraft_atc_type.as_deref()));
                 *money.entry("landing").or_default() += landing_fee(size);
@@ -162,9 +162,9 @@ fn tally(icao: &str, entries: &[FlightLogEntry], pax: &HashMap<i64, i64>, gsx: &
     card
 }
 
-/// La tarjeta de `icao` (vuelos completados del FlightBook). (26/10) Con
-/// `only` (filtro de aerolínea del FlightBook) sólo cuentan esos vuelos: sus
-/// cobros de GSX, sus aterrizajes y los aviones aparcados que volaron con ella.
+/// The card for `icao` (completed FlightBook flights). (26/10) With
+/// `only` (the FlightBook's airline filter) only those flights count: their
+/// GSX charges, their landings and the parked aircraft that flew with it.
 pub async fn card(pool: &SqlitePool, icao: &str, only: Option<&HashSet<i64>>) -> Result<AirportCard> {
     let icao = icao.trim().to_ascii_uppercase();
     let mut entries = crate::flight_log::list_entries(pool).await?;
@@ -201,7 +201,7 @@ pub async fn card(pool: &SqlitePool, icao: &str, only: Option<&HashSet<i64>>) ->
         card.latitude = Some(lat);
         card.longitude = Some(lon);
     }
-    // Tus aviones aparcados ahí (con la matrícula tal como la escribes).
+    // Your aircraft parked there (with the registration as you type it).
     let shown: HashMap<String, String> = entries
         .iter()
         .filter_map(|e| e.aircraft_registration.as_deref())
@@ -222,8 +222,8 @@ pub async fn card(pool: &SqlitePool, icao: &str, only: Option<&HashSet<i64>>) ->
     Ok(card)
 }
 
-/// Foto del aeropuerto (Wikipedia) en caché: `<dir>/<ICAO>.jpg`. Sin foto
-/// deja `<ICAO>.none` y no vuelve a buscar en 30 días.
+/// Airport photo (Wikipedia) in cache: `<dir>/<ICAO>.jpg`. Without a photo
+/// it leaves `<ICAO>.none` and doesn't search again for 30 days.
 pub async fn photo(http: &reqwest::Client, dir: &Path, icao: &str, name: Option<&str>) -> Result<Option<PathBuf>> {
     let icao = icao.trim().to_ascii_uppercase();
     if icao.len() != 4 || !icao.chars().all(|c| c.is_ascii_alphanumeric()) {
@@ -280,7 +280,7 @@ mod tests {
         b.landing_fpm = Some(-212);
         b.callsign = Some("WJA169".into());
         let mut c = flight(3, "CYVR", "CYYC", "2026-10-22T10:00:00Z");
-        c.landing_fpm = Some(87); // guardado en positivo por una versión vieja
+        c.landing_fpm = Some(87); // saved as positive by an old version
         c.arrival_gate = Some("22".into());
         let d = flight(4, "KJFK", "KBOS", "2026-10-23T10:00:00Z"); // no toca CYYC
         let e = flight(5, "CYYC", "CYYZ", "2026-10-19T10:00:00Z");
@@ -307,8 +307,8 @@ mod tests {
         assert_eq!(card.money_total, 3177.0);
     }
 
-    /// Con una COPIA real (no corre por defecto):
-    ///   CARD_DB=<copia .db> CARD_ICAO=CYYC cargo test --lib airport_card_real -- --ignored --nocapture
+    /// With a real COPY (doesn't run by default):
+    ///   CARD_DB=<copy .db> CARD_ICAO=CYYC cargo test --lib airport_card_real -- --ignored --nocapture
     #[tokio::test]
     #[ignore]
     async fn airport_card_real() {
@@ -327,20 +327,20 @@ mod tests {
     async fn airport_photo_real() {
         let Ok(icaos) = std::env::var("PHOTO_ICAOS") else { return };
         let dir = std::env::temp_dir().join(format!("simfleet-airport-photos-{}", std::process::id()));
-        // Como la app: Wikipedia rechaza peticiones sin User-Agent.
+        // Like the app: Wikipedia rejects requests without a User-Agent.
         let http = reqwest::Client::builder()
             .user_agent("SimFleet/3.0 (+https://github.com/Daniiel18/msfs-addons-browser)")
             .build()
             .unwrap();
         for item in icaos.split(',') {
-            // "KJFK" o "KJFK=John F. Kennedy International Airport" (el ICAO
-            // solo a veces es una página de desambiguación).
+            // "KJFK" or "KJFK=John F. Kennedy International Airport" (the ICAO
+            // alone is sometimes a disambiguation page).
             let (icao, name) = item.split_once('=').map_or((item, None), |(i, n)| (i, Some(n)));
             let p = photo(&http, &dir, icao, name).await.unwrap();
             let kb = p.as_ref().and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len() / 1024);
             println!("{icao}: {kb:?} KB");
         }
-        // PHOTO_KEEP=1 deja las fotos para mirarlas (se borra a mano).
+        // PHOTO_KEEP=1 leaves the photos to look at (deleted by hand).
         if std::env::var("PHOTO_KEEP").is_ok() {
             println!("fotos en {}", dir.display());
         } else {

@@ -28,11 +28,11 @@ import type { AirportCardData, AirportRunway, GsxAirportParkings, LandingClip } 
 import { ClipPlayerModal } from "./ClipPlayerModal";
 
 /**
- * (26/10) Filtro de aerolínea del FlightBook: la tarjeta cuenta sólo esos
- * vuelos (y el clip, sólo de los aviones que volaron con ella).
+ * (26/10) FlightBook airline filter: the card counts only those flights
+ * (and the clip, only from the aircraft that flew with it).
  */
 export interface AirportCardAirline {
-  /** `canonicalAirlineKey`, la misma clave que la lista de vuelos. */
+  /** `canonicalAirlineKey`, the same key as the flight list. */
   key: string;
   icao: string | null;
   name: string;
@@ -41,9 +41,9 @@ export interface AirportCardAirline {
 }
 
 /**
- * (26/10) Lo que la tarjeta pide enfocar en el mapa: el aeropuerto entero,
- * una pista (línea entre cabeceras) o un punto (gate, parking, helipuerto).
- * Coordenadas `[lat, lon]`.
+ * (26/10) What the card asks to focus on the map: the whole airport,
+ * a runway (line between thresholds) or a point (gate, parking, heliport).
+ * Coordinates `[lat, lon]`.
  */
 export type AirportFocus =
   | { kind: "airport"; icao: string; id: string; label: string; at: [number, number] }
@@ -61,11 +61,11 @@ export type AirportFocus =
 type Tab = "summary" | "runways" | "gates";
 
 /**
- * (24/10) Tarjeta de aeropuerto dentro del mapa del FlightBook (clic en un
- * aeropuerto). (26/10) Mide lo que su contenido, con pestañas Resumen · Pistas
- * · Gates; las pistas, helipuertos, gates y parkings se enfocan en el mapa
- * satélite. La foto sale de la caché que el mapa precarga y, si Wikipedia no
- * tiene una foto real, se ve el aeropuerto desde el satélite.
+ * (24/10) Airport card inside the FlightBook map (click on an
+ * airport). (26/10) It is as tall as its content, with Summary · Runways
+ * · Gates tabs; runways, heliports, gates and parking spots are focused on the satellite
+ * map. The photo comes from the cache the map preloads and, if Wikipedia does not
+ * have a real photo, the airport is shown from the satellite.
  */
 export function AirportCard({
   icao,
@@ -77,9 +77,9 @@ export function AirportCard({
 }: {
   icao: string;
   name?: string | null;
-  /** (26/10) Aerolínea filtrada en el FlightBook (o `null`: todas). */
+  /** (26/10) Airline filtered in the FlightBook (or `null`: all). */
   airline?: AirportCardAirline | null;
-  /** `id` del foco activo en el mapa (para marcarlo en la lista). */
+  /** `id` of the active focus on the map (to mark it in the list). */
   focusedId?: string | null;
   onFocus: (f: AirportFocus | null) => void;
   onClose: () => void;
@@ -88,13 +88,13 @@ export function AirportCard({
   const [error, setError] = useState(false);
   const [photo, setPhoto] = useState<PhotoState>(() => photoStateOf(icao));
   const [clip, setClip] = useState<LandingClip | null>(null);
-  // (16/11) El clip se ve dentro de SimFleet.
+  // (16/11) The clip plays inside SimFleet.
   const [playingClip, setPlayingClip] = useState(false);
   const [tab, setTab] = useState<Tab>("summary");
   const [runways, setRunways] = useState<AirportRunway[] | null>(null);
   const [gsx, setGsx] = useState<GsxAirportParkings | null | undefined>(undefined);
 
-  // Lo que no depende de la aerolínea: foto, pistas y gates del aeropuerto.
+  // What does not depend on the airline: the airport's photo, runways and gates.
   useEffect(() => {
     let alive = true;
     setPhoto(photoStateOf(icao));
@@ -115,8 +115,8 @@ export function AirportCard({
     };
   }, [icao, hintName]);
 
-  // Los números (de todas las aerolíneas o de la filtrada). Al cambiar el
-  // filtro se recalcula sin vaciar la tarjeta.
+  // The numbers (from all airlines or the filtered one). When the filter changes
+  // it is recalculated without emptying the card.
   const airlineKey = airline ? airline.flightIds.join(",") : "";
   useEffect(() => {
     let alive = true;
@@ -163,8 +163,8 @@ export function AirportCard({
         : null,
     );
   };
-  // (26/10) Pestaña Gates con filtro de aerolínea: sus gates en el perfil y
-  // los que usaste con ella aquí (salida o llegada de tus vuelos).
+  // (26/10) Gates tab with an airline filter: its gates in the profile and
+  // those you used with it here (departure or arrival of your flights).
   const entries = useFlightLogStore((s) => s.entries);
   const gsxAirline = useMemo<GsxListAirline | null>(() => {
     if (!airline) return null;
@@ -189,7 +189,7 @@ export function AirportCard({
       name: airline.name,
       used: [...used.values()].sort((a, b) => b.count - a.count),
     };
-    // `airlineKey` resume los vuelos de `airline`.
+    // `airlineKey` summarizes the flights of `airline`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [airline?.key, airline?.name, airlineKey, entries, icao]);
   const gatesCount = gsx
@@ -198,7 +198,7 @@ export function AirportCard({
       : gsx.parkings.length
     : gsx;
 
-  // El gate más usado, si el perfil de GSX lo tiene (para enfocarlo).
+  // The most used gate, if the GSX profile has it (to focus it).
   const topGateSpot = useMemo(() => {
     const g = data?.topGate?.trim().toLowerCase();
     return g ? gsx?.parkings.find((p) => p.name.trim().toLowerCase() === g) ?? null : null;
@@ -216,7 +216,7 @@ export function AirportCard({
           onClose={() => setPlayingClip(false)}
         />
       )}
-      {/* Foto (o el aeropuerto visto desde el satélite) */}
+      {/* Photo (or the airport seen from the satellite) */}
       <div className="relative h-32 shrink-0 overflow-hidden bg-gradient-to-br from-sky-900/60 via-slate-900 to-slate-950">
         {photo ? (
           <FadeImg src={photo} />
@@ -525,7 +525,7 @@ function TabButton({
   );
 }
 
-/** Una pista (o helipuerto): su orientación dibujada, medidas y superficie. */
+/** A runway (or heliport): its orientation drawn, measurements and surface. */
 function RunwayRow({
   icao,
   r,
@@ -626,8 +626,8 @@ function FadeImg({ src }: { src: string }) {
 }
 
 /**
- * El aeropuerto visto desde el satélite (teselas de Esri World Imagery, las
- * mismas del mapa), centrado en sus coordenadas.
+ * The airport seen from the satellite (Esri World Imagery tiles, the
+ * same as the map's), centered on its coordinates.
  */
 function SatelliteThumb({ lat, lon, zoom = 14 }: { lat: number; lon: number; zoom?: number }) {
   const W = 320;
@@ -662,14 +662,14 @@ function SatelliteThumb({ lat, lon, zoom = 14 }: { lat: number; lon: number; zoo
 }
 
 // ---------------------------------------------------------------------------
-// (26/10) Fotos en caché + precarga (el mapa las pide para todos sus
-// aeropuertos, así la tarjeta abre con la foto ya lista).
+// (26/10) Cached photos + preload (the map requests them for all its
+// airports, so the card opens with the photo already ready).
 // ---------------------------------------------------------------------------
 
-/** URL de la foto, `null` si no tiene, `undefined` mientras se busca. */
+/** Photo URL, `null` if there is none, `undefined` while it is being searched. */
 type PhotoState = string | null | undefined;
 
-/** ICAO → URL de la foto (ya convertida) o `null` si no tiene. */
+/** ICAO → photo URL (already converted) or `null` if there is none. */
 const photoCache = new Map<string, string | null>();
 const photoInflight = new Map<string, Promise<string | null>>();
 
@@ -678,7 +678,7 @@ function photoStateOf(icao: string): PhotoState {
   return photoCache.has(k) ? photoCache.get(k) ?? null : undefined;
 }
 
-/** Foto del aeropuerto (de la caché si ya se pidió). Deja la imagen decodificada. */
+/** Airport photo (from the cache if already requested). It leaves the image decoded. */
 export function airportPhotoUrl(icao: string, name: string | null): Promise<string | null> {
   const k = icao.toUpperCase();
   if (photoCache.has(k)) return Promise.resolve(photoCache.get(k) ?? null);
@@ -696,7 +696,7 @@ export function airportPhotoUrl(icao: string, name: string | null): Promise<stri
       photoCache.set(k, url);
       return url;
     })
-    .catch(() => null) // error de red: no se cachea, se reintenta luego
+    .catch(() => null) // network error: it is not cached, it is retried later
     .finally(() => photoInflight.delete(k));
   photoInflight.set(k, p);
   return p;
@@ -706,7 +706,7 @@ const prefetchQueue: { icao: string; name: string | null }[] = [];
 const prefetchSeen = new Set<string>();
 let prefetchWorkers = 0;
 
-/** Precarga (de dos en dos) las fotos de los aeropuertos del mapa. */
+/** Preloads (two at a time) the photos of the map's airports. */
 export function prefetchAirportPhotos(list: { icao: string; name: string | null }[]) {
   for (const a of list) {
     const k = a.icao?.toUpperCase();
@@ -746,8 +746,8 @@ function MoneyLine({ label, usd }: { label: string; usd: number }) {
 
 const normReg = (s: string) => s.replace(/[^a-z0-9]/gi, "").toUpperCase();
 
-/** El clip del mejor aterrizaje ahí (por hora), o el más suave grabado ahí.
- *  (26/10) Con filtro de aerolínea, sólo los de sus aviones (`regs`). */
+/** The clip of the best landing there (by time), or the smoothest one recorded there.
+ *  (26/10) With an airline filter, only those of its aircraft (`regs`). */
 function pickClip(clips: LandingClip[], d: AirportCardData, regs: Set<string> | null): LandingClip | null {
   const here = clips.filter(
     (c) =>
@@ -774,7 +774,7 @@ function bearing(a: [number, number], b: [number, number]): number {
   return ((Math.atan2(y, x) / r) + 360) % 360;
 }
 
-/** Superficie de OurAirports ("ASP", "CON", "TURF-G"…) en palabras. */
+/** OurAirports surface ("ASP", "CON", "TURF-G"…) in words. */
 function surfaceLabel(s: string | null): string | null {
   if (!s) return null;
   const u = s.toUpperCase();

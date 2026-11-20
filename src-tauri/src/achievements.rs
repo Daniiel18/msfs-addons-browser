@@ -1,17 +1,17 @@
-//! (v7) **Logros / insignias** — se calculan íntegramente a partir del historial
-//! de vuelos que la app ya tiene (`flight_log`), sin telemetría nueva ni tablas
-//! nuevas. Cada logro tiene niveles ascendentes (bronce → diamante) y devuelve
-//! su valor actual + el nivel alcanzado, para que la UI pinte la medalla.
+//! (v7) **Achievements / badges** — computed entirely from the flight
+//! history the app already has (`flight_log`), with no new telemetry or new
+//! tables. Each achievement has ascending tiers (bronze → diamond) and returns
+//! its current value + the tier reached, so the UI draws the medal.
 //!
-//! Reglas de datos (importante para no inventar progreso):
-//!   · Universo = `status='completed'`, excluyendo basura igual que `list_entries`
-//!     (origen en 0,0 y micro-vuelos).
-//!   · `landing_fpm`, `bounced`, `max_altitude_ft` y `score_*` sólo existen para
-//!     vuelos hechos EN la app (`source='simconnect'`) → esos logros quedan
-//!     naturalmente acotados a ellos.
-//!   · `distance_nm`, `flight_time_s`, aerolínea y pasajeros existen también en
-//!     los imports de VAS-ACARS (los vuelos de la aerolínea virtual).
-//!   · El país sale de la tabla `airports` (`iso_country`) con UNA consulta.
+//! Data rules (important so as not to invent progress):
+//!   · Universe = `status='completed'`, excluding junk just like `list_entries`
+//!     (origin at 0,0 and micro-flights).
+//!   · `landing_fpm`, `bounced`, `max_altitude_ft` and `score_*` only exist for
+//!     flights made IN the app (`source='simconnect'`) → those achievements are
+//!     naturally bounded to them.
+//!   · `distance_nm`, `flight_time_s`, airline and passengers also exist in
+//!     the VAS-ACARS imports (the virtual airline's flights).
+//!   · The country comes from the `airports` table (`iso_country`) with ONE query.
 
 use std::collections::{HashMap, HashSet};
 
@@ -22,29 +22,29 @@ use crate::airline_economy;
 use crate::airports;
 use crate::flight_log::{self, FlightLogEntry};
 
-/// Progreso de un logro, listo para la UI.
+/// Progress of an achievement, ready for the UI.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AchievementProgress {
-    /// Id estable — la UI resuelve nombre/descripción por i18n (`ach.<id>.*`).
+    /// Stable id — the UI resolves name/description via i18n (`ach.<id>.*`).
     pub id: &'static str,
     /// Grupo: flights | landings | exploration | aircraft | airline | milestones.
     pub category: &'static str,
-    /// Clave del icono para la medalla (mapa de paths en el front).
+    /// Icon key for the medal (path map in the front end).
     pub icon: &'static str,
-    /// Valor actual de la métrica.
+    /// Current value of the metric.
     pub current: f64,
-    /// Umbrales ascendentes de cada nivel.
+    /// Ascending thresholds of each tier.
     pub tiers: Vec<f64>,
-    /// Índice del nivel alcanzado (0 = bronce…); `None` si aún no desbloquea.
+    /// Index of the tier reached (0 = bronze…); `None` if not yet unlocked.
     pub tier: Option<usize>,
-    /// Siguiente umbral a alcanzar; `None` si ya está al máximo.
+    /// Next threshold to reach; `None` if already at the maximum.
     pub next_threshold: Option<f64>,
-    /// ¿Tiene al menos el primer nivel?
+    /// Does it have at least the first tier?
     pub unlocked: bool,
 }
 
-/// Definición estática de un logro.
+/// Static definition of an achievement.
 struct Def {
     id: &'static str,
     category: &'static str,
@@ -53,7 +53,7 @@ struct Def {
     tiers: &'static [f64],
 }
 
-/// Métrica que alimenta cada logro (se calcula toda de una pasada).
+/// Metric that feeds each achievement (all computed in one pass).
 #[derive(Clone, Copy)]
 enum Metric {
     TotalFlights,
@@ -87,12 +87,12 @@ const DEFS: &[Def] = &[
     Def { id: "hours_total", category: "flights", icon: "clock", metric: Metric::TotalHours, tiers: &[10.0, 50.0, 100.0, 250.0, 500.0] },
     Def { id: "distance_total", category: "flights", icon: "route", metric: Metric::TotalNm, tiers: &[5_000.0, 25_000.0, 100_000.0, 500_000.0] },
     Def { id: "longest_flight", category: "flights", icon: "trend", metric: Metric::LongestNm, tiers: &[1_000.0, 2_500.0, 4_000.0, 6_000.0] },
-    // — Aterrizajes (sólo vuelos hechos en la app) —
+    // — Landings (only flights made in the app) —
     Def { id: "landings_total", category: "landings", icon: "landing", metric: Metric::TotalLandings, tiers: &[10.0, 50.0, 100.0, 250.0] },
     Def { id: "butter_landings", category: "landings", icon: "feather", metric: Metric::ButterLandings, tiers: &[5.0, 25.0, 100.0, 250.0] },
     Def { id: "greaser_kiss", category: "landings", icon: "sparkle", metric: Metric::KissLandings, tiers: &[1.0, 10.0, 50.0] },
     Def { id: "butter_streak", category: "landings", icon: "flame", metric: Metric::ButterStreak, tiers: &[3.0, 5.0, 10.0, 20.0] },
-    // — Exploración —
+    // — Exploration —
     Def { id: "distinct_airports", category: "exploration", icon: "pin", metric: Metric::DistinctAirports, tiers: &[10.0, 25.0, 50.0, 100.0, 200.0] },
     Def { id: "distinct_countries", category: "exploration", icon: "globe", metric: Metric::DistinctCountries, tiers: &[3.0, 10.0, 25.0, 50.0] },
     Def { id: "international_flights", category: "exploration", icon: "border", metric: Metric::InternationalFlights, tiers: &[1.0, 25.0, 100.0] },
@@ -100,7 +100,7 @@ const DEFS: &[Def] = &[
     Def { id: "distinct_types", category: "aircraft", icon: "layers", metric: Metric::DistinctTypes, tiers: &[3.0, 10.0, 25.0] },
     Def { id: "hours_on_type", category: "aircraft", icon: "wrench", metric: Metric::HoursOnType, tiers: &[25.0, 100.0, 500.0] },
     Def { id: "max_altitude", category: "aircraft", icon: "alt", metric: Metric::MaxAltitude, tiers: &[30_000.0, 38_000.0, 43_000.0] },
-    // — Aerolínea —
+    // — Airline —
     Def { id: "distinct_airlines", category: "airline", icon: "swap", metric: Metric::DistinctAirlines, tiers: &[3.0, 10.0, 25.0] },
     Def { id: "skyteam_flights", category: "airline", icon: "star", metric: Metric::SkyteamFlights, tiers: &[1.0, 25.0, 100.0] },
     Def { id: "skyteam_hubs", category: "airline", icon: "building", metric: Metric::SkyteamHubs, tiers: &[1.0, 5.0, 10.0, 15.0] },
@@ -113,7 +113,7 @@ const DEFS: &[Def] = &[
     Def { id: "total_passengers", category: "milestones", icon: "users", metric: Metric::TotalPassengers, tiers: &[1_000.0, 10_000.0, 100_000.0] },
 ];
 
-/// ICAO de aerolíneas miembro de SkyTeam (la alianza del usuario).
+/// ICAO codes of SkyTeam member airlines (the user's alliance).
 const SKYTEAM_AIRLINES: &[&str] = &[
     "AFR", // Air France
     "KLM", // KLM
@@ -138,38 +138,38 @@ const SKYTEAM_AIRLINES: &[&str] = &[
     "SAS", // SAS
 ];
 
-/// Hubs principales de las aerolíneas SkyTeam (ICAO de aeropuerto).
+/// Main hubs of the SkyTeam airlines (airport ICAO).
 const SKYTEAM_HUBS: &[&str] = &[
-    "EHAM", // Ámsterdam — KLM
-    "LFPG", "LFPO", // París — Air France
+    "EHAM", // Amsterdam — KLM
+    "LFPG", "LFPO", // Paris — Air France
     "KATL", "KDTW", "KMSP", "KSLC", "KJFK", "KLAX", "KSEA", "KBOS", // Delta
-    "RKSI", // Seúl — Korean Air
-    "MMMX", // Ciudad de México — Aeroméxico
+    "RKSI", // Seoul — Korean Air
+    "MMMX", // Mexico City — Aeroméxico
     "LEMD", // Madrid — Air Europa
     "SAEZ", // Buenos Aires — Aerolíneas Argentinas
-    "UUEE", // Moscú — Aeroflot
-    "RCTP", // Taipéi — China Airlines
-    "ZSPD", // Shanghái — China Eastern
+    "UUEE", // Moscow — Aeroflot
+    "RCTP", // Taipei — China Airlines
+    "ZSPD", // Shanghai — China Eastern
     "WIII", // Yakarta — Garuda
     "LIRF", // Roma — ITA
     "HKJK", // Nairobi — Kenya Airways
     "OLBA", // Beirut — MEA
     "OEJN", "OERK", // Yeda / Riad — Saudia
     "LROP", // Bucarest — TAROM
-    "VVTS", "VVNB", // Ho Chi Minh / Hanói — Vietnam Airlines
+    "VVTS", "VVNB", // Ho Chi Minh City / Hanoi — Vietnam Airlines
     "ZSAM", // Xiamen — Xiamen Air
     "EGLL", // Londres — Virgin Atlantic
     "EKCH", "ESSA", "ENGM", // Copenhague / Estocolmo / Oslo — SAS
     "LKPR", // Praga — Czech Airlines
 ];
 
-/// ¿La fila es "basura"? Mismo criterio que la limpieza del log: origen en una
-/// posición de carga de MSFS, o micro-vuelo de prueba.
+/// Is the row "junk"? Same criterion as the log cleanup: origin at an MSFS
+/// loading position, or a test micro-flight.
 fn is_junk(e: &FlightLogEntry) -> bool {
-    // (v7 fix) Los imports del logbook de MSFS traen origen (0,0) como
-    // placeholder pero SÍ tienen ICAOs válidos y cuentan en FlightBook/Hangar,
-    // así que NO son basura: excluir el chequeo (0,0) para esa fuente. Antes,
-    // todo vuelo importado del logbook quedaba fuera de TODOS los logros.
+    // (v7 fix) MSFS logbook imports carry origin (0,0) as a
+    // placeholder but DO have valid ICAOs and count in FlightBook/Hangar,
+    // so they are NOT junk: skip the (0,0) check for that source. Before,
+    // every flight imported from the logbook was left out of ALL the achievements.
     if e.source != "msfs-logbook" && crate::flight_log::is_limbo(e.origin_lat, e.origin_lon) {
         return true;
     }
@@ -178,10 +178,10 @@ fn is_junk(e: &FlightLogEntry) -> bool {
     tiny_dist && tiny_time
 }
 
-/// Hora local aproximada = hora UTC + longitud/15. Sirve para "vuelo nocturno"
-/// sin depender de una zona horaria real (que no guardamos).
+/// Approximate local time = UTC time + longitude/15. Serves for "night flight"
+/// without depending on a real time zone (which we do not store).
 fn is_night(e: &FlightLogEntry) -> bool {
-    // Los imports del logbook de MSFS no traen coordenadas fiables.
+    // MSFS logbook imports carry no reliable coordinates.
     if e.source == "msfs-logbook" {
         return false;
     }
@@ -194,7 +194,7 @@ fn is_night(e: &FlightLogEntry) -> bool {
     local >= 21.0 || local < 6.0
 }
 
-/// Calcula el progreso de TODOS los logros de una sola pasada por el historial.
+/// Computes the progress of ALL the achievements in a single pass over the history.
 pub async fn compute_achievements(
     pool: &SqlitePool,
 ) -> anyhow::Result<Vec<AchievementProgress>> {
@@ -204,7 +204,7 @@ pub async fn compute_achievements(
         .filter(|e| e.status == "completed" && !is_junk(e))
         .collect();
 
-    // Mapa nombre→ICAO aprendido, para agrupar aerolíneas duplicadas.
+    // Learned name→ICAO map, to group duplicate airlines.
     let learned = airline_economy::learn_airline_icaos(&entries);
     let skyteam: HashSet<&str> = SKYTEAM_AIRLINES.iter().copied().collect();
     let hubs: HashSet<&str> = SKYTEAM_HUBS.iter().copied().collect();
@@ -227,7 +227,7 @@ pub async fn compute_achievements(
     let mut types_seen: HashSet<String> = HashSet::new();
     let mut time_by_type: HashMap<String, f64> = HashMap::new();
     let mut airlines_seen: HashSet<String> = HashSet::new();
-    // (started_at, fpm) para la racha de aterrizajes.
+    // (started_at, fpm) for the landing streak.
     let mut landing_seq: Vec<(String, i64)> = Vec::new();
 
     for e in &entries {
@@ -253,7 +253,7 @@ pub async fn compute_achievements(
                 airports_seen.insert(up);
             }
         }
-        // Tipo de avión (normalizado) + horas por tipo.
+        // Aircraft type (normalized) + hours per type.
         let raw_model = e
             .aircraft_model
             .as_deref()
@@ -267,7 +267,7 @@ pub async fn compute_achievements(
                     e.flight_time_s.unwrap_or(0) as f64;
             }
         }
-        // Aerolínea canónica → distintas + vuelos SkyTeam.
+        // Canonical airline → distinct ones + SkyTeam flights.
         if let Some(canon) = airline_economy::canonical_airline(
             e.airline_icao.as_deref(),
             e.callsign.as_deref(),
@@ -282,7 +282,7 @@ pub async fn compute_achievements(
                 }
             }
         }
-        // Aterrizajes (sólo vuelos con fpm medido).
+        // Landings (only flights with measured fpm).
         if let Some(fpm) = e.landing_fpm {
             total_landings += 1.0;
             if flight_log::landing_grade(fpm) == "butter" {
@@ -314,7 +314,7 @@ pub async fn compute_achievements(
         }
     }
 
-    // Racha más larga de aterrizajes consecutivos "butter".
+    // Longest streak of consecutive "butter" landings.
     landing_seq.sort_by(|a, b| a.0.cmp(&b.0));
     let mut streak = 0f64;
     let mut run = 0f64;
@@ -329,7 +329,7 @@ pub async fn compute_achievements(
         }
     }
 
-    // Países + vuelos internacionales — UNA consulta a `airports`.
+    // Countries + international flights — ONE query to `airports`.
     let icaos: Vec<String> = airports_seen.iter().cloned().collect();
     let briefs = airports::lookup_airports(pool, &icaos).await.unwrap_or_default();
     let country_of: HashMap<String, String> = briefs
@@ -401,7 +401,7 @@ pub async fn compute_achievements(
         .iter()
         .map(|d| {
             let current = value_of(d.metric);
-            // Nivel alcanzado = último umbral superado.
+            // Tier reached = last threshold passed.
             let mut tier: Option<usize> = None;
             for (i, t) in d.tiers.iter().enumerate() {
                 if current >= *t {

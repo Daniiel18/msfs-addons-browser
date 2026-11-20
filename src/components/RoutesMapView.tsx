@@ -38,21 +38,21 @@ import {
 } from "./AirportCard";
 import { useUnits } from "../lib/units";
 
-/** (v4.18.1 → v4.21.0) Bandas del terminator día/noche. Cada banda es el
- *  polígono donde el sol está por debajo de `altitudeDeg`; al apilarlas
- *  la oscuridad crece hacia la noche cerrada (-18°, crepúsculo
- *  astronómico). v4.21.0: opacidades MÁS marcadas — con 0.15 el borde
- *  geométrico (0°) era invisible sobre el basemap satelital y el primer
- *  oscurecimiento perceptible quedaba ~1500 km dentro de la noche, así
- *  que el planeta "parecía" 2-3 horas más temprano (bug reportado).
- *  Ahora la división arranca visible JUSTO en la puesta de sol real
- *  (sincronizada con UTC vía SunCalc) y profundiza a ≈0.57. */
-// (v5.0.0 N5) Degradado SUAVE estilo FlightRadar24: muchas bandas
-// finas (cada 1.5° de altitud solar) con opacidad baja cada una, en
-// lugar de 4 bandas marcadas. Al apilarse dan una transición continua
-// día→noche sin los escalones/bordes duros que se veían antes. El paso
-// del polígono también se afina (1°) para que el borde no quede
-// facetado. Oscuridad acumulada ≈0.55 en noche cerrada.
+/** (v4.18.1 → v4.21.0) Day/night terminator bands. Each band is the
+ *  polygon where the sun is below `altitudeDeg`; stacked together
+ *  the darkness grows towards full night (-18°, astronomical
+ *  twilight). v4.21.0: MORE pronounced opacities — with 0.15 the geometric
+ *  edge (0°) was invisible over the satellite basemap and the first
+ *  perceptible darkening sat ~1500 km inside the night, so
+ *  the planet "looked" 2-3 hours earlier (reported bug).
+ *  Now the division starts visible RIGHT at the real sunset
+ *  (synced with UTC via SunCalc) and deepens to ≈0.57. */
+// (v5.0.0 N5) SMOOTH FlightRadar24-style gradient: many thin
+// bands (every 1.5° of solar altitude) with low opacity each, instead
+// of 4 pronounced bands. Stacked they give a continuous day→night
+// transition without the steps/hard edges seen before. The polygon
+// step is also refined (1°) so the edge is not faceted.
+// Accumulated darkness ≈0.55 in full night.
 const TERMINATOR_BANDS = [
   { source: "rt-term-00", altitudeDeg: 0, opacity: 0.07 },
   { source: "rt-term-01", altitudeDeg: -1.5, opacity: 0.07 },
@@ -67,30 +67,30 @@ const TERMINATOR_BANDS = [
   { source: "rt-term-18", altitudeDeg: -18, opacity: 0.17 },
 ] as const;
 
-/** Paso (en grados) del contorno del polígono del terminator: más fino
- *  = borde más suave (sin facetas). */
+/** Step (in degrees) of the terminator polygon outline: finer
+ *  = smoother edge (no facets). */
 const TERMINATOR_STEP = 1;
 
-/** (v2.0.0) Icono del avión — silueta TOP-VIEW (vista cenital) tal
- *  como se ve un avión desde arriba en mapas de aviación. La punta
- *  está en y=2 (norte, heading 0°) y el viewBox está centrado en
- *  (12, 12), de modo que MapLibre `setRotation(heading)` lo rota
- *  exactamente alrededor del centroide.
+/** (v2.0.0) Aircraft icon — TOP-VIEW silhouette, as an
+ *  aircraft looks from above on aviation maps. The tip
+ *  is at y=2 (north, heading 0°) and the viewBox is centered at
+ *  (12, 12), so MapLibre `setRotation(heading)` rotates it
+ *  exactly around the centroid.
  *
- *  Path tomado del set Material Icons (`flight` / `airplanemode_active`),
- *  un icono estándar de la industria — no inventado. */
+ *  Path taken from the Material Icons set (`flight` / `airplanemode_active`),
+ *  an industry-standard icon — not invented. */
 const PLANE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36"><path fill="#fbbf24" stroke="#1c1c1e" stroke-width="0.7" stroke-linejoin="round" d="M21 16v-2l-8-5V3.5C13 2.67 12.33 2 11.5 2S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>`;
 
-/** (v6 #3) Avión del RIVAL en Live VS — mismo silueta cenital pero en
- *  fucsia para distinguirlo del avión propio (ámbar). Se dibuja sobre el
- *  ROUTEMAP existente, no en un mapa nuevo. */
+/** (v6 #3) RIVAL's aircraft in Live VS — same top-view silhouette but in
+ *  fuchsia to tell it apart from your own aircraft (amber). It is drawn on the
+ *  existing ROUTEMAP, not on a new map. */
 const RIVAL_PLANE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36"><path fill="#e879f9" stroke="#1c1c1e" stroke-width="0.7" stroke-linejoin="round" d="M21 16v-2l-8-5V3.5C13 2.67 12.33 2 11.5 2S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>`;
 
-/** (v6.2.28 / R5) Avión del REPLAY — cian para distinguirlo del track
- *  ámbar y del vuelo en vivo. Recorre el track grabado del vuelo. */
+/** (v6.2.28 / R5) REPLAY aircraft — cyan to tell it apart from the amber
+ *  track and from the live flight. It follows the flight's recorded track. */
 const REPLAY_PLANE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36"><path fill="#22d3ee" stroke="#1c1c1e" stroke-width="0.7" stroke-linejoin="round" d="M21 16v-2l-8-5V3.5C13 2.67 12.33 2 11.5 2S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>`;
 
-/** Rumbo (0..360°) del segmento A→B para orientar el avión del replay. */
+/** Heading (0..360°) of segment A→B to orient the replay aircraft. */
 function segBearing(aLat: number, aLon: number, bLat: number, bLon: number): number {
   const toRad = (d: number) => (d * Math.PI) / 180;
   const φ1 = toRad(aLat);
@@ -103,10 +103,10 @@ function segBearing(aLat: number, aLon: number, bLat: number, bLon: number): num
   return (Math.atan2(y, x) * 180) / Math.PI;
 }
 
-/** Velocidades de reproducción (× tiempo real). */
+/** Playback speeds (× real time). */
 const REPLAY_SPEEDS = [30, 120, 300] as const;
 
-/** ms → "M:SS" o "H:MM:SS" para la lectura del replay. */
+/** ms → "M:SS" or "H:MM:SS" for the replay readout. */
 function fmtClock(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));
   const h = Math.floor(total / 3600);
@@ -116,12 +116,12 @@ function fmtClock(ms: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
-// (v4.33.0) Persistencia de la CÁMARA del routemap. FlightBook se
-// desmonta al cambiar de pestaña y MapLibre re-crea el mapa en la
-// vista por defecto (globo) — el usuario perdía el zoom/encuadre que
-// había dejado. Guardamos center/zoom/pitch/bearing en localStorage
-// y restauramos al remontar. Mismo patrón síncrono que el resto del
-// estado del FlightBook.
+// (v4.33.0) Persistence of the routemap CAMERA. FlightBook is
+// unmounted when switching tabs and MapLibre re-creates the map in the
+// default view (globe) — the user lost the zoom/framing they
+// had left. We store center/zoom/pitch/bearing in localStorage
+// and restore on remount. Same synchronous pattern as the rest of the
+// FlightBook state.
 const MAP_CAMERA_KEY = "simfleet.fb.mapCamera";
 
 interface MapCamera {
@@ -133,10 +133,10 @@ interface MapCamera {
 }
 
 /**
- * (26/10) Encuadre de unos puntos `[lng, lat]` que cruza el antimeridiano por
- * el lado corto: una ruta KSEA→RJTT ya no hace que el encuadre abarque el
- * mundo entero (centrado en África). Prueba también con las longitudes
- * negativas desplazadas +360° y se queda con el más estrecho.
+ * (26/10) Framing of some `[lng, lat]` points that crosses the antimeridian by
+ * the short side: a KSEA→RJTT route no longer makes the framing span the
+ * whole world (centered on Africa). It also tries the negative longitudes
+ * shifted +360° and keeps the narrower one.
  */
 function boundsAcrossAntimeridian(points: [number, number][]): maplibregl.LngLatBounds | null {
   if (points.length === 0) return null;
@@ -161,10 +161,10 @@ function boundsAcrossAntimeridian(points: [number, number][]): maplibregl.LngLat
 }
 
 /**
- * (26/10) Cuánto correr a la izquierda lo que se enfoca para que no quede
- * detrás de la tarjeta de aeropuerto (≈332 px a la derecha): al centro de lo
- * que queda visible. En un mapa muy estrecho la tarjeta lo tapa casi todo y
- * no se corre.
+ * (26/10) How far to shift to the left what is focused so it does not end up
+ * behind the airport card (≈332 px on the right): to the center of what
+ * remains visible. On a very narrow map the card covers almost everything and
+ * no shift is applied.
  */
 function cardShift(map: maplibregl.Map): number {
   return map.getContainer().clientWidth > 420 ? 166 : 0;
@@ -213,23 +213,23 @@ function saveMapCamera(map: maplibregl.Map): void {
 }
 
 /**
- * Mapa **sólo de rutas** — vive dentro del FlightBook.
+ * **Routes-only** map — lives inside the FlightBook.
  *
- * A diferencia de `MapView` (que pinta los aeropuertos del catálogo
- * con clusters), este mapa muestra exclusivamente:
- *   · Líneas SimConnect (vuelos reales del flight_log) — color verde
- *     esmeralda con halo blanco para destacar.
- *   · Marcadores compactos en origen y destino de cada vuelo.
+ * Unlike `MapView` (which draws the catalog's airports
+ * with clusters), this map shows exclusively:
+ *   · SimConnect lines (real flights from the flight_log) — emerald green
+ *     with a white halo to stand out.
+ *   · Compact markers at the origin and destination of each flight.
  *
- * Diseño:
- *   · Estilo basemap **oscuro** (CARTO Dark Matter) — encaja con el
- *     theme de la app. El mapa de scenery usa el claro de OSM.
- *   · Auto-fitBounds al montar para que TODAS las rutas quepan en
- *     el viewport sin que el usuario tenga que hacer pan/zoom.
- *   · Sin clusters, sin popups complejos — la lista de vuelos vive
- *     en la tabla del FlightBook; el mapa es una visualización.
+ * Design:
+ *   · **Dark** basemap style (CARTO Dark Matter) — fits the app's
+ *     theme. The scenery map uses OSM's light one.
+ *   · Auto-fitBounds on mount so ALL the routes fit in
+ *     the viewport without the user having to pan/zoom.
+ *   · No clusters, no complex popups — the flight list lives
+ *     in the FlightBook table; the map is a visualization.
  */
-/** (8.4.x) Traza vacía estable (para no re-renderizar con un `[]` nuevo). */
+/** (8.4.x) Stable empty track (to avoid re-rendering with a new `[]`). */
 const NO_TRACK: { lat: number; lon: number }[] = [];
 
 export function RoutesMapView({
@@ -239,45 +239,45 @@ export function RoutesMapView({
   showLive = true,
 }: {
   className?: string;
-  /** Altura del canvas. Acepta número (px) o string CSS (`"60vh"`,
-   *  `"calc(100vh - 11rem)"`). Default 360 — encaja arriba de
-   *  la tabla del FlightBook sin robarle protagonismo. */
+  /** Canvas height. Accepts a number (px) or a CSS string (`"60vh"`,
+   *  `"calc(100vh - 11rem)"`). Default 360 — fits above
+   *  the FlightBook table without stealing its prominence. */
   height?: number | string;
-  /** Cuando viene set, el mapa cambia al modo "detalle de un vuelo":
-   *  oculta el resto, pinta la polyline real (track points cada 10s)
-   *  de ese vuelo y hace fitBounds sobre ella. Cuando es `null` o
-   *  `undefined`, vuelve al modo "globo con todos los vuelos". */
+  /** When set, the map switches to "single flight detail" mode:
+   *  hides the rest, draws the real polyline (track points every 10s)
+   *  of that flight and does fitBounds on it. When it is `null` or
+   *  `undefined`, it goes back to "globe with all flights" mode. */
   selectedFlightId?: number | null;
-  /** (8.4.x) `false` = sin nada "en vivo" (tu avión, su traza, el plan del
-   *  vuelo en curso, el panel «Flying now» ni el avión del otro piloto): el
-   *  FlightBook es historial; lo en vivo está en la pantalla «En vuelo». */
+  /** (8.4.x) `false` = nothing "live" (your aircraft, its track, the plan of the
+   *  flight in progress, the «Flying now» panel or the other pilot's aircraft): the
+   *  FlightBook is history; what is live is on the «In flight» screen. */
   showLive?: boolean;
 }) {
   const u = useUnits();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const didAutoFitRef = useRef(false);
-  // (v4.33.0) Último vuelo encuadrado en detailMode. Evita re-encuadrar
-  // (y pisar la cámara que el usuario dejó) al remontar con la misma
-  // selección; solo encuadra cuando CAMBIA el vuelo seleccionado.
-  // (v7.4.2) Clave `${vuelo}|track` o `${vuelo}|gc` (qué geometría se usó).
+  // (v4.33.0) Last flight framed in detailMode. Avoids re-framing
+  // (and overriding the camera the user left) when remounting with the same
+  // selection; it only frames when the selected flight CHANGES.
+  // (v7.4.2) Key `${flight}|track` or `${flight}|gc` (which geometry was used).
   const lastFittedRef = useRef<string | null>(null);
-  // (v7.4.2) Vuelo cuya cámara se restauró al remontar: no se re-encuadra.
+  // (v7.4.2) Flight whose camera was restored on remount: it is not re-framed.
   const restoredForRef = useRef<number | null | undefined>(undefined);
-  // (v7.4.2) Último encuadre de detalle, para repetirlo si el contenedor
-  // cambia de tamaño justo después (ver ResizeObserver más abajo).
+  // (v7.4.2) Last detail framing, to repeat it if the container
+  // resizes right afterwards (see ResizeObserver below).
   const lastFitRef = useRef<{ bounds: maplibregl.LngLatBounds; at: number } | null>(null);
-  // (v1.1.4) Marker DOM del avión en vivo. Lo mantenemos en ref para
-  // poder hacer setLngLat + rotación sin reconstruir el elemento cada
-  // tick — el rerender de React no toca el mapa, sólo este efecto.
+  // (v1.1.4) DOM marker of the live aircraft. We keep it in a ref so we can
+  // do setLngLat + rotation without rebuilding the element on every
+  // tick — React's rerender does not touch the map, only this effect.
   const planeMarkerRef = useRef<maplibregl.Marker | null>(null);
-  // (v6 #3) Marker DOM del avión RIVAL (Live VS). Se mantiene en ref por
-  // las mismas razones que el propio: setLngLat/rotación sin reconstruir.
+  // (v6 #3) DOM marker of the RIVAL aircraft (Live VS). Kept in a ref for
+  // the same reasons as your own: setLngLat/rotation without rebuilding.
   const rivalMarkerRef = useRef<maplibregl.Marker | null>(null);
   const rivalElementRef = useRef<HTMLDivElement | null>(null);
-  // (v4.18.0) Panel de detalle del vuelo EN VIVO (estilo VATSIM-Radar):
-  // X lo cierra, ^ lo minimiza, ⌖ centra el mapa en el avión, y un click
-  // en el icono del avión del mapa lo reabre.
+  // (v4.18.0) Detail panel of the LIVE flight (VATSIM-Radar style):
+  // X closes it, ^ minimizes it, ⌖ centers the map on the aircraft, and a click
+  // on the aircraft icon on the map reopens it.
   const [livePanelOpen, setLivePanelOpen] = useState(true);
   const [livePanelMin, setLivePanelMin] = useState(false);
   const liveReopenRef = useRef<() => void>(() => {});
@@ -285,8 +285,8 @@ export function RoutesMapView({
     setLivePanelOpen(true);
     setLivePanelMin(false);
   };
-  // (v6.2.7) Panel "Flying now" del RIVAL — se abre al clicar su avión en el
-  // mapa. Cerrado por defecto; el clic lo muestra/reabre.
+  // (v6.2.7) RIVAL's "Flying now" panel — opens when clicking their aircraft on the
+  // map. Closed by default; the click shows/reopens it.
   const [rivalPanelOpen, setRivalPanelOpen] = useState(false);
   const [rivalPanelMin, setRivalPanelMin] = useState(false);
   const rivalReopenRef = useRef<() => void>(() => {});
@@ -295,16 +295,16 @@ export function RoutesMapView({
     setRivalPanelMin(false);
   };
   const planeElementRef = useRef<HTMLDivElement | null>(null);
-  // (v1.1.3) Flag para saber si los sources/layers ya están
-  // inicializados en el mapa. Resuelve el bug intermitente del
-  // redraw: antes la lógica de "addSource si no existe" podía
-  // dispararse en múltiples efectos paralelos durante el load
-  // inicial, dejando el state inconsistente. Ahora init es ONCE
-  // en el on("load"), y todos los updates son `setData` puros.
+  // (v1.1.3) Flag to know whether the sources/layers are already
+  // initialized on the map. Fixes the intermittent redraw bug:
+  // before, the "addSource if it does not exist" logic could
+  // fire in multiple parallel effects during the initial load,
+  // leaving the state inconsistent. Now init happens ONCE
+  // in on("load"), and all the updates are pure `setData`.
   const [mapReady, setMapReady] = useState(false);
-  // (24/10) Aeropuertos del mapa: nombre + ICAO al pasar el ratón; tarjeta
-  // con sus datos al hacer clic.
-  // (26/10) `dim`: con filtro de aerolínea, aeropuerto donde no volaste con ella.
+  // (24/10) Map airports: name + ICAO on mouse hover; card
+  // with their data on click.
+  // (26/10) `dim`: with an airline filter, an airport where you did not fly with it.
   const [airportHover, setAirportHover] = useState<{
     x: number;
     y: number;
@@ -313,49 +313,49 @@ export function RoutesMapView({
     dim?: boolean;
   } | null>(null);
   const [airportCard, setAirportCard] = useState<{ icao: string; name: string | null } | null>(null);
-  // (26/10) Lo que la tarjeta enfoca en el satélite (pista, gate, helipuerto
-  // o el aeropuerto) y la cámara a la que vuelve «Volver a las rutas».
-  // Mientras hay foco no se guarda la cámara: al volver al FlightBook el mapa
-  // abre en las rutas, no pegado a un gate.
+  // (26/10) What the card focuses on in the satellite view (runway, gate, helipad
+  // or the airport) and the camera that «Back to routes» returns to.
+  // While there is a focus the camera is not saved: when returning to the FlightBook the map
+  // opens on the routes, not stuck on a gate.
   const [focus, setFocus] = useState<AirportFocus | null>(null);
   const [focusing, setFocusing] = useState(false);
   const returnCamRef = useRef<MapCamera | null>(null);
   const focusingRef = useRef(false);
 
   const simbriefFlights = useSimBriefStore((s) => s.flights);
-  // (19/10) El plan del RIVAL (Crew VS) no está en `flights` (sólo los míos).
+  // (19/10) The RIVAL's plan (Crew VS) is not in `flights` (only mine).
   const allSimbriefFlights = useSimBriefStore((s) => s.allFlights);
   const flightLogEntries = useFlightLogStore((s) => s.entries);
-  // (v1.1.4) Estado en vivo del watcher SimConnect — usado para
-  // pintar el avión en el mapa cuando hay vuelo en curso.
+  // (v1.1.4) Live state of the SimConnect watcher — used to
+  // draw the aircraft on the map when there is a flight in progress.
   const flightStatusRaw = useFlightLogStore((s) => s.status);
   const flightStatus = showLive ? flightStatusRaw : null;
-  // (v6 #3) Posición en vivo del rival (Live VS). Llega por broadcast del
-  // canal Supabase; la pintamos en ESTE mapa (no en uno nuevo).
+  // (v6 #3) Live position of the rival (Live VS). Arrives via broadcast on the
+  // Supabase channel; we draw it on THIS map (not on a new one).
   const rivalPosRaw = useLiveVsStore((s) => s.rivalPos);
   const rivalPos = showLive ? rivalPosRaw : null;
   const rivalNameRaw = useLiveVsStore((s) => s.rival?.name ?? null);
   const rivalName = showLive ? rivalNameRaw : null;
   const rivalPosAt = useLiveVsStore((s) => s.rivalPosAt);
-  // (v6.2.7) Datos del rival para su panel "Flying now" (al clicar su avión).
+  // (v6.2.7) Rival's data for their "Flying now" panel (when clicking their aircraft).
   const rivalRaw = useLiveVsStore((s) => s.rival);
   const rival = showLive ? rivalRaw : null;
   const rivalAircraft = useLiveVsStore((s) => s.rivalAircraft);
   const rivalPhase = useLiveVsStore((s) => s.rivalPhase);
-  // (v4.27.0) Seguimiento sticky del avión en vivo. Cuando el usuario
-  // pulsa "Center on aircraft" lo activamos; cada nueva posición del
-  // watcher re-centra el mapa automáticamente. Solo un DRAG del mapa
-  // lo apaga — el zoom NO debe perder el focus (pedido explícito).
-  // El ref es síncrono porque lo lee el handler 'dragstart' que se
-  // registra una sola vez al montar el mapa.
+  // (v4.27.0) Sticky following of the live aircraft. When the user
+  // presses "Center on aircraft" we turn it on; each new watcher
+  // position re-centers the map automatically. Only a map DRAG
+  // turns it off — zoom must NOT lose the focus (explicit request).
+  // The ref is synchronous because the 'dragstart' handler, which
+  // is registered only once on map mount, reads it.
   const followAircraftRef = useRef(false);
   const [followAircraft, setFollowAircraft] = useState(false);
   useEffect(() => {
     followAircraftRef.current = followAircraft;
   }, [followAircraft]);
-  // Re-centra al avión cada vez que llega una posición nueva del
-  // watcher, mientras el seguimiento esté activo. Preserva el zoom
-  // actual del usuario — solo mueve el centro.
+  // Re-centers on the aircraft every time a new watcher position
+  // arrives, while following is active. Preserves the user's current
+  // zoom — it only moves the center.
   const followLat = flightStatus?.currentLat ?? null;
   const followLon = flightStatus?.currentLon ?? null;
   useEffect(() => {
@@ -365,9 +365,9 @@ export function RoutesMapView({
     map.easeTo({ center: [followLon, followLat], duration: 400 });
   }, [followAircraft, followLat, followLon]);
 
-  // (v6.2.11) Seguimiento STICKY del avión del RIVAL — igual que el propio: al
-  // pulsar "focus" en su panel se activa y re-centra en CADA posición nueva
-  // (broadcast), no sólo una vez. El ref lo lee el handler 'dragstart'.
+  // (v6.2.11) STICKY following of the RIVAL's aircraft — same as your own: when
+  // "focus" is pressed in their panel it turns on and re-centers on EVERY new position
+  // (broadcast), not just once. The 'dragstart' handler reads the ref.
   const followRivalRef = useRef(false);
   const [followRival, setFollowRival] = useState(false);
   useEffect(() => {
@@ -380,10 +380,10 @@ export function RoutesMapView({
     map.easeTo({ center: [rivalPos.lon, rivalPos.lat], duration: 400 });
   }, [followRival, rivalPos]);
 
-  // (v6.2.36) Traza del rival: ahora la acumula el STORE (useLiveVsStore)
-  // en cada broadcast, así está completa aunque no estuvieras en el
-  // FlightBook cuando el rival despegó. Antes se acumulaba local aquí y
-  // sólo desde que montabas el mapa → "sólo aparecía tras hacer clic".
+  // (v6.2.36) Rival's track: now the STORE (useLiveVsStore) accumulates it
+  // on every broadcast, so it is complete even if you were not on the
+  // FlightBook when the rival took off. Before, it accumulated locally here and
+  // only from when you mounted the map → "it only appeared after clicking".
   const rivalTrackRaw = useLiveVsStore((s) => s.rivalTrack);
   const rivalTrackPoints = showLive ? rivalTrackRaw : NO_TRACK;
   useEffect(() => {
@@ -404,21 +404,21 @@ export function RoutesMapView({
         : { type: "FeatureCollection", features: [] },
     );
   }, [mapReady, rivalTrackPoints]);
-  // Cache local de la traza real del vuelo seleccionado — la
-  // pedimos al backend con `getFlightTrack` y la convertimos en
-  // GeoJSON LineString. Cuando `selectedFlightId` es null/undefined,
-  // este state queda vacío y el mapa vuelve a las great-circles.
+  // Local cache of the selected flight's real track — we
+  // request it from the backend with `getFlightTrack` and convert it into a
+  // GeoJSON LineString. When `selectedFlightId` is null/undefined,
+  // this state stays empty and the map goes back to great-circles.
   const [trackPoints, setTrackPoints] = useState<FlightTrackPoint[]>([]);
   const [loadingTrack, setLoadingTrack] = useState(false);
-  // (v7.4.2) Vuelo al que pertenecen `trackPoints`. En el render del clic,
-  // `trackPoints` todavía es el del vuelo ANTERIOR (se vacía en un efecto) —
-  // el encuadre esperaba eso y se quedaba con la ruta equivocada.
+  // (v7.4.2) Flight that `trackPoints` belongs to. On the click render,
+  // `trackPoints` is still that of the PREVIOUS flight (it is emptied in an effect) —
+  // the framing expected that and ended up with the wrong route.
   const [trackFor, setTrackFor] = useState<number | null>(null);
 
-  // (v6.2.28 / R5) Estado del replay del vuelo seleccionado. El marcador
-  // y el trail se manejan imperativamente (rAF) para no re-renderizar el
-  // mapa a 60fps; `replayClock` (ms de tiempo-sim transcurrido) sólo se
-  // actualiza en React de forma throttleada para mover el slider/lectura.
+  // (v6.2.28 / R5) State of the selected flight's replay. The marker
+  // and the trail are handled imperatively (rAF) to avoid re-rendering the
+  // map at 60fps; `replayClock` (ms of elapsed sim time) is only
+  // updated in React in a throttled way to move the slider/readout.
   const [replayOn, setReplayOn] = useState(false);
   const [replayPlaying, setReplayPlaying] = useState(false);
   const [replayClock, setReplayClock] = useState(0);
@@ -431,11 +431,11 @@ export function RoutesMapView({
     (s) => s.settings.showSimconnectLines,
   );
 
-  // Inicialización del mapa — globo terráqueo SATELITAL.
-  // Usamos un style raster mínimo con tiles de ESRI World Imagery
-  // (free, attribution requerida). Combinado con `setProjection(
-  // 'globe')` queda un globo 3D con texturas reales — bastante más
-  // bonito que el vector dark vacío.
+  // Map initialization — SATELLITE globe.
+  // We use a minimal raster style with ESRI World Imagery tiles
+  // (free, attribution required). Combined with `setProjection(
+  // 'globe')` it gives a 3D globe with real textures — quite a bit
+  // nicer than the empty dark vector.
   useEffect(() => {
     if (mapRef.current || !containerRef.current) return;
 
@@ -452,11 +452,11 @@ export function RoutesMapView({
             "Tiles © Esri — World Imagery (Esri, Maxar, Earthstar Geographics)",
           maxzoom: 19,
         },
-        // Labels encima para legibilidad. (v7.4.2) Antes eran los
-        // `dark_only_labels` de CARTO, que ahora exige API key y devolvía
-        // "API KEY REQUIRED" sobre TODO el globo. Esri Boundaries & Places
-        // está hecho justo para ir sobre su World Imagery (nombres blancos
-        // con halo + fronteras) y no pide clave.
+        // Labels on top for legibility. (v7.4.2) They used to be CARTO's
+        // `dark_only_labels`, which now requires an API key and returned
+        // "API KEY REQUIRED" over the WHOLE globe. Esri Boundaries & Places
+        // is made precisely to go over its World Imagery (white names
+        // with halo + borders) and needs no key.
         "esri-places": {
           type: "raster",
           tiles: [
@@ -480,13 +480,13 @@ export function RoutesMapView({
           paint: { "raster-opacity": 0.8 },
         },
       ],
-      // (v7.4.2) Sin `glyphs` las capas de texto (idents de los fixes del
-      // plan, `rt-plan-fixes-labels`) no se podían dibujar.
+      // (v7.4.2) Without `glyphs` the text layers (idents of the plan's
+      // fixes, `rt-plan-fixes-labels`) could not be drawn.
       glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
     };
 
-    // (v4.33.0) Restaura la cámara que el usuario dejó (si la hay),
-    // si no la vista por defecto del globo.
+    // (v4.33.0) Restores the camera the user left (if any),
+    // otherwise the default globe view.
     const savedCam = readMapCamera();
     const map = new maplibregl.Map({
       container: containerRef.current,
@@ -497,28 +497,28 @@ export function RoutesMapView({
       bearing: savedCam ? savedCam.bearing : 0,
       attributionControl: false,
     });
-    // Con cámara restaurada NO disparamos el auto-fit inicial — la
-    // vista del usuario manda. También marcamos el vuelo actual como
-    // "ya encuadrado" para que detailMode no lo re-encuadre al remontar.
+    // With a restored camera we do NOT fire the initial auto-fit — the
+    // user's view rules. We also mark the current flight as
+    // "already framed" so detailMode does not re-frame it on remount.
     if (savedCam) {
       didAutoFitRef.current = true;
       restoredForRef.current = selectedFlightId ?? null;
     }
-    // Persiste la cámara en cada movimiento del usuario (pan/zoom/
-    // rotate). moveend cubre drag, scroll-zoom y easeTo programático.
+    // Persists the camera on every user movement (pan/zoom/
+    // rotate). moveend covers drag, scroll-zoom and programmatic easeTo.
     map.on("moveend", () => {
       if (!focusingRef.current) saveMapCamera(map);
     });
-    // (v3.5.0) NavigationControl removido — el usuario reportó que
-    // los cuadritos del zoom interferían visualmente con la card de
-    // detalle del FlightBook. Zoom via scroll-wheel + pan via drag
-    // siguen funcionando nativamente sin necesidad del control.
+    // (v3.5.0) NavigationControl removed — the user reported that
+    // the zoom squares interfered visually with the FlightBook's
+    // detail card. Zoom via scroll-wheel + pan via drag
+    // still work natively without the control.
     map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
 
-    // Aplicar projection globe en cada style.load. MapLibre 5 lo
-    // soporta nativo pero `setProjection` debe llamarse **después**
-    // de que el estilo cargó — pasarlo en el constructor no está
-    // en MapOptions todavía.
+    // Apply the globe projection on every style.load. MapLibre 5 supports it
+    // natively but `setProjection` must be called **after**
+    // the style has loaded — passing it in the constructor is not
+    // in MapOptions yet.
     const ensureGlobe = () => {
       try {
         map.setProjection({ type: "globe" });
@@ -528,17 +528,17 @@ export function RoutesMapView({
       }
     };
 
-    // (v1.1.3) Inicializa TODOS los sources + layers ONCE al cargar
-    // el estilo. Después de esto, los effects sólo hacen setData —
-    // sin race conditions del patrón "addSource si no existe".
+    // (v1.1.3) Initializes ALL the sources + layers ONCE when the
+    // style loads. After this, the effects only do setData —
+    // no race conditions from the "addSource if it does not exist" pattern.
     const empty: GeoJSON.FeatureCollection = {
       type: "FeatureCollection",
       features: [],
     };
     const initSources = () => {
-      // FlightLog — verde esmeralda con halo (vuelos reales).
-      // (v3.6.3 fix J4) Vuelta a opacity fija — el filtro de aerolínea
-      // ahora EXCLUYE features no-matching en lugar de atenuarlas.
+      // FlightLog — emerald green with halo (real flights).
+      // (v3.6.3 fix J4) Back to a fixed opacity — the airline filter
+      // now EXCLUDES non-matching features instead of dimming them.
       map.addSource("rt-flightlog", { type: "geojson", data: empty });
       map.addLayer({
         id: "rt-flightlog-line-glow",
@@ -554,10 +554,10 @@ export function RoutesMapView({
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#34d399", "line-width": 2.4 },
       });
-      // Endpoints — círculos en origen/destino.
+      // Endpoints — circles at origin/destination.
       map.addSource("rt-endpoints", { type: "geojson", data: empty });
-      // (26/10) Con filtro de aerolínea, los aeropuertos donde no volaste con
-      // ella (`dim`) van en gris, más pequeños y por debajo de los demás.
+      // (26/10) With an airline filter, the airports where you did not fly with
+      // it (`dim`) are gray, smaller and below the others.
       map.addLayer({
         id: "rt-endpoints-circle",
         type: "circle",
@@ -579,8 +579,8 @@ export function RoutesMapView({
           "circle-stroke-opacity": ["case", ["==", ["get", "dim"], true], 0.55, 1],
         },
       });
-      // (24/10) Aeropuertos clicables: un aro al pasar el ratón y un área
-      // invisible más grande que el punto para acertar fácil.
+      // (24/10) Clickable airports: a ring on hover and an invisible
+      // area larger than the dot to hit it easily.
       map.addLayer({
         id: "rt-endpoints-hover",
         type: "circle",
@@ -599,7 +599,7 @@ export function RoutesMapView({
         source: "rt-endpoints",
         paint: { "circle-radius": 11, "circle-color": "#000000", "circle-opacity": 0 },
       });
-      // Si bajo el ratón hay varios, gana uno que se pueda abrir.
+      // If there are several under the mouse, one that can be opened wins.
       const airportOf = (e: maplibregl.MapLayerMouseEvent) => {
         const fs = e.features ?? [];
         const p = (fs.find((f) => f.properties?.dim !== true) ?? fs[0])?.properties;
@@ -607,12 +607,12 @@ export function RoutesMapView({
         const name = typeof p?.name === "string" && p.name ? p.name : null;
         return icao ? { icao, name, dim: p?.dim === true } : null;
       };
-      // Vuelos sin nombre de aeropuerto guardado: se busca en la base.
+      // Flights with no stored airport name: looked up in the database.
       const airportNames = new Map<string, string | null>();
       map.on("mousemove", "rt-endpoints-hit", (e) => {
         const a = airportOf(e);
         if (!a) return;
-        // (26/10) Uno atenuado no se abre: sólo dice por qué.
+        // (26/10) A dimmed one does not open: it only says why.
         map.getCanvas().style.cursor = a.dim ? "not-allowed" : "pointer";
         map.setFilter("rt-endpoints-hover", ["==", ["get", "icao"], a.dim ? "" : a.icao]);
         const name = a.name ?? airportNames.get(a.icao) ?? null;
@@ -638,8 +638,8 @@ export function RoutesMapView({
         const a = airportOf(e);
         if (a && !a.dim) setAirportCard({ icao: a.icao, name: a.name });
       });
-      // Track real — ámbar (modo detalle). Encima de todo para que
-      // se vea bien sobre el globo satelital.
+      // Real track — amber (detail mode). On top of everything so
+      // it is clearly visible over the satellite globe.
       map.addSource("rt-track", { type: "geojson", data: empty });
       map.addLayer({
         id: "rt-track-line-glow",
@@ -655,9 +655,9 @@ export function RoutesMapView({
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#fbbf24", "line-width": 2.8 },
       });
-      // (v6.2.28 / R5) Trail del REPLAY — cian brillante que crece sobre
-      // el track ámbar según avanza la reproducción. Vacío cuando no se
-      // está reproduciendo.
+      // (v6.2.28 / R5) REPLAY trail — bright cyan that grows over the
+      // amber track as playback advances. Empty when it is not
+      // playing.
       map.addSource("rt-replay", { type: "geojson", data: empty });
       map.addLayer({
         id: "rt-replay-glow",
@@ -673,13 +673,13 @@ export function RoutesMapView({
         layout: { "line-cap": "round", "line-join": "round" },
         paint: { "line-color": "#67e8f9", "line-width": 3 },
       });
-      // (v3.5.0 F2) Great-circle del vuelo SELECCIONADO cuando NO hay
-      // track real (típico de imports de VAS-ACARS / MSFS logbook que
-      // no traen sampling de posición). Dibujamos la línea gran-circular
-      // origen→destino en ámbar dasheado para que el usuario "vea" la
-      // ruta aproximada del vuelo aunque no haya track real. Se renderiza
-      // por encima de las great-circles del flightlog (verde) para que
-      // destaque visualmente al seleccionar.
+      // (v3.5.0 F2) Great-circle of the SELECTED flight when there is NO
+      // real track (typical of VAS-ACARS / MSFS logbook imports that
+      // carry no position sampling). We draw the great-circle line
+      // origin→destination in dashed amber so the user can "see" the
+      // approximate route of the flight even though there is no real track. It is rendered
+      // above the flightlog great-circles (green) so it
+      // stands out visually when selected.
       map.addSource("rt-selected-gc", { type: "geojson", data: empty });
       map.addLayer({
         id: "rt-selected-gc-glow",
@@ -704,11 +704,11 @@ export function RoutesMapView({
           "line-opacity": 0.95,
         },
       });
-      // (v1.1.4) Live track — naranja/rojo dasheado para el vuelo
-      // EN CURSO. Distinto color del flightlog (verde) y track real
-      // de un vuelo cerrado (ámbar). El usuario lo pidió:
-      // "implementemos que cuando haya un vuelo en curso se muestre
-      // la linea diferente y con el avion marcando por donde va".
+      // (v1.1.4) Live track — dashed orange/red for the flight
+      // IN PROGRESS. A different color from the flightlog (green) and from the real track
+      // of a closed flight (amber). The user asked for it:
+      // "let's implement that when there is a flight in progress a different
+      // line is shown and with the aircraft marking where it is".
       map.addSource("rt-live", { type: "geojson", data: empty });
       map.addLayer({
         id: "rt-live-line-glow",
@@ -732,8 +732,8 @@ export function RoutesMapView({
           "line-dasharray": [2, 1.5],
         },
       });
-      // (v6.2.11) Traza EN VIVO del RIVAL (Live VS) — fucsia, igual idea que la
-      // propia pero alimentada por las posiciones que llegan por broadcast.
+      // (v6.2.11) RIVAL's LIVE track (Live VS) — fuchsia, same idea as your
+      // own but fed by the positions that arrive via broadcast.
       map.addSource("rt-rival-track", { type: "geojson", data: empty });
       map.addLayer({
         id: "rt-rival-line-glow",
@@ -757,14 +757,14 @@ export function RoutesMapView({
           "line-dasharray": [2, 1.5],
         },
       });
-      // (v4.13.0) Se eliminó la línea proyectada great-circle (rt-projection,
-      // cyan): era redundante con la ruta real del navlog y confundía
-      // (dos líneas a la vez). Ahora solo se dibuja la ruta planificada.
+      // (v4.13.0) The projected great-circle line (rt-projection,
+      // cyan) was removed: it was redundant with the navlog's real route and was confusing
+      // (two lines at once). Now only the planned route is drawn.
 
-      // (v4.10.0) RUTA PLANIFICADA de SimBrief (navlog): línea violeta a
-      // través de los waypoints + puntos + etiquetas. Las etiquetas usan
-      // colisión automática (text-allow-overlap:false) y minzoom para
-      // declutter: en zoom bajo sólo se ven los nombres que caben.
+      // (v4.10.0) PLANNED ROUTE from SimBrief (navlog): violet line
+      // through the waypoints + points + labels. The labels use
+      // automatic collision (text-allow-overlap:false) and minzoom to
+      // declutter: at low zoom only the names that fit are visible.
       map.addSource("rt-plan", { type: "geojson", data: empty });
       map.addLayer({
         id: "rt-plan-line",
@@ -812,22 +812,21 @@ export function RoutesMapView({
         },
       });
 
-      // (v4.0.0 — P6 → v4.18.1) Terminator día/noche con gradiente
-      // REAL de 4 bandas (sol a 0° / -6° / -12° / -18°, los crepúsculos
-      // astronómicos estándar). La versión anterior pintaba el polígono
-      // del terminator geométrico (0°) con opacidad 0.62 — un borde duro
-      // exactamente en la línea de salida del sol, que hacía ver "de
-      // noche" zonas donde el sol acababa de salir y movía visualmente
-      // la división varios grados (feedback usuario: en RD a las 6 am
-      // parecía que ya eran las 8-9). Geometría correcta: el polígono
-      // de -18° (noche cerrada) es el MÁS CHICO y está contenido en el
-      // de 0° — apilando los 4 con opacidades crecientes hacia adentro
-      // se obtiene la transición suave estilo Windy: amanecer/atardecer
-      // apenas sombreados, noche profunda oscura.
+      // (v4.0.0 — P6 → v4.18.1) Day/night terminator with a REAL
+      // 4-band gradient (sun at 0° / -6° / -12° / -18°, the standard
+      // astronomical twilights). The previous version painted the geometric
+      // terminator polygon (0°) with opacity 0.62 — a hard edge
+      // exactly on the sunrise line, which made areas where the sun had just
+      // risen look like "night" and visually shifted the division by several degrees
+      // (user feedback: in DR at 6 am it looked like it was already 8-9).
+      // Correct geometry: the -18° polygon (full night) is the SMALLEST and is contained in
+      // the 0° one — stacking the 4 with opacities increasing inwards
+      // gives the smooth Windy-style transition: dawn/dusk
+      // barely shaded, deep night dark.
       //
-      // **City lights removidas** (feedback usuario): el dataset
-      // puntual con dots ámbar se veía artificial. Se queda para v4.x
-      // si el usuario insiste.
+      // **City lights removed** (user feedback): the point dataset
+      // with amber dots looked artificial. It stays for v4.x
+      // if the user insists.
       const now0 = new Date();
       for (const band of TERMINATOR_BANDS) {
         map.addSource(band.source, {
@@ -846,9 +845,9 @@ export function RoutesMapView({
         });
       }
 
-      // (26/10) Foco de la tarjeta de aeropuerto, encima de todo: la pista
-      // resaltada (línea entre cabeceras, con sus números) o una marca con
-      // nombre en el gate, parking o helipuerto.
+      // (26/10) Focus of the airport card, on top of everything: the highlighted
+      // runway (line between thresholds, with its numbers) or a named mark
+      // on the gate, parking or helipad.
       map.addSource("rt-focus", { type: "geojson", data: empty });
       map.addLayer({
         id: "rt-focus-line-glow",
@@ -903,20 +902,20 @@ export function RoutesMapView({
       initSources();
     }
     map.on("style.load", ensureGlobe);
-    // Sólo init sources la PRIMERA vez. Style reloads (raros, p.ej.
-    // toggle de tema) no deberían reinitializar todo — además los
-    // sources sobreviven al style swap en maplibre.
+    // Only init sources the FIRST time. Style reloads (rare, e.g.
+    // theme toggle) should not reinitialize everything — besides, the
+    // sources survive the style swap in maplibre.
     map.once("load", initSources);
-    // (v4.27.0) Solo un drag del usuario apaga el seguimiento sticky
-    // del avión. El zoom NO toca el flag — el usuario quiere poder
-    // acercarse sin perder el centrado. `originalEvent` distingue el
-    // drag del usuario de un `easeTo()` programático (este último no
-    // trae OriginalEvent).
+    // (v4.27.0) Only a user drag turns off the sticky following
+    // of the aircraft. Zoom does NOT touch the flag — the user wants to be able to
+    // zoom in without losing the centering. `originalEvent` distinguishes the
+    // user's drag from a programmatic `easeTo()` (the latter
+    // carries no OriginalEvent).
     map.on("dragstart", (e) => {
       if (e.originalEvent && followAircraftRef.current) {
         setFollowAircraft(false);
       }
-      // (v6.2.11) Un drag del usuario también suelta el seguimiento del rival.
+      // (v6.2.11) A user drag also drops the rival following.
       if (e.originalEvent && followRivalRef.current) {
         setFollowRival(false);
       }
@@ -931,9 +930,9 @@ export function RoutesMapView({
     };
   }, []);
 
-  // (v4.0.0 — P6) Refresca las 4 bandas del terminator cada 60s para
-  // que se muevan con la rotación de la Tierra (0.25°/min). Todas se
-  // recomputan a partir del mismo `Date` para mantenerse sincronizadas.
+  // (v4.0.0 — P6) Refreshes the 4 terminator bands every 60s so
+  // they move with the Earth's rotation (0.25°/min). All of them are
+  // recomputed from the same `Date` to stay in sync.
   useEffect(() => {
     if (!mapReady) return;
     const map = mapRef.current;
@@ -951,12 +950,12 @@ export function RoutesMapView({
       }
     };
     refresh();
-    // (v4.21.0) 30s (antes 60s) — la Tierra rota 0.25°/min; con 30s el
-    // terminator queda siempre a <0.13° de su posición UTC real.
+    // (v4.21.0) 30s (before 60s) — the Earth rotates 0.25°/min; with 30s the
+    // terminator is always within <0.13° of its real UTC position.
     const id = window.setInterval(refresh, 30_000);
-    // (v7.4.2) Con la ventana oculta (bandeja/minimizada) el WebView congela
-    // o estrangula los timers: al volver, el terminator seguía en la hora en
-    // que se ocultó hasta el siguiente tick. Resincronizamos al instante.
+    // (v7.4.2) With the window hidden (tray/minimized) the WebView freezes
+    // or throttles timers: on return, the terminator was still at the time
+    // it was hidden until the next tick. We resync instantly.
     const onVisible = () => {
       if (document.visibilityState === "visible") refresh();
     };
@@ -969,8 +968,8 @@ export function RoutesMapView({
     };
   }, [mapReady]);
 
-  // (26/10) Foco de la tarjeta de aeropuerto. Al primer foco se guarda la
-  // cámara (la de las rutas) y se suelta el seguimiento del avión.
+  // (26/10) Focus of the airport card. On the first focus the
+  // camera (the routes' one) is saved and the aircraft following is dropped.
   const focusOnMap = useCallback((f: AirportFocus | null) => {
     const map = mapRef.current;
     if (f && map && !focusingRef.current) {
@@ -1012,8 +1011,8 @@ export function RoutesMapView({
     });
   }, []);
 
-  // Pinta el foco y lleva la cámara hasta él. La tarjeta tapa ~340 px a la
-  // derecha: el encuadre se corre para que el foco quede en lo visible.
+  // Draws the focus and brings the camera to it. The card covers ~340 px on the
+  // right: the framing is shifted so the focus ends up in the visible area.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -1063,7 +1062,7 @@ export function RoutesMapView({
     }
   }, [focus, mapReady]);
 
-  // De cerca no tiene sentido la sombra de la noche sobre el satélite.
+  // Up close the night shadow over the satellite makes no sense.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -1073,7 +1072,7 @@ export function RoutesMapView({
     }
   }, [focusing, mapReady]);
 
-  // Otro vuelo seleccionado: su encuadre manda y el foco se suelta sin volar.
+  // Another selected flight: its framing rules and the focus is dropped without flying.
   useEffect(() => {
     returnCamRef.current = null;
     focusingRef.current = false;
@@ -1081,18 +1080,18 @@ export function RoutesMapView({
     setFocusing(false);
   }, [selectedFlightId]);
 
-  // Otra tarjeta: la marca del aeropuerto anterior se quita (la vuelta a las
-  // rutas sigue disponible).
+  // Another card: the previous airport's mark is removed (the return to the
+  // routes is still available).
   const cardIcao = airportCard?.icao ?? null;
   useEffect(() => {
     setFocus((f) => (f && f.icao !== cardIcao ? null : f));
   }, [cardIcao]);
 
-  // Cuando cambia el vuelo seleccionado, fetcheamos su track real.
-  // (v1.1.2) Limpiamos trackPoints INMEDIATAMENTE para evitar mostrar
-  // la traza del vuelo anterior durante el fetch — bug que reportó el
-  // usuario: click en FMMI→FIMP, pero el mapa seguía mostrando
-  // HKJK→FMMI hasta hacer un segundo click.
+  // When the selected flight changes, we fetch its real track.
+  // (v1.1.2) We clear trackPoints IMMEDIATELY to avoid showing
+  // the previous flight's track during the fetch — a bug the user
+  // reported: click on FMMI→FIMP, but the map kept showing
+  // HKJK→FMMI until a second click.
   useEffect(() => {
     let cancelled = false;
     setTrackPoints([]);
@@ -1122,10 +1121,10 @@ export function RoutesMapView({
     };
   }, [selectedFlightId]);
 
-  // (v1.1.4) Track del VUELO EN CURSO (endedAt = null). Cargado
-  // del backend cada vez que cambia el flight id activo. Mientras
-  // hay un vuelo abierto, polling cada 10s en sync con el
-  // sample del backend (que escribe un punto cada 10s).
+  // (v1.1.4) Track of the FLIGHT IN PROGRESS (endedAt = null). Loaded
+  // from the backend every time the active flight id changes. While
+  // a flight is open, polling every 10s in sync with the
+  // backend's sample (which writes a point every 10s).
   const inFlightEntry = useMemo(
     () => (showLive ? flightLogEntries.find((e) => e.endedAt === null) : undefined),
     [flightLogEntries, showLive],
@@ -1148,8 +1147,8 @@ export function RoutesMapView({
         .catch((e) => console.warn("getFlightTrack (live) falló:", e));
     };
     tick();
-    // (v4.19.1) 5s (antes 10s): con el muestreo de tierra cada 2s el
-    // rodaje se ve casi en vivo y el chord live↔poleado queda corto.
+    // (v4.19.1) 5s (before 10s): with ground sampling every 2s the
+    // taxi looks almost live and the live↔polled chord stays short.
     const t = setInterval(tick, 5_000);
     return () => {
       cancelled = true;
@@ -1157,27 +1156,27 @@ export function RoutesMapView({
     };
   }, [inFlightId]);
 
-  // GeoJSON del live track — añadimos la posición actual de
-  // SimConnect (más fresca que el polling 10s) como último punto.
+  // GeoJSON of the live track — we add SimConnect's current
+  // position (fresher than the 10s polling) as the last point.
   const liveTrackGeojson = useMemo<
     GeoJSON.FeatureCollection<GeoJSON.MultiLineString>
   >(() => {
     if (inFlightId == null) {
       return { type: "FeatureCollection", features: [] };
     }
-    // (v4.13.0 → v4.19.1) No dibujar NADA durante pushback NI en las
-    // fases previas (preflight/engine_running): con GSX el remolque
-    // arranca antes de que la máquina de fases diga "pushback" y la
-    // línea aparecía igual (bug reportado por segunda vez).
+    // (v4.13.0 → v4.19.1) Draw NOTHING during pushback NOR in the
+    // earlier phases (preflight/engine_running): with GSX the tow
+    // starts before the phase machine says "pushback" and the
+    // line appeared anyway (bug reported for the second time).
     const ph = flightStatus?.phaseLabel;
     if (ph === "pushback" || ph === "preflight" || ph === "engine_running") {
       return { type: "FeatureCollection", features: [] };
     }
-    // (v4.19.1) El live track ARRANCA EN EL TAXI: descartamos el tramo
-    // inicial de baja velocidad (cluster del spawn en el gate, remolque
-    // y pushback, gs < 8 kt). Ese tramo dibujaba rectas/diagonales desde
-    // el gate apenas empezaba el rodaje. El track COMPLETO (incl. la
-    // curva del pushback) sigue visible al abrir el vuelo terminado.
+    // (v4.19.1) The live track STARTS AT THE TAXI: we discard the initial
+    // low-speed stretch (spawn cluster at the gate, tow and
+    // pushback, gs < 8 kt). That stretch drew straight lines/diagonals from the
+    // gate as soon as taxi began. The COMPLETE track (incl. the
+    // pushback curve) is still visible when opening the finished flight.
     let firstTaxi = 0;
     while (
       firstTaxi < liveTrackPoints.length &&
@@ -1185,21 +1184,21 @@ export function RoutesMapView({
     ) {
       firstTaxi++;
     }
-    // (v3.4.0) Llevamos timestamp al sanitizador para detectar gaps
-    // de tiempo reales (sim pausado, reconexión) además de los saltos
-    // geométricos. Esto resuelve la "línea recta fea" que el usuario
-    // reportó cuando el flight log tenía un segmento posterior a una
-    // pausa de varios minutos.
+    // (v3.4.0) We carry the timestamp to the sanitizer to detect real
+    // time gaps (paused sim, reconnection) in addition to geometric jumps.
+    // This fixes the "ugly straight line" the user
+    // reported when the flight log had a segment after
+    // a pause of several minutes.
     const rawPoints = liveTrackPoints.slice(firstTaxi).map((p) => ({
       lon: p.lon,
       lat: p.lat,
       ts: p.ts,
     }));
-    // Append posición live si el watcher reporta coords — PERO solo si
-    // está razonablemente cerca del último punto poleado (≤ ~0.06° ≈
-    // 3.5 NM, cubre el gap de polling de 10 s incluso en crucero).
-    // (v4.19.1) Antes se anexaba SIEMPRE: con el track poleado stale el
-    // chord recto "rotaba" desde el gate siguiendo al avión.
+    // Append the live position if the watcher reports coords — BUT only if
+    // it is reasonably close to the last polled point (≤ ~0.06° ≈
+    // 3.5 NM, covers the 10 s polling gap even in cruise).
+    // (v4.19.1) Before it was ALWAYS appended: with a stale polled track the straight
+    // chord "rotated" from the gate following the aircraft.
     if (
       flightStatus?.simconnectConnected &&
       flightStatus.currentLat != null &&
@@ -1218,9 +1217,9 @@ export function RoutesMapView({
         });
       }
     }
-    // (v3.23.0) Segmentamos en saltos/gaps → MultiLineString (cada
-    // tramo suavizado por separado). Evita la recta larga cuando hay
-    // pausa/reconexión o un punto teleportado.
+    // (v3.23.0) We segment at jumps/gaps → MultiLineString (each
+    // stretch smoothed separately). Avoids the long straight line when there is a
+    // pause/reconnection or a teleported point.
     const lines = segmentTrackCoords(rawPoints)
       .filter((seg) => seg.length >= 2)
       .map((seg) => smoothCatmullRom(seg, 8));
@@ -1239,12 +1238,12 @@ export function RoutesMapView({
     };
   }, [inFlightId, liveTrackPoints, flightStatus]);
 
-  // (v4.13.0) RUTA PLANIFICADA (navlog SimBrief). SOLO se dibuja durante
-  // un vuelo ACTIVO (FLYING NOW: sin vuelo seleccionado + SimConnect
-  // vivo). Los vuelos completados/seleccionados muestran únicamente el
-  // track real (ámbar) — antes salían DOS líneas. Además la ruta se va
-  // "consumiendo": solo dibujamos el tramo POR DELANTE del avión y
-  // conectamos desde su posición actual.
+  // (v4.13.0) PLANNED ROUTE (SimBrief navlog). ONLY drawn during
+  // an ACTIVE flight (FLYING NOW: no flight selected + SimConnect
+  // alive). Completed/selected flights show only the
+  // real track (amber) — before, TWO lines appeared. In addition the route is
+  // "consumed": we only draw the stretch AHEAD of the aircraft and
+  // connect from its current position.
   const planData = useMemo<{
     line: GeoJSON.FeatureCollection<GeoJSON.MultiLineString>;
     fixes: GeoJSON.FeatureCollection<GeoJSON.Point>;
@@ -1268,8 +1267,8 @@ export function RoutesMapView({
     const allFixes: RouteFix[] = ofp?.routeFixes ?? [];
     if (allFixes.length < 2) return { line: emptyLine, fixes: emptyFix };
 
-    // Distancia² equirectangular — basta para ordenar/elegir el fix más
-    // cercano (no necesitamos km exactos).
+    // Equirectangular distance² — enough to sort/pick the closest
+    // fix (we do not need exact km).
     const dist2 = (aLat: number, aLon: number, bLat: number, bLon: number) => {
       const dLat = aLat - bLat;
       const dLon =
@@ -1279,10 +1278,10 @@ export function RoutesMapView({
 
     const curLat = flightStatus.currentLat;
     const curLon = flightStatus.currentLon;
-    // (v4.18.1) EN TIERRA la ruta NO se ancla al avión: en pushback/taxi
-    // el head dibujaba una diagonal gate→fix que cruzaba el aeropuerto
-    // (artefacto reportado). En tierra la ruta arranca en el primer fix
-    // del navlog (la pista); solo en el aire conectamos desde el avión.
+    // (v4.18.1) ON THE GROUND the route is NOT anchored to the aircraft: during pushback/taxi
+    // the head drew a gate→fix diagonal that crossed the airport
+    // (reported artifact). On the ground the route starts at the navlog's first
+    // fix (the runway); only in the air do we connect from the aircraft.
     const airborne = flightStatus.onGround === false;
     let remaining: RouteFix[] = allFixes;
     let head: [number, number] | null = null;
@@ -1297,9 +1296,9 @@ export function RoutesMapView({
         }
       }
       if (airborne) {
-        // Si el avión ya pasó el fix más cercano (está más cerca del
-        // siguiente que la longitud del tramo), avanzamos uno para no
-        // dibujar hacia atrás.
+        // If the aircraft has already passed the closest fix (it is closer to the
+        // next one than the length of the leg), we advance one so as not to
+        // draw backwards.
         let startIdx = bestIdx;
         if (bestIdx < allFixes.length - 1) {
           const a = allFixes[bestIdx];
@@ -1311,9 +1310,9 @@ export function RoutesMapView({
         remaining = allFixes.slice(startIdx);
         head = [curLon, curLat];
       } else {
-        // En tierra: desde el fix más cercano hacia adelante, sin
-        // segmento avión→fix. En el gate de salida eso es la ruta
-        // completa desde la pista; tras aterrizar, el tramo final.
+        // On the ground: from the closest fix forward, with no
+        // aircraft→fix segment. At the departure gate that is the complete
+        // route from the runway; after landing, the final stretch.
         remaining = allFixes.slice(bestIdx);
       }
     }
@@ -1359,20 +1358,20 @@ export function RoutesMapView({
     simbriefFlights,
   ]);
 
-  // Geometría del track real del vuelo seleccionado.
+  // Geometry of the selected flight's real track.
   const trackGeojson = useMemo<
     GeoJSON.FeatureCollection<GeoJSON.MultiLineString>
   >(() => {
     if (selectedFlightId == null || trackPoints.length < 2) {
       return { type: "FeatureCollection", features: [] };
     }
-    // (v3.23.0) Segmentamos en saltos geométricos (>3°) y gaps
-    // temporales → MultiLineString. Antes era una sola LineString y los
-    // tracks corruptos/duplicados (varias sesiones concatenadas o un
-    // punto teleportado) dibujaban una recta larga cruzando el mapa /
-    // océano. Ahora cada tramo se dibuja por separado (se superponen =
-    // ruta limpia) y los outliers aislados quedan en segmentos de 1
-    // punto que no se renderizan. Cada tramo se suaviza con Catmull-Rom.
+    // (v3.23.0) We segment at geometric jumps (>3°) and time
+    // gaps → MultiLineString. It used to be a single LineString and corrupt/duplicated
+    // tracks (several sessions concatenated or a teleported
+    // point) drew a long straight line across the map /
+    // ocean. Now each stretch is drawn separately (they overlap =
+    // clean route) and isolated outliers end up in 1-point
+    // segments that are not rendered. Each stretch is smoothed with Catmull-Rom.
     const lines = segmentTrackCoords(
       trackPoints.map((p) => ({ lon: p.lon, lat: p.lat, ts: p.ts })),
     )
@@ -1393,20 +1392,20 @@ export function RoutesMapView({
     };
   }, [selectedFlightId, trackPoints]);
 
-  // (v3.5.0 F2) Great-circle del vuelo seleccionado cuando NO hay
-  // track real (imports MSFS logbook sin sampling de posición, o
-  // vuelos viejos pre-v0.1.23 sin flight_log_track).
+  // (v3.5.0 F2) Great-circle of the selected flight when there is NO
+  // real track (MSFS logbook imports without position sampling, or
+  // old flights pre-v0.1.23 without flight_log_track).
   //
-  // (v3.5.0 F2 v4) Guard adicional: NO se renderiza mientras está
-  // cargando el track — evitaba el "flash" de línea recta durante el
-  // fetch que el usuario reportó como bug ("linea recta que pasa
-  // encima de la ruta real").
+  // (v3.5.0 F2 v4) Additional guard: NOT rendered while the track is
+  // loading — it avoided the straight-line "flash" during the
+  // fetch that the user reported as a bug ("straight line that passes
+  // over the real route").
   const selectedGreatCircleGeojson = useMemo<
     GeoJSON.FeatureCollection<GeoJSON.MultiLineString>
   >(() => {
     if (selectedFlightId == null || trackPoints.length >= 2 || loadingTrack) {
-      // Hay track real (≥2 pts) o aún cargando → no dibujar la
-      // aproximación; el track real lo reemplazará en milisegundos.
+      // There is a real track (≥2 pts) or it is still loading → do not draw the
+      // approximation; the real track will replace it within milliseconds.
       return { type: "FeatureCollection", features: [] };
     }
     const sel = flightLogEntries.find((e) => e.id === selectedFlightId);
@@ -1419,9 +1418,9 @@ export function RoutesMapView({
     ) {
       return { type: "FeatureCollection", features: [] };
     }
-    // Skip si las coords son artifacts (0,0) en origen O destino.
-    // Un vuelo real en el ecuador tiene lat≈0 pero lon distinto, o
-    // viceversa; (0,0) literal es solo el placeholder de "sin coords".
+    // Skip if the coords are artifacts (0,0) at origin OR destination.
+    // A real flight at the equator has lat≈0 but a different lon, or
+    // vice versa; a literal (0,0) is just the "no coords" placeholder.
     const isZero = (la: number, lo: number) =>
       Math.abs(la) < 0.01 && Math.abs(lo) < 0.01;
     if (
@@ -1451,27 +1450,27 @@ export function RoutesMapView({
     };
   }, [selectedFlightId, trackPoints, flightLogEntries, loadingTrack]);
 
-  // Modo detalle: hay selección — sea con track real, con great-circle
-  // de fallback, o cargando el track. En cualquier caso ocultamos las
-  // great-circles del resto de vuelos para que el foco sea el vuelo
-  // seleccionado.
+  // Detail mode: there is a selection — whether with a real track, with a fallback
+  // great-circle, or loading the track. In any case we hide the
+  // great-circles of the other flights so the focus is the selected
+  // flight.
   //
-  // (v3.5.0 F2 v4) Incluimos `loadingTrack` para que el detail-mode
-  // se active INMEDIATAMENTE al seleccionar — sin esperar al fetch.
-  // Antes esperaba a tener trackPoints o great-circle, lo que dejaba
-  // las great-circles del flightLog visibles durante el load → con
-  // 78 vuelos eso era un lío de líneas amontonadas.
+  // (v3.5.0 F2 v4) We include `loadingTrack` so detail-mode
+  // activates IMMEDIATELY on selection — without waiting for the fetch.
+  // Before it waited to have trackPoints or a great-circle, which left
+  // the flightLog great-circles visible during the load → with
+  // 78 flights that was a mess of piled-up lines.
   const detailMode =
     selectedFlightId != null &&
     (trackPoints.length >= 2 ||
       selectedGreatCircleGeojson.features.length > 0 ||
       loadingTrack);
 
-  // SimConnect: verde esmeralda con halo.
-  // (v3.6.3 fix J4) Focus EXCLUSIVO: cuando hay airline activa, los
-  // vuelos que NO matchean simplemente se EXCLUYEN del GeoJSON (antes
-  // se atenuaban con opacity — al usuario no le gustó). El mapa muestra
-  // sólo las rutas filtradas, sin ruido visual de las demás.
+  // SimConnect: emerald green with halo.
+  // (v3.6.3 fix J4) EXCLUSIVE focus: when there is an active airline, the
+  // flights that do NOT match are simply EXCLUDED from the GeoJSON (before they
+  // were dimmed with opacity — the user did not like it). The map shows
+  // only the filtered routes, without the visual noise of the others.
   const selectedAirline = useFlightLogStore((s) => s.selectedAirline);
   const flightLogGeojson = useMemo<
     GeoJSON.FeatureCollection<GeoJSON.MultiLineString>
@@ -1517,9 +1516,9 @@ export function RoutesMapView({
     [flightLogEntries, showSimconnectLines, detailMode, selectedAirline],
   );
 
-  // (26/10) Con filtro de aerolínea: sus vuelos (la tarjeta de aeropuerto
-  // cuenta sólo esos) y los aeropuertos donde volaste con ella (el resto se
-  // atenúa y no abre tarjeta). Misma clave canónica que la lista de vuelos.
+  // (26/10) With an airline filter: its flights (the airport card
+  // counts only those) and the airports where you flew with it (the rest is
+  // dimmed and opens no card). Same canonical key as the flight list.
   const airlineScope = useMemo(() => {
     if (!selectedAirline) return null;
     const key = canonicalAirlineKey(selectedAirline.icao, selectedAirline.name);
@@ -1546,9 +1545,9 @@ export function RoutesMapView({
     return { airline, icaos };
   }, [selectedAirline, flightLogEntries]);
 
-  // Marcadores en origen + destino de cada vuelo. Punto pequeño
-  // verde (vuelos reales) o cyan (planes). En modo detalle sólo
-  // mostramos los endpoints del vuelo seleccionado.
+  // Markers at the origin + destination of each flight. Small green
+  // dot (real flights) or cyan (plans). In detail mode we only
+  // show the endpoints of the selected flight.
   const endpointsGeojson = useMemo<
     GeoJSON.FeatureCollection<GeoJSON.Point>
   >(() => {
@@ -1627,10 +1626,10 @@ export function RoutesMapView({
     airlineScope,
   ]);
 
-  // (26/10) Al cambiar el filtro de aerolínea con una tarjeta abierta: se
-  // queda (y se recalcula) si volaste ahí con la nueva; si no, se cierra. Un
-  // foco activo se suelta: el mapa se reencuadra en las rutas filtradas (o,
-  // sin filtro, vuelve a la cámara de antes del foco).
+  // (26/10) When changing the airline filter with a card open: it
+  // stays (and is recalculated) if you flew there with the new one; otherwise it closes. An
+  // active focus is dropped: the map is re-framed on the filtered routes (or,
+  // with no filter, goes back to the camera from before the focus).
   const cardIcaoRef = useRef<string | null>(null);
   cardIcaoRef.current = airportCard?.icao ?? null;
   const airlineKey = selectedAirline ? `${selectedAirline.icao ?? ""}|${selectedAirline.name}` : "";
@@ -1654,10 +1653,10 @@ export function RoutesMapView({
     }
   }, [airlineKey, airlineScope, backToRoutes]);
 
-  // (26/10) Fichas del Hangar → "Ver en el mapa": abre la tarjeta del
-  // aeropuerto y lo ENFOCA (satélite de cerca, con su marca y "Volver a las
-  // rutas"), como la mira de la tarjeta. Antes sólo centraba la región y, con
-  // un vuelo seleccionado, el aeropuerto ni se pintaba.
+  // (26/10) Hangar cards → "View on map": opens the airport's
+  // card and FOCUSES it (satellite up close, with its mark and "Back to
+  // routes"), like the card's crosshair. Before it only centered the region and, with
+  // a flight selected, the airport was not even drawn.
   const airportCardRequest = useAppStore((s) => s.airportCardRequest);
   useEffect(() => {
     const map = mapRef.current;
@@ -1679,9 +1678,9 @@ export function RoutesMapView({
     }
   }, [airportCardRequest, mapReady, flightLogEntries, focusOnMap]);
 
-  // (26/10) Precarga las fotos de los aeropuertos del mapa (de dos en dos,
-  // un momento después de que el mapa esté listo): la tarjeta abre con la
-  // foto ya decodificada.
+  // (26/10) Preloads the map airports' photos (two at a time,
+  // a moment after the map is ready): the card opens with the
+  // photo already decoded.
   useEffect(() => {
     if (!mapReady) return;
     const id = window.setTimeout(() => {
@@ -1697,13 +1696,13 @@ export function RoutesMapView({
     return () => window.clearTimeout(id);
   }, [mapReady, endpointsGeojson]);
 
-  // (v1.1.3) Update de data — puro `setData` sobre los sources que
-  // ya fueron inicializados en el `on("load")` callback. Cero
-  // chequeo de "exists/addSource" porque garantizamos que existen
-  // cuando `mapReady=true`. Forzamos `triggerRepaint()` al final
-  // para que el cambio se aplique inmediatamente sin esperar al
-  // próximo frame de animación (importante cuando hay rapid clicks
-  // entre vuelos seleccionados).
+  // (v1.1.3) Data update — pure `setData` on the sources that
+  // were already initialized in the `on("load")` callback. Zero
+  // "exists/addSource" checks because we guarantee they exist
+  // when `mapReady=true`. We force `triggerRepaint()` at the end
+  // so the change is applied immediately without waiting for the
+  // next animation frame (important when there are rapid clicks
+  // between selected flights).
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -1734,8 +1733,8 @@ export function RoutesMapView({
     planData,
   ]);
 
-  // (v1.1.4) Marker del avión en vivo. Sólo visible cuando SimConnect
-  // está conectado y reporta coords reales. Se rota por heading.
+  // (v1.1.4) Live aircraft marker. Only visible when SimConnect
+  // is connected and reports real coords. Rotated by heading.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -1764,7 +1763,7 @@ export function RoutesMapView({
       el.style.justifyContent = "center";
       el.style.filter = "drop-shadow(0 0 6px rgba(251, 191, 36, 0.55))";
       el.style.transition = "transform 250ms linear";
-      // (v4.18.0) Click en el avión → reabre el panel de detalle en vivo.
+      // (v4.18.0) Click on the aircraft → reopens the live detail panel.
       el.style.cursor = "pointer";
       el.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -1794,7 +1793,7 @@ export function RoutesMapView({
   ]);
 
   // ───────────────────────── (v6.2.28 / R5) Replay ─────────────────────
-  // Timestamps del track en ms + duración total (tiempo-sim).
+  // Track timestamps in ms + total duration (sim time).
   const replayTsMs = useMemo(
     () =>
       trackPoints
@@ -1805,7 +1804,7 @@ export function RoutesMapView({
   const replayTotalMs =
     replayTsMs.length >= 2 ? replayTsMs[replayTsMs.length - 1] - replayTsMs[0] : 0;
 
-  // Índice actual (para la lectura de alt/GS) derivado del reloj.
+  // Current index (for the alt/GS readout) derived from the clock.
   const replayIdx = useMemo(() => {
     if (replayTsMs.length < 2) return 0;
     const target = replayTsMs[0] + replayClock;
@@ -1814,7 +1813,7 @@ export function RoutesMapView({
     return i;
   }, [replayClock, replayTsMs]);
 
-  // Coloca el marcador + trail en un instante `clockMs` (imperativo).
+  // Places the marker + trail at an instant `clockMs` (imperative).
   const positionReplayAt = useCallback(
     (clockMs: number) => {
       const map = mapRef.current;
@@ -1870,7 +1869,7 @@ export function RoutesMapView({
     src?.setData({ type: "FeatureCollection", features: [] });
   }, []);
 
-  // Al cambiar de vuelo seleccionado, reseteamos el replay.
+  // When the selected flight changes, we reset the replay.
   useEffect(() => {
     setReplayOn(false);
     setReplayPlaying(false);
@@ -1878,7 +1877,7 @@ export function RoutesMapView({
     replayClockRef.current = 0;
   }, [selectedFlightId]);
 
-  // Encender/apagar el replay: dibuja o limpia el marcador + trail.
+  // Turn the replay on/off: draws or clears the marker + trail.
   useEffect(() => {
     if (!mapReady) return;
     if (replayOn && trackPoints.length >= 2) {
@@ -1888,7 +1887,7 @@ export function RoutesMapView({
     }
   }, [replayOn, mapReady, trackPoints, positionReplayAt, clearReplayVisuals]);
 
-  // Bucle de reproducción (rAF). Avanza el reloj por dt_real × velocidad.
+  // Playback loop (rAF). Advances the clock by dt_real × speed.
   useEffect(() => {
     if (!replayOn || !replayPlaying) return;
     let last = performance.now();
@@ -1932,7 +1931,7 @@ export function RoutesMapView({
     }
   };
   const toggleReplayPlay = () => {
-    // Si terminó, reiniciar desde el principio.
+    // If it finished, restart from the beginning.
     if (replayClockRef.current >= replayTotalMs) {
       replayClockRef.current = 0;
       setReplayClock(0);
@@ -1946,10 +1945,10 @@ export function RoutesMapView({
     positionReplayAt(ms);
   };
 
-  // (v6 #3) Marker del avión RIVAL en Live VS. Misma mecánica que el
-  // propio pero alimentado por `rivalPos` (broadcast Supabase). Se oculta
-  // si la posición está "stale" (>15s sin update) — el rival cerró el sim
-  // o perdió conexión. Se pinta en el routemap existente.
+  // (v6 #3) RIVAL aircraft marker in Live VS. Same mechanics as your
+  // own but fed by `rivalPos` (Supabase broadcast). Hidden
+  // if the position is "stale" (>15s without an update) — the rival closed the sim
+  // or lost connection. Drawn on the existing routemap.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
@@ -1972,7 +1971,7 @@ export function RoutesMapView({
       el.style.justifyContent = "center";
       el.style.filter = "drop-shadow(0 0 6px rgba(232, 121, 249, 0.6))";
       el.style.transition = "transform 250ms linear";
-      // (v6.2.7) Clic en el avión del rival → abre su panel "Flying now".
+      // (v6.2.7) Click on the rival's aircraft → opens their "Flying now" panel.
       el.style.cursor = "pointer";
       el.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -1997,41 +1996,41 @@ export function RoutesMapView({
     rivalMarkerRef.current.setRotation(heading);
   }, [mapReady, rivalPos, rivalPosAt, rivalName]);
 
-  // Auto-fit bounds. Doble lógica:
-  //   1. Modo globo (sin selección): fit a la primera carga de
-  //      rutas, después dejamos al usuario pan/zoom libre.
-  //   2. Modo detalle: fit al track CADA vez que cambie la
-  //      selección — el usuario espera ver el vuelo elegido,
-  //      no la vista anterior.
+  // Auto-fit bounds. Double logic:
+  //   1. Globe mode (no selection): fit on the first load of
+  //      routes, afterwards we leave the user free to pan/zoom.
+  //   2. Detail mode: fit to the track EVERY time the
+  //      selection changes — the user expects to see the chosen flight,
+  //      not the previous view.
   //
-  // (v1.1.3) Depende de `mapReady` para no intentar fitBounds antes
-  // de que el style esté listo. fitBounds usa `easeTo` con animación
-  // 800ms; rapid switching entre vuelos cancela la animación previa
-  // de manera natural en MapLibre.
+  // (v1.1.3) Depends on `mapReady` so as not to attempt fitBounds before
+  // the style is ready. fitBounds uses `easeTo` with an 800ms
+  // animation; rapid switching between flights cancels the previous animation
+  // naturally in MapLibre.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
     const bounds = new maplibregl.LngLatBounds();
     if (detailMode) {
       const id = selectedFlightId ?? null;
-      // (v4.33.0) Solo encuadra al CAMBIAR de vuelo; si es el mismo que
-      // ya encuadramos (o el restaurado del remount), respeta la cámara
-      // que el usuario dejó.
+      // (v4.33.0) Only frames when the flight CHANGES; if it is the same one we
+      // already framed (or the one restored on remount), it respects the camera
+      // the user left.
       if (restoredForRef.current !== undefined) {
         if (restoredForRef.current === id) return;
         restoredForRef.current = undefined;
       }
-      // (v7.4.2) Bug "a veces no enfoca la ruta": se encuadraba en el MISMO
-      // render del clic, con el track del vuelo ANTERIOR (o la línea recta
-      // aproximada) y se marcaba como encuadrado → al llegar el track real ya
-      // no se re-encuadraba. Ahora se espera a que el track de ESTE vuelo
-      // termine de cargar.
+      // (v7.4.2) Bug "sometimes it does not focus the route": it framed in the SAME
+      // render as the click, with the PREVIOUS flight's track (or the approximate
+      // straight line) and marked it as framed → when the real track arrived it was
+      // no longer re-framed. Now we wait for THIS flight's track
+      // to finish loading.
       if (loadingTrack || trackFor !== id) return;
       const fitKey = `${id}|${trackPoints.length >= 2 ? "track" : "gc"}`;
       if (lastFittedRef.current === fitKey) return;
-      // Fit a track real si lo hay, sino a la great-circle de fallback.
-      // (v3.23.0) trackGeojson ahora es MultiLineString → iteramos
-      // línea→punto (un nivel más de anidación).
+      // Fit to the real track if there is one, otherwise to the fallback great-circle.
+      // (v3.23.0) trackGeojson is now a MultiLineString → we iterate
+      // line→point (one more level of nesting).
       for (const feat of trackGeojson.features) {
         for (const line of feat.geometry.coordinates) {
           for (const [lng, lat] of line) {
@@ -2060,11 +2059,11 @@ export function RoutesMapView({
       }
       return;
     }
-    // Sin selección: el próximo vuelo elegido (aunque sea el mismo) se
-    // vuelve a encuadrar.
+    // No selection: the next chosen flight (even if it is the same) is
+    // framed again.
     lastFittedRef.current = null;
     lastFitRef.current = null;
-    // Globo: respeta el "una vez" original.
+    // Globe: respects the original "once".
     if (didAutoFitRef.current) return;
     const allFeatures = [...flightLogGeojson.features];
     if (allFeatures.length === 0) return;
@@ -2095,10 +2094,10 @@ export function RoutesMapView({
     trackPoints.length,
   ]);
 
-  // (v7.4.2) Al seleccionar un vuelo aparecen encima del mapa la barra de
-  // acciones y el badge de daños → el contenedor ENCOGE justo después del
-  // fitBounds y la ruta quedaba cortada o descentrada. Si el tamaño cambia
-  // poco después de un encuadre de detalle, lo repetimos con el tamaño real.
+  // (v7.4.2) When selecting a flight, the action bar and the damage badge
+  // appear above the map → the container SHRINKS right after the
+  // fitBounds and the route ended up cut off or off-center. If the size changes
+  // shortly after a detail framing, we repeat it with the real size.
   useEffect(() => {
     const el = containerRef.current;
     const map = mapRef.current;
@@ -2121,17 +2120,17 @@ export function RoutesMapView({
     };
   }, [mapReady]);
 
-  // (v3.6.6 fix M2) Re-fit del mapa cuando cambia el filtro de aerolínea.
-  // Sin esto, el filter se aplicaba pero la cámara no se movía y daba
-  // sensación de que "no pasa nada" — sólo se veía el cambio al cambiar
-  // de pantalla y volver. Ahora hace un zoom suave a las rutas filtradas.
+  // (v3.6.6 fix M2) Map re-fit when the airline filter changes.
+  // Without this, the filter was applied but the camera did not move, which gave the
+  // impression that "nothing happens" — the change was only seen after switching
+  // screens and coming back. Now it does a smooth zoom to the filtered routes.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || detailMode) return;
-    // Sólo re-fit si hay un filtro ACTIVO. Si selectedAirline = null,
-    // dejamos la vista actual.
+    // Only re-fit if there is an ACTIVE filter. If selectedAirline = null,
+    // we leave the current view.
     if (!selectedAirline) return;
-    // (26/10) Con una pista o un gate enfocado, la cámara es de la tarjeta.
+    // (26/10) With a runway or a gate focused, the camera belongs to the card.
     if (focusingRef.current) return;
     const bounds = boundsAcrossAntimeridian(
       flightLogGeojson.features.flatMap((f) => f.geometry.coordinates.flat() as [number, number][]),
@@ -2156,7 +2155,7 @@ export function RoutesMapView({
       style={{ height }}
     >
       <div ref={containerRef} className="absolute inset-0" />
-      {/* (24/10) Aeropuerto bajo el ratón: nombre + ICAO. */}
+      {/* (24/10) Airport under the mouse: name + ICAO. */}
       {airportHover && (
         <div
           className="pointer-events-none absolute z-10 whitespace-nowrap rounded-lg border border-sf-border bg-sf-surface/95 px-2.5 py-1 text-xs text-sf-text shadow-lg"
@@ -2166,7 +2165,7 @@ export function RoutesMapView({
           <span className={`font-mono ${airportHover.dim ? "text-sf-muted" : "text-emerald-300"}`}>
             {airportHover.icao}
           </span>
-          {/* (26/10) Fuera del filtro de aerolínea: no abre tarjeta. */}
+          {/* (26/10) Outside the airline filter: it opens no card. */}
           {airportHover.dim && selectedAirline && (
             <div className="text-[11px] text-sf-muted">
               {t("fb.map.not_flown_with", { name: airlineScope?.airline.name ?? selectedAirline.name })}
@@ -2174,7 +2173,7 @@ export function RoutesMapView({
           )}
         </div>
       )}
-      {/* (24/10) Tarjeta del aeropuerto, dentro del mapa. */}
+      {/* (24/10) Airport card, inside the map. */}
       {airportCard && (
         <AirportCard
           key={airportCard.icao}
@@ -2189,7 +2188,7 @@ export function RoutesMapView({
           }}
         />
       )}
-      {/* (26/10) Vuelta a la vista de rutas tras enfocar una pista o un gate. */}
+      {/* (26/10) Return to the routes view after focusing a runway or a gate. */}
       {focusing && (
         <button
           onClick={backToRoutes}
@@ -2200,10 +2199,10 @@ export function RoutesMapView({
           {focus && <span className="font-mono text-sf-muted">· {focus.label}</span>}
         </button>
       )}
-      {/* Leyenda flotante. En modo globo muestra los conteos; en
-          modo detalle, sólo el badge ámbar del track real.
-          (v3.5.0) Movida a top-RIGHT — la card de detalle vive en
-          el top-left, así que los chips antes quedaban tapados. */}
+      {/* Floating legend. In globe mode it shows the counts; in
+          detail mode, only the amber badge of the real track.
+          (v3.5.0) Moved to top-RIGHT — the detail card lives at
+          the top-left, so the chips used to end up covered. */}
       <div className="pointer-events-none absolute right-3 top-3 flex flex-wrap justify-end gap-2 text-[10px] font-medium uppercase tracking-wide text-sf-text/90">
         {detailMode ? (
           <span className="rounded-md bg-sf-bg/85 px-2 py-1 ring-1 ring-amber-500/30">
@@ -2231,7 +2230,7 @@ export function RoutesMapView({
         </div>
       )}
 
-      {/* (v6.2.28 / R5) Controles de REPLAY del vuelo seleccionado. */}
+      {/* (v6.2.28 / R5) REPLAY controls for the selected flight. */}
       {detailMode && !loadingTrack && trackPoints.length >= 2 && (
         <div className="absolute inset-x-0 bottom-3 flex justify-center px-3">
           {!replayOn ? (
@@ -2318,10 +2317,10 @@ export function RoutesMapView({
           {t("fb.map.empty_hint")}
         </div>
       )}
-      {/* (v4.18.0) Panel de detalle del vuelo EN VIVO (estilo VATSIM-Radar).
-          Visible solo con vuelo activo (SimConnect + sin vuelo seleccionado).
-          X cierra · ^ minimiza · ⌖ centra en el avión · click en el avión
-          del mapa lo reabre. */}
+      {/* (v4.18.0) Detail panel of the LIVE flight (VATSIM-Radar style).
+          Visible only with an active flight (SimConnect + no flight selected).
+          X closes · ^ minimizes · ⌖ centers on the aircraft · click on the aircraft
+          on the map reopens it. */}
       {selectedFlightId == null &&
         flightStatus?.simconnectConnected &&
         flightStatus.originIcao &&
@@ -2347,19 +2346,19 @@ export function RoutesMapView({
                   zoom: Math.max(map.getZoom(), 8),
                   duration: 600,
                 });
-                // (v4.27.0) Activa el seguimiento sticky: las próximas
-                // posiciones re-centran solas; el zoom NO lo apaga.
+                // (v4.27.0) Activates sticky following: the next
+                // positions re-center on their own; zoom does NOT turn it off.
                 setFollowAircraft(true);
-                // (v6.2.11) Sólo se sigue un avión a la vez.
+                // (v6.2.11) Only one aircraft is followed at a time.
                 setFollowRival(false);
               }
             }}
           />
         )}
 
-      {/* (v6.2.7) Panel "Flying now" del RIVAL (Live VS) — se abre al clicar su
-          avión en el mapa. Mismos datos que el propio pero del broadcast de
-          Héctor/Daniel. Abajo-izquierda + acento fucsia para diferenciarlo. */}
+      {/* (v6.2.7) RIVAL's "Flying now" panel (Live VS) — opens when clicking their
+          aircraft on the map. Same data as your own but from the broadcast of
+          Héctor/Daniel. Bottom-left + fuchsia accent to tell it apart. */}
       {rival && rivalPos && rivalPanelOpen && (
         <LiveFlightPanel
           pilotName={rival.name}
@@ -2391,9 +2390,9 @@ export function RoutesMapView({
                 zoom: Math.max(map.getZoom(), 8),
                 duration: 600,
               });
-              // (v6.2.11) Igual que el propio: seguimiento sticky del rival
-              // — las próximas posiciones re-centran solas. Apagamos el del
-              // propio para no pelear por el centro del mapa.
+              // (v6.2.11) Same as your own: sticky following of the rival
+              // — the next positions re-center on their own. We turn off your
+              // own so they do not fight over the map center.
               setFollowRival(true);
               setFollowAircraft(false);
             }
@@ -2416,13 +2415,13 @@ function gcNm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   return 2 * R_NM * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-/** (v4.18.0) Panel flotante de detalle del vuelo en vivo — estilo
- *  VATSIM-Radar: progreso origen→destino con NM recorridas/restantes y
- *  ETA en HORA LOCAL del PC (regla de la app: nunca UTC), más cards de
- *  GS / altitud / rumbo y los nombres de los aeropuertos. */
-/** (v6.2.7) Campos que el panel necesita — estructural para poder alimentarlo
- *  con el vuelo PROPIO (FlightStatus) o con el del RIVAL (sintetizado del
- *  broadcast de Live VS). */
+/** (v4.18.0) Floating detail panel of the live flight — VATSIM-Radar
+ *  style: origin→destination progress with NM flown/remaining and
+ *  ETA in the PC's LOCAL TIME (app rule: never UTC), plus cards for
+ *  GS / altitude / heading and the airport names. */
+/** (v6.2.7) Fields the panel needs — structural so it can be fed
+ *  with your OWN flight (FlightStatus) or the RIVAL's (synthesized from the
+ *  Live VS broadcast). */
 interface LivePanelStatus {
   currentLat?: number | null;
   currentLon?: number | null;
@@ -2451,24 +2450,24 @@ function LiveFlightPanel({
 }: {
   status: LivePanelStatus;
   ofp: import("../lib/types").SimBriefFlight | undefined;
-  /** (19/10) "Este plan no es mío" — sólo en el panel propio. */
+  /** (19/10) "This plan is not mine" — only on your own panel. */
   onNotMine?: (ofpId: string) => void;
   minimized: boolean;
   onToggleMin: () => void;
   onClose: () => void;
   onCenter: () => void;
-  /** (v6.2.7) Nombre del piloto (para el panel del rival: "Héctor"). */
+  /** (v6.2.7) Pilot name (for the rival's panel: "Héctor"). */
   pilotName?: string | null;
-  /** (v6.2.7) Posición del panel — el propio va abajo-derecha, el rival
-   *  abajo-izquierda para no solaparse. */
+  /** (v6.2.7) Panel position — your own goes bottom-right, the rival
+   *  bottom-left so they do not overlap. */
   positionClass?: string;
   accent?: "sky" | "fuchsia";
 }) {
   const u = useUnits();
   const lat = status.currentLat;
   const lon = status.currentLon;
-  // Progreso por great-circle contra las coords del OFP (si hay). El %
-  // usa recorrida/(recorrida+restante) — robusto aunque el avión desvíe.
+  // Great-circle progress against the OFP coords (if any). The %
+  // uses flown/(flown+remaining) — robust even if the aircraft deviates.
   let doneNm: number | null = null;
   let remainNm: number | null = null;
   if (ofp && lat != null && lon != null) {
@@ -2525,8 +2524,8 @@ function LiveFlightPanel({
         </button>
       </div>
 
-      {/* (v4.18.1) Header: ICAO - ICAO estado (feedback usuario; antes
-          la fase iba en medio de los dos ICAO). */}
+      {/* (v4.18.1) Header: ICAO - ICAO status (user feedback; before,
+          the phase went between the two ICAOs). */}
       <div className="flex items-center gap-2 pr-20">
         {pilotName && (
           <span className={`text-xs font-bold ${accentText}`}>{pilotName}</span>
@@ -2541,8 +2540,8 @@ function LiveFlightPanel({
         </span>
       </div>
 
-      {/* (19/10) Cuenta SimBrief compartida: si el plan mostrado es de otro
-          piloto, se descarta y no vuelve a aparecer ni a enlazarse. */}
+      {/* (19/10) Shared SimBrief account: if the plan shown belongs to another
+          pilot, it is discarded and neither reappears nor gets linked again. */}
       {ofp && onNotMine && !minimized && (
         <button
           onClick={() => onNotMine(ofp.ofpId)}
@@ -2554,7 +2553,7 @@ function LiveFlightPanel({
       )}
       {!minimized && (
         <>
-          {/* Barra de progreso con avión */}
+          {/* Progress bar with aircraft */}
           {pct != null && (
             <div className="relative mt-2 h-1.5 w-full rounded-full bg-sf-raised">
               <div

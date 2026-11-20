@@ -11,10 +11,10 @@ import { isExternalKind } from "./externalSave";
 import { discardInternalDownload, jobStatus } from "./downloadJobs";
 
 /**
- * (Ajustes 19/10) Instala un lote pendiente SIN abrir el modal (botón
- * "Instalar" de la campana). Mismo criterio que el modal con su selección
- * por defecto: todos los elementos. Lo que no va a MSFS (apps, instaladores…)
- * necesita elegir carpeta, así que si el lote los trae se abre el modal en su lugar.
+ * (Settings 19/10) Installs a pending batch WITHOUT opening the modal ("Install"
+ * button in the bell). Same criterion as the modal with its default
+ * selection: all the items. What does not go to MSFS (apps, installers…)
+ * needs a folder to be chosen, so if the batch carries them the modal opens instead.
  */
 export async function installPendingNow(id: string): Promise<void> {
   const store = useInstallQueueStore.getState();
@@ -43,13 +43,13 @@ export async function installPendingNow(id: string): Promise<void> {
         r.installedPackages.length > 0 ||
         (r.installedConfigs?.length ?? 0) > 0 ||
         (r.installedLiveries?.length ?? 0) > 0;
-      // Igual que el modal: la descarga temporal del navegador embebido se
-      // borra sola; un archivo que arrastró el usuario NO se toca (aquí no
-      // hay paso de confirmación).
+      // Same as the modal: the embedded browser's temporary download is
+      // deleted on its own; a file the user dragged is NOT touched (there is no
+      // confirmation step here).
       if (installedSomething && isEmbeddedDownload(insp.archivePath)) {
         await api.deleteDroppedArchive(insp.archivePath).catch(() => {});
       }
-      // (v8.3) El job del panel de Descargas pasa a "instalado".
+      // (v8.3) The Downloads panel job moves to "installed".
       if (installedSomething) await jobStatus(insp.archivePath, "installed", r.errors?.[0], r.installedPackages);
       else if (r.errors?.length) await discardInternalDownload(insp.archivePath, "failed", r.errors[0]);
     } catch (e) {
@@ -68,7 +68,7 @@ export async function installPendingNow(id: string): Promise<void> {
   void useDownloadsStore.getState().refreshInstalled().catch(() => {});
 }
 
-/** (Ajustes 19/10) Cancela un lote pendiente y libera sus sesiones. */
+/** (Settings 19/10) Cancels a pending batch and releases its sessions. */
 export async function cancelPending(id: string): Promise<void> {
   const batch = useInstallQueueStore.getState().takePending(id);
   if (!batch) return;
@@ -78,8 +78,8 @@ export async function cancelPending(id: string): Promise<void> {
 export async function cancelBatchSessions(batch: InstallBatch): Promise<void> {
   for (const insp of batch.inspections) {
     await api.dropCancel(insp.sessionId).catch(() => {});
-    // (v8.3) Descarga interna cancelada desde Notificaciones: su archivo se
-    // borra ya y el job deja de quedarse "esperando" en Descargas.
+    // (v8.3) Internal download cancelled from Notifications: its file is
+    // deleted right away and the job stops staying "waiting" in Downloads.
     await discardInternalDownload(insp.archivePath, "cancelled");
   }
 }

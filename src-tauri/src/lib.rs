@@ -1,5 +1,5 @@
 pub mod achievements;
-// (16/11) Arreglo de AMD Adrenalin para MSFS (antes un script con su tarea programada).
+// (16/11) AMD Adrenalin fix for MSFS (formerly a script with its scheduled task).
 #[cfg(windows)]
 pub mod adrenalin;
 pub mod airac;
@@ -33,16 +33,16 @@ pub mod fsto_account;
 pub mod livery_meta;
 pub mod gsx;
 pub mod gsx_update;
-// (v4.3.0) Lector del gate que GSX muestra en su menú in-sim (archivo en
-// disco). Cubre aeropuertos SIN perfil de GSX, donde el INI no da match y
-// la API de Facility Data del simulador no devuelve nada en MSFS 2020.
+// (v4.3.0) Reader of the gate that GSX shows in its in-sim menu (file on
+// disk). It covers airports WITHOUT a GSX profile, where the INI gives no match and
+// the simulator's Facility Data API returns nothing in MSFS 2020.
 pub mod gsx_menu;
 pub mod gsx_parking;
 pub mod install;
 pub mod landing_recorder;
-// (8.4.0) Recorte del clip de aterrizaje con el transcodificador de Windows.
+// (8.4.0) Landing clip trimming with the Windows transcoder.
 pub mod clip_trim;
-// (16/11) Miniaturas de los clips de aterrizaje (la imagen que da Windows).
+// (16/11) Landing clip thumbnails (the image Windows provides).
 pub mod clip_thumb;
 pub mod logger;
 // L-vars read straight through SimConnect (brake temperatures, GSX gate, tyre wear).
@@ -58,11 +58,11 @@ pub mod parser;
 pub mod perf_config;
 pub mod planespotters;
 pub mod runways;
-// (8.4.x) Agua, baños y catering que cobran el Tech Log y GSX: reembolsos.
+// (8.4.x) Water, lavatories and catering charged by the Tech Log and GSX: refunds.
 pub mod service_refunds;
 pub mod pmdg_install;
 pub mod pmdg_liveries;
-// (15/11) CDU de los PMDG por su SDK oficial. Sólo en Windows.
+// (15/11) PMDG CDU through their official SDK. Windows only.
 pub mod pmdg_cdu;
 pub mod scoring;
 pub mod sim;
@@ -70,18 +70,18 @@ pub mod simbrief;
 pub mod simconnect_ffi;
 pub mod simconnect_watcher;
 pub mod sources;
-// (v7.4.2) Entorno de pruebas aislado (2ª instancia junto a la principal).
+// (v7.4.2) Isolated test environment (2nd instance alongside the main one).
 pub mod test_env;
 pub mod updater;
 pub mod updates;
 pub mod vas_acars;
 pub mod vas_summary;
-// (19/10) Bloqueo de inicio con la cuenta de Windows (Hello / contraseña).
+// (19/10) Startup lock with the Windows account (Hello / password).
 pub mod win_lock;
 pub mod techlog;
 // (01/11) Etapa 5a: pantallas Cockpit, Cabina y Vuelos de TechLog.
 pub mod techlog_pages;
-// (02/11) Etapa 5b: Cockpit del Tech Log propio (interruptores estándar).
+// (02/11) Stage 5b: own Tech Log's Cockpit (standard switches).
 pub mod cockpit_std;
 pub mod launch_flow;
 pub mod link_conditions;
@@ -89,9 +89,9 @@ pub mod metar;
 pub mod dispatch;
 pub mod addon_docs;
 pub mod mx;
-// (v8.3 · Etapa 6.1) Ubicación de aviones y traslados.
+// (v8.3 · Stage 6.1) Aircraft locations and transfers.
 pub mod ferry;
-// (v8.3 · Etapa 6.2a) Vuelos reales de OpenSky (cuenta del usuario).
+// (v8.3 · Stage 6.2a) Real OpenSky flights (user's account).
 pub mod opensky;
 // (v8.3 · Etapa 6.2b) Base de aviones (OpenSky + adsbdb) y flotas reales.
 pub mod aircraft_db;
@@ -111,34 +111,34 @@ pub struct AppState {
     pub sources: Vec<Arc<dyn Source>>,
     pub db: sqlx::SqlitePool,
     pub downloads: DownloadManager,
-    /// Cliente cacheado para consultas a flightsim.to (perfiles GSX Pro).
-    /// Comparte el mismo `reqwest::Client` que las fuentes principales.
+    /// Cached client for flightsim.to queries (GSX Pro profiles).
+    /// It shares the same `reqwest::Client` as the main sources.
     pub gsx: GsxClient,
-    /// HTTP client compartido — lo usa el comando de updater para
-    /// hablar con la API de GitHub. Se instancia una sola vez al
-    /// arrancar para reutilizar el connection pool.
+    /// Shared HTTP client — used by the updater command to
+    /// talk to the GitHub API. It is instantiated only once at
+    /// startup to reuse the connection pool.
     pub http: reqwest::Client,
-    /// Flag compartido entre el setter de `pref_minimize_to_tray` y
-    /// el handler de cierre de ventana. Cuando es `true`, cerrar la
-    /// ventana la oculta en lugar de salir.
+    /// Flag shared between the `pref_minimize_to_tray` setter and
+    /// the window close handler. When it is `true`, closing the
+    /// window hides it instead of exiting.
     pub minimize_to_tray: Arc<AtomicBool>,
-    /// (v2.1.0) Sesiones de drag-and-drop en curso. Cada entrada es
-    /// un tempdir + lista de items inspeccionados, esperando el
-    /// commit del modal de selección.
+    /// (v2.1.0) Drag-and-drop sessions in progress. Each entry is
+    /// a tempdir + a list of inspected items, waiting for the
+    /// selection modal's commit.
     pub drop_sessions: drop_install::DropSessions,
-    /// (v6.2.38) Credenciales + sesión de Skybound, compartidas con la
-    /// fuente `SkyboundSource`. Las actualiza `skybound_set_credentials`.
+    /// (v6.2.38) Skybound credentials + session, shared with the
+    /// `SkyboundSource` source. Updated by `skybound_set_credentials`.
     pub skybound_auth: Arc<tokio::sync::RwLock<sources::skybound::SkyboundAuth>>,
-    /// (v6.2.60) Descargas del navegador embebido pendientes de instalar,
-    /// asociadas al `file_id` de flightsim.to de donde salieron
-    /// (`download_path → file_id`). Se escribe en `on_download` y se lee en
-    /// `drop_commit` para registrar el tracking de updates de esos addons.
+    /// (v6.2.60) Embedded-browser downloads pending installation,
+    /// associated with the flightsim.to `file_id` they came from
+    /// (`download_path → file_id`). Written in `on_download` and read in
+    /// `drop_commit` to register update tracking for those addons.
     pub livery_downloads: Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>,
-    /// (v7 fix) Dir de datos REAL resuelto en `init_state` (portable junto al
-    /// exe, o el fallback `%LOCALAPPDATA%\SimFleet\data` si el exe no es
-    /// escribible). Única fuente de verdad: `get_app_settings` lo lee de aquí
-    /// para reportar `appDataPath`/`logsPath` correctos (antes los re-derivaba
-    /// con lógica distinta y en el caso fallback mostraba un path equivocado).
+    /// (v7 fix) REAL data dir resolved in `init_state` (portable next to the
+    /// exe, or the `%LOCALAPPDATA%\SimFleet\data` fallback if the exe is not
+    /// writable). Single source of truth: `get_app_settings` reads it from here
+    /// to report the correct `appDataPath`/`logsPath` (before it re-derived them
+    /// with different logic and in the fallback case showed a wrong path).
     pub data_dir: std::path::PathBuf,
 }
 
@@ -150,18 +150,18 @@ impl AppState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // (v6) MODO SEGURO — `SIMFLEET_SAFE_MODE=1`. Permite correr una SEGUNDA
-    // instancia de SimFleet (build de pruebas) junto a la principal mientras
-    // el usuario vuela: salta el single-instance (abajo), NO arranca el
-    // watcher de SimConnect ni el auto-sync a la nube (ver init_state). Así
-    // no captura ni pisa la data del vuelo en curso (ni local ni en Drive).
+    // (v6) SAFE MODE — `SIMFLEET_SAFE_MODE=1`. It allows running a SECOND
+    // SimFleet instance (test build) alongside the main one while
+    // the user flies: it skips single-instance (below), does NOT start the
+    // SimConnect watcher nor the cloud auto-sync (see init_state). This way it
+    // neither captures nor overwrites the data of the flight in progress (neither local nor on Drive).
     let safe_mode = test_env::is_active();
     if safe_mode {
-        // (v7.4.2) El dir de pruebas se resuelve YA (antes de crear ningún
-        // webview) para aislar también el perfil de WebView2: localStorage,
-        // cookies y sesiones de la instancia de pruebas viven en su propio dir
-        // y no tocan los de la principal. WebView2 da prioridad a esta variable
-        // sobre el dir que Tauri le pasa.
+        // (v7.4.2) The test dir is resolved NOW (before creating any
+        // webview) to also isolate the WebView2 profile: localStorage,
+        // cookies and sessions of the test instance live in their own dir
+        // and do not touch the main one's. WebView2 gives this variable priority
+        // over the dir that Tauri passes it.
         match test_env::data_dir() {
             Ok(dir) => {
                 std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", dir.join("webview2"));
@@ -176,21 +176,21 @@ pub fn run() {
             }
         }
     }
-    /// Ventanas cuyo JavaScript puede invocar comandos Tauri. Las externas
-    /// (fsto-embed, livery-browser, hoster-dl-*, fsto-account) cargan páginas
-    /// de terceros: si pudieran llamar a `invoke()`, cualquier JS inyectado o
-    /// XSS en esas páginas ejecutaría comandos arbitrarios en el equipo.
+    /// Windows whose JavaScript may invoke Tauri commands. The external ones
+    /// (fsto-embed, livery-browser, hoster-dl-*, fsto-account) load third-party
+    /// pages: if they could call `invoke()`, any injected JS or
+    /// XSS on those pages would run arbitrary commands on the machine.
     fn is_local_webview(label: &str) -> bool {
         matches!(label, "main" | "osd" | "desktop-notice")
     }
 
     let mut builder = tauri::Builder::default();
-    // (v2.2.0) Single instance — si la app ya está corriendo, abrir el .exe
-    // de nuevo le manda los args a la instancia existente y trae su ventana
-    // al frente. En MODO SEGURO NO se registra, para permitir la 2ª instancia.
+    // (v2.2.0) Single instance — if the app is already running, opening the .exe
+    // again sends the args to the existing instance and brings its window
+    // to the front. In SAFE MODE it is NOT registered, to allow the 2nd instance.
     if !safe_mode {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // (v8.3) `get_window`: también con el webview de flightsim.to dentro.
+            // (v8.3) `get_window`: also with the flightsim.to webview inside.
             if let Some(win) = app.get_window("main") {
                 let _ = win.show();
                 let _ = win.unminimize();
@@ -198,9 +198,9 @@ pub fn run() {
             }
         }));
     }
-    // (v7.4.2) En pruebas: marca síncrona para el frontend (tablas/canales de
-    // Supabase de pruebas desde el primer render) y autoarranque con nombre y
-    // argumento propios, para no pisar la entrada «SimFleet» de la principal.
+    // (v7.4.2) In tests: a synchronous mark for the frontend (test Supabase
+    // tables/channels from the first render) and an autostart with its own name and
+    // argument, so as not to overwrite the main one's «SimFleet» entry.
     let autostart = if safe_mode {
         builder = builder.plugin(
             tauri::plugin::Builder::<tauri::Wry, ()>::new("simfleet-test-env")
@@ -217,15 +217,15 @@ pub fn run() {
     builder
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
-        // Diálogo nativo de selección de archivos — sostiene el flujo
-        // «Instalar desde archivo…» del header. El plugin se registra
-        // antes que `setup` porque la inicialización del state no lo
-        // necesita, pero los comandos sí (resolved at runtime).
+        // Native file selection dialog — it backs the
+        // «Install from file…» flow in the header. The plugin is registered
+        // before `setup` because the state initialization does not
+        // need it, but the commands do (resolved at runtime).
         .plugin(tauri_plugin_dialog::init())
-        // Autostart con Windows. Pasamos `vec![]` como args extra —
-        // el ejecutable arrancará con sus defaults. El plugin registra
-        // / borra `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`
-        // según `manager.enable()` / `manager.disable()`.
+        // Autostart with Windows. We pass `vec![]` as extra args —
+        // the executable will start with its defaults. The plugin registers
+        // / deletes `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`
+        // according to `manager.enable()` / `manager.disable()`.
         .plugin(autostart)
         .setup(|app| {
             let handle_for_init = app.handle().clone();
@@ -233,23 +233,23 @@ pub fn run() {
             let state = tauri::async_runtime::block_on(async move {
                 init_state(&handle_for_init).await
             })?;
-            // Tray icon — menú con "Mostrar" y "Salir". El flag
-            // `minimize_to_tray` decide si el cierre de la ventana
-            // oculta o cierra; el icono de bandeja sigue funcionando
-            // como interruptor para mostrar/ocultar.
+            // Tray icon — menu with "Show" and "Quit". The `minimize_to_tray`
+            // flag decides whether closing the window
+            // hides or closes it; the tray icon keeps working
+            // as a switch to show/hide.
             init_tray(&handle_for_tray)?;
-            // (19/10) Sincronía con Fenix/PMDG TechLog: escucha en vivo +
-            // cobros de su mantenimiento en Finanzas.
+            // (19/10) Sync with Fenix/PMDG TechLog: live listening +
+            // charges for its maintenance in Finanzas.
             let techlog_pool = state.db.clone();
-            // (v8.3 · Etapa 6.2a) Vuelos reales de OpenSky cada 30 min.
+            // (v8.3 · Stage 6.2a) Real OpenSky flights every 30 min.
             opensky::spawn_loop(state.db.clone(), state.http.clone());
             app.manage(state);
             techlog::spawn_watchers(app.handle().clone(), techlog_pool.clone());
-            // (26/10) Actualizaciones de la cuenta de flightsim.to (al abrir y
-            // cada 6 h).
+            // (26/10) Updates from the flightsim.to account (on open and
+            // every 6 h).
             fsto_account::spawn_loop(app.handle().clone(), techlog_pool.clone());
-            // (21/10) Recalcula una vez los vuelos ya puntuados si cambió la
-            // rúbrica (lecturas por avión, fases por altitud, reglas nuevas).
+            // (21/10) Recalculates once the already-scored flights if the
+            // rubric changed (per-aircraft readings, altitude-based phases, new rules).
             {
                 let pool = techlog_pool.clone();
                 tauri::async_runtime::spawn(async move {
@@ -257,35 +257,35 @@ pub fn run() {
                     if let Err(e) = scoring::rescore_all_if_needed(&pool).await {
                         tracing::warn!(target: "scoring", "recalcular vuelos: {e:#}");
                     }
-                    // (24/10) Una vez: cobros de mantenimiento ya hechos a precios reales.
+                    // (24/10) Once: maintenance charges already made, at real prices.
                     maint_prices::reprice_history_once(&pool).await;
                 });
             }
-            // (14/11) Sin TechLog: las piezas falladas ponen su fallo en el Fenix.
+            // (14/11) Without TechLog: failed parts put their failure on the Fenix.
             mx::failures::spawn(app.handle().clone(), techlog_pool.clone());
-            // (16/11) Fallos en vuelo: las piezas se evalúan mientras el vuelo está abierto.
+            // (16/11) In-flight failures: parts are evaluated while the flight is open.
             mx::live::spawn(app.handle().clone(), techlog_pool.clone());
-            // (19/10) Etapa 3B: mantenimiento nocturno de la aerolínea.
+            // (19/10) Stage 3B: the airline's overnight maintenance.
             mx::spawn_nightly(app.handle().clone(), techlog_pool);
-            // (v7.4.2) Título de la instancia de pruebas (taskbar / Alt-Tab).
-            // Antes lo ponía el frontend con `setTitle`, pero la capability
-            // no incluye `core:window:allow-set-title` → fallaba en silencio
-            // y la ventana se llamaba "SimFleet" igual que la principal.
+            // (v7.4.2) Title of the test instance (taskbar / Alt-Tab).
+            // Before, the frontend set it with `setTitle`, but the capability
+            // does not include `core:window:allow-set-title` → it failed silently
+            // and the window was called "SimFleet" just like the main one.
             if test_env::is_active() {
                 if let Some(win) = app.get_webview_window("main") {
                     let _ = win.set_title("SimFleet — ENTORNO DE PRUEBAS");
                 }
             }
-            // (v6.2.3) Windows: desactiva las teclas aceleradoras del WebView2
-            // (F5 / Ctrl+R recargan la app y el JS no puede frenarlas — son
-            // accelerators que el host procesa a nivel nativo) y el menú
-            // contextual por defecto. La app NO es un navegador.
+            // (v6.2.3) Windows: disables WebView2's accelerator keys
+            // (F5 / Ctrl+R reload the app and JS cannot stop them — they are
+            // accelerators the host processes at the native level) and the default
+            // context menu. The app is NOT a browser.
             #[cfg(target_os = "windows")]
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.with_webview(|webview| {
                     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
                     use windows_core::Interface;
-                    // SAFETY: API COM de WebView2; corre en el hilo de UI.
+                    // SAFETY: WebView2 COM API; runs on the UI thread.
                     unsafe {
                         let controller = webview.controller();
                         if let Ok(core) = controller.CoreWebView2() {
@@ -306,13 +306,13 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Si está activado «minimizar a la bandeja», ocultamos
-            // la ventana en lugar de cerrar la app. El usuario la
-            // recupera desde el tray. Sin el flag activado, el cierre
-            // funciona normal (sale del proceso).
-            // (v8.3) SÓLO la ventana principal: antes cualquier cierre (las
-            // ventanas de descarga de hosters/liveries al terminar o al pulsar
-            // ✕) se convertía en "ocultar" y quedaban vivas, con su descarga.
+            // If «minimize to tray» is enabled, we hide
+            // the window instead of closing the app. The user
+            // recovers it from the tray. Without the flag enabled, closing
+            // works normally (exits the process).
+            // (v8.3) ONLY the main window: before, any close (the
+            // hoster/livery download windows when finishing or pressing
+            // ✕) turned into "hide" and they stayed alive, with their download.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() != "main" {
                     return;
@@ -576,21 +576,21 @@ pub fn run() {
         .expect("error running tauri app");
 }
 
-/// (v3.2.0) Resuelve el data dir PORTABLE. Estrategia:
-///   1. Carpeta `data/` al lado del ejecutable (`exe_parent/data/`).
-///      Si es escribible la usamos — toda la app vive dentro de la
-///      carpeta de instalación (Program Files/SimFleet o donde sea
-///      que el usuario instaló).
-///   2. Si el dir del ejecutable NO es escribible (Program Files sin
-///      admin), caemos a `%LOCALAPPDATA%\SimFleet\data` como fallback
-///      — sigue siendo "user-scoped" y no contamina Roaming/Temp.
+/// (v3.2.0) Resolves the PORTABLE data dir. Strategy:
+///   1. `data/` folder next to the executable (`exe_parent/data/`).
+///      If it is writable we use it — the whole app lives inside the
+///      installation folder (Program Files/SimFleet or wherever
+///      the user installed it).
+///   2. If the executable's dir is NOT writable (Program Files without
+///      admin), we fall back to `%LOCALAPPDATA%\SimFleet\data`
+///      — it is still "user-scoped" and does not pollute Roaming/Temp.
 ///
-/// Antes (v3.1.x y previo) usábamos `%APPDATA%\org.n0xful.msfsaddonsbrowser`
-/// que el usuario reportó como invasivo. La nueva arquitectura
-/// portable migra esos datos automáticamente al primer arranque.
+/// Before (v3.1.x and earlier) we used `%APPDATA%\org.n0xful.msfsaddonsbrowser`,
+/// which the user reported as invasive. The new portable architecture
+/// migrates that data automatically on first launch.
 pub(crate) fn resolve_portable_data_dir() -> anyhow::Result<std::path::PathBuf> {
-    // (v7.4.2) El entorno de pruebas tiene su propio dir marcado — nunca el
-    // `data/` junto al exe (que podría ser el de la instalación real).
+    // (v7.4.2) The test environment has its own marked dir — never the
+    // `data/` next to the exe (which could be the real installation's).
     if test_env::is_active() {
         return test_env::data_dir();
     }
@@ -599,7 +599,7 @@ pub(crate) fn resolve_portable_data_dir() -> anyhow::Result<std::path::PathBuf> 
         .ok_or_else(|| anyhow::anyhow!("current_exe sin parent"))?
         .to_path_buf();
     let candidate = exe_dir.join("data");
-    // Test de escritura: intentamos crear el dir + un archivo temporal.
+    // Write test: we try to create the dir + a temporary file.
     if std::fs::create_dir_all(&candidate).is_ok() {
         let probe = candidate.join(".write-probe");
         if std::fs::write(&probe, b"").is_ok() {
@@ -617,14 +617,14 @@ pub(crate) fn resolve_portable_data_dir() -> anyhow::Result<std::path::PathBuf> 
     Ok(fallback)
 }
 
-/// (v3.2.0) Migra datos del `%APPDATA%\org.n0xful.msfsaddonsbrowser`
-/// viejo al data dir portable nuevo. Sólo corre una vez — al detectar
-/// que el nuevo está vacío (sin DB) Y el viejo existe con datos.
-/// Best-effort: cualquier fallo se loguea y la app sigue.
+/// (v3.2.0) Migrates data from the old `%APPDATA%\org.n0xful.msfsaddonsbrowser`
+/// to the new portable data dir. It only runs once — when it detects
+/// that the new one is empty (no DB) AND the old one exists with data.
+/// Best-effort: any failure is logged and the app continues.
 fn migrate_legacy_appdata(new_dir: &Path) -> anyhow::Result<()> {
     let new_db = new_dir.join("msfs-addons.db");
     if new_db.exists() {
-        // Ya tenemos datos en la nueva ubicación — no sobrescribir.
+        // We already have data in the new location — do not overwrite.
         return Ok(());
     }
     let appdata = std::env::var("APPDATA").map_err(|_| anyhow::anyhow!("APPDATA?"))?;
@@ -632,7 +632,7 @@ fn migrate_legacy_appdata(new_dir: &Path) -> anyhow::Result<()> {
         .join("org.n0xful.msfsaddonsbrowser");
     let legacy_db = legacy.join("msfs-addons.db");
     if !legacy_db.exists() {
-        return Ok(()); // nada que migrar
+        return Ok(()); // nothing to migrate
     }
     eprintln!(
         "[migration] copiando datos viejos desde {} → {}",
@@ -653,8 +653,8 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
         if kind.is_dir() {
             copy_dir_recursive(&src_p, &dst_p)?;
         } else if kind.is_file() {
-            // Si ya existe en destino (raro), saltamos para no
-            // pisotear cambios nuevos.
+            // If it already exists at the destination (rare), we skip so as not to
+            // trample new changes.
             if !dst_p.exists() {
                 let _ = std::fs::copy(&src_p, &dst_p);
             }
@@ -663,11 +663,11 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// (v7) Extrae uBlock Origin Lite (bundleado como `resources/ublock-lite.zip`)
-/// a `<data>/extensions/ublock-lite/` y registra el dir padre para que las
-/// ventanas de descarga carguen la extensión (mata anuncios de mixdrop/hosters
-/// con EasyList). Best-effort e idempotente: si algo falla, la app sigue sin
-/// uBOL; si ya está extraído, sólo registra el dir.
+/// (v7) Extracts uBlock Origin Lite (bundled as `resources/ublock-lite.zip`)
+/// to `<data>/extensions/ublock-lite/` and registers the parent dir so the
+/// download windows load the extension (kills mixdrop/hoster ads
+/// with EasyList). Best-effort and idempotent: if something fails, the app continues without
+/// uBOL; if it is already extracted, it only registers the dir.
 fn prepare_ubol(app: &tauri::AppHandle, app_data_dir: &std::path::Path) {
     use tauri::Manager;
     let ext_parent = app_data_dir.join("extensions");
@@ -721,27 +721,27 @@ fn prepare_ubol(app: &tauri::AppHandle, app_data_dir: &std::path::Path) {
 }
 
 async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
-    // (v3.2.0) Data dir PORTABLE al lado del ejecutable. Todo lo que
-    // genere la app (DB, logs, OFPs, descargas, temp del drag-drop)
-    // vive aquí dentro. Si existe la instalación vieja en
-    // %APPDATA%\org.n0xful.msfsaddonsbrowser, migramos antes.
+    // (v3.2.0) PORTABLE data dir next to the executable. Everything the
+    // app generates (DB, logs, OFPs, downloads, drag-drop temp)
+    // lives inside it. If the old installation exists in
+    // %APPDATA%\org.n0xful.msfsaddonsbrowser, we migrate first.
     let app_data_dir = match resolve_portable_data_dir() {
         Ok(p) => p,
-        // (v7.4.2) En pruebas NO hay fallback: el `app_data_dir` del SO es el
-        // `%APPDATA%\<identifier>` de la instalación real.
+        // (v7.4.2) In tests there is NO fallback: the OS `app_data_dir` is the
+        // `%APPDATA%\<identifier>` of the real installation.
         Err(e) if test_env::is_active() => return Err(e),
         Err(e) => {
-            // Si todo falla, último fallback: app_data_dir del SO
-            // para que la app al menos arranque (no es ideal pero
-            // mejor que crashear).
+            // If everything fails, last fallback: the OS app_data_dir
+            // so that the app at least starts (not ideal but
+            // better than crashing).
             eprintln!("[init] resolve_portable_data_dir falló: {e:#}; usando app_data_dir del SO");
             app.path().app_data_dir()?
         }
     };
     std::fs::create_dir_all(&app_data_dir)?;
     user_backup::init(&app_data_dir);
-    // (v7.4.2) Pruebas arranca desde cero (no copia los datos legacy reales).
-    // Candado inverso: la principal jamás abre un dir de pruebas.
+    // (v7.4.2) Tests start from scratch (it does not copy the real legacy data).
+    // Inverse lock: the main one never opens a test dir.
     if !test_env::is_active() {
         test_env::ensure_not_test_dir(&app_data_dir)?;
         if let Err(e) = migrate_legacy_appdata(&app_data_dir) {
@@ -749,43 +749,43 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
         }
     }
 
-    // (v3.2.0) Redirigir el TEMP del proceso al data dir portable.
-    // Cubre TODOS los `tempfile::tempdir()` (drag-drop inspect,
-    // extracción de .zip/.rar/.7z, GSX install). El usuario pidió
-    // explícitamente que los temp del drag-drop NO contaminen
-    // `%TEMP%` del sistema operativo.
+    // (v3.2.0) Redirect the process's TEMP to the portable data dir.
+    // It covers ALL the `tempfile::tempdir()` calls (drag-drop inspect,
+    // .zip/.rar/.7z extraction, GSX install). The user explicitly
+    // asked that the drag-drop temp files NOT pollute the operating system's
+    // `%TEMP%`.
     {
         let temp_dir = app_data_dir.join("temp");
         let _ = std::fs::create_dir_all(&temp_dir);
         std::env::set_var("TMP", &temp_dir);
         std::env::set_var("TEMP", &temp_dir);
-        // (v7 fix) La purga de descargas del navegador embebido que hayan
-        // quedado de una sesión anterior se hace al restaurar las descargas
-        // (25/10: respeta lo ya bajado de las que siguen pendientes).
+        // (v7 fix) The purge of embedded-browser downloads left over
+        // from a previous session is done when restoring the downloads
+        // (25/10: it respects what was already downloaded of those still pending).
     }
 
-    // (v7) uBlock Origin Lite para el navegador de descargas (best-effort).
+    // (v7) uBlock Origin Lite for the download browser (best-effort).
     prepare_ubol(app, &app_data_dir);
 
     logger::init(&app_data_dir)?;
     tracing::info!("app starting; data dir = {} (portable)", app_data_dir.display());
 
-    // (v3.0.0) Cleanup de instalación vieja "MSFS Addons Browser" tras
-    // el rebrand a SimFleet. Best-effort: si la app actual está corriendo
-    // desde `%LOCALAPPDATA%\Programs\SimFleet\…` (o equivalente per-machine)
-    // pero todavía existe la carpeta vieja `%LOCALAPPDATA%\Programs\MSFS Addons Browser\`,
-    // la borramos. Esto resuelve el "limpia todo rastro de carpetas e
-    // instancias viejas del sistema" del usuario sin romper los datos
-    // (que viven en AppData\Roaming\org.n0xful.msfsaddonsbrowser\,
-    // intencionalmente conservado para retrocompat).
-    // (v7.4.2) La instancia de pruebas no borra nada fuera de su dir.
+    // (v3.0.0) Cleanup of the old "MSFS Addons Browser" installation after
+    // the rebrand to SimFleet. Best-effort: if the current app is running
+    // from `%LOCALAPPDATA%\Programs\SimFleet\…` (or per-machine equivalent)
+    // but the old folder `%LOCALAPPDATA%\Programs\MSFS Addons Browser\` still exists,
+    // we delete it. This resolves the user's "clean up every trace of old folders and
+    // instances from the system" without breaking the data
+    // (which lives in AppData\Roaming\org.n0xful.msfsaddonsbrowser\,
+    // intentionally kept for backward compatibility).
+    // (v7.4.2) The test instance does not delete anything outside its dir.
     #[cfg(target_os = "windows")]
     if !test_env::is_active() {
         if let Ok(local) = std::env::var("LOCALAPPDATA") {
             let old_install =
                 std::path::PathBuf::from(&local).join("Programs").join("MSFS Addons Browser");
-            // Sólo intentamos borrar si no es donde corre el exe actual
-            // (defensa contra borrar nuestra propia instalación).
+            // We only try to delete if it is not where the current exe runs
+            // (defense against deleting our own installation).
             let current_exe = std::env::current_exe().ok();
             let current_dir = current_exe.as_ref().and_then(|p| p.parent());
             let safe_to_delete = match current_dir {
@@ -826,8 +826,8 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
         .connect_timeout(std::time::Duration::from_secs(20))
         .build()?;
 
-    // (v6.2.38) Auth compartida de Skybound (fuente MSFS2024). Se llena
-    // desde la DB más abajo (bootstrap) y por el comando de credenciales.
+    // (v6.2.38) Shared Skybound auth (MSFS2024 source). It is filled
+    // from the DB further below (bootstrap) and by the credentials command.
     let skybound_auth = Arc::new(tokio::sync::RwLock::new(
         sources::skybound::SkyboundAuth::default(),
     ));
@@ -835,13 +835,13 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     let mut sources: Vec<Arc<dyn Source>> = vec![
         Arc::new(sources::sceneryaddons::SceneryAddonsSource::new(http.clone())),
         Arc::new(sources::simplaza::SimplazaSource::new(http.clone())),
-        // (v8.3) aerohub.st — en Explorar y en la búsqueda (no en el escáner
-        // de updates, ver `updates::refresh_for_installed`).
+        // (v8.3) aerohub.st — in Explore and in search (not in the updates
+        // scanner, see `updates::refresh_for_installed`).
         Arc::new(sources::aerohub::AerohubSource::new(http.clone())),
     ];
-    // (v7.4.2) Skybound OCULTO: devuelve HTTP 530 (caído/retirado) desde el
-    // 10/10. Fuera de la lista no sale en la UI ni lo consulta el escáner de
-    // updates. Su código sigue intacto: si vuelve, basta poner esto a `true`.
+    // (v7.4.2) Skybound HIDDEN: it returns HTTP 530 (down/retired) since
+    // 10/10. Out of the list it does not show in the UI nor does the updates
+    // scanner query it. Its code remains intact: if it comes back, just set this to `true`.
     const SKYBOUND_ENABLED: bool = false;
     if SKYBOUND_ENABLED {
         sources.push(Arc::new(sources::skybound::SkyboundSource::new(
@@ -852,7 +852,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
 
     let db = db::init(&app_data_dir).await?;
 
-    // (v6.2.38) Carga credenciales de Skybound guardadas al `auth` compartido.
+    // (v6.2.38) Loads saved Skybound credentials into the shared `auth`.
     commands::skybound::bootstrap(&db, &skybound_auth).await;
 
     // Torrent output dir sits under app data so it's easy to clean and
@@ -860,12 +860,12 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     // Each job gets a `job-{uuid}` subfolder under here, wiped after
     // install regardless of outcome.
     let torrent_data_dir = app_data_dir.join("torrents");
-    // El manager necesita el pool para registrar instalaciones en
-    // `installed_addons` cuando termina un torrent — clonamos el handle
-    // (es barato, internamente es un Arc).
+    // The manager needs the pool to register installations in
+    // `installed_addons` when a torrent finishes — we clone the handle
+    // (it is cheap, internally it is an Arc).
     let downloads = DownloadManager::new(app.clone(), torrent_data_dir, db.clone());
-    // (04/11) Un cambio de carpetas que un cierre dejó a medias, antes de que
-    // arranque ninguna instalación.
+    // (04/11) A folder change that a close left half-done, before any
+    // installation starts.
     for folder in community::detect_all_community_folders().unwrap_or_default() {
         if folder.exists {
             install::recover_everywhere(std::path::Path::new(&folder.path));
@@ -874,29 +874,29 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     for folder in community::secondary_community_folders() {
         install::recover_everywhere(&folder);
     }
-    // Resume de descargas tras un cierre/crash de la app. Carga los
-    // jobs persistidos en `download_jobs` y re-lanza los torrents
-    // activos — librqbit detecta los ficheros parciales en
-    // `<torrent_data_dir>/job-{id}/` y continúa desde donde se quedó.
-    // Best-effort: si la DB está corrupta o vacía no rompemos el
-    // arranque de la app, sólo logueamos.
+    // Resume downloads after the app closes/crashes. It loads the
+    // jobs persisted in `download_jobs` and relaunches the active
+    // torrents — librqbit detects the partial files in
+    // `<torrent_data_dir>/job-{id}/` and continues where it left off.
+    // Best-effort: if the DB is corrupt or empty we do not break the
+    // app's startup, we only log.
     let restore_ok = match downloads.restore_persisted().await {
         Ok(n) if n > 0 => { tracing::info!("downloads: {n} job(s) restaurado(s) tras restart"); true },
         Ok(_) => { tracing::debug!("downloads: sin jobs persistidos para restaurar"); true },
         Err(e) => { tracing::warn!("downloads: restore_persisted falló: {e:#}"); false },
     };
-    // (v7 fix · 25/10) Temporales huérfanos de una sesión anterior (descarga
-    // cancelada / no instalable / cierre sin instalar), salvo lo ya bajado
-    // de las descargas que siguen (en pausa o reanudándose).
+    // (v7 fix · 25/10) Orphaned temp files from a previous session (cancelled
+    // download / not installable / close without installing), except what was already downloaded
+    // of the downloads that continue (paused or resuming).
     if restore_ok {
         downloads.purge_temp(&app_data_dir.join("temp")).await;
     } else {
         tracing::warn!("downloads: purge_temp omitida porque restore_persisted falló");
     }
 
-    // (v1.1.1) Cleanup de "vuelos fantasma" — los creaba el watcher
-    // en versiones viejas cuando MSFS reportaba el avión en world
-    // origin (0, 0) durante el splash/menú. Best-effort.
+    // (v1.1.1) Cleanup of "ghost flights" — the watcher created them
+    // in old versions when MSFS reported the aircraft at world
+    // origin (0, 0) during the splash/menu. Best-effort.
     match flight_log::delete_junk_flights(&db).await {
         Ok(n) if n > 0 => tracing::info!(
             "flight_log: limpiados {n} vuelo(s) fantasma con origen no válido"
@@ -904,14 +904,14 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
         Ok(_) => tracing::debug!("flight_log: sin vuelos fantasma para limpiar"),
         Err(e) => tracing::warn!("flight_log: delete_junk_flights falló: {e:#}"),
     }
-    // (v2.0.3) Cierre automático de vuelos huérfanos — la app o el sim
-    // se cerraron mid-flight y nunca se marcó el IN event. Si el último
-    // tick de posición tiene más de 24 h, los cerramos con
-    // `ended_at = last_position_at` (o `started_at` si nunca hubo
-    // tick) para que no queden en estado "En vuelo ahora" eternamente.
-    // El watcher seguirá restaurando los recientes (<24h) al conectar
-    // SimConnect — el usuario que pausó la noche entera no pierde
-    // nada.
+    // (v2.0.3) Automatic closing of orphaned flights — the app or the sim
+    // closed mid-flight and the IN event was never marked. If the last
+    // position tick is more than 24 h old, we close them with
+    // `ended_at = last_position_at` (or `started_at` if there was never a
+    // tick) so they do not stay in the "In flight now" state forever.
+    // The watcher will keep restoring recent ones (<24h) when connecting
+    // SimConnect — a user who paused for the whole night loses
+    // nothing.
     const STALE_FLIGHT_SECONDS: i64 = 24 * 60 * 60;
     match flight_log::close_stale_open_flights(&db, STALE_FLIGHT_SECONDS).await {
         Ok(n) if n > 0 => tracing::info!(
@@ -920,27 +920,27 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
         Ok(_) => tracing::debug!("flight_log: sin vuelos abandonados que cerrar"),
         Err(e) => tracing::warn!("flight_log: close_stale_open_flights falló: {e:#}"),
     }
-    // (v4.20.0) Limpieza del caché de OFPs de SimBrief al arrancar:
-    // borra planes >72h no linkeados a vuelos. Evita que el modal de
-    // confirmación al cierre se llene de OFPs viejos irrelevantes
-    // (cuenta compartida acumulaba 10+).
+    // (v4.20.0) SimBrief OFP cache cleanup at startup:
+    // deletes plans >72h not linked to flights. It prevents the confirmation
+    // modal at close from filling up with irrelevant old OFPs
+    // (a shared account piled up 10+).
     if let Err(e) = simbrief::cleanup_stale_ofps(&db).await {
         tracing::warn!("simbrief: cleanup_stale_ofps falló: {e:#}");
     }
-    // Cliente GSX comparte el `reqwest::Client` con las fuentes — mismo
-    // pool de conexiones, mismo timeout, misma resolución DNS.
+    // The GSX client shares the `reqwest::Client` with the sources — same
+    // connection pool, same timeout, same DNS resolution.
     let gsx = GsxClient::new(http.clone());
-    // (02/11) Cockpit propio: su base para el perfil «al cargar».
+    // (02/11) Own cockpit: its base for the «on load» profile.
     cockpit_std::init(db.clone());
 
-    // Disparamos la sincronización del dataset de aeropuertos en
-    // background. Estrategia "offline-first":
-    //   1. Intenta cargar el CSV bundleado en `resources/` (incluido
-    //      en el setup.exe — la app funciona sin internet).
-    //   2. Si no hay recurso o la lectura falla, descarga del
-    //      mirror público de OurAirports.
-    // De todas formas no bloqueamos el splash — son varios segundos
-    // de parsing/insert que el usuario no necesita ver.
+    // We trigger the airport dataset sync in the
+    // background. "Offline-first" strategy:
+    //   1. Try to load the CSV bundled in `resources/` (included
+    //      in the setup.exe — the app works without internet).
+    //   2. If there is no resource or the read fails, download from the
+    //      public OurAirports mirror.
+    // Either way we do not block the splash — it is several seconds
+    // of parsing/inserting that the user does not need to see.
     {
         let bg_pool = db.clone();
         let bg_http = http.clone();
@@ -951,34 +951,34 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
             {
                 tracing::warn!("airports: background sync failed: {e:#}");
             }
-            // (26/10) Pistas para la tarjeta de aeropuerto del FlightBook.
+            // (26/10) Runway hints for the FlightBook airport card.
             if let Err(e) = runways::ensure_dataset(&bg_pool, &bg_http).await {
                 tracing::warn!("runways: background sync failed: {e:#}");
             }
-            // (8.4.x) Servicios cobrados dos veces (Tech Log + GSX) de antes:
-            // su reembolso, sin esperar a abrir Finanzas.
+            // (8.4.x) Services previously charged twice (Tech Log + GSX):
+            // their refund, without waiting for Finanzas to be opened.
             if let Err(e) = service_refunds::reconcile_from_db(&bg_pool).await {
                 tracing::warn!("reembolsos de servicios cobrados por GSX: {e:#}");
             }
         });
     }
 
-    // El scan de Community + refresh de updates se mueve al
-    // bootstrap del frontend para que la splash screen los muestre
-    // como pasos visibles. Antes hacíamos un spawn aquí que duplicaba
-    // trabajo con `useCommunityStore.bootstrap` y dejaba al usuario
-    // esperando sin feedback.
+    // The Community scan + updates refresh moves to the
+    // frontend bootstrap so the splash screen shows them
+    // as visible steps. Before we did a spawn here that duplicated
+    // work with `useCommunityStore.bootstrap` and left the user
+    // waiting without feedback.
 
-    // Watcher de "vuelo en curso" — detecta el proceso MSFS y lo
-    // cruza con la última OFP fresca de SimBrief para responder a
-    // "¿qué estoy volando ahora?". Emite `flight://current` al
-    // frontend cuando cambia el estado. Lo añadimos al state de
-    // Tauri para que el comando `get_flight_status` pueda leerlo.
-    // (v7.4.2) En el ENTORNO DE PRUEBAS el watcher corre por defecto (pedido
-    // del usuario: probar FlightBook/Best Landings en vivo); lo que graba va a
-    // la DB de pruebas, nunca a la real. `SIMFLEET_DISABLE_WATCHER=1` lo apaga
-    // y entonces gestionamos un estado vacío para que `get_flight_status` no
-    // falle.
+    // "Flight in progress" watcher — it detects the MSFS process and
+    // crosses it with the latest fresh SimBrief OFP to answer
+    // "what am I flying now?". It emits `flight://current` to the
+    // frontend when the state changes. We add it to Tauri's
+    // state so the `get_flight_status` command can read it.
+    // (v7.4.2) In the TEST ENVIRONMENT the watcher runs by default (user's
+    // request: to test FlightBook/Best Landings live); what it records goes to the
+    // test DB, never the real one. `SIMFLEET_DISABLE_WATCHER=1` turns it off
+    // and then we manage an empty state so `get_flight_status` does not
+    // fail.
     let safe_mode = test_env::is_active();
     let enable_watcher = test_env::watcher_enabled();
     let watcher_state = if enable_watcher {
@@ -998,38 +998,38 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     };
     app.manage(watcher_state);
 
-    // (v6 #2b) Controlador de "Best Landings": arma el replay buffer en
-    // aproximación y guarda el clip al touchdown. Reacciona al FlightStatus
-    // compartido (no toca el watcher). Opt-in (solo si la grabación está
-    // activada en Ajustes). Requiere el watcher activo.
+    // "Best Landings" controller: arms the replay buffer on
+    // approach and saves the clip at touchdown. It reacts to the shared
+    // FlightStatus (it does not touch the watcher). Opt-in (only if recording is
+    // enabled in Settings). Requires the watcher to be active.
     if enable_watcher {
         landing_recorder::spawn_controller(db.clone(), app.clone(), app_data_dir.clone());
     }
 
-    // (v7) Discord Rich Presence — hilo propio, opt-in desde Ajustes. Lee el
-    // estado en vivo del watcher; si Discord no está abierto no hace nada.
+    // (v7) Discord Rich Presence — its own thread, opt-in from Settings. It reads the
+    // watcher's live state; if Discord is not open it does nothing.
     discord_rpc::spawn(db.clone(), app.clone());
 
-    // (16/11) Arreglo de AMD Adrenalin: al abrir (2 min después) y cada hora.
+    // (16/11) AMD Adrenalin fix: when opening (2 min later) and every hour.
     #[cfg(windows)]
     adrenalin::spawn(app.clone(), db.clone());
 
-    // (v3.1.0) Auto-sync con la nube — silencioso, una vez al día.
-    // Sólo dispara si:
-    //   · Hay refresh_token guardado (usuario ya autorizó OAuth).
-    //   · Han pasado >24h desde el último sync (settings.google_last_sync_at).
-    // En cualquier caso es best-effort — si falla la conexión, no
-    // molestamos al usuario, sólo logueamos.
-    // (v6) En MODO SEGURO no se auto-sincronizaba para no pisar la data real.
-    // (v7.4.2) Ahora el entorno de pruebas SUBE a su propio snapshot
-    // (`test_env::sync_upload_file_name`) y sólo LEE el real al bajar, así
-    // que el auto-sync corre igual que en la principal (pedido del usuario).
+    // (v3.1.0) Cloud auto-sync — silent, once a day.
+    // It only fires if:
+    //   · There is a saved refresh_token (the user already authorized OAuth).
+    //   · More than 24h have passed since the last sync (settings.google_last_sync_at).
+    // In any case it is best-effort — if the connection fails, we do not
+    // bother the user, we only log.
+    // (v6) In SAFE MODE it did not auto-sync so as not to overwrite the real data.
+    // (v7.4.2) Now the test environment UPLOADS to its own snapshot
+    // (`test_env::sync_upload_file_name`) and only READS the real one when downloading,
+    // so auto-sync runs just like on the main one (user's request).
     {
         let bg_pool = db.clone();
         let bg_http = http.clone();
         tokio::spawn(async move {
-            // Pequeño delay para no competir con el splash/scan al
-            // arrancar — 15s da tiempo al usuario a ver el dashboard.
+            // Small delay so as not to compete with the splash/scan on
+            // startup — 15s gives the user time to see the dashboard.
             tokio::time::sleep(std::time::Duration::from_secs(15)).await;
             match should_auto_sync(&bg_pool).await {
                 Ok(true) => {
@@ -1062,15 +1062,15 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
         });
     }
 
-    // Lee el setting de minimize-to-tray para inicializar el flag
-    // atómico que el handler de cierre de ventana consulta.
+    // Reads the minimize-to-tray setting to initialize the atomic
+    // flag that the window close handler consults.
     let minimize_to_tray = Arc::new(AtomicBool::new(false));
     {
         let pool = db.clone();
         let flag = minimize_to_tray.clone();
-        // No bloqueamos init_state esperando esto — si la lectura
-        // falla, queda en false (default) hasta que el usuario lo
-        // active desde el panel de settings.
+        // We do not block init_state waiting for this — if the read
+        // fails, it stays false (default) until the user
+        // enables it from the settings panel.
         tokio::spawn(async move {
             if let Ok(Some((value,))) = sqlx::query_as::<_, (String,)>(
                 "SELECT value FROM settings WHERE key = 'pref_minimize_to_tray'",
@@ -1093,10 +1093,10 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
         });
     }
 
-    // (v5.1.0) Inicializa la versión de MSFS activa desde el setting —
-    // afecta el filtro del catálogo y la detección de Community. Si no
-    // está seteado queda en 2020 (default) y el frontend muestra el modal
-    // de elección al primer arranque.
+    // (v5.1.0) Initializes the active MSFS version from the setting —
+    // it affects the catalog filter and Community detection. If it is not
+    // set it stays at 2020 (default) and the frontend shows the choice modal
+    // on first launch.
     {
         let pool = db.clone();
         tokio::spawn(async move {
@@ -1125,9 +1125,9 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     })
 }
 
-/// (v3.1.0) Decide si toca disparar el auto-sync diario:
-///   · Hay refresh_token (usuario autorizó OAuth).
-///   · No hay last_sync_at, o han pasado >=24h desde el último.
+/// (v3.1.0) Decides whether the daily auto-sync should fire:
+///   · There is a refresh_token (the user authorized OAuth).
+///   · There is no last_sync_at, or >=24h have passed since the last one.
 async fn should_auto_sync(pool: &sqlx::SqlitePool) -> anyhow::Result<bool> {
     let refresh: Option<(String,)> =
         sqlx::query_as("SELECT value FROM settings WHERE key = 'google_refresh_token'")
@@ -1150,7 +1150,7 @@ async fn should_auto_sync(pool: &sqlx::SqlitePool) -> anyhow::Result<bool> {
             .map(|n| n.and_utc().into()));
     let last_dt = match parsed {
         Ok(d) => d.with_timezone(&chrono::Utc),
-        Err(_) => return Ok(true), // parse falló → mejor sincronizar
+        Err(_) => return Ok(true), // parse failed → better to sync
     };
     let elapsed = chrono::Utc::now()
         .signed_duration_since(last_dt)
@@ -1158,9 +1158,9 @@ async fn should_auto_sync(pool: &sqlx::SqlitePool) -> anyhow::Result<bool> {
     Ok(elapsed >= 24)
 }
 
-/// Construye el icono de bandeja con menú "Mostrar / Salir". En el
-/// click izquierdo, alterna la visibilidad de la ventana principal —
-/// patrón estándar de apps Windows que usan tray.
+/// Builds the tray icon with a "Show / Quit" menu. On
+/// left click, it toggles the main window's visibility —
+/// the standard pattern of Windows apps that use a tray.
 fn init_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
@@ -1169,9 +1169,9 @@ fn init_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let quit_item = MenuItem::with_id(app, "tray_quit", "Salir", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
 
-    // (v8.3) `get_window`, no `get_webview_window`: con el webview de
-    // flightsim.to dentro (multi-webview) la principal deja de ser un
-    // WebviewWindow y el clic en la bandeja no hacía nada.
+    // (v8.3) `get_window`, not `get_webview_window`: with the flightsim.to
+    // webview inside (multi-webview) the main one stops being a
+    // WebviewWindow and the click on the tray did nothing.
     let toggle_window = |handle: &tauri::AppHandle| {
         if let Some(window) = handle.get_window("main") {
             match window.is_visible() {

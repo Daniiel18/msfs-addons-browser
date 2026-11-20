@@ -10,29 +10,29 @@ import type {
 } from "./types";
 
 /**
- * (03/11) Etapa 7 — qué necesita un vuelo y qué cambia cada modo. Usa la misma
- * clasificación que Instalados, para que «aviones» y «aeropuertos» signifiquen
- * lo mismo en toda la app.
+ * (03/11) Stage 7 — what a flight needs and what each mode changes. Uses the same
+ * classification as Installed, so that «aircraft» and «airports» mean
+ * the same throughout the app.
  */
 
-/** El vuelo que se va a lanzar. */
+/** The flight that is going to be launched. */
 export interface DispatchFlight {
-  /** La elección de avión vale para este vuelo, no para los siguientes. */
+  /** The aircraft choice applies to this flight, not to the following ones. */
   key: string;
   origin: string | null;
   destination: string | null;
   aircraft: string | null;
-  /** (04/11) Paradas intermedias de un viaje. */
+  /** (04/11) Intermediate stops of a trip. */
   stops: string[];
   /** (03/11) Alternativos del OFP. */
   alternates: string[];
-  /** (03/11) Matrícula del OFP. */
+  /** (03/11) Registration from the OFP. */
   registration: string | null;
-  /** (05/11) Aerolínea del indicativo del OFP. */
+  /** (05/11) Airline from the OFP's callsign. */
   airline: string | null;
 }
 
-/** «WJA617» → «WJA». La misma regla que `derive_airline_icao`. */
+/** «WJA617» → «WJA». The same rule as `derive_airline_icao`. */
 function airlineOf(callsign: string | null | undefined): string | null {
   const text = callsign?.trim().toUpperCase() ?? "";
   return /^[A-Z]{3}[A-Z0-9]/.test(text) ? text.slice(0, 3) : null;
@@ -42,7 +42,7 @@ export function dispatchFlight(
   origin: string | null | undefined,
   destination: string | null | undefined,
   aircraft: string | null | undefined,
-  /** El OFP, si el vuelo viene de él: de ahí salen alternativo y matrícula. */
+  /** The OFP, if the flight comes from it: the alternate and registration come from there. */
   ofp?: { alternateIcaos?: string[]; aircraftReg?: string | null; callsign?: string | null } | null,
 ): DispatchFlight | null {
   const clean = (v: string | null | undefined) => v?.trim().toUpperCase() || null;
@@ -62,14 +62,14 @@ export function dispatchFlight(
   };
 }
 
-/** (04/11) Códigos de aeropuerto de un texto: separados como se quiera. */
+/** (04/11) Airport codes from a text: separated however you like. */
 export const parseStops = (text: string): string[] =>
   text
     .toUpperCase()
     .split(/[^A-Z0-9]+/)
     .filter((code) => code.length >= 3 && code.length <= 5);
 
-/** (04/11) Un viaje se prepara como un vuelo con paradas en medio. */
+/** (04/11) A trip is prepared like a flight with stops in between. */
 export function tripFlight(trip: DispatchTrip): DispatchFlight {
   const { stops, aircraft } = trip;
   return {
@@ -84,7 +84,7 @@ export function tripFlight(trip: DispatchTrip): DispatchFlight {
   };
 }
 
-/** (05/11) Lo que mira la condición de un enlace. */
+/** (05/11) What a link's condition looks at. */
 export interface FlightFacts {
   airports: string[];
   countries: string[];
@@ -92,11 +92,11 @@ export interface FlightFacts {
   airline: string | null;
 }
 
-/** Salida, paradas y llegada. El alternativo no cuenta: el plan no es volar a él. */
+/** Departure, stops and arrival. The alternate doesn't count: the plan isn't to fly to it. */
 export const flightAirports = (flight: DispatchFlight): string[] =>
   [flight.origin, ...flight.stops, flight.destination].filter((code): code is string => !!code);
 
-/** `countries`: ICAO → país. Un aeropuerto desconocido no aporta país. */
+/** `countries`: ICAO → country. An unknown airport contributes no country. */
 export function flightFacts(flight: DispatchFlight, countries: Record<string, string>): FlightFacts {
   const airports = flightAirports(flight);
   return {
@@ -107,7 +107,7 @@ export function flightFacts(flight: DispatchFlight, countries: Record<string, st
   };
 }
 
-/** Dentro de un tipo basta con uno; entre tipos, hay que cumplirlos todos. */
+/** Within one type one is enough; across types, all must be met. */
 export function linkApplies(link: AddonLink, facts: FlightFacts): boolean {
   const c = link.conditions;
   if (!c) return true;
@@ -121,14 +121,14 @@ export function linkApplies(link: AddonLink, facts: FlightFacts): boolean {
   );
 }
 
-/** Elección «vuelo con un avión del simulador, sin addon». */
+/** Choice «flight with a simulator aircraft, no addon». */
 export const SIM_AIRCRAFT = "-";
 
 export type FocusKind = "airport" | "aircraft" | "livery";
 
 const key = (folder: string) => folder.toLowerCase();
 const isOn = (p: CommunityPackage) => p.enabled !== false;
-/** Sin manifest no hay `layout.json` que renombrar: no se puede apagar. */
+/** Without a manifest there is no `layout.json` to rename: it can't be turned off. */
 const canToggle = (p: CommunityPackage) => p.hasManifest !== false;
 
 function parseList(json: string | undefined): string[] {
@@ -141,7 +141,7 @@ function parseList(json: string | undefined): string[] {
   }
 }
 
-/** Lo único que Enfocar puede apagar: aeropuertos, aviones y liveries. */
+/** The only things Focus can turn off: airports, aircraft and liveries. */
 export function focusKind(p: CommunityPackage): FocusKind | null {
   if (!canToggle(p)) return null;
   if (isAirport(p)) return "airport";
@@ -152,9 +152,9 @@ export function focusKind(p: CommunityPackage): FocusKind | null {
 }
 
 /**
- * Escenarios de un aeropuerto. `icao` guarda un solo código por paquete: los
- * packs con varios aeropuertos (`…-airports-tncm-tffg-…`) sólo dicen el resto
- * en el nombre.
+ * Sceneries of an airport. `icao` stores a single code per package: packs
+ * with several airports (`…-airports-tncm-tffg-…`) only state the rest
+ * in the name.
  */
 export function sceneriesFor(code: string, packages: CommunityPackage[]): CommunityPackage[] {
   const icao = code.toUpperCase();
@@ -168,13 +168,13 @@ export function sceneriesFor(code: string, packages: CommunityPackage[]): Commun
   );
 }
 
-/** Avión de verdad: los que se pueden elegir para volar. */
+/** Real aircraft: the ones that can be chosen to fly. */
 export function isPlane(p: CommunityPackage): boolean {
   return canToggle(p) && !!p.hasFlightModel && derivedType(p) === "AIRCRAFT";
 }
 
-// Tipo ICAO del OFP → cómo se nombra ese avión en título, carpeta o contenedor.
-// Por variante donde cada una es un paquete (737, 777); por familia en el resto.
+// OFP ICAO type → how that aircraft is named in title, folder or container.
+// By variant where each one is a package (737, 777); by family for the rest.
 const TYPE_TEXT: [RegExp, RegExp][] = [
   [/^A318$/, /\ba318\b/],
   [/^A(319|19N)$/, /\ba319\b|\ba19n\b/],
@@ -217,7 +217,7 @@ function typePattern(type: string): RegExp | null {
   return TYPE_TEXT.find(([t]) => t.test(clean))?.[1] ?? new RegExp(`\\b${clean.toLowerCase()}\\b`);
 }
 
-/** Aviones instalados que sirven para ese tipo del OFP. */
+/** Installed aircraft that serve that OFP type. */
 export function aircraftCandidates(type: string | null, packages: CommunityPackage[]): CommunityPackage[] {
   if (!type) return [];
   const pattern = typePattern(type);
@@ -227,25 +227,25 @@ export function aircraftCandidates(type: string | null, packages: CommunityPacka
       if (!isPlane(p)) return false;
       const dirs = parseList(p.simobjectDirsJson);
       if (pattern.test(`${p.title} ${p.folderName} ${dirs.join(" ")}`.toLowerCase())) return true;
-      // Sólo con modelo propio: los ayudantes también declaran un tipo.
+      // Only with its own model: helpers also declare a type.
       return !!p.hasOwnModel && parseList(p.icaoTypesJson).includes(type);
     })
     .sort((a, b) => Number(isOn(b)) - Number(isOn(a)) || a.title.localeCompare(b.title));
 }
 
 /**
- * Lo que necesita un avión para volar. No basta con el Link Map: los paquetes
- * comunes (Fenix) no tienen enlace, y sus enlaces automáticos por familia unen
- * aviones de marcas distintas.
+ * What an aircraft needs to fly. The Link Map isn't enough: common
+ * packages (Fenix) have no link, and their automatic family links join
+ * aircraft of different brands.
  *
- *  1. Lo que comparte o hereda su contenedor de SimObjects: paquete común,
- *     pinturas y sonidos. Las utilidades (AICopilot) quedan como estén.
- *  2. Enlaces manuales, siempre: los puso el usuario.
- *  3. Enlaces automáticos, sólo hacia paquetes sin contenedor propio: lo que
- *     tiene contenedor y no coincide es de otro avión.
+ *  1. What its SimObjects container shares or inherits: common package,
+ *     liveries and sounds. Utilities (AICopilot) are left as they are.
+ *  2. Manual links, always: the user set them.
+ *  3. Automatic links, only toward packages without their own container: what
+ *     has a container and doesn't match belongs to another aircraft.
  *
- * (05/11) Una condición sin cumplir manda sobre el contenedor compartido: ese
- * addon no viene con el avión, y por ahí se corta la cadena.
+ * (05/11) An unmet condition overrides the shared container: that
+ * addon doesn't come with the aircraft, and the chain is cut there.
  */
 export function aircraftNeeds(
   aircraft: CommunityPackage,
@@ -279,7 +279,7 @@ export function aircraftNeeds(
       queue.push(target);
     }
   }
-  // Lo que el avión declara necesitar, en sentido contrario.
+  // What the aircraft declares it needs, in the opposite direction.
   for (const l of links) {
     if (l.origin === "manual" || key(l.targetFolder) !== key(aircraft.folderName)) continue;
     if (!linkApplies(l, facts)) continue;
@@ -290,9 +290,9 @@ export function aircraftNeeds(
 }
 
 /**
- * (05/11) Enlaces con condición que salen de `sources`. El destino de uno que se
- * cumple trae también lo que el usuario le enlazó; lo demás que cuelga de un
- * addon encendido ya no es cosa del vuelo.
+ * (05/11) Links with a condition that come out of `sources`. The target of one that
+ * is met also brings what the user linked to it; whatever else hangs from an
+ * enabled addon is no longer the flight's business.
  */
 function followConditions(
   sources: CommunityPackage[],
@@ -327,12 +327,12 @@ function followConditions(
   return { met: [...met.values()], unmet: [...unmet.values()].filter((p) => !met.has(key(p.folderName))) };
 }
 
-/** Sin signos ni espacios: «C-GORP» y «CGORP» son la misma matrícula. */
+/** Without signs or spaces: «C-GORP» and «CGORP» are the same registration. */
 const normalizeReg = (reg: string) => reg.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 
 /**
- * Hay pinturas que no declaran matrícula: queda el nombre. «B-304N» llega partido
- * en dos trozos y «CESB304N» pegado a la aerolínea.
+ * Some liveries don't declare a registration: the name remains. «B-304N» arrives split
+ * into two pieces and «CESB304N» stuck to the airline.
  */
 function nameHasRegistration(p: CommunityPackage, reg: string): boolean {
   const words = `${p.title} ${p.folderName}`.toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
@@ -346,7 +346,7 @@ interface FoundLivery {
   title: string;
 }
 
-/** Dónde está la livery con esa matrícula exacta. */
+/** Where the livery with that exact registration is. */
 function liveriesWith(registration: string, liveries: LiveryEntry[], packages: CommunityPackage[]): FoundLivery[] {
   const reg = normalizeReg(registration);
   if (!reg) return [];
@@ -364,7 +364,7 @@ function liveriesWith(registration: string, liveries: LiveryEntry[], packages: C
   return [...found.values()];
 }
 
-/** El avión de esa livery: primero entre los que sirven para el tipo del OFP. */
+/** The aircraft of that livery: first among those that serve the OFP's type. */
 function liveryOwner(
   found: FoundLivery[],
   candidates: CommunityPackage[],
@@ -382,16 +382,16 @@ function liveryOwner(
 
 export interface NeedRow {
   role: "departure" | "stop" | "arrival" | "alternate" | "aircraft" | "livery";
-  /** ICAO del aeropuerto, tipo del avión o matrícula. */
+  /** ICAO of the airport, aircraft type or registration. */
   code: string | null;
   pkg: CommunityPackage | null;
-  /** Nombre de la livery, si no es el del paquete. */
+  /** Name of the livery, if it isn't the package's. */
   title?: string;
-  /** (05/11) Escenarios encendidos entre los que hay que elegir. */
+  /** (05/11) Turned-on sceneries among which one has to be chosen. */
   clash?: CommunityPackage[];
   /**
-   * `on` encendido · `turns_on` se enciende · `none` sin addon · `choose` falta
-   * elegir · `missing` no tienes esa livery · `other` la livery es de otro avión.
+   * `on` turned on · `turns_on` gets turned on · `none` no addon · `choose` still
+   * to choose · `missing` you don't have that livery · `other` the livery belongs to another aircraft.
    */
   status: "on" | "turns_on" | "none" | "choose" | "missing" | "other";
   candidates: CommunityPackage[];
@@ -401,12 +401,12 @@ export interface DispatchPlan {
   rows: NeedRow[];
   on: CommunityPackage[];
   off: CommunityPackage[];
-  /** Se apagarían, pero están en «Nunca apagar». */
+  /** They would be turned off, but they are in «Never turn off». */
   kept: CommunityPackage[];
-  /** (05/11) Fuera de este vuelo porque su enlace pide otra cosa. */
+  /** (05/11) Out of this flight because its link asks for something else. */
   skipped: CommunityPackage[];
   needsChoice: boolean;
-  /** Addons del conjunto que ya no están instalados. */
+  /** Addons of the set that are no longer installed. */
   missing: number;
 }
 
@@ -428,11 +428,11 @@ interface FlightInput {
   keep: string[];
   liveries: LiveryEntry[];
   useAlternate: boolean;
-  /** Avión elegido para este vuelo: carpeta o `SIM_AIRCRAFT`. */
+  /** Aircraft chosen for this flight: folder or `SIM_AIRCRAFT`. */
   pick: string | undefined;
   /** (05/11) Escenario recordado por aeropuerto. */
   sceneryChoices?: SceneryChoice[];
-  /** (05/11) País de los aeropuertos del vuelo, para las condiciones. */
+  /** (05/11) Country of the flight's airports, for the conditions. */
   countries?: Record<string, string>;
 }
 
@@ -453,7 +453,7 @@ export function planFlight({
   const need = (p: CommunityPackage) => needed.set(key(p.folderName), p);
   const rowStatus = (p: CommunityPackage | null): NeedRow["status"] => (!p ? "none" : isOn(p) ? "on" : "turns_on");
 
-  // (05/11) Con varios encendidos decide el usuario, y Solo lanzar no toca nada.
+  // (05/11) With several turned on the user decides, and Launch only touches nothing.
   const prepares = mode === "add" || mode === "focus";
   const clashing: CommunityPackage[] = [];
   let sceneryUndecided = false;
@@ -481,15 +481,15 @@ export function planFlight({
   const simAircraft = pick === SIM_AIRCRAFT;
   const found = flight.registration && !simAircraft ? liveriesWith(flight.registration, liveries, packages) : [];
   const picked = pick && !simAircraft ? packages.find((p) => p.folderName === pick) : undefined;
-  // Una matrícula sólo está en un avión: si la tienes, ese es el avión.
+  // A registration is only on one aircraft: if you have it, that is the aircraft.
   const owner = pick ? undefined : liveryOwner(found, candidates, packages, links, facts);
   const chosen = picked ?? owner ?? (!pick && candidates.length === 1 ? candidates[0] : undefined);
   const needs = chosen ? aircraftNeeds(chosen, packages, links, facts) : [];
   const livery = found.find((l) => needs.includes(l.pkg));
-  // Con la livery del vuelo localizada, las demás de ese avión sobran.
+  // With the flight's livery located, the other ones of that aircraft are unnecessary.
   needs.filter((p) => !livery || p === livery.pkg || focusKind(p) !== "livery").forEach(need);
 
-  // Una parada repetida o igual que la salida sólo necesita una fila.
+  // A repeated stop or one equal to the departure needs only one row.
   const stops = [...new Set(flight.stops)].filter((code) => code !== flight.origin && code !== flight.destination);
   const rows = [
     airportRow("departure", flight.origin),
@@ -501,7 +501,7 @@ export function planFlight({
       .filter((code) => code !== flight.origin && code !== flight.destination)
       .forEach((code) => rows.push(airportRow("alternate", code)));
   }
-  // Con «Añadir» sólo hay que preguntar si la respuesta cambia algo.
+  // With «Add» we only have to ask if the answer changes anything.
   const decides =
     mode === "focus" ||
     (mode === "add" && candidates.some((c) => aircraftNeeds(c, packages, links, facts).some((p) => !isOn(p))));
@@ -528,7 +528,7 @@ export function planFlight({
   if (mode !== "add" && mode !== "focus") return { ...EMPTY_PLAN, rows };
 
   const protect = new Set(keep.map(key));
-  // (05/11) Un enlace con condición sale del avión o de lo que sigue encendido.
+  // (05/11) A link with a condition comes from the aircraft or from what stays turned on.
   const stays = (p: CommunityPackage) =>
     isOn(p) && (mode !== "focus" || focusKind(p) === null || protect.has(key(p.folderName)));
   const { met, unmet } = followConditions([...needed.values(), ...packages.filter(stays)], packages, links, facts);
@@ -555,8 +555,8 @@ export function planFlight({
   };
 }
 
-/** (05/11) Aeropuertos que cubre un paquete: el suyo y los de un pack, que van en
- *  el nombre de la carpeta (`…-airports-tncm-tffg-…`). */
+/** (05/11) Airports a package covers: its own and those of a pack, which go in
+ *  the folder name (`…-airports-tncm-tffg-…`). */
 export function airportCodes(p: CommunityPackage): string[] {
   const codes = p.icao ? [p.icao.toUpperCase()] : [];
   const pack = p.folderName.toLowerCase().match(/-airports-((?:[a-z0-9]{4}-)+)/);
@@ -566,8 +566,8 @@ export function airportCodes(p: CommunityPackage): string[] {
   return codes;
 }
 
-/** (05/11) Aeropuertos con más de un escenario encendido, salvo los que no hay
- *  que avisar. */
+/** (05/11) Airports with more than one scenery turned on, except those that
+ *  don't need a warning. */
 export function duplicateSceneries(
   packages: CommunityPackage[],
   choices: SceneryChoice[],
@@ -584,7 +584,7 @@ export function duplicateSceneries(
   return byCode;
 }
 
-/** Cambios para dejarlo todo como en el conjunto. Lo instalado después no se toca. */
+/** Changes to leave everything as in the set. What was installed afterwards isn't touched. */
 export function planSet(set: ContentSet, packages: CommunityPackage[], keep: string[]): DispatchPlan {
   const enabled = new Set(set.enabled.map(key));
   const known = new Set(set.known.map(key));

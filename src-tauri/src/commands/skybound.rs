@@ -1,6 +1,6 @@
-//! (v6.2.38) Comandos de Skybound: guardar credenciales + estado.
-//! Las credenciales viven en `settings` (skybound_user/skybound_pass) y
-//! se reflejan en el `skybound_auth` compartido con la fuente.
+//! (v6.2.38) Skybound commands: save credentials + status.
+//! The credentials live in `settings` (skybound_user/skybound_pass) and
+//! are mirrored in the `skybound_auth` shared with the source.
 
 use std::sync::Arc;
 
@@ -43,7 +43,7 @@ pub async fn skybound_set_credentials(
     let mut a = state.skybound_auth.write().await;
     a.username = (!username.is_empty()).then_some(username);
     a.password = (!password.is_empty()).then_some(password);
-    a.session_cookie = None; // fuerza re-login con las nuevas credenciales
+    a.session_cookie = None; // forces re-login with the new credentials
     Ok(())
 }
 
@@ -65,7 +65,7 @@ pub async fn skybound_status(
     })
 }
 
-/// Carga las credenciales guardadas al arrancar en el `auth` compartido.
+/// Loads the credentials saved at startup into the shared `auth`.
 pub async fn bootstrap(pool: &SqlitePool, auth: &Arc<RwLock<SkyboundAuth>>) {
     let rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT key, value FROM settings WHERE key IN ('skybound_user','skybound_pass')",

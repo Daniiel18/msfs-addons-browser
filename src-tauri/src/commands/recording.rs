@@ -1,5 +1,5 @@
-//! (v6 #2b) Comandos Tauri para la grabación de "Best Landings"
-//! (motor: windows-record).
+//! (v6 #2b) Tauri commands for "Best Landings" recording
+//! (engine: windows-record).
 
 use std::path::{Path, PathBuf};
 
@@ -16,7 +16,7 @@ fn clips_index(data: &Path, cfg: &RecordingConfig) -> PathBuf {
     data.to_path_buf()
 }
 
-/// Config actual de grabación (con defaults heredados de LandingToast).
+/// Current recording config (with defaults inherited from LandingToast).
 #[tauri::command]
 pub async fn recording_config(
     state: tauri::State<'_, AppState>,
@@ -24,13 +24,13 @@ pub async fn recording_config(
     Ok(landing_recorder::load_config(&state.db, &state.data_dir).await)
 }
 
-/// Estado del motor de grabación (windows-record, integrado — sin descargas).
+/// Recording engine state (windows-record, built in — no downloads).
 #[tauri::command]
 pub async fn recording_engine_status() -> Result<EngineStatus, String> {
     Ok(landing_recorder::engine_status())
 }
 
-/// (v6 #2b) Emite un evento OSD de PRUEBA (sin volar) para validar el overlay.
+/// (v6 #2b) Emits a TEST OSD event (without flying) to validate the overlay.
 #[tauri::command]
 pub async fn osd_test(app: tauri::AppHandle) -> Result<(), String> {
     use tauri::Emitter;
@@ -50,18 +50,18 @@ pub async fn osd_test(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// (v6 #2b) Log desde la ventana OSD (diagnóstico — confirma qué hace su JS).
+/// (v6 #2b) Log from the OSD window (diagnostics — confirms what its JS does).
 #[tauri::command]
 pub fn osd_debug(msg: String) {
     tracing::info!(target: "rec", "[osd-js] {msg}");
 }
 
-/// (v6.2.5) Muestra el OSD y lo FUERZA al tope absoluto del z-order sin robar
-/// el foco. `setAlwaysOnTop`/`show()` de Tauri no bastaban: si el sim ya estaba
-/// arriba (foco / borderless que se auto-pone topmost), el OSD quedaba detrás y
-/// "no salía". `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)` reinserta el OSD por
-/// encima del sim manteniendo el foco en el sim. El frontend lo llama en cada
-/// touchdown (y un par de veces con retardo para ganar la carrera de z-order).
+/// (v6.2.5) Shows the OSD and FORCES it to the absolute top of the z-order without stealing
+/// focus. Tauri's `setAlwaysOnTop`/`show()` were not enough: if the sim was already
+/// on top (focus / borderless that auto-sets itself topmost), the OSD ended up behind and
+/// "did not show". `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)` reinserts the OSD
+/// above the sim keeping the focus on the sim. The frontend calls it on every
+/// touchdown (and a couple of times with a delay to win the z-order race).
 #[cfg(target_os = "windows")]
 #[tauri::command]
 pub fn osd_show_topmost(app: tauri::AppHandle) -> Result<(), String> {
@@ -74,11 +74,11 @@ pub fn osd_show_topmost(app: tauri::AppHandle) -> Result<(), String> {
         .get_webview_window("osd")
         .ok_or_else(|| crate::tr!("recording.osdWindowNotFound"))?;
     win.show().map_err(|e| e.to_string())?;
-    // Reconstruimos el HWND con la versión de `windows` que linkeamos (robusto
-    // ante diferencias de versión con el HWND que devuelve Tauri).
+    // We rebuild the HWND with the version of `windows` that we link (robust
+    // against version differences with the HWND that Tauri returns).
     let raw = win.hwnd().map_err(|e| e.to_string())?;
     let hwnd = HWND(raw.0 as *mut core::ffi::c_void);
-    // SAFETY: API Win32; el HWND es válido (ventana viva) y corre en UI thread.
+    // SAFETY: Win32 API; the HWND is valid (live window) and runs on the UI thread.
     unsafe {
         let _ = SetWindowPos(
             hwnd,
@@ -103,7 +103,7 @@ pub fn osd_show_topmost(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Lista los clips guardados (los que aún existen en disco).
+/// Lists the saved clips (those that still exist on disk).
 #[tauri::command]
 pub async fn list_landing_clips(
     app: tauri::AppHandle,
@@ -146,11 +146,11 @@ pub async fn delete_landing_clip(
     landing_recorder::delete_clip(&data, &id).map_err(|e| e.to_string())
 }
 
-/// Carpeta de las miniaturas de los clips, dentro de los datos de SimFleet.
+/// Folder of the clip thumbnails, inside SimFleet's data.
 const THUMBS_DIR: &str = "clip-thumbs";
 
-/// (16/11) Miniatura de un clip (la imagen que da Windows) como `data:` URL.
-/// `None` si el clip ya no existe o Windows no da una imagen.
+/// (16/11) Thumbnail of a clip (the image Windows gives) as a `data:` URL.
+/// `None` if the clip no longer exists or Windows gives no image.
 #[tauri::command]
 pub async fn landing_clip_thumbnail(
     id: String,

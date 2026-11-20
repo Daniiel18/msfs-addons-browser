@@ -11,16 +11,16 @@ import { useEscapeLayer } from "../lib/escapeLayers";
 
 const MAINT_LEVELS = [0, 1, 2] as const;
 
-/** Normaliza una matrícula para comparar ("SE-RSC" → "SERSC"). */
+/** Normalizes a registration to compare ("SE-RSC" → "SERSC"). */
 const normReg = (s: string) => s.replace(/[^a-z0-9]/gi, "").toUpperCase();
 
 /**
- * (20/10) Etapa 4 — Mantenimiento de la aerolínea en Finanzas.
+ * (20/10) Stage 4: airline maintenance in Finances.
  *
- * El desgaste por componentes del sistema viejo ya no existe: cada avión lleva
- * su Tech Log (Fenix/PMDG TechLog o el de SimFleet) y se repara en el Hangar.
- * Aquí queda el NIVEL de mantenimiento de la aerolínea (precio de cada trabajo
- * y mantenimiento nocturno) y un resumen por avión con acceso al Hangar.
+ * The old system's per-component wear no longer exists: each aircraft carries
+ * its Tech Log (Fenix/PMDG TechLog or SimFleet's) and is repaired in the Hangar.
+ * What remains here is the airline's maintenance LEVEL (price of each job
+ * and overnight maintenance) and a per-aircraft summary with access to the Hangar.
  */
 export function MaintenanceModal({
   led,
@@ -46,8 +46,8 @@ export function MaintenanceModal({
     ]);
     setFleet(f);
     setPolicy(p);
-    // Preselecciona la matrícula del Hangar (compara normalizada: "SE-RSC"
-    // del Hangar vs la que devuelve la flota, con o sin guion).
+    // Preselects the Hangar's registration (compares normalized: "SE-RSC"
+    // from the Hangar vs the one the fleet returns, with or without a dash).
     setSelected((cur) => {
       if (initialReg) {
         const m = f.find((a) => normReg(a.registration) === normReg(initialReg));
@@ -162,7 +162,7 @@ export function MaintenanceModal({
               })}
             </div>
 
-            {/* detail: resumen del Tech Log del avión */}
+            {/* detail: summary of the aircraft's Tech Log */}
             <div className="min-w-0 flex-1 overflow-y-auto p-4">
               {!current ? (
                 <p className="py-10 text-center text-sm text-sf-muted">{t("economy.maint.select")}</p>

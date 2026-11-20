@@ -23,7 +23,7 @@ import { useEscapeLayer } from "../lib/escapeLayers";
 import type { CommunityPackage } from "../lib/types";
 
 interface Props {
-  /** Abre el modal de Ajustes (estado local de App). */
+  /** Opens the Settings modal (local state of App). */
   onOpenSettings: () => void;
 }
 
@@ -40,7 +40,7 @@ interface PaletteItem {
   run: () => void;
 }
 
-/** ¿Todos los tokens del query aparecen en el heno? (fuzzy simple). */
+/** Do all the query's tokens appear in the haystack? (simple fuzzy). */
 function tokensMatch(haystack: string, tokens: string[]): boolean {
   if (tokens.length === 0) return true;
   const hay = haystack.toLowerCase();
@@ -48,15 +48,15 @@ function tokensMatch(haystack: string, tokens: string[]): boolean {
 }
 
 /**
- * (v6.2.27 / R4) Paleta de comandos global — se abre con Ctrl/Cmd+K
- * desde cualquier pantalla. Un único cuadro para:
- *   · saltar entre vistas (Dashboard, Mapa, Addons, Hangar…) + Ajustes
- *   · saltar a un paquete instalado (aviones/liveries → pestaña Addons
- *     ya filtrada; aeropuertos → Mapa enfocado en él)
- *   · lanzar una búsqueda en el catálogo con lo tecleado
+ * (v6.2.27 / R4) Global command palette — opens with Ctrl/Cmd+K
+ * from any screen. A single box to:
+ *   · jump between views (Dashboard, Map, Addons, Hangar…) + Settings
+ *   · jump to an installed package (aircraft/liveries → Addons tab
+ *     already filtered; airports → Map focused on it)
+ *   · launch a catalog search with what was typed
  *
- * Navegación 100% por teclado (↑ ↓ Enter Esc). Registra su propio
- * listener global; no toca el resto de App salvo el callback de Ajustes.
+ * 100% keyboard navigation (↑ ↓ Enter Esc). It registers its own global
+ * listener; it doesn't touch the rest of App except the Settings callback.
  */
 export function CommandPalette({ onOpenSettings }: Props) {
   const [open, setOpen] = useState(false);
@@ -81,7 +81,7 @@ export function CommandPalette({ onOpenSettings }: Props) {
         setOpen((v) => !v);
       }
     };
-    // Apertura también por evento (botón del header, sin acoplar estado).
+    // Opening also via event (header button, without coupling state).
     const onOpenEvt = () => setOpen(true);
     window.addEventListener("keydown", onKey, { capture: true });
     window.addEventListener("simfleet:palette", onOpenEvt);
@@ -96,7 +96,7 @@ export function CommandPalette({ onOpenSettings }: Props) {
     if (open) {
       setQuery("");
       setActive(0);
-      // El foco tras el mount del input.
+      // Focus after the input's mount.
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [open]);
@@ -108,7 +108,7 @@ export function CommandPalette({ onOpenSettings }: Props) {
     const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const out: PaletteItem[] = [];
 
-    // 1. Búsqueda en catálogo (sólo con texto).
+    // 1. Catalog search (only with text).
     const raw = query.trim();
     if (raw.length >= 2) {
       out.push({
@@ -124,13 +124,13 @@ export function CommandPalette({ onOpenSettings }: Props) {
       });
     }
 
-    // 2. Navegación + Ajustes.
+    // 2. Navigation + Settings.
     const nav: PaletteItem[] = [
       {
         id: "nav-dashboard",
         group: "nav",
         label: t("nav.dashboard"),
-        // (Rediseño F5) Mismos iconos que el menú lateral.
+        // (Redesign F5) Same icons as the side menu.
         icon: <Home className="h-4 w-4 text-sf-muted" />,
         haystack: "dashboard inicio home",
         run: () => {
@@ -243,8 +243,8 @@ export function CommandPalette({ onOpenSettings }: Props) {
       if (tokensMatch(`${n.label} ${n.haystack}`, tokens)) out.push(n);
     }
 
-    // 3. Paquetes instalados (aviones/liveries → grid; aeropuertos →
-    //    mapa enfocado). Sólo con al menos 2 chars para no volcar todo.
+    // 3. Installed packages (aircraft/liveries → grid; airports →
+    //    focused map). Only with at least 2 chars so as not to dump everything.
     if (tokens.length > 0 && raw.length >= 2) {
       const isAirport = (p: CommunityPackage) =>
         p.latitude != null && p.longitude != null;
@@ -287,7 +287,7 @@ export function CommandPalette({ onOpenSettings }: Props) {
     return out;
   }, [query, packages, setView, openEconomy, jumpToAddon, triggerSearch, setFocused, onOpenSettings]);
 
-  // Reset del índice activo cuando cambia la lista.
+  // Reset of the active index when the list changes.
   useEffect(() => {
     setActive(0);
   }, [query]);

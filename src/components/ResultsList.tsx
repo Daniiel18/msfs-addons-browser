@@ -9,9 +9,9 @@ interface Props {
   status: "idle" | "loading" | "success" | "error";
   error: string | null;
   query: string;
-  /** Cuando es "browse", los resultados son del catálogo paginado
-   *  (sin query). Cambia los textos vacíos para no decir "sin
-   *  resultados para ''". */
+  /** When it is "browse", the results are from the paginated catalog
+   *  (without a query). It changes the empty texts so as not to say "no
+   *  results for ''". */
   browseMode?: "search" | "browse";
 }
 
@@ -73,8 +73,8 @@ export function ResultsList({
   }
 
   return (
-    /* (Rediseño F3) Rejilla que se adapta al ancho disponible: 2 columnas
-       en ventanas medianas, 3–4 en anchas (antes 1 resultado por fila). */
+    /* (Redesign F3) Grid that adapts to the available width: 2 columns
+       in medium windows, 3–4 in wide ones (before 1 result per row). */
     <motion.div layout className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
       <AnimatePresence initial={false}>
         {results.map((addon) => (

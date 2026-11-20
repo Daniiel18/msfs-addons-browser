@@ -5,16 +5,16 @@ import { t } from "../lib/i18n";
 import { cn } from "../lib/cn";
 
 /**
- * (23/10) Avisos de escritorio con el diseño de SimFleet. Corre en su propia
- * ventana ("notify", transparente y siempre encima) que crea el backend
- * (`desktop_notice.rs`); `main.tsx` enruta por label.
+ * (23/10) Desktop notices with SimFleet's design. It runs in its own
+ * window ("notify", transparent and always on top) created by the backend
+ * (`desktop_notice.rs`); `main.tsx` routes by label.
  *
- * Sin IPC: el backend pinta la lista llamando a `window.__sfNotices(list)`,
- * y los clics navegan a `https://sfnotice.local/{open|close}/{id}`, que el
- * backend intercepta (abre SimFleet / cierra el aviso) y cancela.
+ * No IPC: the backend draws the list by calling `window.__sfNotices(list)`,
+ * and clicks navigate to `https://sfnotice.local/{open|close}/{id}`, which the
+ * backend intercepts (opens SimFleet / closes the notice) and cancels.
  *
- * Las medidas (alto de tarjeta 76 px, separación 8, margen 10) coinciden con
- * las del backend, que ajusta el alto de la ventana a los avisos.
+ * The measurements (card height 76 px, spacing 8, margin 10) match
+ * the backend's, which adjusts the window height to the notices.
  */
 interface Notice {
   id: number;
@@ -42,7 +42,7 @@ function go(action: "open" | "close", id: number) {
 export function DesktopNotices() {
   const [list, setList] = useState<Notice[]>([]);
   useEffect(() => {
-    // Ventana transparente: sólo se ven las tarjetas.
+    // Transparent window: only the cards are visible.
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
     window.__sfNotices = (l) => setList(Array.isArray(l) ? l : []);

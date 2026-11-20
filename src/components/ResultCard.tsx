@@ -27,18 +27,18 @@ import { t, intlLocale } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * Estado de instalación de un addon de búsqueda respecto a lo que
- * el usuario ya tiene en Community. Se computa correlando por ICAO
- * (el match más fiable que tenemos) entre el resultado del catálogo
- * y la tabla `community_packages`.
+ * Installation state of a search addon with respect to what
+ * the user already has in Community. It is computed by correlating by ICAO
+ * (the most reliable match we have) between the catalog result
+ * and the `community_packages` table.
  *
- *   · "no-installed" → no aparece en Community.
- *   · "up-to-date"   → instalado, misma versión o superior.
- *   · "update"       → instalado pero con versión menor que el catálogo.
- *   · "installed-unknown-version" → instalado pero alguna versión
- *     no parsea (manifest sin package_version o resultado sin
- *     versión). Avisamos como "instalado" sin afirmar nada sobre
- *     update.
+ *   · "no-installed" → does not appear in Community.
+ *   · "up-to-date"   → installed, same version or higher.
+ *   · "update"       → installed but with a lower version than the catalog.
+ *   · "installed-unknown-version" → installed but one of the versions
+ *     does not parse (manifest without package_version or result without
+ *     version). We report it as "installed" without claiming anything about
+ *     an update.
  */
 type InstallState =
   | { kind: "not-installed" }
@@ -46,12 +46,12 @@ type InstallState =
   | { kind: "update"; pkg: CommunityPackage; latestVersion: string }
   | { kind: "installed-unknown-version"; pkg: CommunityPackage };
 
-/** Convierte una fecha del scraping (ISO-8601 o texto crudo del
- *  `<time>` de WordPress) en algo legible al usuario. Si parsea como
- *  ISO la formateamos en `dd MMM yyyy`; si no, devolvemos el texto
- *  tal cual. */
+/** Converts a scraped date (ISO-8601 or raw text from WordPress's
+ *  `<time>`) into something readable for the user. If it parses as
+ *  ISO we format it as `dd MMM yyyy`; otherwise, we return the text
+ *  as is. */
 function formatReleaseDate(value: string): string {
-  // Heurística rápida: si tiene una `T` o `Z`, parece ISO.
+  // Quick heuristic: if it has a `T` or `Z`, it looks like ISO.
   const looksIso = /[Tz]|[+-]\d{2}:?\d{2}$/i.test(value);
   if (looksIso) {
     const d = new Date(value);
@@ -93,41 +93,41 @@ export function ResultCard({ addon }: Props) {
   const startDownload = useDownloadsStore((s) => s.start);
   const communityPackages = useCommunityStore((s) => s.packages);
   const gsxInstalledIcaos = useGsxLocalStore((s) => s.installedIcaos);
-  // Changelog modal — sólo lo exponemos en Simplaza (lo pidió el
-  // usuario tras quitarlo del modal de detalle de paquete instalado).
-  // SceneryAddons rara vez incluye changelog útil en sus posts y el
-  // botón quedaría siempre vacío.
+  // Changelog modal — we only expose it on Simplaza (the user asked for it
+  // after removing it from the installed package detail modal).
+  // SceneryAddons rarely includes a useful changelog in its posts and the
+  // button would always be empty.
   const [showChangelog, setShowChangelog] = useState(false);
   const isSimplaza = addon.source === "simplaza";
-  // (v8.3) Notas de instalación de la ficha (aerohub).
+  // (v8.3) Installation notes from the entry (aerohub).
   const [showNotes, setShowNotes] = useState(false);
-  // (v8.3) aerohub trae variantes con nombre (2024/2020, liveries, partes…)
-  // → se listan todas; el resto de fuentes sigue mostrando las 3 primeras.
+  // (v8.3) aerohub brings named variants (2024/2020, liveries, parts…)
+  // → all are listed; the other sources still show the first 3.
   const menuMethods =
     addon.source === "aerohub" ? addon.downloadMethods : addon.downloadMethods.slice(0, 3);
 
-  // Cruza el catálogo con lo que el usuario tiene en Community.
-  // Memoizamos: el array `packages` es referencialmente estable
-  // entre renders del store, así sólo recomputa cuando realmente
-  // cambia la librería (scan, instalación, desinstalación).
+  // Cross the catalog with what the user has in Community.
+  // We memoize: the `packages` array is referentially stable
+  // between store renders, so it only recomputes when the library
+  // really changes (scan, installation, uninstallation).
   const installState = useMemo(
     () => deriveInstallState(addon, communityPackages),
     [addon, communityPackages],
   );
 
-  // (v5.0.0) El badge GSX sólo se enciende si ESTA ficha es el producto
-  // instalado (mismo dev, vía installState) Y hay perfil GSX local para
-  // el ICAO. Así no aparece en las fichas de otros devs del mismo ICAO
-  // (p. ej. Orbx/JustSim ENGM cuando sólo tienes el de Aerosoft).
+  // (v5.0.0) The GSX badge only lights up if THIS entry is the installed
+  // product (same dev, via installState) AND there is a local GSX profile for
+  // the ICAO. This way it does not appear on other devs' entries for the same ICAO
+  // (e.g. Orbx/JustSim ENGM when you only have Aerosoft's).
   const hasGsxProfile =
     !!(addon.icao && gsxInstalledIcaos.has(addon.icao.toUpperCase())) &&
     installState.kind !== "not-installed";
 
-  // Resaltamos el card entero si hay update — útil cuando la
-  // página tiene muchos resultados de versiones distintas y el
-  // usuario está buscando "algo nuevo que sustituya lo que ya
-  // tengo". Borde ámbar = update; borde verde sutil = al día;
-  // borde neutro = no instalado.
+  // We highlight the whole card if there is an update — useful when the
+  // page has many results of different versions and the
+  // user is looking for "something new to replace what I already
+  // have". Amber border = update; subtle green border = up to date;
+  // neutral border = not installed.
   const cardBorder =
     installState.kind === "update"
       ? "border-amber-500/50 hover:border-amber-400/70"
@@ -142,9 +142,9 @@ export function ResultCard({ addon }: Props) {
       source: addon.source,
       method,
       addonSimulator: addon.simulator,
-      // (v7.1) Todos los métodos → si el torrent falla, reofrecemos mirrors.
+      // (v7.1) All methods → if the torrent fails, we offer mirrors again.
       allMethods: addon.downloadMethods,
-      // (v8.3) Se muestran otra vez al guardar un instalador.
+      // (v8.3) They are shown again when saving an installer.
       notes: addon.notes ?? null,
     });
   };
@@ -155,13 +155,13 @@ export function ResultCard({ addon }: Props) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18 }}
-      // (Rediseño F3) Tarjeta vertical para la rejilla. Sin overflow-hidden
-      // aquí (lo lleva el banner) para que el menú de descarga pueda salir.
+      // (Redesign F3) Vertical card for the grid. No overflow-hidden
+      // here (the banner has it) so the download menu can overflow.
       className={`group flex flex-col rounded-xl border bg-sf-surface transition-colors ${cardBorder}`}
     >
-      {/* Banner superior — ICAO + simulator como overlays sobre la
-          imagen. (v1.1.4) Mini-check si el usuario tiene perfil GSX
-          local instalado para este ICAO. */}
+      {/* Top banner — ICAO + simulator as overlays over the
+          image. (v1.1.4) Mini-check if the user has a local GSX
+          profile installed for this ICAO. */}
       <Banner
         imageUrl={addon.imageUrl}
         alt={addon.name}
@@ -262,7 +262,7 @@ export function ResultCard({ addon }: Props) {
   );
 }
 
-/** (v8.3) Notas de instalación de la ficha del addon (aerohub). */
+/** (v8.3) Installation notes from the addon's entry (aerohub). */
 function InstallNotesModal({
   title,
   notes,
@@ -274,8 +274,8 @@ function InstallNotesModal({
 }) {
   useEscapeLayer(() => onClose());
 
-  // Portal a <body>: la tarjeta es un motion.article (transform) y un
-  // `fixed` dentro quedaría atado a ella.
+  // Portal to <body>: the card is a motion.article (transform) and a
+  // `fixed` inside it would be tied to it.
   return createPortal(
     <div role="dialog" aria-modal="true"
       className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 px-4 py-10 backdrop-blur-sm"
@@ -311,9 +311,9 @@ function InstallNotesModal({
 }
 
 /**
- * (Rediseño F3) Botón "Descargar" con el método principal (torrent si lo
- * hay, si no el primero) + flecha que despliega todos los métodos. Cada
- * opción llama al mismo `start` de descargas que antes los botones sueltos.
+ * (Redesign F3) "Download" button with the main method (torrent if there
+ * is one, otherwise the first) + an arrow that expands all the methods. Each
+ * option calls the same downloads `start` as the loose buttons did before.
  */
 function DownloadMenu({
   methods,
@@ -397,9 +397,9 @@ function DownloadMenu({
   );
 }
 
-/** Etiquetas sobre la foto con colores fijos (bg-black/…, hex): deben leerse
- *  igual sobre cualquier imagen y en ambos temas; los overrides del tema
- *  claro no tocan estas clases. */
+/** Labels over the photo with fixed colors (bg-black/…, hex): they must read
+ *  the same over any image and in both themes; the light theme's
+ *  overrides do not touch these classes. */
 function Banner({
   imageUrl,
   alt,
@@ -464,12 +464,12 @@ function Banner({
 }
 
 /**
- * Badge en la esquina superior derecha del banner. Su color y texto
- * resumen el estado del addon respecto al Community local:
- *   · Update disponible → ámbar prominente con flecha de versión.
- *   · Al día            → verde tenue con check.
- *   · Instalado (versión desconocida) → verde con texto neutro.
- *   · No instalado      → no se renderiza nada.
+ * Badge in the banner's top right corner. Its color and text
+ * summarize the addon's state with respect to the local Community:
+ *   · Update available → prominent amber with a version arrow.
+ *   · Up to date            → muted green with a check.
+ *   · Installed (unknown version) → green with neutral text.
+ *   · Not installed      → nothing is rendered.
  */
 function InstallBadge({ state }: { state: InstallState }) {
   if (state.kind === "not-installed") return null;

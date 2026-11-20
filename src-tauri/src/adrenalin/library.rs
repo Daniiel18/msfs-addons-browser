@@ -1,6 +1,6 @@
-//! Biblioteca de juegos de Adrenalin (`gmdb.blb`): la entrada de MSFS tiene
-//! que apuntar a su ejecutable real y no estar oculta. Se edita el texto en
-//! bruto (byte a byte) para no reescribir el resto del archivo.
+//! Adrenalin's game library (`gmdb.blb`): the MSFS entry
+//! has to point to its real executable and not be hidden. The raw text
+//! is edited (byte by byte) so as not to rewrite the rest of the file.
 
 use std::path::Path;
 
@@ -10,14 +10,14 @@ use serde_json::{Map, Value};
 use super::report::Report;
 use super::Sim;
 
-/// JSON de Adrenalin o del perfil guardado. `None` si está dañado (tras un
-/// apagado brusco Adrenalin puede dejar sus archivos llenos de ceros).
+/// Adrenalin or saved-profile JSON. `None` if it is damaged (after an abrupt
+/// shutdown Adrenalin can leave its files full of zeros).
 pub fn parse(bytes: &[u8]) -> Option<Value> {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     serde_json::from_slice::<Value>(bytes).ok().filter(Value::is_object)
 }
 
-/// Lee y parsea; `None` si falta o está dañado.
+/// Reads and parses; `None` if missing or damaged.
 pub fn read(path: &Path) -> Option<Value> {
     parse(&std::fs::read(path).ok()?)
 }
@@ -30,7 +30,7 @@ fn steam_id_of(v: Option<&Value>) -> Option<i64> {
     }
 }
 
-/// Entradas de la biblioteca con ese Steam ID.
+/// Library entries with that Steam ID.
 pub fn entries(data: &Value, steam_id: i64) -> Vec<&Map<String, Value>> {
     data.get("games")
         .and_then(Value::as_array)
@@ -60,7 +60,7 @@ fn is_hidden(m: &Map<String, Value>) -> bool {
     str_of(m, "hidden").eq_ignore_ascii_case("TRUE")
 }
 
-/// Trozos de texto de cada entrada de juego (objetos con sangría de 8 espacios).
+/// Text chunks of each game entry (objects indented with 8 spaces).
 fn entry_spans(text: &[u8]) -> Vec<(usize, usize)> {
     static START: once_cell::sync::Lazy<Regex> = once_cell::sync::Lazy::new(|| Regex::new(r"(?m)^ {8}\{\r?$").unwrap());
     static END: once_cell::sync::Lazy<Regex> = once_cell::sync::Lazy::new(|| Regex::new(r"(?m)^ {8}\},?\r?$").unwrap());
@@ -74,18 +74,18 @@ fn steam_re(steam_id: i64) -> Regex {
     Regex::new(&format!(r#""steam_id": {steam_id}(?-u:\b)"#)).unwrap()
 }
 
-/// Trozo de la (primera) entrada del juego.
+/// Chunk of the game's (first) entry.
 pub fn entry_span(text: &[u8], steam_id: i64) -> Option<(usize, usize)> {
     let re = steam_re(steam_id);
     entry_spans(text).into_iter().find(|&(a, b)| re.is_match(&text[a..b]))
 }
 
-/// Literal JSON de una cadena, como lo escribe el script.
+/// JSON literal of a string, as the script writes it.
 pub fn json_str(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// El texto con todas las entradas del juego apuntando a `exe` y visibles.
+/// The text with all the game's entries pointing to `exe` and visible.
 fn fixed_text(text: &[u8], sim: &Sim) -> Vec<u8> {
     static EXE: once_cell::sync::Lazy<Regex> =
         once_cell::sync::Lazy::new(|| Regex::new(r#""exe_path": "(?:[^"\\]|\\.)*""#).unwrap());
@@ -119,7 +119,7 @@ fn replace_all(hay: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Repair-Biblioteca: revisa (y con `apply`, corrige) la entrada del juego.
+/// Repair-Biblioteca: checks (and with `apply`, fixes) the game's entry.
 pub fn review(path: &Path, sim: &Sim, apply: bool, rep: &mut Report) {
     let Ok(bytes) = std::fs::read(path) else {
         rep.info("adr.lib.none", &[]);
@@ -223,7 +223,7 @@ pub(crate) mod tests {
         let new = std::fs::read_to_string(&p).unwrap();
         let expected = gmdb(&sim().exe_path.replace('\\', "\\\\"), "FALSE");
         assert_eq!(new, expected);
-        // La otra entrada (otro Steam ID que empieza igual) sigue oculta.
+        // The other entry (another Steam ID that starts the same) stays hidden.
         assert!(new.contains("\"hidden\": \"TRUE\""));
 
         let mut rep = Report::default();
@@ -247,7 +247,7 @@ pub(crate) mod tests {
 
     #[test]
     fn unknown_layout_is_not_written() {
-        // Compacto (sin la sangría de Qt): no se reconocen las entradas.
+        // Compact (without Qt's indentation): the entries are not recognized.
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("gmdb.blb");
         let compact = r#"{"games":[{"exe_path":"C:\\x.exe","hidden":"FALSE","steam_id":2537590,"title":"MSFS"}]}"#;
@@ -258,7 +258,7 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read_to_string(&p).unwrap(), compact);
     }
 
-    /// Con la copia real: `ADR_COPIAS=<carpeta> cargo test --lib adrenalin -- --ignored --nocapture`.
+    /// With the real copy: `ADR_COPIAS=<folder> cargo test --lib adrenalin -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn real_copy_is_read() {

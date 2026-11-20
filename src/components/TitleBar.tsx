@@ -4,18 +4,18 @@ import { isTauri } from "../lib/tauri";
 import { t } from "../lib/i18n";
 
 /**
- * Barra superior única de la app (Rediseño F1).
+ * The app's single top bar (Redesign F1).
  *
- * Antes había DOS filas: el titlebar custom (36px, logo + controles de
- * ventana) y la cabecera de la app (logo repetido + accesos). Ahora es
- * una sola fila de 44px a la derecha del menú lateral:
- *   · `leading`  → buscador global (abre la paleta Ctrl+K).
- *   · `actions`  → accesos globales (notificaciones, descargas, piloto…).
- *   · Controles de ventana (minimizar / maximizar / cerrar) a la derecha.
+ * Before there were TWO rows: the custom titlebar (36px, logo + window
+ * controls) and the app header (repeated logo + shortcuts). Now it is
+ * a single 44px row to the right of the side menu:
+ *   · `leading`  → global search (opens the Ctrl+K palette).
+ *   · `actions`  → global shortcuts (notifications, downloads, pilot…).
+ *   · Window controls (minimize / maximize / close) on the right.
  *
- * La ventana corre con `decorations: false` en `tauri.conf.json`, así que
- * esta barra conserva `data-tauri-drag-region`: el fondo y el espaciador
- * arrastran la ventana (y doble clic maximiza); los botones no.
+ * The window runs with `decorations: false` in `tauri.conf.json`, so
+ * this bar keeps `data-tauri-drag-region`: the background and the spacer
+ * drag the window (and double click maximizes); the buttons do not.
  */
 export function TitleBar({
   leading,
@@ -36,8 +36,8 @@ export function TitleBar({
         const win = getCurrentWindow();
         const m = await win.isMaximized();
         if (!cancelled) setMaximized(m);
-        // Re-leer cuando el usuario maximiza/restaura por otra vía
-        // (doble-click en el drag region, atajos OS).
+        // Re-read when the user maximizes/restores by another route
+        // (double click on the drag region, OS shortcuts).
         const off = await win.onResized(async () => {
           if (cancelled) return;
           const next = await win.isMaximized().catch(() => false);
@@ -74,7 +74,7 @@ export function TitleBar({
     >
       {leading}
 
-      {/* Espaciador: zona libre de arrastre entre el buscador y los accesos. */}
+      {/* Spacer: free drag area between the search box and the shortcuts. */}
       <div data-tauri-drag-region className="h-full min-w-4 flex-1" />
 
       {actions && (

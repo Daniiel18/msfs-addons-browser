@@ -20,10 +20,10 @@ pub async fn community_folder() -> Result<Option<CommunityInfo>, String> {
 /// Runs on a blocking thread since [`zip::ZipArchive`] and
 /// [`std::fs`] are synchronous.
 ///
-/// Tras una instalación correcta, registra cada paquete en
-/// `installed_addons` para que aparezca en la pestaña «Instalados»
-/// aunque no provenga de un torrent (instalación manual desde un
-/// archivo local elegido por el usuario).
+/// After a successful installation, it registers each package in
+/// `installed_addons` so that it appears in the «Installed» tab
+/// even if it does not come from a torrent (manual installation from a
+/// local file chosen by the user).
 #[tauri::command]
 pub async fn install_archive(
     archive_path: String,
@@ -78,10 +78,10 @@ pub async fn install_archive(
         result.installer_payload.is_some()
     );
 
-    // Título "humano" derivado del nombre del archivo cuando es una
-    // instalación manual: el usuario va a ver esto en la lista de
-    // instalados, así que `bravoairspace-mdsd.rar` es preferible al
-    // path absoluto.
+    // "Human" title derived from the file name when it is a manual
+    // installation: the user will see this in the installed list,
+    // so `bravoairspace-mdsd.rar` is preferable to the absolute
+    // path.
     let archive_title = archive
         .file_name()
         .and_then(|s| s.to_str())
@@ -91,9 +91,9 @@ pub async fn install_archive(
     for pkg in &result.packages {
         let rec = repo::InstallRecord {
             id: uuid::Uuid::new_v4().to_string(),
-            // Sin `addon_id`: este paquete no proviene del catálogo
-            // — la migración 002 hizo opcional este campo justo para
-            // este caso.
+            // No `addon_id`: this package does not come from the catalog
+            // — migration 002 made this field optional precisely for
+            // this case.
             addon_id: None,
             source: None,
             title: archive_title.clone(),
@@ -114,9 +114,9 @@ pub async fn install_archive(
     Ok(result)
 }
 
-/// Quita una fila del historial de instalaciones. No borra nada del
-/// disco — el usuario puede limpiar la carpeta del paquete por
-/// separado si quiere desinstalarlo de verdad.
+/// Removes a row from the installation history. It deletes nothing from
+/// disk — the user can clean up the package folder
+/// separately if they really want to uninstall it.
 #[tauri::command]
 pub async fn forget_install(
     id: String,

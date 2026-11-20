@@ -1,9 +1,9 @@
-//! (03/11) Etapa 7 — modos de lanzamiento y conjuntos de addons.
+//! (03/11) Stage 7 — launch modes and addon sets.
 //!
-//! Qué se enciende y qué se apaga lo calcula el front, con la misma
-//! clasificación que el usuario ve en Instalados (`src/lib/dispatch.ts`). Aquí
-//! viven los conjuntos, la lista «Nunca apagar» y el punto de restauración, y
-//! se aplican los cambios con el mismo interruptor de siempre (`layout.json`).
+//! What gets turned on and what gets turned off is computed by the front end, with the same
+//! classification the user sees in Installed (`src/lib/dispatch.ts`). Here
+//! live the sets, the «Never turn off» list and the restore point, and
+//! the changes are applied with the same switch as always (`layout.json`).
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,11 +26,11 @@ const KEY_PENDING: &str = "dispatch_pending_restore";
 const KEY_ALTERNATE: &str = "dispatch_use_alternate";
 const KEY_TRIP: &str = "dispatch_trip";
 const KEY_ACTIVE: &str = "dispatch_active_set";
-/// Un día de vuelos no pasa de aquí, y la lista de la revisión se hace eterna.
+/// A day's flights go no further than this, and the review list becomes endless.
 const MAX_STOPS: usize = 20;
-/// Puntos de restauración que se conservan.
+/// Restore points that are kept.
 const MAX_RESTORE_POINTS: i64 = 5;
-/// El índice de liveries lee cientos de archivos: no se repite en cada apertura.
+/// The liveries index reads hundreds of files: it is not repeated on every open.
 const LIVERIES_TTL: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, Serialize)]
@@ -42,7 +42,7 @@ pub struct ContentSet {
     pub kind: String,
     /// Encendidos al guardar.
     pub enabled: Vec<String>,
-    /// Todos los que existían al guardar.
+    /// All those that existed when saving.
     pub known: Vec<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -56,30 +56,30 @@ pub struct DispatchState {
     pub set_id: Option<i64>,
     pub keep: Vec<String>,
     pub sets: Vec<ContentSet>,
-    /// Punto de restauración que falta por ofrecer o aplicar.
+    /// Restore point still to be offered or applied.
     pub pending_restore: Option<i64>,
-    /// (03/11) Encender también el escenario del alternativo del OFP.
+    /// (03/11) Also turn on the scenery of the OFP's alternate.
     pub use_alternate: bool,
     /// (04/11) Viaje de varias paradas activo.
     pub trip: Option<DispatchTrip>,
-    /// (05/11) Escenario elegido por aeropuerto cuando hay varios encendidos.
+    /// (05/11) Scenery chosen per airport when several are turned on.
     pub scenery_choices: Vec<SceneryChoice>,
-    /// (06/11) Último conjunto aplicado o guardado.
+    /// (06/11) Last set applied or saved.
     pub active_set: Option<i64>,
 }
 
-/// (05/11) Qué hacer en un aeropuerto con varios escenarios encendidos.
+/// (05/11) What to do at an airport with several sceneries turned on.
 #[derive(Debug, Clone, PartialEq, Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneryChoice {
     pub icao: String,
-    /// Carpeta del escenario elegido.
+    /// Folder of the chosen scenery.
     pub folder: Option<String>,
-    /// No avisar en este aeropuerto: se quedan todos encendidos.
+    /// Do not warn at this airport: all of them stay turned on.
     pub ignored: bool,
 }
 
-/// (04/11) Varios vuelos en un día: paradas en orden y tipo de avión.
+/// (04/11) Several flights in one day: stops in order and aircraft type.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DispatchTrip {
@@ -88,17 +88,17 @@ pub struct DispatchTrip {
     pub aircraft: Option<String>,
 }
 
-/// (03/11) Una livery instalada con su matrícula.
+/// (03/11) An installed livery with its registration.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveryEntry {
     pub folder: String,
     pub title: String,
-    /// Sin guiones ni espacios, en mayúsculas.
+    /// Without hyphens or spaces, in uppercase.
     pub registration: String,
 }
 
-/// Cambios ya confirmados por el usuario.
+/// Changes already confirmed by the user.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DispatchChanges {
@@ -106,16 +106,16 @@ pub struct DispatchChanges {
     pub on: Vec<String>,
     #[serde(default)]
     pub off: Vec<String>,
-    /// Nombre del punto de restauración si esto apaga algo.
+    /// Name of the restore point if this turns something off.
     #[serde(default)]
     pub restore_name: Option<String>,
-    /// Ese punto queda pendiente: se ofrecerá al cerrar el simulador.
+    /// That point stays pending: it will be offered when the simulator closes.
     #[serde(default)]
     pub mark_pending: bool,
-    /// Esto sustituye a lo pendiente (aplicar un conjunto o restaurar).
+    /// This replaces what is pending (applying a set or restoring).
     #[serde(default)]
     pub clear_pending: bool,
-    /// (06/11) Conjunto que queda como activo al aplicar esto.
+    /// (06/11) Set that stays active after applying this.
     #[serde(default)]
     pub active_set: Option<i64>,
 }
@@ -131,7 +131,7 @@ impl DispatchChanges {
 pub struct ApplyReport {
     pub enabled: Vec<String>,
     pub disabled: Vec<String>,
-    /// Rutas que no se pudieron cambiar.
+    /// Paths that could not be changed.
     pub failed: Vec<String>,
     pub pending_restore: Option<i64>,
 }
@@ -197,8 +197,8 @@ async fn list_scenery_choices(pool: &SqlitePool) -> Result<Vec<SceneryChoice>> {
         .await?)
 }
 
-/// (05/11) Recuerda el escenario de un aeropuerto. Sin escenario y sin ignorar,
-/// lo olvida y se vuelve a preguntar.
+/// (05/11) Remembers an airport's scenery. With no scenery and not ignored,
+/// it forgets it and asks again.
 pub async fn set_scenery_choice(
     pool: &SqlitePool,
     icao: &str,
@@ -255,8 +255,8 @@ pub async fn state(pool: &SqlitePool) -> Result<DispatchState> {
     })
 }
 
-/// Códigos válidos en mayúsculas. También valen los de 3 y 5 caracteres: hay
-/// aeródromos sin ICAO de 4, como S50 o 0S9.
+/// Valid codes in uppercase. 3- and 5-character ones are valid too: there are
+/// aerodromes without a 4-character ICAO, such as S50 or 0S9.
 fn clean_trip(trip: DispatchTrip) -> Result<DispatchTrip> {
     let code = |s: &str, range: std::ops::RangeInclusive<usize>| {
         let s = s.trim().to_ascii_uppercase();
@@ -272,7 +272,7 @@ fn clean_trip(trip: DispatchTrip) -> Result<DispatchTrip> {
     Ok(DispatchTrip { stops, aircraft: trip.aircraft.as_deref().and_then(|a| code(a, 2..=4)) })
 }
 
-/// Guarda el viaje hasta que se quite (`None`) y devuelve el que quedó.
+/// Saves the trip until it is removed (`None`) and returns the one that remained.
 pub async fn set_trip(pool: &SqlitePool, trip: Option<DispatchTrip>) -> Result<Option<DispatchTrip>> {
     let Some(trip) = trip else {
         clear_setting(pool, KEY_TRIP).await?;
@@ -288,7 +288,7 @@ pub async fn set_use_alternate(pool: &SqlitePool, on: bool) -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Liveries por matrícula
+// Liveries by registration
 // ---------------------------------------------------------------------------
 
 type LiveryCache = Mutex<Option<(Instant, Vec<LiveryEntry>)>>;
@@ -303,7 +303,7 @@ pub fn invalidate_liveries() {
     *livery_cache().lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-/// Liveries instaladas con matrícula, sin los paquetes de tráfico IA.
+/// Installed liveries with a registration, without the AI traffic packages.
 pub async fn liveries(pool: &SqlitePool) -> Result<Vec<LiveryEntry>> {
     if let Some((at, list)) = livery_cache().lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
         if at.elapsed() < LIVERIES_TTL {
@@ -352,7 +352,7 @@ pub async fn set_keep(pool: &SqlitePool, folder: &str, keep: bool) -> Result<Vec
 // Conjuntos
 // ---------------------------------------------------------------------------
 
-/// Lo que hay ahora: (encendidos, todos). Sólo addons que se pueden apagar.
+/// What there is now: (turned on, all). Only addons that can be turned off.
 async fn current_lists(pool: &SqlitePool) -> Result<(Vec<String>, Vec<String>)> {
     let pkgs = repo::list_community_packages(pool).await?;
     let mut enabled = Vec::new();
@@ -388,7 +388,7 @@ pub async fn save_set(pool: &SqlitePool, name: &str) -> Result<i64> {
     Ok(id)
 }
 
-/// Vuelve a guardar el conjunto con lo que hay encendido ahora.
+/// Saves the set again with what is turned on now.
 pub async fn update_set(pool: &SqlitePool, id: i64) -> Result<()> {
     let (enabled, known) = current_lists(pool).await?;
     sqlx::query(
@@ -424,7 +424,7 @@ pub async fn delete_set(pool: &SqlitePool, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Conserva los últimos puntos de restauración (y siempre el pendiente).
+/// Keeps the latest restore points (and always the pending one).
 async fn prune_restore_points(pool: &SqlitePool) -> Result<()> {
     let pending = pending_restore(pool).await?.unwrap_or(0);
     sqlx::query(
@@ -449,9 +449,9 @@ fn unique(list: Vec<String>) -> Vec<String> {
     list.into_iter().filter(|f| seen.insert(f.to_lowercase())).collect()
 }
 
-/// Enciende primero y apaga después. Antes de apagar nada guarda el punto de
-/// restauración; si ya hay uno pendiente se conserva, porque ese es el estado
-/// al que el usuario querrá volver.
+/// Turns on first and off afterwards. Before turning anything off it saves the restore
+/// point; if one is already pending it is kept, because that is the state
+/// the user will want to go back to.
 pub async fn apply(pool: &SqlitePool, ch: DispatchChanges) -> Result<ApplyReport> {
     let keep: HashSet<String> = list_keep(pool).await?.iter().map(|f| f.to_lowercase()).collect();
     let on = unique(ch.on);
@@ -487,7 +487,7 @@ pub async fn apply(pool: &SqlitePool, ch: DispatchChanges) -> Result<ApplyReport
     })
 }
 
-/// Aplica, avisa al front y vigila el cierre del simulador si queda pendiente.
+/// Applies, notifies the front end and watches for the simulator closing if one is pending.
 pub async fn apply_and_notify(app: &AppHandle, pool: &SqlitePool, ch: DispatchChanges) -> Result<ApplyReport> {
     let report = apply(pool, ch).await?;
     let _ = app.emit("dispatch://applied", &report);
@@ -499,8 +499,8 @@ pub async fn apply_and_notify(app: &AppHandle, pool: &SqlitePool, ch: DispatchCh
 
 static WATCH: AtomicBool = AtomicBool::new(false);
 
-/// Con un punto pendiente, avisa cuando el simulador se cierre (tras haberlo
-/// visto abierto). Termina si deja de haber nada pendiente.
+/// With a pending point, it notifies when the simulator closes (after having
+/// seen it open). It ends when nothing is pending anymore.
 pub fn ensure_restore_watch(app: AppHandle, pool: SqlitePool) {
     if WATCH.swap(true, Ordering::SeqCst) {
         return;
@@ -587,7 +587,7 @@ mod tests {
         pool
     }
 
-    /// Paquete real en disco, con su `layout.json`.
+    /// Real package on disk, with its `layout.json`.
     async fn pkg(pool: &SqlitePool, root: &Path, folder: &str) {
         let dir = root.join(folder);
         std::fs::create_dir_all(&dir).unwrap();
@@ -632,7 +632,7 @@ mod tests {
         let point = &st.sets[0];
         assert_eq!(point.kind, "restore");
         assert_eq!(st.pending_restore, Some(point.id));
-        // Antes de apagar: todo encendido.
+        // Before turning off: everything on.
         assert_eq!(point.enabled.len(), 3);
     }
 
@@ -712,7 +712,7 @@ mod tests {
         }
         package_ops::set_packages_enabled(&pool, &["b".to_string()], false).await.unwrap();
         let id = save_set(&pool, "  Corto radio ").await.unwrap();
-        // Sin manifest no se puede apagar: no cuenta.
+        // Without a manifest it cannot be turned off: it does not count.
         sqlx::query("UPDATE community_packages SET has_manifest = 0 WHERE folder_name = 'a'")
             .execute(&pool)
             .await
@@ -753,7 +753,7 @@ mod tests {
             aircraft: Some("a20n ".into()),
         };
         let saved = set_trip(&pool, Some(trip)).await.unwrap().unwrap();
-        // Volver al origen es un viaje normal: no se quitan repetidos.
+        // Going back to the origin is a normal trip: repeats are not removed.
         assert_eq!(saved.stops, vec!["KJFK", "S50", "0S9", "KJFK"]);
         assert_eq!(saved.aircraft.as_deref(), Some("A20N"));
         assert_eq!(state(&pool).await.unwrap().trip, Some(saved));

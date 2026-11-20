@@ -12,10 +12,10 @@ interface GsxRemote {
 }
 
 /**
- * (v6.2.38) Badge de estado remoto de GSX. GSX Pro expone su estado en la
- * LAN (puerto 8744, IP que rota); lo descubrimos por sondeo. Muestra la
- * fase (boarding/deboarding/…) + porcentaje arriba. Sólo sondea mientras
- * el sim corre, para no escanear la subred en vano.
+ * (v6.2.38) GSX remote status badge. GSX Pro exposes its state on the
+ * LAN (port 8744, rotating IP); we discover it by probing. It shows the
+ * phase (boarding/deboarding/…) + percentage above. It only probes while
+ * the sim is running, so as not to scan the subnet in vain.
  */
 export function GsxRemoteBadge() {
   const simRunning = useFlightLogStore((s) => s.status?.simRunning ?? false);

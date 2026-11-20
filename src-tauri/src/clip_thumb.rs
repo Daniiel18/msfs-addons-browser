@@ -1,10 +1,10 @@
-//! (16/11) Miniatura de un clip de aterrizaje: la misma imagen que enseña el
-//! Explorador de Windows, pedida a Windows una vez y guardada en
-//! `<datos>/clip-thumbs/<id>.<ext>`.
+//! (16/11) Thumbnail of a landing clip: the same image Windows
+//! Explorer shows, requested from Windows once and saved in
+//! `<data>/clip-thumbs/<id>.<ext>`.
 //!
-//! La miniatura con `<video preload="metadata">` no pintaba nada: los clips
-//! llevan su índice (`moov`) al final del archivo y el WebView no llegaba a
-//! dibujar ningún fotograma.
+//! The thumbnail with `<video preload="metadata">` painted nothing: the clips
+//! carry their index (`moov`) at the end of the file and the WebView never got to
+//! draw any frame.
 #![cfg(windows)]
 
 use std::path::{Path, PathBuf};
@@ -16,9 +16,9 @@ use windows::Graphics::Imaging::{BitmapDecoder, BitmapEncoder};
 use windows::Storage::FileProperties::{ThumbnailMode, ThumbnailType};
 use windows::Storage::Streams::{DataReader, IRandomAccessStream, InMemoryRandomAccessStream};
 
-/// Lado mayor de la miniatura que se pide a Windows (px).
+/// Longest side of the thumbnail requested from Windows (px).
 const SIZE: u32 = 480;
-/// De una en una: el Hangar puede pedir varias a la vez.
+/// One at a time: the Hangar can request several at once.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 fn ext_of(mime: &str) -> &'static str {
@@ -37,7 +37,7 @@ fn mime_of(path: &Path) -> &'static str {
     }
 }
 
-/// Todo el contenido de un flujo de WinRT.
+/// The entire content of a WinRT stream.
 fn read_all(stream: &IRandomAccessStream) -> anyhow::Result<Vec<u8>> {
     let size = stream.Size()? as u32;
     let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0)?)?;
@@ -47,7 +47,7 @@ fn read_all(stream: &IRandomAccessStream) -> anyhow::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// La imagen en JPEG (Windows la da en BMP: diez veces más grande).
+/// The image as JPEG (Windows gives it as BMP: ten times larger).
 fn to_jpeg(image: &IRandomAccessStream) -> anyhow::Result<Vec<u8>> {
     let bitmap = BitmapDecoder::CreateAsync(image)?.get()?.GetSoftwareBitmapAsync()?.get()?;
     let out = InMemoryRandomAccessStream::new()?;
@@ -57,7 +57,7 @@ fn to_jpeg(image: &IRandomAccessStream) -> anyhow::Result<Vec<u8>> {
     read_all(&out.cast()?)
 }
 
-/// La miniatura de vídeo según Windows: (bytes, tipo MIME). Bloqueante.
+/// The video thumbnail according to Windows: (bytes, MIME type). Blocking.
 fn from_windows(clip: &Path) -> anyhow::Result<(Vec<u8>, String)> {
     use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
     let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
@@ -70,7 +70,7 @@ fn from_windows(clip: &Path) -> anyhow::Result<(Vec<u8>, String)> {
         let stream: IRandomAccessStream = thumb.cast()?;
         match to_jpeg(&stream) {
             Ok(jpeg) => Ok((jpeg, "image/jpeg".to_string())),
-            // Si no se puede convertir, la de Windows tal cual.
+            // If it can't be converted, Windows' as is.
             Err(_) => Ok((read_all(&stream)?, thumb.ContentType()?.to_string())),
         }
     })();
@@ -84,7 +84,7 @@ fn cached(dir: &Path, id: &str) -> Option<PathBuf> {
     ["jpg", "png", "bmp"].iter().map(|e| dir.join(format!("{id}.{e}"))).find(|p| p.is_file())
 }
 
-/// Miniatura del clip `id` como `data:` URL; la pide a Windows la primera vez. Bloqueante.
+/// Thumbnail of clip `id` as a `data:` URL; requests it from Windows the first time. Blocking.
 pub fn data_url(dir: &Path, id: &str, clip: &Path) -> anyhow::Result<String> {
     use base64::Engine as _;
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
@@ -100,7 +100,7 @@ pub fn data_url(dir: &Path, id: &str, clip: &Path) -> anyhow::Result<String> {
     Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
-/// Borra la miniatura guardada de un clip (al borrar el clip).
+/// Deletes a clip's saved thumbnail (when deleting the clip).
 pub fn forget(dir: &Path, id: &str) {
     if let Some(p) = cached(dir, id) {
         let _ = std::fs::remove_file(p);
@@ -111,7 +111,7 @@ pub fn forget(dir: &Path, id: &str) {
 mod tests {
     use super::*;
 
-    /// Con un clip real: `CLIP=<ruta.mp4> cargo test --lib clip_thumb -- --ignored --nocapture`.
+    /// With a real clip: `CLIP=<path.mp4> cargo test --lib clip_thumb -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn windows_gives_a_picture_of_a_real_clip() {
@@ -124,7 +124,7 @@ mod tests {
         eprintln!("miniatura {} ({} bytes)", saved.display(), size);
         assert!(size > 2_000 && size < 200_000, "una imagen de verdad y ligera: {size} bytes");
         assert!(url.starts_with("data:image/jpeg"));
-        // La segunda vez sale de la copia guardada.
+        // The second time it comes from the saved copy.
         assert_eq!(data_url(dir.path(), "prueba", &clip).unwrap(), url);
         if let Some(out) = std::env::var_os("THUMB_OUT") {
             std::fs::copy(&saved, out).unwrap();

@@ -1,9 +1,9 @@
-//! Comandos Tauri para la sincronización con Google Drive.
+//! Tauri commands for Google Drive synchronization.
 //!
-//! Mapean 1:1 con funciones de `crate::cloud_sync`. Sólo se ocupan de:
-//!   · Aceptar parámetros del frontend.
-//!   · Mapear errores a `Result<_, String>` (Tauri serializa).
-//!   · Loguear via `CmdTimer` para diagnóstico.
+//! They map 1:1 to `crate::cloud_sync` functions. They only deal with:
+//!   · Accepting parameters from the frontend.
+//!   · Mapping errors to `Result<_, String>` (Tauri serializes).
+//!   · Logging via `CmdTimer` for diagnostics.
 
 use crate::cloud_sync::{
     self, CloudConfig, CloudTestReport, DownloadReport, OauthStart, UploadReport,
@@ -41,9 +41,9 @@ pub async fn cloud_disconnect(
         .map_err(|e| e.to_string())
 }
 
-/// (v3.5.0 F3) Subir TODO el contenido local a la nube. Sobreescribe
-/// el snapshot remoto con el estado actual (todos los vuelos, todos
-/// los tracks, todos los settings con `pref_*`).
+/// (v3.5.0 F3) Upload ALL the local content to the cloud. Overwrites
+/// the remote snapshot with the current state (all flights, all
+/// tracks, all settings with `pref_*`).
 #[tauri::command]
 pub async fn cloud_upload_all(
     app: tauri::AppHandle,
@@ -55,9 +55,9 @@ pub async fn cloud_upload_all(
         .map_err(|e| e.to_string())
 }
 
-/// (v3.5.0 F3) Bajar SOLO los vuelos faltantes del cloud. Los locales
-/// existentes NO se sobreescriben. Auto-cierra cualquier vuelo bajado
-/// con `ended_at = NULL` para evitar el bug del "FLYING NOW phantom".
+/// (v3.5.0 F3) Download ONLY the missing flights from the cloud. Existing
+/// local ones are NOT overwritten. Auto-closes any downloaded flight
+/// with `ended_at = NULL` to avoid the "FLYING NOW phantom" bug.
 #[tauri::command]
 pub async fn cloud_download_missing(
     app: tauri::AppHandle,
@@ -69,9 +69,9 @@ pub async fn cloud_download_missing(
         .map_err(|e| e.to_string())
 }
 
-/// (v2.0.2) Diagnóstico paso a paso. No falla nunca — devuelve el
-/// reporte con los pasos completados/fallidos para que el frontend
-/// los muestre al usuario.
+/// (v2.0.2) Step-by-step diagnostic. It never fails — it returns the
+/// report with the completed/failed steps so the frontend
+/// shows them to the user.
 #[tauri::command]
 pub async fn cloud_test_connection(
     state: tauri::State<'_, AppState>,
@@ -80,10 +80,10 @@ pub async fn cloud_test_connection(
     Ok(cloud_sync::test_connection(&state.db, &state.http).await)
 }
 
-/// (v3.5.0) Purga el snapshot del cloud — borra el archivo de Drive
-/// y resetea `last_sync_at`. Los vuelos locales NO se tocan. Devuelve
-/// los conteos del snapshot remoto antes de borrarlo para feedback
-/// honesto al usuario.
+/// (v3.5.0) Purges the cloud snapshot — deletes the Drive file
+/// and resets `last_sync_at`. Local flights are NOT touched. Returns
+/// the counts of the remote snapshot before deleting it for honest
+/// feedback to the user.
 #[tauri::command]
 pub async fn cloud_purge(
     state: tauri::State<'_, AppState>,

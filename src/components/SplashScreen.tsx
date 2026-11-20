@@ -13,30 +13,30 @@ import { t } from "../lib/i18n";
 import { BrandMark } from "./BrandMark";
 
 /**
- * Splash screen — pantalla de carga inicial.
+ * Splash screen — initial loading screen.
  *
- * (19/10) Rediseño con el estilo de la nueva UI (tokens sf-*, acento
- * turquesa) + BLOQUEO DE INICIO: la app no se abre hasta verificar al
- * usuario de Windows (Windows Hello o su contraseña de Windows). La carga
- * sigue en segundo plano mientras tanto.
+ * (19/10) Redesign with the new UI's style (sf-* tokens, turquoise
+ * accent) + STARTUP LOCK: the app does not open until the Windows
+ * user is verified (Windows Hello or their Windows password). Loading
+ * continues in the background in the meantime.
  *
- * Estados especiales:
- *   · `appUpdate` populado → banner "Hay vX.Y.Z" con Instalar / Saltar.
- *   · `updateProgress` populado → barra de descarga del instalador.
- *   · `lock.required` → tarjeta de desbloqueo.
+ * Special states:
+ *   · `appUpdate` populated → banner "There is vX.Y.Z" with Install / Skip.
+ *   · `updateProgress` populated → installer download bar.
+ *   · `lock.required` → unlock card.
  *
- * El componente NO inicia trabajo. App.tsx orquesta todo y le pasa
- * tareas + eventos.
+ * The component does NOT start work. App.tsx orchestrates everything and passes it
+ * tasks + events.
  */
 export interface SplashLock {
-  /** La app sigue bloqueada (falta verificar al usuario de Windows). */
+  /** The app is still locked (the Windows user still has to be verified). */
   required: boolean;
-  /** null = aún comprobando si Windows Hello está disponible. */
+  /** null = still checking whether Windows Hello is available. */
   helloAvailable: boolean | null;
   username: string;
   busy: boolean;
   error: string | null;
-  /** La carga terminó y sólo falta desbloquear. */
+  /** Loading finished and only the unlock is missing. */
   waiting: boolean;
   onHello: () => void;
   onPassword: (password: string) => void;
@@ -53,18 +53,18 @@ export function SplashScreen({
   lock,
 }: {
   tasks: SplashTask[];
-  /** Versión actual de la app, leída de Tauri en runtime. */
+  /** Current app version, read from Tauri at runtime. */
   appVersion: string | null;
-  /** Si está populado, mostramos el banner de actualización. */
+  /** If populated, we show the update banner. */
   appUpdate: UpdateInfo | null;
-  /** True mientras la descarga del installer está en curso. */
+  /** True while the installer download is in progress. */
   installing: boolean;
   /** Bytes descargados / totales del installer en curso. */
   updateProgress: { downloadedBytes: number; totalBytes: number | null } | null;
-  /** (v2.1.0) Callback recibe la preferencia de auto-restart. */
+  /** (v2.1.0) Callback receives the auto-restart preference. */
   onInstallUpdate: (autoRestart: boolean) => void;
   onSkipUpdate: () => void;
-  /** (19/10) Bloqueo de inicio con la cuenta de Windows. */
+  /** (19/10) Startup lock with the Windows account. */
   lock?: SplashLock;
 }) {
   // (v2.1.0) Auto-restart tras instalar (default true).
@@ -76,11 +76,11 @@ export function SplashScreen({
   const current = tasks.find((t) => t.status === "pending");
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
 
-  // Tagline aleatorio recordado durante el ciclo de vida del splash.
+  // Random tagline remembered during the splash's lifecycle.
   const tagline = useMemo(() => pickTagline(), []);
 
-  // Para que el "Hay update" aparezca sólo cuando el usuario aún
-  // no decidió, internamente trackeamos si ya pulsó algo.
+  // So that the "Update available" appears only when the user has not
+  // decided yet, we internally track whether they already pressed something.
   const [pendingDecision, setPendingDecision] = useState(true);
   useEffect(() => {
     if (appUpdate) setPendingDecision(true);
@@ -105,8 +105,8 @@ export function SplashScreen({
       : null;
 
   return (
-    // La ventana se redimensiona a 480x640 al inicio del bootstrap (ver
-    // App.tsx); aquí sólo llenamos lo que hay.
+    // The window is resized to 480x640 at the start of the bootstrap (see
+    // App.tsx); here we only fill in what there is.
     <div
       data-tauri-drag-region
       className="fixed inset-0 z-50 overflow-hidden bg-sf-bg text-sf-text"
@@ -134,7 +134,7 @@ export function SplashScreen({
                   "radial-gradient(circle, transparent 42px, black 43px, black 47px, transparent 48px)",
               }}
             />
-            {/* (19/10) Logo nuevo (monograma S), el mismo del icono de la app. */}
+            {/* (19/10) New logo (S monogram), the same as the app icon. */}
             <BrandMark className="relative h-16 w-16 rounded-2xl shadow-2xl shadow-brand-500/30" />
           </div>
 
@@ -294,11 +294,11 @@ export function SplashScreen({
             </div>
           )}
 
-          {/* (19/10) Desbloqueo con la cuenta de Windows */}
+          {/* (19/10) Unlock with the Windows account */}
           {lock?.required && !installing && <LockCard lock={lock} />}
         </div>
 
-        {/* Footer — versión real leída de Tauri en runtime */}
+        {/* Footer — real version read from Tauri at runtime */}
         <div className="relative flex items-center justify-between border-t border-sf-border/60 px-5 py-2.5 text-[11px] text-sf-muted/80">
           <span className="font-mono tabular-nums">
             {done} / {total}
@@ -310,7 +310,7 @@ export function SplashScreen({
   );
 }
 
-/** (19/10) Tarjeta de desbloqueo: Windows Hello o contraseña de Windows. */
+/** (19/10) Unlock card: Windows Hello or Windows password. */
 function LockCard({ lock }: { lock: SplashLock }) {
   const [usePassword, setUsePassword] = useState(false);
   const [password, setPassword] = useState("");
@@ -417,7 +417,7 @@ export interface SplashTask {
   error?: string;
 }
 
-/** (v3.4.0) Taglines i18n. Las keys son `splash.tagline.0..5`. */
+/** (v3.4.0) i18n taglines. The keys are `splash.tagline.0..5`. */
 const TAGLINE_COUNT = 6;
 function pickTagline(): string {
   const idx = Math.floor(Math.random() * TAGLINE_COUNT);

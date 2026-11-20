@@ -1,29 +1,29 @@
 /**
- * Comparación de versiones semver tolerante. Réplica del helper de
- * `updates.rs` en backend para que el frontend pueda decidir
- * "¿esta versión del catálogo es más nueva que la instalada?" sin
- * un round-trip al backend.
+ * Tolerant semver version comparison. A replica of the backend `updates.rs`
+ * helper so that the frontend can decide
+ * "is this catalog version newer than the installed one?" without
+ * a round-trip to the backend.
  *
- * Reglas:
- *   · Acepta `v1.2.3`, `1.2.3`, `1.2`, `1` — rellena ceros a la
- *     derecha hasta llegar a tres componentes.
- *   · Tokens no numéricos se comparan lexicográficamente.
- *   · Empate entre componentes prefiere igualdad.
+ * Rules:
+ *   · Accepts `v1.2.3`, `1.2.3`, `1.2`, `1` — pads zeros on the
+ *     right until reaching three components.
+ *   · Non-numeric tokens are compared lexicographically.
+ *   · A tie between components prefers equality.
  *
- * Usar esta función en lugar de `localeCompare` directo en strings:
- * `"1.10.0".localeCompare("1.9.0")` devuelve negativo porque '1' < '9'
- * cuando no se interpreta como número — exactamente el bug que
- * queremos evitar.
+ * Use this function instead of `localeCompare` directly on strings:
+ * `"1.10.0".localeCompare("1.9.0")` returns negative because '1' < '9'
+ * when not interpreted as a number — exactly the bug we
+ * want to avoid.
  */
 export function compareVersions(a: string, b: string): number {
   const pa = parseLenient(a);
   const pb = parseLenient(b);
   if (!pa || !pb) {
-    // Sin parseo válido caemos a comparación lexicográfica — es
-    // determinista pero no necesariamente "correcta".
+    // Without a valid parse we fall back to lexicographic comparison — it is
+    // deterministic but not necessarily "correct".
     return a.trim().localeCompare(b.trim());
   }
-  // (25/10) Todos los números, no sólo tres: "2026.39.1.16" vs "2026.39.1.9".
+  // (25/10) All the numbers, not just three: "2026.39.1.16" vs "2026.39.1.9".
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     const x = pa[i] ?? 0;
     const y = pb[i] ?? 0;
@@ -33,12 +33,12 @@ export function compareVersions(a: string, b: string): number {
 }
 
 /**
- * (25/10) Paridad con `align_year` de `updates.rs`. ChasePlane: su manifest
- * dice "26.33.5" (año con dos cifras) y aerohub "2026.39.1.16". Si una
- * versión empieza por un año 20AA y la otra por sus dos últimas cifras (±1
- * por el cambio de año), la corta se reescribe con el año entero. Un major
- * corriente ("10.2.0" frente a "2026.01.03") queda lejos y sigue siendo de
- * otro formato.
+ * (25/10) Parity with `align_year` of `updates.rs`. ChasePlane: its manifest
+ * says "26.33.5" (two-digit year) and aerohub "2026.39.1.16". If one
+ * version starts with a year 20AA and the other with its last two digits (±1
+ * for the year change), the short one is rewritten with the full year. A regular
+ * major ("10.2.0" versus "2026.01.03") stays far apart and is still of
+ * a different format.
  */
 function alignYear(a: string, b: string): [string, string] {
   const strip = (s: string) => s.trim().replace(/^v/i, "").trim();
@@ -59,13 +59,13 @@ function alignYear(a: string, b: string): [string, string] {
 }
 
 /**
- * **Shape check** (paridad con `versions_have_compatible_shape` en
- * `updates.rs` del backend). Distingue versiones "clásicas" (major
- * ≤3 dígitos, ej. `1.0.0`) de "fecha-versión" (major ≥4 dígitos,
- * ej. `2026.01.03`). Si los buckets difieren, NO son la misma
- * identidad de versión — usado para evitar el false positive
- * "v1.0.0 → v2026.01.03" reportado por el usuario en el card de
- * "Boeing 737-800 Liveries" de Simplaza.
+ * **Shape check** (parity with `versions_have_compatible_shape` in the
+ * backend's `updates.rs`). Distinguishes "classic" versions (major
+ * ≤3 digits, e.g. `1.0.0`) from "date-version" (major ≥4 digits,
+ * e.g. `2026.01.03`). If the buckets differ, they are NOT the same
+ * version identity — used to avoid the false positive
+ * "v1.0.0 → v2026.01.03" reported by the user on the
+ * "Boeing 737-800 Liveries" card from Simplaza.
  */
 function versionsHaveCompatibleShape(a: string, b: string): boolean {
   const strip = (s: string) => s.trim().replace(/^v/i, "");
@@ -73,21 +73,21 @@ function versionsHaveCompatibleShape(a: string, b: string): boolean {
   const majorB = strip(b).split(".")[0] ?? "";
   const digitsA = (majorA.match(/\d/g) ?? []).length;
   const digitsB = (majorB.match(/\d/g) ?? []).length;
-  // ≤3 dígitos = "clásico", ≥4 = "fecha/build-number".
+  // ≤3 digits = "classic", ≥4 = "date/build-number".
   const aIsDate = digitsA >= 4;
   const bIsDate = digitsB >= 4;
   return aIsDate === bIsDate;
 }
 
 /**
- * `latest` estrictamente mayor que `installed`. Strings vacíos
- * devuelven `false` — no hay update si una de las dos versiones es
- * desconocida.
+ * `latest` strictly greater than `installed`. Empty strings
+ * return `false` — there is no update if one of the two versions is
+ * unknown.
  *
- * Aplica un **shape check** antes de comparar: si las dos versiones
- * son de formatos incompatibles (ej. `1.0.0` vs `2026.01.03`),
- * devolvemos false directamente. Eso evita el false positive del
- * badge "UPDATE v1.0.0 → v2026.01.03" en los cards de Simplaza.
+ * Applies a **shape check** before comparing: if the two versions
+ * are of incompatible formats (e.g. `1.0.0` vs `2026.01.03`),
+ * we return false directly. That avoids the false positive of the
+ * "UPDATE v1.0.0 → v2026.01.03" badge on Simplaza cards.
  */
 export function isNewer(latest: string | null | undefined, installed: string | null | undefined): boolean {
   if (!latest || !installed) return false;
@@ -103,8 +103,8 @@ function parseLenient(input: string): number[] | null {
   const parts = s.split(".").map((p) => p.trim());
   const nums: number[] = [];
   for (const part of parts) {
-    // Tomamos los dígitos iniciales del componente — `1.6.5-beta`
-    // se trata como `1.6.5`, suficiente para detección de updates.
+    // We take the component's leading digits — `1.6.5-beta`
+    // is treated as `1.6.5`, enough for update detection.
     const m = part.match(/^(\d+)/);
     if (!m) return null;
     nums.push(parseInt(m[1], 10));

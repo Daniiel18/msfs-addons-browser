@@ -25,18 +25,18 @@ import { friendFlying, useCrewLiveStore } from "../stores/useCrewLiveStore";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * (Rediseño F1) Menú lateral principal — reemplaza a las pestañas
- * horizontales. Dos estados:
- *   · Expandido (232px): iconos + etiquetas + títulos de grupo.
- *   · Contraído (68px): sólo iconos, con tooltip al pasar el ratón.
+ * (Redesign F1) Main side menu — replaces the horizontal
+ * tabs. Two states:
+ *   · Expanded (232px): icons + labels + group titles.
+ *   · Collapsed (68px): icons only, with a tooltip on mouse hover.
  *
- * En ventanas estrechas (< 1200px) el menú arranca contraído y, al
- * expandirlo, se superpone al contenido (no lo empuja) para no dejar la
- * vista con ~700px útiles. La preferencia expandido/contraído de ventanas
- * anchas se recuerda en localStorage.
+ * In narrow windows (< 1200px) the menu starts collapsed and, when
+ * expanded, overlays the content (it does not push it) so as not to leave
+ * the view with ~700px usable. The expanded/collapsed preference for wide
+ * windows is remembered in localStorage.
  *
- * Navega con el mismo store que antes (`useAppStore.view`) y conserva los
- * `data-tour-id` que usa el tour de bienvenida.
+ * It navigates with the same store as before (`useAppStore.view`) and keeps the
+ * `data-tour-id`s used by the welcome tour.
  */
 
 const STORAGE_KEY = "simfleet.sidebar.expanded";
@@ -79,7 +79,7 @@ const GROUPS: NavGroup[] = [
     id: "ops",
     labelKey: "nav.group.flight_ops",
     items: [
-      // (8.4.x) Vuelo en vivo, plan del día y el otro piloto.
+      // (8.4.x) Live flight, the day's plan and the other pilot.
       { key: "inflight", labelKey: "nav.inflight", icon: Plane, tourId: "nav-inflight", target: { kind: "view", view: "inflight" } },
       { key: "flightbook", labelKey: "nav.flightbook", icon: BookOpen, tourId: "nav-flightbook", target: { kind: "view", view: "flightbook" } },
       { key: "hangar", labelKey: "nav.hangar", icon: Warehouse, tourId: "nav-hangar", target: { kind: "view", view: "hangar" } },
@@ -90,9 +90,9 @@ const GROUPS: NavGroup[] = [
     id: "settings",
     labelKey: "nav.group.settings",
     items: [
-      // El tour sigue apuntando a `header-settings` (antes era el engranaje
-      // de la cabecera); se conserva el id para no romperlo.
-      // (Ajustes 19/10) Ajustes es ya una vista, no un modal.
+      // The tour still points to `header-settings` (before it was the header's
+      // gear); the id is kept so as not to break it.
+      // (Settings 19/10) Settings is now a view, not a modal.
       { key: "settings", labelKey: "nav.settings", icon: Settings, tourId: "header-settings", target: { kind: "view", view: "settings" } },
     ],
   },
@@ -131,7 +131,7 @@ export function Sidebar({ safeMode }: SidebarProps) {
   const view = useAppStore((s) => s.view);
   const setView = useAppStore((s) => s.setView);
   const openEconomy = useAppStore((s) => s.openEconomy);
-  // (8.4.x) Marca «EN VIVO» de «En vuelo»: tu vuelo o, si no, el del otro piloto.
+  // (8.4.x) «LIVE» mark of «In flight»: your flight or, failing that, the other pilot's.
   const simStatus = useFlightLogStore((s) => s.status);
   const mateAt = useCrewLiveStore((s) => s.friendPosAt);
   const [nowTick, setNowTick] = useState(() => Date.now());
@@ -204,9 +204,9 @@ export function Sidebar({ safeMode }: SidebarProps) {
 
   const showTip = (el: HTMLElement, label: string) => {
     if (expanded) return;
-    // (v8.3) Con flightsim.to a la vista, su webview nativo queda SIEMPRE por
-    // encima del HTML y taparía este tooltip → se usa el tooltip nativo de
-    // Windows (`title`), que sí se dibuja encima. En el resto, el de siempre.
+    // (v8.3) With flightsim.to in view, its native webview is ALWAYS
+    // above the HTML and would cover this tooltip → Windows' native
+    // tooltip (`title`) is used, which does draw on top. Elsewhere, the usual one.
     if (useFstoEmbedStore.getState().visible) {
       el.title = label;
       setTip(null);
@@ -226,15 +226,15 @@ export function Sidebar({ safeMode }: SidebarProps) {
     <aside
       aria-label={t("sidebar.aria")}
       className={cn(
-        // z-[45]: por encima de la barra superior (z-40) cuando el menú se
-        // superpone en ventanas estrechas; los modales (z-50+) quedan encima.
+        // z-[45]: above the top bar (z-40) when the menu
+        // overlays in narrow windows; modals (z-50+) stay on top.
         "relative z-[45] h-full shrink-0 transition-[width] duration-200 ease-out",
         narrow || !pinnedExpanded ? "w-sidebar-collapsed" : "w-sidebar-expanded",
       )}
     >
       <div
         ref={panelRef}
-        // (19/10) Superpuesto sobre el contenido → oculta flightsim.to embebido.
+        // (19/10) Overlaid on the content → hides the embedded flightsim.to.
         data-sf-overlay={overlay ? "" : undefined}
         className={cn(
           "flex h-full flex-col overflow-hidden border-r border-sf-border/70 bg-sf-sidebar transition-[width] duration-200 ease-out",
@@ -242,7 +242,7 @@ export function Sidebar({ safeMode }: SidebarProps) {
           overlay && "absolute inset-y-0 left-0 shadow-2xl shadow-black/40",
         )}
       >
-        {/* Marca — también es zona de arrastre de la ventana (Tauri). */}
+        {/* Brand — it is also the window's drag zone (Tauri). */}
         <div
           data-tauri-drag-region
           className={cn(
@@ -254,7 +254,7 @@ export function Sidebar({ safeMode }: SidebarProps) {
             data-tauri-drag-region
             className="pointer-events-none relative flex h-7 w-7 shrink-0 items-center justify-center"
           >
-            {/* (19/10) Logo nuevo (monograma S), el mismo del icono de la app. */}
+            {/* (19/10) New logo (S monogram), the same as the app icon. */}
             <BrandMark className="h-7 w-7 rounded-lg ring-1 ring-brand-500/30" />
             {!expanded && safeMode && (
               <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-rose-400 ring-2 ring-sf-sidebar" />
@@ -358,7 +358,7 @@ function SidebarButton({
   expanded: boolean;
   active: boolean;
   tourId?: string;
-  /** (8.4.x) «EN VIVO»: tu vuelo ("self", rojo) o sólo el del otro piloto ("mate", fucsia). */
+  /** (8.4.x) «LIVE»: your flight ("self", red) or only the other pilot's ("mate", fuchsia). */
   live?: "self" | "mate" | null;
   ariaExpanded?: boolean;
   onClick: () => void;
@@ -416,7 +416,7 @@ function SidebarButton({
   );
 }
 
-/** Estado del simulador al pie del menú (versión elegida + conexión). */
+/** Simulator state at the foot of the menu (chosen version + connection). */
 function SimStatus({
   expanded,
   onShowTip,

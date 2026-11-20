@@ -8,16 +8,16 @@ import { useToastStore } from "../stores/useToastStore";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * (v6 #1) Modal post-instalación de CROSS-LINK 2020/2024.
+ * (v6 #1) Post-install 2020/2024 CROSS-LINK modal.
  *
- * Se abre cuando el backend emite `cross-link://offer` — es decir, cuando el
- * usuario tiene MSFS 2020 Y 2024 instalados y acaba de descargar/instalar un
- * escenario rotulado "MSFS 2020/2024". Ofrece crear un junction NTFS en la
- * Community de la OTRA versión para que el mismo paquete aparezca en ambos
- * sims SIN duplicar espacio en disco.
+ * It opens when the backend emits `cross-link://offer` — that is, when the
+ * user has MSFS 2020 AND 2024 installed and has just downloaded/installed a
+ * scenery labeled "MSFS 2020/2024". It offers to create an NTFS junction in the
+ * OTHER version's Community so the same package appears in both
+ * sims WITHOUT duplicating disk space.
  *
- * A diferencia del What's New, este modal SÍ es descartable (backdrop / "Ahora
- * no" / X): es una oferta, no algo obligatorio.
+ * Unlike What's New, this modal IS dismissible (backdrop / "Not
+ * now" / X): it is an offer, not something mandatory.
  */
 export function CrossLinkModal({
   offer,
@@ -120,7 +120,7 @@ export function CrossLinkModal({
             ))}
           </ul>
 
-          {/* Destino + nota sobre el junction */}
+          {/* Destination + note about the junction */}
           <p className="mt-3 truncate text-[11px] text-sf-muted" title={offer.otherCommunity}>
             → {offer.otherCommunity}
           </p>

@@ -6,37 +6,37 @@ import { nativeNotify } from "../lib/nativeNotify";
 import { cleanAtcType } from "../lib/aircraft";
 
 /**
- * (v4.0.0 — P1 fix flicker) Merger inteligente para `FlightStatus`
- * que viene del watcher (evento `flight://current`).
+ * (v4.0.0 — P1 fix flicker) Smart merger for the `FlightStatus`
+ * coming from the watcher (`flight://current` event).
  *
- * **Por qué existe**: el watcher tiene dos paths que emiten ese evento:
+ * **Why it exists**: the watcher has two paths that emit that event:
  *
- *   1. **SimConnect FFI thread** — 4Hz, full state (lat/lon/heading/
- *      phase/airport/gate populados).
- *   2. **Fallback proceso+SimBrief thread** — cada 5s, parcial
- *      (los campos "live" salen como `null` porque el fallback no
- *      tiene SimConnect).
+ *   1. **SimConnect FFI thread**: 4Hz, full state (lat/lon/heading/
+ *      phase/airport/gate populated).
+ *   2. **Process+SimBrief fallback thread**: every 5s, partial
+ *      (the "live" fields come out as `null` because the fallback has
+ *      no SimConnect).
  *
- * Antes este store hacía `set({ status: s })` — REPLACE total — y
- * cuando el fallback pisaba el estado del SC thread, los campos
- * live se vaciaban → `FlyingNowBadge` desaparecía hasta el próximo
- * frame del SC thread (~250ms). Flicker reportado por el usuario.
+ * Before, this store did `set({ status: s })`, a total REPLACE, and
+ * when the fallback overwrote the SC thread's state, the live fields
+ * were emptied → `FlyingNowBadge` disappeared until the next
+ * SC thread frame (~250ms). Flicker reported by the user.
  *
- * Aún con el fix backend (fallback no emite cuando sc_connected),
- * esta función es defensa en profundidad: si por cualquier razón
- * llega un emit con campos live `null` mientras `simconnectConnected`
- * permanece `true` en ambos lados, preservamos el último valor
- * conocido. Last-known-good a nivel de store.
+ * Even with the backend fix (fallback doesn't emit when sc_connected),
+ * this function is defense in depth: if for any reason an emit
+ * arrives with `null` live fields while `simconnectConnected`
+ * stays `true` on both sides, we preserve the last
+ * known value. Last-known-good at the store level.
  *
- * Regla precisa: para CADA campo en `LIVE_FIELDS`, si
- *   · el nuevo evento lo trae `null`/`undefined`, Y
- *   · el estado previo lo tenía con valor, Y
- *   · ambos estados tienen `simconnectConnected = true`
- * → mantener el valor previo.
+ * Precise rule: for EACH field in `LIVE_FIELDS`, if
+ *   · the new event brings it as `null`/`undefined`, AND
+ *   · the previous state had it with a value, AND
+ *   · both states have `simconnectConnected = true`
+ * → keep the previous value.
  *
- * Si `simconnectConnected` transita true→false, eso es un disconnect
- * real → aceptamos el nuevo state sin merge (las wipe queries del
- * fallback deben ser visibles para que la UI refleje desconexión).
+ * If `simconnectConnected` goes true→false, that is a real
+ * disconnect: we accept the new state without merging (the fallback's
+ * wipe queries must be visible so the UI reflects the disconnect).
  */
 const LIVE_FIELDS = [
   "currentLat",
@@ -57,7 +57,7 @@ function mergeFlightStatus(
   if (!prev) return next;
   const bothConnected = !!prev.simconnectConnected && !!next.simconnectConnected;
   if (!bothConnected) {
-    // Sin SC en ambos lados → el nuevo evento es autoritativo.
+    // No SC on either side → the new event is authoritative.
     return next;
   }
   const merged: FlightStatus = { ...next };
@@ -75,38 +75,38 @@ function mergeFlightStatus(
 }
 
 /**
- * Estado del flight log. Las entradas las inserta el watcher de
- * SimConnect (Rust) y la app las pinta en el mapa como líneas
- * sólidas verdes (a diferencia de SimBrief, que usa cyan dashed).
+ * Flight log state. The entries are inserted by the SimConnect
+ * watcher (Rust) and the app draws them on the map as solid green
+ * lines (unlike SimBrief, which uses dashed cyan).
  *
- * El store se suscribe al evento `flightlog://changed` en el
- * bootstrap para refrescar la lista cuando el watcher detecta un
- * despegue/aterrizaje sin necesidad de polling.
+ * The store subscribes to the `flightlog://changed` event in the
+ * bootstrap to refresh the list when the watcher detects a
+ * takeoff/landing without needing polling.
  */
 interface FlightLogState {
   entries: FlightLogEntry[];
-  /** Estado del watcher: ¿MSFS corriendo? ¿qué OFP cuadra como
-   *  vuelo activo? El watcher emite eventos al cambiar; lo
-   *  guardamos aquí para que la UI lo lea sin polling. */
+  /** Watcher state: is MSFS running? Which OFP matches as the
+   *  active flight? The watcher emits events on change; we
+   *  store it here so the UI reads it without polling. */
   status: FlightStatus | null;
   loading: boolean;
   lastError: string | null;
 
-  /** (v3.6.0 Phase H — Epic D) Aerolíneas detectadas en el historial.
-   *  Cargadas en el bootstrap + tras cada reload de entries. */
+  /** (v3.6.0 Phase H — Epic D) Airlines detected in the history.
+   *  Loaded in the bootstrap + after each reload of entries. */
   airlines: AirlineTag[];
-  /** (v3.6.0) Tag de aerolínea seleccionada. `null` = sin filtro (todos
-   *  los vuelos). Cuando se setea, RoutesMapView atenúa rutas que no
-   *  matchean y StatsWidget muestra KPIs específicos. La key es ICAO
-   *  cuando está disponible (preferido), sino el `name` para fallback. */
+  /** (v3.6.0) Selected airline tag. `null` = no filter (all the
+   *  flights). When set, RoutesMapView dims routes that don't
+   *  match and StatsWidget shows specific KPIs. The key is the ICAO
+   *  when available (preferred), otherwise the `name` as a fallback. */
   selectedAirline: { icao: string | null; name: string } | null;
   setSelectedAirline: (
     tag: { icao: string | null; name: string } | null,
   ) => void;
 
-  /** (v3.6.3 fix J2) Progreso del import VAS-ACARS. Global para que
-   *  cuando el usuario cierra Settings y la reabre, el botón siga
-   *  mostrando la barra de progreso donde iba. `null` = idle. */
+  /** (v3.6.3 fix J2) VAS-ACARS import progress. Global so that
+   *  when the user closes Settings and reopens it, the button keeps
+   *  showing the progress bar where it was. `null` = idle. */
   vasImport: {
     running: boolean;
     current: number;
@@ -128,8 +128,8 @@ interface FlightLogState {
   reload: () => Promise<void>;
   reloadAirlines: () => Promise<void>;
   remove: (id: number) => Promise<void>;
-  /** Helper de testing — inserta un vuelo demo EBBR→LEMD. Disponible
-   *  desde la consola para validar la UI sin MSFS corriendo. */
+  /** Testing helper: inserts a demo EBBR→LEMD flight. Available
+   *  from the console to validate the UI without MSFS running. */
 }
 
 export const useFlightLogStore = create<FlightLogState>((set, get) => ({
@@ -151,13 +151,13 @@ export const useFlightLogStore = create<FlightLogState>((set, get) => ({
   async bootstrap() {
     await get().reload();
     await get().reloadAirlines();
-    // Cargamos el estado de vuelo actual del watcher.
+    // We load the watcher's current flight state.
     api
       .getFlightStatus()
       .then((s) => set({ status: s }))
       .catch((e) => console.warn("flight status fetch failed:", e));
-    // Suscripción al evento del watcher — un fire-and-forget
-    // listener vive lo que vive la app.
+    // Subscription to the watcher event: a fire-and-forget
+    // listener lives as long as the app does.
     api
       .onFlightLogChange(() => {
         get()
@@ -171,13 +171,13 @@ export const useFlightLogStore = create<FlightLogState>((set, get) => ({
     api
       .onFlightStatus((s) => set((state) => ({ status: mergeFlightStatus(state.status, s) })))
       .catch((e) => console.warn("flight status subscribe failed:", e));
-    // (v3.6.3 fix J2 → v3.6.4 fix K4) Suscripción al progreso de import.
-    // Backend emite "vas:import:progress" con { current, total, phase,
-    // imported?, updated?, skipped? }. Al "done" disparamos:
-    //   · Notificación nativa Windows (Web Notification API — no
-    //     requiere plugin, anda en el WebView). Útil cuando el
-    //     usuario está focus en MSFS u otra app.
-    //   · Toast in-app via useToastStore.
+    // (v3.6.3 fix J2 → v3.6.4 fix K4) Subscription to import progress.
+    // The backend emits "vas:import:progress" with { current, total, phase,
+    // imported?, updated?, skipped? }. On "done" we trigger:
+    //   · Native Windows notification (Web Notification API: needs no
+    //     plugin, works in the WebView). Useful when the
+    //     user is focused on MSFS or another app.
+    //   · In-app toast via useToastStore.
     import("@tauri-apps/api/event").then(({ listen }) => {
       listen<{
         current: number;
@@ -191,8 +191,8 @@ export const useFlightLogStore = create<FlightLogState>((set, get) => ({
         if (p.phase === "done") {
           set({ vasImport: { running: true, ...p } });
           notifyImportDone(p.imported ?? 0, p.updated ?? 0);
-          // Toast in-app — usar dynamic import para evitar circular
-          // dependency con useToastStore.
+          // In-app toast: use dynamic import to avoid a circular
+          // dependency with useToastStore.
           import("./useToastStore").then(({ useToastStore }) => {
             useToastStore.getState().push({
               kind: "success",
@@ -204,7 +204,7 @@ export const useFlightLogStore = create<FlightLogState>((set, get) => ({
               ttlMs: 5000,
             });
           });
-          // Auto-limpiar la barra de progreso tras 1.5s.
+          // Auto-clear the progress bar after 1.5s.
           setTimeout(() => {
             const s = useFlightLogStore.getState();
             if (s.vasImport?.phase === "done") {
@@ -222,10 +222,10 @@ export const useFlightLogStore = create<FlightLogState>((set, get) => ({
     set({ loading: true, lastError: null });
     try {
       const raw = await api.listFlightLog();
-      // (v5.2.9) Saneamos el ATC TYPE basura ("ATCCOM.ATC_NAME …") para que
-      // la UI muestre el título del avión en su lugar — afecta a TODAS las
-      // vistas que leen entries (tarjeta, lista, detalle) y a los vuelos ya
-      // guardados, sin tener que volver a volar.
+      // (v5.2.9) We sanitize the garbage ATC TYPE ("ATCCOM.ATC_NAME …") so that
+      // the UI shows the aircraft title instead; this affects ALL
+      // the views that read entries (card, list, detail) and already
+      // saved flights, without having to fly again.
       const entries = raw.map((e) => ({
         ...e,
         aircraftAtcType: cleanAtcType(e.aircraftAtcType),
@@ -249,12 +249,12 @@ export const useFlightLogStore = create<FlightLogState>((set, get) => ({
     try {
       await api.deleteFlightLogEntry(id);
       set((s) => ({ entries: s.entries.filter((e) => e.id !== id) }));
-      // (v3.6.4 fix K3) Refresca airlines — si era el último vuelo de
-      // esa aerolínea, el chip debe desaparecer. Antes los tags se
-      // quedaban persistentes tras borrar todos los vuelos.
+      // (v3.6.4 fix K3) Refreshes airlines: if it was the last flight of
+      // that airline, the chip must disappear. Before, the tags
+      // stayed persistent after deleting all the flights.
       await get().reloadAirlines();
-      // Si la aerolínea seleccionada ya no existe en el listado,
-      // desactiva el filtro automáticamente.
+      // If the selected airline no longer exists in the list,
+      // the filter is deactivated automatically.
       const sel = get().selectedAirline;
       if (sel) {
         const stillExists = get().airlines.some((a) =>

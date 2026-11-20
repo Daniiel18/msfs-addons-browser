@@ -1,16 +1,16 @@
-//! (26/10) Actualizaciones de la CUENTA de flightsim.to ("My Downloads").
+//! (26/10) Updates from the flightsim.to ACCOUNT ("My Downloads").
 //!
-//! flightsim.to sabe qué descargó el usuario y qué tiene ya versión nueva
-//! (`/backend/user/my-downloads?filter=updates`). SimFleet lo lee con la
-//! sesión de su propia pestaña flightsim.to: una vista OCULTA del mismo
-//! perfil de WebView2 abre una página mínima del sitio (`robots.txt`) y desde
-//! ahí pide los datos con `fetch`, como la propia web; la sesión nunca sale
-//! del navegador, SimFleet sólo recoge el texto de la respuesta.
+//! flightsim.to knows what the user downloaded and which of it has a new version
+//! (`/backend/user/my-downloads?filter=updates`). SimFleet reads it with the
+//! session of its own flightsim.to tab: a HIDDEN view of the same
+//! WebView2 profile opens a minimal page of the site (`robots.txt`) and from
+//! there requests the data with `fetch`, like the website itself; the session never leaves the
+//! browser, SimFleet only picks up the response text.
 //!
-//! Se lee al arrancar y cada 6 h; lo último visto se guarda (settings) para
-//! que el mapa y la campanita lo enseñen al instante, sin esperar a la red.
-//! Sólo cuenta lo INSTALADO: perfiles GSX por ICAO (su .ini en la carpeta de
-//! GSX) y addons de Community que SimFleet sabe que vienen de flightsim.to.
+//! It is read at startup and every 6 h; the last thing seen is saved (settings) so
+//! the map and the bell show it instantly, without waiting for the network.
+//! Only INSTALLED items count: GSX profiles by ICAO (their .ini in the GSX
+//! folder) and Community addons that SimFleet knows come from flightsim.to.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -24,12 +24,12 @@ const LABEL: &str = "fsto-account";
 const HOME: &str = "https://flightsim.to/robots.txt";
 const CACHE_KEY: &str = "fsto_account_updates_v1";
 const DISMISS_KEY: &str = "fsto_account_dismissed_v1";
-/// Cada cuánto se vuelve a leer la cuenta.
+/// How often the account is read again.
 pub const EVERY_HOURS: i64 = 6;
-/// Evento para que el frontend recargue GSX y flightsim.to.
+/// Event for the frontend to reload GSX and flightsim.to.
 pub const EVENT_UPDATED: &str = "fsto-account://updated";
 
-/// Una descarga de la cuenta con versión nueva.
+/// A download from the account with a new version.
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountItem {
@@ -40,11 +40,11 @@ pub struct AccountItem {
     /// `gsx-pro`, `airports`, `flybywire-a380x`…
     pub sub_category: String,
     pub latest_version: Option<String>,
-    /// Epoch (s) de cuando el usuario lo descargó.
+    /// Epoch (s) of when the user downloaded it.
     pub downloaded_at: i64,
 }
 
-/// Lo último que se leyó de la cuenta.
+/// The last thing read from the account.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountState {
@@ -90,7 +90,7 @@ impl RawItem {
     }
 }
 
-/// Una página de `my-downloads?filter=updates`: (items con update, páginas).
+/// A page of `my-downloads?filter=updates`: (items with an update, pages).
 fn parse_page(body: &str) -> Option<(Vec<AccountItem>, i64)> {
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     let data = v.get("data")?.as_array()?;
@@ -104,20 +104,20 @@ fn parse_page(body: &str) -> Option<(Vec<AccountItem>, i64)> {
     Some((items, pages))
 }
 
-// ─────────────────────────── caché y ignorados ───────────────────────────
+// ─────────────────────────── cache and ignored ───────────────────────────
 
-/// Lo último leído de la cuenta (sin red).
+/// The last thing read from the account (no network).
 pub async fn cached(pool: &SqlitePool) -> Option<AccountState> {
     serde_json::from_str(&crate::settings_kv::get(pool, CACHE_KEY).await?).ok()
 }
 
-/// La cuenta, si hubo sesión en la última lectura: entonces manda ella.
+/// The account, if there was a session at the last read: then it takes precedence.
 pub async fn logged_in(pool: &SqlitePool) -> Option<AccountState> {
     cached(pool).await.filter(|s| s.logged_in)
 }
 
-/// Ignorados por el usuario: `file_id` → versión que se ignoró (vuelve a
-/// salir si flightsim.to publica otra).
+/// Ignored by the user: `file_id` → version that was ignored (it comes back
+/// if flightsim.to publishes another).
 async fn dismissed(pool: &SqlitePool) -> HashMap<i64, String> {
     crate::settings_kv::get(pool, DISMISS_KEY)
         .await
@@ -129,7 +129,7 @@ fn version_key(item: &AccountItem) -> String {
     item.latest_version.clone().unwrap_or_default()
 }
 
-/// Lo de la cuenta que el usuario no ignoró.
+/// What comes from the account that the user did not ignore.
 pub async fn active_items(pool: &SqlitePool, state: &AccountState) -> Vec<AccountItem> {
     let d = dismissed(pool).await;
     state
@@ -140,7 +140,7 @@ pub async fn active_items(pool: &SqlitePool, state: &AccountState) -> Vec<Accoun
         .collect()
 }
 
-/// Ignora (hasta la próxima versión) las descargas `file_ids` de la cuenta.
+/// Ignores (until the next version) the account downloads `file_ids`.
 pub async fn dismiss(pool: &SqlitePool, file_ids: &[i64]) {
     let Some(state) = cached(pool).await else { return };
     let mut d = dismissed(pool).await;
@@ -154,7 +154,7 @@ pub async fn dismiss(pool: &SqlitePool, file_ids: &[i64]) {
 
 // ─────────────────────────── emparejar lo instalado ───────────────────────────
 
-/// Palabras de 4 letras de un título que pueden ser un ICAO.
+/// 4-letter words in a title that can be an ICAO.
 pub fn icaos_in_title(title: &str) -> Vec<String> {
     title
         .split(|c: char| !c.is_ascii_alphanumeric())
@@ -171,9 +171,9 @@ fn words(s: &str) -> HashSet<String> {
         .collect()
 }
 
-/// Perfiles GSX instalados con versión nueva en la cuenta: `(icao, ítem)`.
-/// `installed`: (ICAO, nombre del .ini). Si hay varios perfiles de la cuenta
-/// para el mismo ICAO, el que comparte palabras con el .ini (el autor).
+/// Installed GSX profiles with a new version in the account: `(icao, item)`.
+/// `installed`: (ICAO, name of the .ini). If the account has several profiles
+/// for the same ICAO, the one that shares words with the .ini (the author).
 pub fn gsx_matches(items: &[AccountItem], installed: &[(String, String)]) -> Vec<(String, AccountItem)> {
     let gsx: Vec<&AccountItem> = items.iter().filter(|i| i.sub_category == "gsx-pro").collect();
     let mut out = Vec::new();
@@ -196,7 +196,7 @@ pub fn gsx_matches(items: &[AccountItem], installed: &[(String, String)]) -> Vec
 
 // ─────────────────────────── leer la cuenta ───────────────────────────
 
-/// Una lectura a la vez.
+/// One read at a time.
 static IN_FLIGHT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 type LoadTx = Arc<Mutex<Option<tokio::sync::oneshot::Sender<()>>>>;
@@ -205,8 +205,8 @@ fn page_loaded() -> &'static LoadTx {
     L.get_or_init(Default::default)
 }
 
-/// La vista oculta de flightsim.to (mismo perfil y opciones que la pestaña de
-/// Explorar), con `robots.txt` cargado.
+/// The hidden flightsim.to view (same profile and options as the Explore
+/// tab), with `robots.txt` loaded.
 async fn open_window(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, String> {
     if let Some(w) = app.get_webview_window(LABEL) {
         return Ok(w);
@@ -233,15 +233,15 @@ async fn open_window(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, Str
     }
     let w = b.build().map_err(|e| e.to_string())?;
     if !matches!(tokio::time::timeout(Duration::from_secs(25), rx).await, Ok(Ok(()))) {
-        // Sin esto la vista oculta se quedaba abierta (y la siguiente lectura
-        // la reutilizaba a medio cargar).
+        // Without this the hidden view stayed open (and the next read
+        // reused it half-loaded).
         let _ = w.close();
         return Err("flightsim.to no cargó".to_string());
     }
     Ok(w)
 }
 
-/// Ejecuta `js` en la vista y devuelve su resultado como texto.
+/// Runs `js` in the view and returns its result as text.
 #[cfg(target_os = "windows")]
 async fn eval_string(win: &tauri::WebviewWindow, js: &str) -> Option<String> {
     type Tx = Arc<Mutex<Option<tokio::sync::oneshot::Sender<String>>>>;
@@ -252,7 +252,7 @@ async fn eval_string(win: &tauri::WebviewWindow, js: &str) -> Option<String> {
         use webview2_com::ExecuteScriptCompletedHandler;
         use windows_core::HSTRING;
         let tx_cb = tx.clone();
-        // SAFETY: COM de WebView2 en el hilo de UI.
+        // SAFETY: WebView2 COM on the UI thread.
         unsafe {
             let Ok(core) = w.controller().CoreWebView2() else { return };
             let handler = ExecuteScriptCompletedHandler::create(Box::new(move |_hr, json| {
@@ -265,7 +265,7 @@ async fn eval_string(win: &tauri::WebviewWindow, js: &str) -> Option<String> {
         }
     });
     let json = tokio::time::timeout(Duration::from_secs(5), rx).await.ok()?.ok()?;
-    // ExecuteScript devuelve el resultado en JSON: una cadena viene entre comillas.
+    // ExecuteScript returns the result as JSON: a string comes back in quotes.
     serde_json::from_str::<Option<String>>(&json).ok().flatten()
 }
 
@@ -274,7 +274,7 @@ async fn eval_string(_win: &tauri::WebviewWindow, _js: &str) -> Option<String> {
     None
 }
 
-/// `GET path` desde la página de flightsim.to (con su sesión): (estado, cuerpo).
+/// `GET path` from the flightsim.to page (with its session): (status, body).
 async fn fetch_text(win: &tauri::WebviewWindow, path: &str) -> Result<(u16, String), String> {
     let start = format!(
         "window.__sfAcct=null;fetch({path:?},{{credentials:'include',headers:{{Accept:'application/json'}}}})\
@@ -297,7 +297,7 @@ async fn fetch_text(win: &tauri::WebviewWindow, path: &str) -> Result<(u16, Stri
     Err("flightsim.to no respondió".into())
 }
 
-/// Lee la cuenta ahora (con red), la guarda y avisa al frontend.
+/// Reads the account now (with network), saves it and notifies the frontend.
 pub async fn refresh(app: &tauri::AppHandle, pool: &SqlitePool) -> Result<AccountState, String> {
     let _one = IN_FLIGHT.lock().await;
     let win = open_window(app).await?;
@@ -329,7 +329,7 @@ async fn read_all(win: &tauri::WebviewWindow) -> Result<AccountState, String> {
         if status != 200 {
             return Err(format!("flightsim.to respondió HTTP {status}"));
         }
-        // Sin sesión puede llegar la página de entrar (HTML), no el JSON.
+        // Without a session the login page (HTML) may come back, not the JSON.
         let Some((found, pages)) = parse_page(&body) else {
             return Ok(AccountState { checked_at: Some(chrono::Utc::now().to_rfc3339()), logged_in: false, items: Vec::new() });
         };
@@ -342,7 +342,7 @@ async fn read_all(win: &tauri::WebviewWindow) -> Result<AccountState, String> {
     Ok(AccountState { checked_at: Some(chrono::Utc::now().to_rfc3339()), logged_in: true, items })
 }
 
-/// ¿Toca leer otra vez? (sin lectura o más vieja que `EVERY_HOURS`).
+/// Is it time to read again? (no read yet, or older than `EVERY_HOURS`).
 async fn due(pool: &SqlitePool) -> bool {
     let Some(at) = cached(pool).await.and_then(|s| s.checked_at) else { return true };
     chrono::DateTime::parse_from_rfc3339(&at).map_or(true, |t| {
@@ -350,7 +350,7 @@ async fn due(pool: &SqlitePool) -> bool {
     })
 }
 
-/// Al arrancar (tras dejar que la app se asiente) y luego cada 6 h.
+/// At startup (after letting the app settle) and then every 6 h.
 pub fn spawn_loop(app: tauri::AppHandle, pool: SqlitePool) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(20)).await;

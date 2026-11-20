@@ -1,64 +1,64 @@
-//! Comprobación de actualizaciones contra GitHub Releases.
+//! Update check against GitHub Releases.
 //!
-//! Decisión deliberada: **no** usamos `tauri-plugin-updater`. Ese plugin
-//! exige firmar los binarios con una clave privada y publicar un manifest
-//! signado al lado de cada release. Para un proyecto que aún no tiene
-//! pipeline de release (este se distribuye como NSIS/MSIX hecho a mano)
-//! es overkill.
+//! Deliberate decision: we do **not** use `tauri-plugin-updater`. That plugin
+//! requires signing the binaries with a private key and publishing a signed
+//! manifest next to each release. For a project that does not yet have a
+//! release pipeline (this one is distributed as a hand-made NSIS/MSIX)
+//! it is overkill.
 //!
-//! En cambio leemos `https://api.github.com/repos/{owner}/{repo}/releases/latest`,
-//! comparamos `tag_name` con `CARGO_PKG_VERSION`, y si hay nueva
-//! versión devolvemos al frontend el `tag_name`, las notas (`body`,
-//! que GitHub guarda como Markdown) y la URL del primer asset de
-//! Windows. La UI muestra un banner; el usuario decide abrir la
-//! página de release en el navegador.
+//! Instead we read `https://api.github.com/repos/{owner}/{repo}/releases/latest`,
+//! compare `tag_name` with `CARGO_PKG_VERSION`, and if there is a new
+//! version we return to the frontend the `tag_name`, the notes (`body`,
+//! which GitHub stores as Markdown) and the URL of the first Windows
+//! asset. The UI shows a banner; the user decides whether to open the
+//! release page in the browser.
 //!
-//! Esto puede migrar al plugin oficial cuando exista pipeline; de
-//! momento, comparativa de versiones + URL es suficiente.
+//! This can migrate to the official plugin once a pipeline exists; for
+//! now, version comparison + URL is enough.
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-/// Owner/repo del proyecto. Se mantiene en código y no en un setting
-/// porque la URL de actualización no es algo que el usuario deba
-/// poder cambiar — y porque es leído antes de que exista la UI.
+/// Owner/repo of the project. Kept in code and not in a setting
+/// because the update URL is not something the user should be able
+/// to change — and because it is read before the UI exists.
 ///
-/// Si el repo se mueve, esta constante se actualiza y se compila.
+/// If the repo moves, this constant is updated and recompiled.
 const OWNER_REPO: &str = "Daniiel18/msfs-addons-browser";
 
 const UA: &str = "SimFleet/9.0 (+https://github.com/Daniiel18/msfs-addons-browser)";
 
-/// Tiempo máximo aceptable para que la consulta de versión bloquee la
-/// pantalla de inicio. Subido de 8s → 20s en v0.1.12 porque algunos
-/// usuarios reportaban que GitHub tardaba ~12s en responder desde su
-/// red y la app daba "no hay update" silenciosamente.
+/// Maximum acceptable time for the version query to block the
+/// home screen. Raised from 8s → 20s in v0.1.12 because some
+/// users reported that GitHub took ~12s to respond from their
+/// network and the app silently said "no update".
 const TIMEOUT_SECS: u64 = 20;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateInfo {
-    /// Versión actual de la app (de `Cargo.toml`).
+    /// Current app version (from `Cargo.toml`).
     pub current_version: String,
-    /// Última versión publicada en GitHub.
+    /// Latest version published on GitHub.
     pub latest_version: String,
-    /// URL para que el usuario abra la página de la release.
+    /// URL for the user to open the release page.
     pub release_url: String,
-    /// URL del primer asset Windows (.exe / .msi / .msix). Puede ser
-    /// `None` si la release todavía no tiene binarios subidos.
+    /// URL of the first Windows asset (.exe / .msi / .msix). May be
+    /// `None` if the release does not have binaries uploaded yet.
     pub asset_url: Option<String>,
-    /// Notas de la release tal como vienen de GitHub (Markdown).
+    /// Release notes as they come from GitHub (Markdown).
     pub notes_markdown: String,
-    /// Fecha de publicación (ISO-8601).
+    /// Publication date (ISO-8601).
     pub published_at: Option<String>,
 }
 
-// Bug fix v0.1.13: NO usar `rename_all = "camelCase"` — la API REST
-// de GitHub devuelve sus campos en **snake_case** (tag_name,
-// html_url, browser_download_url, etc). El rename forzaba a serde a
-// buscar `browserDownloadUrl` (camelCase) que NUNCA aparece en la
-// respuesta, y el parse fallaba con "missing field
-// `browserDownloadUrl` at line 1 column 3244". Sin rename, los
-// nombres de campos Rust (ya snake_case) matchean directo el JSON.
+// Bug fix v0.1.13: do NOT use `rename_all = "camelCase"` — GitHub's REST
+// API returns its fields in **snake_case** (tag_name,
+// html_url, browser_download_url, etc). The rename forced serde to
+// look for `browserDownloadUrl` (camelCase), which NEVER appears in the
+// response, and the parse failed with "missing field
+// `browserDownloadUrl` at line 1 column 3244". Without the rename, the
+// Rust field names (already snake_case) match the JSON directly.
 #[derive(Debug, Deserialize)]
 struct GhRelease {
     tag_name: String,
@@ -81,13 +81,13 @@ struct GhAsset {
     browser_download_url: String,
 }
 
-/// Consulta la API de GitHub. Devuelve `Some(info)` sólo si la última
-/// release **publicada** (no draft ni pre-release) tiene una versión
-/// estrictamente mayor que la actual; cualquier otro caso (mismo tag,
-/// tag inferior, tag malformado, error HTTP) → `None`.
+/// Queries the GitHub API. Returns `Some(info)` only if the latest
+/// **published** release (not draft or pre-release) has a version
+/// strictly greater than the current one; any other case (same tag,
+/// lower tag, malformed tag, HTTP error) → `None`.
 ///
-/// Errores de red se loguean pero no se propagan al frontend para que
-/// arrancar offline no muestre un mensaje rojo confuso al usuario.
+/// Network errors are logged but not propagated to the frontend so that
+/// starting offline does not show the user a confusing red message.
 pub async fn check_latest(http: &reqwest::Client) -> anyhow::Result<Option<UpdateInfo>> {
     let url = format!("https://api.github.com/repos/{}/releases/latest", OWNER_REPO);
     tracing::info!("updater: querying {}", url);
@@ -102,9 +102,9 @@ pub async fn check_latest(http: &reqwest::Client) -> anyhow::Result<Option<Updat
         .await?;
 
     if !resp.status().is_success() {
-        // 404 cuando aún no hay releases publicadas — caso normal en
-        // un proyecto recién subido. No es un error real, sólo "no
-        // hay update".
+        // 404 when there are no published releases yet — a normal case in
+        // a freshly uploaded project. It is not a real error, just "no
+        // update".
         tracing::debug!("updater: github returned {}", resp.status());
         return Ok(None);
     }
@@ -152,10 +152,10 @@ pub async fn check_latest(http: &reqwest::Client) -> anyhow::Result<Option<Updat
         return Ok(None);
     }
 
-    // Heurística simple para el asset Windows: priorizamos `.msix`
-    // (preferido en Windows 11), luego `.msi`, luego `.exe`. Si la
-    // release no trae ninguno, asset_url queda en None y la UI
-    // ofrece sólo "abrir página".
+    // Simple heuristic for the Windows asset: we prioritize `.msix`
+    // (preferred on Windows 11), then `.msi`, then `.exe`. If the
+    // release has none, asset_url stays None and the UI
+    // offers only "open page".
     let asset_url = pick_windows_asset(&release.assets);
 
     Ok(Some(UpdateInfo {
@@ -168,8 +168,8 @@ pub async fn check_latest(http: &reqwest::Client) -> anyhow::Result<Option<Updat
     }))
 }
 
-/// Obtiene un release específico por su tag (p. ej. "v8.4.1").
-/// Devuelve la URL del asset Windows y la URL de la release page.
+/// Fetches a specific release by its tag (e.g. "v8.4.1").
+/// Returns the Windows asset URL and the release page URL.
 pub async fn fetch_release_by_tag(
     http: &reqwest::Client,
     tag: &str,
@@ -199,17 +199,17 @@ pub async fn fetch_release_by_tag(
     Ok(Some((release.html_url, asset_url)))
 }
 
-/// Elige el asset Windows preferido. **Orden importa**:
+/// Picks the preferred Windows asset. **Order matters**:
 ///
-///   1. `.exe` (NSIS) — preferido porque:
-///      · Soporta install per-user sin admin (Tauri default).
-///      · Reemplaza el `.exe` corriendo usando Restart Manager.
-///      · Tauri lo configura para relanzar la app post-install.
-///   2. `.msix` — usado raramente, MS Store apps.
-///   3. `.msi` — último recurso. **NO recomendado** porque
-///      `msiexec /quiet` instala bien pero NO relanza la app, y
-///      el usuario reportó (log v0.1.13→v0.1.14) que tras
-///      `exit(0)` la app desaparecía y no volvía a abrir.
+///   1. `.exe` (NSIS) — preferred because:
+///      · Supports per-user install without admin (Tauri default).
+///      · Replaces the running `.exe` using Restart Manager.
+///      · Tauri configures it to relaunch the app post-install.
+///   2. `.msix` — rarely used, MS Store apps.
+///   3. `.msi` — last resort. **NOT recommended** because
+///      `msiexec /quiet` installs fine but does NOT relaunch the app, and
+///      the user reported (log v0.1.13→v0.1.14) that after
+///      `exit(0)` the app disappeared and did not reopen.
 fn pick_windows_asset(assets: &[GhAsset]) -> Option<String> {
     let by_ext = |ext: &str| {
         assets

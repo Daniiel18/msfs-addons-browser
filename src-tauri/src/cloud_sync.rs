@@ -1,40 +1,40 @@
-//! Sincronización con Google Drive (v2.0.0).
+//! Google Drive synchronization (v2.0.0).
 //!
-//! ## Flujo
+//! ## Flow
 //!
-//! 1. **Credentials**: el usuario pega su Client ID + Client Secret de
-//!    un OAuth client tipo "Desktop app" creado en Google Cloud Console.
-//!    No podemos shippearlas porque Google no permite distribuir
-//!    credenciales de un proyecto sin verificación — el usuario crea
-//!    sus propias (instrucciones en la UI).
-//! 2. **Auth start**: generamos un PKCE code_verifier + code_challenge,
-//!    abrimos un listener TCP en `127.0.0.1:PORT_ALEATORIO` y
-//!    devolvemos al frontend el URL de autorización de Google. El
-//!    usuario lo abre en su navegador.
-//! 3. **Callback**: Google redirige a `http://127.0.0.1:PORT/?code=...`.
-//!    El listener parsea el code, lo cambia por tokens en el endpoint
-//!    `/token`, guarda el refresh_token + email en `settings` y emite
-//!    el evento `cloud://oauth-completed` al frontend con éxito o
+//! 1. **Credentials**: the user pastes their Client ID + Client Secret of
+//!    an OAuth client of type "Desktop app" created in Google Cloud Console.
+//!    We cannot ship them because Google does not allow distributing
+//!    credentials of an unverified project — the user creates
+//!    their own (instructions in the UI).
+//! 2. **Auth start**: we generate a PKCE code_verifier + code_challenge,
+//!    open a TCP listener on `127.0.0.1:RANDOM_PORT` and
+//!    return Google's authorization URL to the frontend. The
+//!    user opens it in their browser.
+//! 3. **Callback**: Google redirects to `http://127.0.0.1:PORT/?code=...`.
+//!    The listener parses the code, exchanges it for tokens at the
+//!    `/token` endpoint, stores the refresh_token + email in `settings` and emits
+//!    the `cloud://oauth-completed` event to the frontend with success or
 //!    error.
-//! 4. **Sync**: con un access_token fresco (refrescado on-demand),
-//!    leemos/escribimos en el folder privado `appDataFolder` de
-//!    Drive — invisible para el usuario y aislado por aplicación.
+//! 4. **Sync**: with a fresh access_token (refreshed on demand),
+//!    we read/write in Drive's private `appDataFolder` —
+//!    invisible to the user and isolated per application.
 //!
-//! ## Lo que sincronizamos
+//! ## What we sync
 //!
-//! Una sola "snapshot" como JSON en `msfs-addons-data.json`:
-//!   · `flight_log` (vuelos reales).
-//!   · `flight_log_track` (puntos de track).
-//!   · `settings` con prefijo `pref_`.
+//! A single "snapshot" as JSON in `msfs-addons-data.json`:
+//!   · `flight_log` (real flights).
+//!   · `flight_log_track` (track points).
+//!   · `settings` with the `pref_` prefix.
 //!
-//! Tras formatear PC + reinstalar app + login en Google, recuperas
-//! tu bitácora y preferencias.
+//! After reformatting the PC + reinstalling the app + logging into Google, you get
+//! your logbook and preferences back.
 //!
 //! ## Conflict resolution
 //!
-//! Última escritura gana. Es deliberado (cada usuario suele tener un
-//! solo PC corriendo MSFS a la vez); no nos complicamos con merges
-//! por timestamp por fila.
+//! Last write wins. It is deliberate (each user usually has a
+//! single PC running MSFS at a time); we do not complicate things with per-row
+//! timestamp merges.
 
 use std::time::Duration;
 
@@ -47,15 +47,15 @@ use tokio::net::TcpListener;
 
 
 // =============================================================================
-// (v4.14.0 #2) Progreso de transferencia cloud — barra + velocidad + ETA.
+// (v4.14.0 #2) Cloud transfer progress — bar + speed + ETA.
 //
-// Emitimos `cloud://progress` mientras se sube/baja el snapshot. La
-// velocidad (MB/s) y el ETA los calcula el frontend a partir de los deltas
-// de bytes entre eventos consecutivos, así el backend solo reporta bytes.
+// We emit `cloud://progress` while the snapshot is uploaded/downloaded. The
+// speed (MB/s) and the ETA are computed by the frontend from the byte deltas
+// between consecutive events, so the backend only reports bytes.
 //
-// IMPORTANTE: el byte-count refleja el throughput de NUESTRA transferencia
-// (bytes entregados al socket en subida / leídos de la respuesta en bajada),
-// no el procesamiento interno de Google — pero da %, MB/s y ETA correctos.
+// IMPORTANT: the byte count reflects the throughput of OUR transfer
+// (bytes delivered to the socket on upload / read from the response on download),
+// not Google's internal processing — but it gives correct %, MB/s and ETA.
 // =============================================================================
 
 #[derive(Clone, Serialize)]
@@ -63,16 +63,16 @@ use tokio::net::TcpListener;
 struct TransferProgress {
     /// "upload" | "download".
     phase: &'static str,
-    /// Bytes transferidos hasta ahora (comprimidos / como van por el cable).
+    /// Bytes transferred so far (compressed / as they go over the wire).
     transferred: u64,
-    /// Tamaño total en bytes. 0 = desconocido (bajada sin Content-Length).
+    /// Total size in bytes. 0 = unknown (download without Content-Length).
     total: u64,
-    /// true en el último evento de la fase.
+    /// true on the last event of the phase.
     done: bool,
 }
 
-/// Emite un evento de progreso si hay un `AppHandle` (las rutas sin UI —
-/// auto-sync diario, purge — pasan `None` y no emiten nada).
+/// Emits a progress event if there is an `AppHandle` (the UI-less paths —
+/// daily auto-sync, purge — pass `None` and emit nothing).
 fn emit_transfer_progress(
     app: Option<&AppHandle>,
     phase: &'static str,
@@ -94,42 +94,42 @@ fn emit_transfer_progress(
 }
 const SCOPE: &str = "https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email";
 
-// (v3.1.0 / v3.1.1) Credenciales OAuth embebidas en el binario al
-// compilar. NO van al git por dos razones:
-//   1. GitHub secret scanning bloquea el push si detecta un Google
-//      OAuth secret en plain text.
-//   2. Aunque el repo esté privado hoy, podría volverse público y
-//      filtrar el secret.
+// (v3.1.0 / v3.1.1) OAuth credentials embedded in the binary at
+// compile time. They do NOT go into git for two reasons:
+//   1. GitHub secret scanning blocks the push if it detects a Google
+//      OAuth secret in plain text.
+//   2. Even if the repo is private today, it could become public and
+//      leak the secret.
 //
-// El flujo es:
-//   · `build.rs` lee `secrets.local.toml` (gitignored) si existe y
-//     re-exporta los valores como `cargo:rustc-env=…`.
-//   · `option_env!` los inserta como `Some("...")` en el binario.
-//   · Si el archivo no existe (e.g. clonando fresh sin acceso al
-//     secret), las consts caen a `None` y el flujo OAuth se rechaza
-//     con un mensaje claro pidiendo configurar el archivo.
+// The flow is:
+//   · `build.rs` reads `secrets.local.toml` (gitignored) if it exists and
+//     re-exports the values as `cargo:rustc-env=…`.
+//   · `option_env!` inserts them as `Some("...")` in the binary.
+//   · If the file does not exist (e.g. cloning fresh without access to the
+//     secret), the consts fall to `None` and the OAuth flow is rejected
+//     with a clear message asking to configure the file.
 const HARDCODED_CLIENT_ID: Option<&str> =
     option_env!("SIMFLEET_GOOGLE_CLIENT_ID");
 const HARDCODED_CLIENT_SECRET: Option<&str> =
     option_env!("SIMFLEET_GOOGLE_CLIENT_SECRET");
 
-// (v7.4.0) La allowlist de correos autorizados a sync ya NO vive en claro
-// aquí (el repo es público): sus hashes SHA-256 están en `crate::owner_ids`.
-// La comparación por hash preserva el mismo comportamiento sin exponer las
-// direcciones. Añadir una cuenta = añadir su hash allí y recompilar.
+// (v7.4.0) The allowlist of emails authorized to sync is NO longer in the clear
+// here (the repo is public): their SHA-256 hashes are in `crate::owner_ids`.
+// Comparing by hash preserves the same behavior without exposing the
+// addresses. Adding an account = adding its hash there and recompiling.
 
 const KEY_CLIENT_ID: &str = "google_client_id";
 const KEY_CLIENT_SECRET: &str = "google_client_secret";
 const KEY_REFRESH_TOKEN: &str = "google_refresh_token";
 const KEY_USER_EMAIL: &str = "google_user_email";
 const KEY_LAST_SYNC_AT: &str = "google_last_sync_at";
-/// (v7.4.2) Marca de "Google revocó/expiró el refresh token" (`invalid_grant`).
-/// Mientras exista, la UI pide reconectar y los auto-uploads no reintentan.
+/// (v7.4.2) Flag for "Google revoked/expired the refresh token" (`invalid_grant`).
+/// While it exists, the UI asks to reconnect and the auto-uploads do not retry.
 const KEY_SESSION_EXPIRED: &str = "google_session_expired";
 
-/// (v3.1.0) Devuelve `(client_id, client_secret)` consultando primero
-/// los valores hardcoded de build, luego DB como fallback (compat con
-/// users en v2.x que configuraron via UI).
+/// (v3.1.0) Returns `(client_id, client_secret)` consulting the
+/// hardcoded build values first, then the DB as a fallback (compat with
+/// v2.x users who configured via the UI).
 async fn resolve_credentials(
     pool: &SqlitePool,
 ) -> anyhow::Result<(Option<String>, Option<String>)> {
@@ -145,17 +145,17 @@ async fn resolve_credentials(
     Ok((cid, secret))
 }
 
-/// (v3.1.0) Verifica que el email esté autorizado a sync. La lista de
-/// cuentas vive hasheada (SHA-256) en `crate::owner_ids` porque el repo
-/// es público — comparar hashes es equivalente a comparar los correos.
+/// (v3.1.0) Verifies that the email is authorized to sync. The list of
+/// accounts lives hashed (SHA-256) in `crate::owner_ids` because the repo
+/// is public — comparing hashes is equivalent to comparing the emails.
 fn is_whitelisted(email: &str) -> bool {
     crate::owner_ids::is_sync_authorized(email)
 }
 
-/// (v2.0.1) Folder sync — alternativa simple a OAuth. Apunta a una
-/// carpeta de OneDrive/Google Drive Desktop/Dropbox/iCloud y el
-/// cliente de esa nube se encarga de subir/bajar el JSON. La app
-/// recuerda este path para repetir el sync sin re-elegir cada vez.
+/// (v2.0.1) Folder sync — a simple alternative to OAuth. Points to a
+/// OneDrive/Google Drive Desktop/Dropbox/iCloud folder and that cloud's
+/// client takes care of uploading/downloading the JSON. The app
+/// remembers this path to repeat the sync without re-choosing each time.
 const KEY_FOLDER_SYNC_PATH: &str = "cloud_folder_sync_path";
 const KEY_FOLDER_SYNC_LAST_AT: &str = "cloud_folder_sync_last_at";
 
@@ -164,9 +164,9 @@ const KEY_FOLDER_SYNC_LAST_AT: &str = "cloud_folder_sync_last_at";
 pub struct CloudConfig {
     pub connected: bool,
     pub has_credentials: bool,
-    /// (v7.4.2) Google rechazó el refresh token (`invalid_grant`: revocado,
-    /// contraseña cambiada o expirado — p.ej. app OAuth en modo "Testing",
-    /// cuyos tokens caducan a los 7 días). Hay que volver a Conectar.
+    /// (v7.4.2) Google rejected the refresh token (`invalid_grant`: revoked,
+    /// password changed or expired — e.g. OAuth app in "Testing" mode,
+    /// whose tokens expire after 7 days). You have to Connect again.
     pub session_expired: bool,
     pub user_email: Option<String>,
     pub last_sync_at: Option<String>,
@@ -180,7 +180,7 @@ pub struct OauthStart {
     pub port: u16,
 }
 
-/// Evento emitido al frontend al terminar el flow OAuth.
+/// Event emitted to the frontend when the OAuth flow ends.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OauthCompletedEvent {
@@ -233,7 +233,7 @@ pub async fn disconnect(pool: &SqlitePool) -> anyhow::Result<()> {
 }
 
 // =============================================================================
-// OAuth flow — listener task que hace TODO el ciclo
+// OAuth flow — listener task that does the WHOLE cycle
 // =============================================================================
 
 pub async fn start_oauth(
@@ -278,7 +278,7 @@ pub async fn start_oauth(
         state = urlencoding::encode(&state),
     );
 
-    // Spawn de la tarea que recibe el callback y completa el flow.
+    // Spawn of the task that receives the callback and completes the flow.
     let redirect_for_task = redirect_uri.clone();
     tokio::spawn(async move {
         let result = handle_callback(
@@ -327,7 +327,7 @@ async fn handle_callback(
     pool: SqlitePool,
     http: reqwest::Client,
 ) -> anyhow::Result<Option<String>> {
-    // 5 min timeout para que el usuario termine en el navegador.
+    // 5 min timeout for the user to finish in the browser.
     let timeout = tokio::time::sleep(Duration::from_secs(300));
     tokio::pin!(timeout);
 
@@ -399,9 +399,9 @@ async fn handle_callback(
 
     let email = fetch_user_email(&http, &tokens.access_token).await.ok();
 
-    // (v3.1.0) Whitelist check — sólo emails aprobados pueden
-    // completar el OAuth. Si el email no está en la lista, descartamos
-    // refresh_token y devolvemos error claro al usuario.
+    // (v3.1.0) Whitelist check — only approved emails can
+    // complete the OAuth. If the email is not on the list, we discard the
+    // refresh_token and return a clear error to the user.
     if let Some(ref e) = email {
         if !is_whitelisted(e) {
             tracing::warn!(
@@ -501,11 +501,11 @@ async fn fresh_access_token(
     let refresh_token = crate::settings_kv::try_get(pool, KEY_REFRESH_TOKEN)
         .await?
         .ok_or_else(|| anyhow!("{}", crate::tr!("cloudSync.notConnected")))?;
-    // (v3.6.3 fix I13) Usar resolve_credentials para que mire los valores
-    // hardcoded del binario primero (build.rs + secrets.local.toml) y
-    // SOLO si faltan caiga al fallback DB. Antes leía solo DB y daba
-    // "Client ID no configurado" en step 3 del diagnostic aunque las
-    // credenciales estuvieran embedidas correctamente.
+    // (v3.6.3 fix I13) Use resolve_credentials so that it looks at the
+    // binary's hardcoded values first (build.rs + secrets.local.toml) and
+    // ONLY if they are missing falls back to the DB. Before it read only the DB and gave
+    // "Client ID not configured" in step 3 of the diagnostic even though the
+    // credentials were correctly embedded.
     let (cid_opt, secret_opt) = resolve_credentials(pool).await?;
     let client_id = cid_opt
         .filter(|s| !s.is_empty())
@@ -526,14 +526,14 @@ async fn fresh_access_token(
     if !resp.status().is_success() {
         let status = resp.status();
         let txt = resp.text().await.unwrap_or_default();
-        // (v7.4.2) `invalid_grant` = el refresh token ya no sirve y reintentar
-        // no lo arregla. Antes quedaba guardado → la UI seguía mostrando
-        // "Conectado" y CADA vuelo (auto-upload) y cada auto-sync diario
-        // fallaban con el JSON crudo de Google en un toast. Ahora lo
-        // descartamos (conservando el email para el aviso) y marcamos la
-        // sesión como expirada: la UI pide reconectar y nadie reintenta.
-        // (v7.4.2) `invalid_client` = el client secret embebido ya no vale
-        // (rotado en Google Cloud). No es culpa de la sesión: no la tocamos.
+        // (v7.4.2) `invalid_grant` = the refresh token is no longer valid and retrying
+        // will not fix it. Before it stayed stored → the UI kept showing
+        // "Connected" and EVERY flight (auto-upload) and every daily auto-sync
+        // failed with Google's raw JSON in a toast. Now we
+        // discard it (keeping the email for the notice) and mark the
+        // session as expired: the UI asks to reconnect and nobody retries.
+        // (v7.4.2) `invalid_client` = the embedded client secret is no longer valid
+        // (rotated in Google Cloud). It is not the session's fault: we do not touch it.
         if token_error_code(&txt).as_deref() == Some("invalid_client") {
             return Err(anyhow!("{}", crate::tr!("cloudSync.invalidClient")));
         }
@@ -567,9 +567,9 @@ struct DriveList {
     files: Vec<DriveFile>,
 }
 
-/// (v2.0.1 · v3.38.0 #12) Convierte un error HTTP de Drive (CON
-/// respuesta) en un mensaje accionable, clasificando por código y
-/// recortando el cuerpo de Google (a veces HTML/JSON largo).
+/// (v2.0.1 · v3.38.0 #12) Converts a Drive HTTP error (WITH a
+/// response) into an actionable message, classifying by code and
+/// trimming Google's body (sometimes long HTML/JSON).
 async fn drive_error_for_response(resp: reqwest::Response) -> anyhow::Error {
     let status = resp.status();
     let code = status.as_u16();
@@ -584,10 +584,10 @@ async fn drive_error_for_response(resp: reqwest::Response) -> anyhow::Error {
     }
 }
 
-/// (v3.38.0 #12) Clasifica un error de TRANSPORTE de reqwest (ocurre
-/// ANTES de recibir una respuesta HTTP): timeout, conexión/DNS, TLS…
-/// en un mensaje accionable. Para errores CON respuesta se usa
-/// `drive_error_for_response`.
+/// (v3.38.0 #12) Classifies a reqwest TRANSPORT error (occurs
+/// BEFORE receiving an HTTP response): timeout, connection/DNS, TLS…
+/// into an actionable message. For errors WITH a response
+/// `drive_error_for_response` is used.
 fn transport_error(context: &str, e: reqwest::Error) -> anyhow::Error {
     let kind = if e.is_timeout() {
         crate::tr!("cloudSync.transportTimeout")
@@ -603,8 +603,8 @@ fn transport_error(context: &str, e: reqwest::Error) -> anyhow::Error {
     anyhow!("{}", crate::tr!("cloudSync.transportWrap", context = context, kind = kind, e = e))
 }
 
-/// (v3.38.0 #12) Acorta un fileId de Drive para logs/errores — no es
-/// secreto pero es ruido largo; mostramos los primeros 8 caracteres.
+/// (v3.38.0 #12) Shortens a Drive fileId for logs/errors — it is not
+/// secret but it is long noise; we show the first 8 characters.
 fn sanitize_id(id: &str) -> String {
     let head: String = id.chars().take(8).collect();
     if id.chars().count() > 8 {
@@ -614,8 +614,8 @@ fn sanitize_id(id: &str) -> String {
     }
 }
 
-/// (v7.4.2) Código `error` de una respuesta del endpoint de tokens de Google
-/// (`invalid_grant`, `invalid_client`…), si el cuerpo es JSON.
+/// (v7.4.2) `error` code of a response from Google's token endpoint
+/// (`invalid_grant`, `invalid_client`…), if the body is JSON.
 fn token_error_code(body: &str) -> Option<String> {
     serde_json::from_str::<serde_json::Value>(body)
         .ok()?
@@ -624,7 +624,7 @@ fn token_error_code(body: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// (v7.4.2) ¿La respuesta del endpoint de tokens es un `invalid_grant`?
+/// (v7.4.2) Is the token endpoint's response an `invalid_grant`?
 fn is_invalid_grant(body: &str) -> bool {
     match token_error_code(body) {
         Some(code) => code == "invalid_grant",
@@ -632,7 +632,7 @@ fn is_invalid_grant(body: &str) -> bool {
     }
 }
 
-/// (v3.38.0 #12) Recorta el cuerpo de error de Google a algo legible.
+/// (v3.38.0 #12) Trims Google's error body to something readable.
 fn truncate_body(body: &str) -> String {
     let trimmed = body.trim();
     const MAX: usize = 300;
@@ -647,7 +647,7 @@ fn truncate_body(body: &str) -> String {
 async fn find_sync_file(
     http: &reqwest::Client,
     access_token: &str,
-    // (v7.4.2) Snapshot a buscar: el de subida o el de bajada (ver `test_env`).
+    // (v7.4.2) Snapshot to look for: the upload one or the download one (see `test_env`).
     name: &str,
 ) -> anyhow::Result<Option<String>> {
     let q = format!("name = '{}' and 'appDataFolder' in parents", name);
@@ -668,16 +668,16 @@ async fn find_sync_file(
     Ok(list.files.into_iter().next().map(|f| f.id))
 }
 
-/// Timeout generoso para las transferencias del snapshot a/desde Drive.
-/// La DB de tracks puede pesar cientos de MB; aunque la comprimimos con
-/// gzip, una subida lenta no debe morir por el timeout corto del cliente
-/// global. El usuario reportó "le di a upload y no hace nada" — la causa
-/// era exactamente esto (operation timed out en el log).
+/// Generous timeout for snapshot transfers to/from Drive.
+/// The tracks DB can weigh hundreds of MB; even though we compress it with
+/// gzip, a slow upload must not die because of the global client's
+/// short timeout. The user reported "I hit upload and nothing happens" — the cause
+/// was exactly this (operation timed out in the log).
 const DRIVE_TRANSFER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
 
-/// Comprime bytes con gzip (nivel por defecto). El snapshot JSON
-/// comprime ~15-20x — convierte cientos de MB en decenas, que sí caben
-/// en una subida con timeout razonable.
+/// Compresses bytes with gzip (default level). The JSON snapshot
+/// compresses ~15-20x — it turns hundreds of MB into tens, which do fit
+/// in an upload with a reasonable timeout.
 fn gzip_bytes(data: &[u8]) -> anyhow::Result<Vec<u8>> {
     use flate2::write::GzEncoder;
     use flate2::Compression;
@@ -687,9 +687,9 @@ fn gzip_bytes(data: &[u8]) -> anyhow::Result<Vec<u8>> {
     Ok(enc.finish()?)
 }
 
-/// Descomprime si los bytes son gzip (magic `1f 8b`); si no, los trata
-/// como texto plano UTF-8. Esto da compatibilidad hacia atrás con los
-/// snapshots VIEJOS que se subieron sin comprimir.
+/// Decompresses if the bytes are gzip (magic `1f 8b`); otherwise treats them
+/// as plain UTF-8 text. This gives backward compatibility with the OLD
+/// snapshots that were uploaded uncompressed.
 fn maybe_gunzip_to_string(bytes: Vec<u8>) -> anyhow::Result<String> {
     if bytes.len() >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b {
         use flate2::read::GzDecoder;
@@ -713,9 +713,9 @@ async fn create_sync_file(
         "name": crate::test_env::sync_upload_file_name(),
         "parents": ["appDataFolder"],
     });
-    // (v4.0.1) Subimos el payload COMPRIMIDO con gzip. Construimos el
-    // cuerpo multipart como bytes (no `format!`) porque la parte del
-    // archivo es binaria.
+    // (v4.0.1) We upload the payload COMPRESSED with gzip. We build the
+    // multipart body as bytes (not `format!`) because the file part
+    // is binary.
     let gz = gzip_bytes(content.as_bytes())?;
     let boundary = "msfs_addons_boundary_42";
     let mut body: Vec<u8> = Vec::with_capacity(gz.len() + 256);
@@ -745,8 +745,8 @@ async fn create_sync_file(
     if !resp.status().is_success() {
         return Err(drive_error_for_response(resp).await);
     }
-    // (v4.14.1 #2) Un único evento final con el TAMAÑO real subido — el
-    // frontend deriva MB/s = bytes / duración y anima la barra ~1.5s.
+    // (v4.14.1 #2) A single final event with the real uploaded SIZE — the
+    // frontend derives MB/s = bytes / duration and animates the bar ~1.5s.
     emit_transfer_progress(app, "upload", total, total, true);
     crate::diagnostics::note_cloud_upload(total);
     let file: DriveFile = resp.json().await?;
@@ -765,8 +765,8 @@ async fn update_sync_file(
     content: &str,
     app: Option<&AppHandle>,
 ) -> anyhow::Result<()> {
-    // (v4.0.1) Payload comprimido con gzip + timeout largo. Antes se
-    // subía el JSON crudo (cientos de MB) y la request moría por
+    // (v4.0.1) Payload compressed with gzip + long timeout. Before, the raw
+    // JSON (hundreds of MB) was uploaded and the request died with
     // "operation timed out".
     let gz = gzip_bytes(content.as_bytes())?;
     let total = gz.len() as u64;
@@ -785,7 +785,7 @@ async fn update_sync_file(
     if !resp.status().is_success() {
         return Err(drive_error_for_response(resp).await);
     }
-    // (v4.14.1 #2) Evento final con el tamaño subido (gz) para MB/s real.
+    // (v4.14.1 #2) Final event with the uploaded size (gz) for real MB/s.
     emit_transfer_progress(app, "upload", total, total, true);
     crate::diagnostics::note_cloud_upload(total);
     crate::success!(
@@ -821,26 +821,26 @@ async fn download_sync_file(
     // (v4.0.1) El snapshot puede venir gzipeado (nuevo) o en texto plano
     // (snapshots viejos). `maybe_gunzip_to_string` detecta por magic bytes.
     let bytes = resp.bytes().await?.to_vec();
-    // (v4.14.1 #2) Evento final con el tamaño bajado (comprimido) para
-    // que el frontend muestre MB/s real.
+    // (v4.14.1 #2) Final event with the downloaded size (compressed) so that
+    // the frontend shows real MB/s.
     emit_transfer_progress(app, "download", bytes.len() as u64, bytes.len() as u64, true);
     Ok(Some(maybe_gunzip_to_string(bytes)?))
 }
 
-/// Borra el snapshot file de Drive y empuja un snapshot VACÍO en su
-/// lugar para que la próxima ronda de sync no resucite el historial
-/// desde un caché en otra máquina. Devuelve `(deleted_flights,
-/// deleted_tracks)` — los conteos vistos en el snapshot remoto antes
-/// de borrarlo, así el usuario sabe qué se perdió.
+/// Deletes the snapshot file from Drive and pushes an EMPTY snapshot in its
+/// place so that the next sync round does not resurrect the history
+/// from a cache on another machine. Returns `(deleted_flights,
+/// deleted_tracks)` — the counts seen in the remote snapshot before
+/// deleting it, so the user knows what was lost.
 ///
-/// **Importante**: NO toca las tablas locales — los vuelos del usuario
-/// en este PC se preservan. Sólo limpia la copia cloud.
+/// **Important**: it does NOT touch the local tables — the user's flights
+/// on this PC are preserved. It only cleans the cloud copy.
 async fn purge_cloud_snapshot(
     http: &reqwest::Client,
     access_token: &str,
 ) -> anyhow::Result<PurgeReport> {
     let mut report = PurgeReport::default();
-    // Leer el snapshot remoto para reportar lo que se borra.
+    // Read the remote snapshot to report what is being deleted.
     if let Some(text) = download_sync_file(http, access_token, None, crate::test_env::sync_upload_file_name()).await? {
         if let Ok(snap) = serde_json::from_str::<Snapshot>(&text) {
             report.deleted_flights = snap.flight_log.len();
@@ -848,7 +848,7 @@ async fn purge_cloud_snapshot(
             report.deleted_settings = snap.settings.len();
         }
     }
-    // Borrar el archivo de Drive si existe.
+    // Delete the Drive file if it exists.
     if let Some(file_id) = find_sync_file(http, access_token, crate::test_env::sync_upload_file_name()).await? {
         let resp = http
             .delete(format!(
@@ -864,8 +864,8 @@ async fn purge_cloud_snapshot(
         }
         report.file_deleted = true;
     }
-    // Subir un snapshot vacío para que otras máquinas no resuciten datos
-    // desde su caché local al sincronizar.
+    // Upload an empty snapshot so other machines do not resurrect data
+    // from their local cache when syncing.
     let empty = serde_json::json!({
         "version": 1,
         "exported_at": chrono::Utc::now().to_rfc3339(),
@@ -882,31 +882,31 @@ async fn purge_cloud_snapshot(
     Ok(report)
 }
 
-/// Reporte de la operación de purga cloud.
+/// Report of the cloud purge operation.
 #[derive(Debug, Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PurgeReport {
     pub deleted_flights: usize,
     pub deleted_tracks: usize,
     pub deleted_settings: usize,
-    /// True si encontramos y borramos el snapshot file de Drive.
-    /// False si no había snapshot (purga es no-op exitosa).
+    /// True if we found and deleted the snapshot file from Drive.
+    /// False if there was no snapshot (purge is a successful no-op).
     pub file_deleted: bool,
 }
 
-/// API pública de purga — wrap del helper interno con manejo de auth.
-/// (v3.5.0) Tras purgar, también resetea el setting `last_sync_at`
-/// para que la UI no muestre un timestamp viejo.
+/// Public purge API — wrapper of the internal helper with auth handling.
+/// (v3.5.0) After purging, it also resets the `last_sync_at` setting
+/// so the UI does not show an old timestamp.
 pub async fn purge(
     pool: &SqlitePool,
     http: &reqwest::Client,
 ) -> anyhow::Result<PurgeReport> {
     let access_token = fresh_access_token(pool, http).await?;
     let report = purge_cloud_snapshot(http, &access_token).await?;
-    // Reset del last_sync_at para que la UI refleje "nunca sincronizado".
-    // (v4.19.0) Fix: la tabla se llama `settings`, no `app_settings` —
-    // el typo hacía fallar TODO el purge con "no such table" justo
-    // después de borrar el snapshot de Drive.
+    // Reset last_sync_at so the UI reflects "never synced".
+    // (v4.19.0) Fix: the table is called `settings`, not `app_settings` —
+    // the typo made the WHOLE purge fail with "no such table" right
+    // after deleting the snapshot from Drive.
     sqlx::query("DELETE FROM settings WHERE key = ?1")
         .bind(KEY_LAST_SYNC_AT)
         .execute(pool)
@@ -937,20 +937,20 @@ struct Snapshot {
     flight_log: Vec<serde_json::Value>,
     flight_log_track: Vec<serde_json::Value>,
     settings: Vec<SettingKV>,
-    /// (v3.6.0 Phase H — Epic E) Breakdown del scoring rule-by-rule.
-    /// Se sincroniza con el cloud para que el usuario pueda ver el
-    /// checklist desde otra máquina sin recomputar.
+    /// (v3.6.0 Phase H — Epic E) Rule-by-rule scoring breakdown.
+    /// Synced with the cloud so the user can see the
+    /// checklist from another machine without recomputing.
     #[serde(default)]
     flight_log_score_item: Vec<serde_json::Value>,
-    /// (v3.6.0) Registro de transiciones de fase por vuelo. Necesario
-    /// para que el re-scoring funcione desde cualquier máquina.
+    /// (v3.6.0) Record of phase transitions per flight. Needed
+    /// so that re-scoring works from any machine.
     #[serde(default)]
     flight_log_phase: Vec<serde_json::Value>,
-    /// (24/10) Libro de mantenimiento y finanzas (Tech Log de SimFleet,
-    /// cobros, líneas de GSX, políticas, traslados…) — `ledger_sync`.
+    /// (24/10) Maintenance and finance ledger (SimFleet's Tech Log,
+    /// charges, GSX lines, policies, transfers…) — `ledger_sync`.
     #[serde(default)]
     ledger: crate::ledger_sync::Ledger,
-    /// (24/10) Lo borrado a propósito: no vuelve y se borra en las demás PCs.
+    /// (24/10) What was deleted on purpose: it does not come back and is deleted on the other PCs.
     #[serde(default)]
     deleted: Vec<crate::ledger_sync::Tombstone>,
 }
@@ -962,15 +962,15 @@ struct SettingKV {
     value: String,
 }
 
-/// (v2.0.3) Construye la snapshot leyendo el schema EN RUNTIME via
-/// `SELECT *`. Antes hardcodeábamos los nombres de columnas en un
-/// `json_object(...)` SQL, lo que se rompía si una migración cambiaba
-/// un nombre (caso real: `last_position_ground_speed_kt` no existía,
-/// la columna real es `last_position_gs_kt`).
+/// (v2.0.3) Builds the snapshot reading the schema AT RUNTIME via
+/// `SELECT *`. Before we hardcoded the column names in a
+/// `json_object(...)` SQL, which broke if a migration changed
+/// a name (real case: `last_position_ground_speed_kt` did not exist,
+/// the real column is `last_position_gs_kt`).
 ///
-/// Ahora iteramos las columnas devueltas por SQLite y serializamos
-/// cada valor según su tipo. Las claves se convierten a camelCase
-/// para que el JSON sea consumible por el frontend sin cambios.
+/// Now we iterate over the columns returned by SQLite and serialize
+/// each value according to its type. Keys are converted to camelCase
+/// so the JSON is consumable by the frontend without changes.
 async fn build_snapshot(pool: &SqlitePool) -> anyhow::Result<Snapshot> {
     let flight_rows = sqlx::query("SELECT * FROM flight_log")
         .fetch_all(pool)
@@ -979,9 +979,9 @@ async fn build_snapshot(pool: &SqlitePool) -> anyhow::Result<Snapshot> {
         sqlx::query("SELECT * FROM flight_log_track ORDER BY flight_id, ts")
             .fetch_all(pool)
             .await?;
-    // (v3.6.0 Phase H) Snapshots de scoring (rule breakdown + phase
-    // transitions). El ORDER BY mantiene snapshots determinísticos —
-    // útil para diff/auditoria de la nube.
+    // (v3.6.0 Phase H) Scoring snapshots (rule breakdown + phase
+    // transitions). The ORDER BY keeps snapshots deterministic —
+    // useful for diffing/auditing the cloud.
     let score_rows =
         sqlx::query("SELECT * FROM flight_log_score_item ORDER BY flight_id, phase, rule_id")
             .fetch_all(pool)
@@ -1010,9 +1010,9 @@ async fn build_snapshot(pool: &SqlitePool) -> anyhow::Result<Snapshot> {
     })
 }
 
-/// Convierte una fila genérica de SQLite a un `serde_json::Value`
-/// objeto, con claves en camelCase y valores tipados según el `type
-/// info` de SQLite (INTEGER → number, REAL → number, TEXT → string,
+/// Converts a generic SQLite row into a `serde_json::Value`
+/// object, with camelCase keys and values typed according to SQLite's `type
+/// info` (INTEGER → number, REAL → number, TEXT → string,
 /// NULL → null).
 pub(crate) fn row_to_json(row: &sqlx::sqlite::SqliteRow) -> serde_json::Value {
     use sqlx::{Column, Row, TypeInfo, ValueRef};
@@ -1045,8 +1045,8 @@ pub(crate) fn row_to_json(row: &sqlx::sqlite::SqliteRow) -> serde_json::Value {
                     serde_json::Number::from_f64(n).map(serde_json::Value::Number)
                 })
                 .unwrap_or(serde_json::Value::Null),
-            // BLOB y otros se serializan como base64 si se necesita; por
-            // ahora no usamos blobs en flight_log.
+            // BLOB and others are serialized as base64 if needed; for
+            // now we do not use blobs in flight_log.
             "BLOB" => serde_json::Value::Null,
             // TEXT y cualquier cosa desconocida → string.
             _ => row
@@ -1078,10 +1078,10 @@ fn snake_to_camel(s: &str) -> String {
     out
 }
 
-/// (v7.4.2) Upsert POR ID de un vuelo del snapshot (antes inline en
-/// `restore_snapshot`). Con `with_number = false` entra sin
-/// flight_number/airline_icao para no chocar con
-/// `uq_flight_log_va_dedup_completed` (el callsign se conserva).
+/// (v7.4.2) Upsert BY ID of a snapshot flight (before, inline in
+/// `restore_snapshot`). With `with_number = false` it enters without
+/// flight_number/airline_icao so as not to clash with
+/// `uq_flight_log_va_dedup_completed` (the callsign is kept).
 fn upsert_snapshot_flight<'q>(
     row: &'q serde_json::Value,
     id: i64,
@@ -1185,16 +1185,16 @@ fn upsert_snapshot_flight<'q>(
 }
 
 async fn restore_snapshot(pool: &SqlitePool, snap: &Snapshot) -> anyhow::Result<RestoreReport> {
-    // (v7 fix) ¿La DB estaba vacía antes del restore? Solo entonces el cleanup
-    // de "phantom in-flight" es seguro: si hay datos locales, un UPDATE global
-    // que cierra ended_at=NULL cerraría también un vuelo LOCAL en curso (que
-    // aún no registró su primer punto). En ese caso NO barremos la tabla.
+    // (v7 fix) Was the DB empty before the restore? Only then is the "phantom in-flight"
+    // cleanup safe: if there is local data, a global UPDATE that
+    // closes ended_at=NULL would also close a LOCAL flight in progress (that
+    // has not yet recorded its first point). In that case we do NOT sweep the table.
     let was_empty: bool = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM flight_log")
         .fetch_one(pool)
         .await
         .unwrap_or(0)
         == 0;
-    // (24/10) Lo borrado a propósito no se restaura (ni sus tracks/fases).
+    // (24/10) What was deleted on purpose is not restored (nor its tracks/phases).
     crate::ledger_sync::apply_remote_tombstones(pool, &snap.deleted).await?;
     let tombs = crate::ledger_sync::load_tombstones(pool).await?;
     let dead = crate::ledger_sync::active_keys(&tombs, crate::ledger_sync::KIND_FLIGHT);
@@ -1204,11 +1204,11 @@ async fn restore_snapshot(pool: &SqlitePool, snap: &Snapshot) -> anyhow::Result<
         .filter(|r| crate::ledger_sync::flight_row_dead(r, &dead))
         .filter_map(|r| r.get("id").and_then(|v| v.as_i64()))
         .collect();
-    // (v7.4.2) Mismo problema que `merge_remote_snapshot`: el snapshot puede
-    // traer el mismo nº de vuelo el mismo día en varias sesiones y el índice
-    // `uq_flight_log_va_dedup_completed` tumbaba el restore entero (lo vio el
-    // auto-sync con la DB vacía). El nº lo conserva el vuelo MÁS LARGO de cada
-    // grupo; si aun así choca (p.ej. con un vuelo local), entra sin nº.
+    // (v7.4.2) Same problem as `merge_remote_snapshot`: the snapshot may
+    // carry the same flight no. on the same day in several sessions and the
+    // `uq_flight_log_va_dedup_completed` index brought down the whole restore (seen by the
+    // auto-sync with an empty DB). The no. is kept by the LONGEST flight of each
+    // group; if it still clashes (e.g. with a local flight), it enters without a no.
     let mut va_winner: std::collections::HashMap<String, (i64, String, i64)> =
         std::collections::HashMap::new();
     let mut va_key_by_id: std::collections::HashMap<i64, String> =
@@ -1239,11 +1239,11 @@ async fn restore_snapshot(pool: &SqlitePool, snap: &Snapshot) -> anyhow::Result<
             continue;
         }
         let started_at = json_str(row, "startedAt").unwrap_or_default();
-        // (v3.6.0 Phase H) Extendido para incluir flight_number,
-        // callsign, airline_icao, status y los score_* del scoring
-        // engine. Los campos del scoring SE sincronizan al cloud porque
-        // el usuario los puede consultar desde cualquier máquina sin
-        // tener que recomputar (decisión Q15 del kickoff).
+        // (v3.6.0 Phase H) Extended to include flight_number,
+        // callsign, airline_icao, status and the scoring engine's score_*.
+        // The scoring fields ARE synced to the cloud because
+        // the user can consult them from any machine without
+        // recomputing (kickoff decision Q15).
         let keep_number = va_key_by_id
             .get(&id)
             .map_or(true, |k| va_winner.get(k).is_some_and(|(_, _, w)| *w == id));
@@ -1268,18 +1268,18 @@ async fn restore_snapshot(pool: &SqlitePool, snap: &Snapshot) -> anyhow::Result<
         if flight_id == 0 || ts.is_empty() || dead_ids.contains(&flight_id) {
             continue;
         }
-        // (v2.2.0) FIX: la columna real en la tabla es `gs_kt`, no
-        // `ground_speed_kt`. El JSON puede traer cualquiera.
+        // (v2.2.0) FIX: the real column in the table is `gs_kt`, not
+        // `ground_speed_kt`. The JSON may carry either.
         //
-        // (v3.7.0 Phase O) Extendido para soportar los simvars VAS-aligned
-        // que se sumaron a `flight_log_track`. Snapshots pre-v3.7 no
-        // tienen estos campos → los binds caen a NULL.
+        // (v3.7.0 Phase O) Extended to support the VAS-aligned simvars
+        // that were added to `flight_log_track`. Pre-v3.7 snapshots do not
+        // have these fields → the binds fall to NULL.
         let b_bool = |key: &str| -> Option<i64> {
             json_i64(row, key).map(|v| if v != 0 { 1 } else { 0 })
         };
-        // (v4.0.0 — P4) Extendido con métricas de motor por slot 1..4.
-        // 24 columnas extra. Snapshots pre-v4 NO traen estas keys →
-        // todos los binds caen a NULL.
+        // (v4.0.0 — P4) Extended with engine metrics per slot 1..4.
+        // 24 extra columns. Pre-v4 snapshots do NOT carry these keys →
+        // all the binds fall to NULL.
         sqlx::query(
             r#"INSERT OR IGNORE INTO flight_log_track (
                 flight_id, ts, lat, lon, alt_ft, gs_kt,
@@ -1361,10 +1361,10 @@ async fn restore_snapshot(pool: &SqlitePool, snap: &Snapshot) -> anyhow::Result<
         settings += 1;
     }
 
-    // (v3.6.0 Phase H) Restore de score items y phase transitions.
-    // INSERT OR REPLACE para que un re-restore con datos actualizados
-    // (re-scoring desde otra máquina) pise el local. La FK con CASCADE
-    // garantiza que estos quedaron limpios si el vuelo padre se borró.
+    // (v3.6.0 Phase H) Restore of score items and phase transitions.
+    // INSERT OR REPLACE so that a re-restore with updated data
+    // (re-scoring from another machine) overwrites the local one. The FK with CASCADE
+    // guarantees these were left clean if the parent flight was deleted.
     for row in &snap.flight_log_score_item {
         let Some(flight_id) = json_i64(row, "flightId").filter(|id| !dead_ids.contains(id)) else { continue };
         let Some(phase) = json_str(row, "phase") else { continue };
@@ -1418,11 +1418,11 @@ async fn restore_snapshot(pool: &SqlitePool, snap: &Snapshot) -> anyhow::Result<
 
     tx.commit().await?;
 
-    // (v3.5.0 F3) Cierra cualquier vuelo con ended_at = NULL que NO
-    // tenga datos de posición en vivo. Estos son "phantom in-flight"
-    // imported desde otra máquina — si nunca tuvieron last_position
-    // local, no son vuelos que estemos volando AHORA. Sin este cleanup,
-    // el FlightBook los mostraba como "FLYING NOW".
+    // (v3.5.0 F3) Closes any flight with ended_at = NULL that has NO
+    // live position data. These are "phantom in-flight" flights
+    // imported from another machine — if they never had a local
+    // last_position, they are not flights we are flying NOW. Without this cleanup,
+    // the FlightBook showed them as "FLYING NOW".
     if was_empty {
         let closed = sqlx::query(
             r#"UPDATE flight_log
@@ -1441,7 +1441,7 @@ async fn restore_snapshot(pool: &SqlitePool, snap: &Snapshot) -> anyhow::Result<
         }
     }
 
-    // (24/10) El libro (Tech Log, cobros, GSX…) y lo derivado.
+    // (24/10) The ledger (Tech Log, charges, GSX…) and what is derived from it.
     crate::ledger_sync::apply(pool, &snap.ledger, &tombs).await?;
     settle_after_sync(pool).await;
 
@@ -1452,10 +1452,10 @@ async fn restore_snapshot(pool: &SqlitePool, snap: &Snapshot) -> anyhow::Result<
     })
 }
 
-/// (24/10) Columnas del vuelo que los INSERT de la nube no llevaban (se
-/// añadieron después): sin ellas otra PC calculaba otro desgaste y otro
-/// dinero (frenos, neumáticos, rebotes) y perdía la ruta y el OFP.
-/// `with_source`: el restore por id tampoco llevaba origen ni id externo.
+/// (24/10) Flight columns that the cloud's INSERTs did not carry (they were
+/// added later): without them another PC computed different wear and different
+/// money (brakes, tires, bounces) and lost the route and the OFP.
+/// `with_source`: the restore by id did not carry the source or the external id either.
 async fn complete_flight(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     row: &serde_json::Value,
@@ -1518,11 +1518,11 @@ pub struct SyncReport {
     pub downloaded_settings: usize,
 }
 
-/// (v2.0.2) Diagnóstico paso a paso del flow OAuth + Drive API.
-/// Ejecuta cada call en orden y devuelve `[ok|error, descripción]`
-/// por cada paso para que el frontend muestre dónde se rompe la
-/// cadena. Útil cuando algo falla y el usuario no sabe en qué paso
-/// concreto.
+/// (v2.0.2) Step-by-step diagnostic of the OAuth flow + Drive API.
+/// Runs each call in order and returns `[ok|error, description]`
+/// for each step so the frontend shows where the
+/// chain breaks. Useful when something fails and the user does not know at which
+/// specific step.
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CloudTestStep {
@@ -1546,18 +1546,18 @@ pub async fn test_connection(
     let mut steps = Vec::new();
     let mut hint: Option<String> = None;
 
-    // Paso 1 — Credenciales locales.
+    // Step 1 — Local credentials.
     //
-    // (v3.6.2 fix I12) Usar `resolve_credentials` para que mire PRIMERO
-    // los valores hardcoded del build (`option_env!` desde build.rs +
-    // secrets.local.toml) y SOLO si faltan caiga al fallback de DB.
+    // (v3.6.2 fix I12) Use `resolve_credentials` so that it looks FIRST at
+    // the build's hardcoded values (`option_env!` from build.rs +
+    // secrets.local.toml) and ONLY if they are missing falls back to the DB.
     //
-    // El bug previo: este paso leía SOLO la DB, lo que daba "Falta
-    // Client ID" aunque el binario tuviera los secrets embedidos y
-    // todos los demás flujos (connect, upload, download) funcionaran.
-    // El mensaje también mencionaba un botón "Configurar credenciales"
-    // que YA NO existe (eliminado en task #85 — Cloud UI cleanup) —
-    // pista falsa para el usuario.
+    // The previous bug: this step read ONLY the DB, which gave "Client ID
+    // missing" even though the binary had the secrets embedded and
+    // all the other flows (connect, upload, download) worked.
+    // The message also mentioned a "Configure credentials" button that
+    // NO LONGER exists (removed in task #85 — Cloud UI cleanup) —
+    // a false lead for the user.
     let creds = resolve_credentials(pool).await;
     let (client_id, client_secret) = match creds {
         Ok(pair) => pair,
@@ -1744,7 +1744,7 @@ pub async fn test_connection(
         }
     }
 
-    // Paso 6 — listar appDataFolder (lo que sync_now hace primero)
+    // Step 6 — list appDataFolder (what sync_now does first)
     let q = format!("name = '{}' and 'appDataFolder' in parents", crate::test_env::sync_upload_file_name());
     let url = format!(
         "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q={}&fields=files(id)",
@@ -1799,14 +1799,14 @@ pub async fn test_connection(
     }
 }
 
-/// (v7 fix) Lock GLOBAL de las operaciones read-modify-write del snapshot en
-/// la nube. `sync_now` (auto-sync diario), `upload_all` (auto-subida al
-/// importar VAS/scoring) y `download_missing`/`load_from_folder` se disparan
-/// como tareas tokio independientes; sin serializar, dos subidas solapadas
-/// bajan el mismo snapshot base, mergean por separado y la última pisa a la
-/// primera (lost update). Este mutex las serializa. NO es reentrante: cuidar
-/// de no anidar (sync_now llama a download_missing/upload_all, que lo toman
-/// ellos mismos — sync_now no lo toma en ese camino).
+/// (v7 fix) GLOBAL lock for the read-modify-write operations on the cloud
+/// snapshot. `sync_now` (daily auto-sync), `upload_all` (auto-upload on
+/// VAS import/scoring) and `download_missing`/`load_from_folder` fire
+/// as independent tokio tasks; without serializing, two overlapping uploads
+/// download the same base snapshot, merge separately and the last one overwrites the
+/// first (lost update). This mutex serializes them. It is NOT reentrant: take care
+/// not to nest (sync_now calls download_missing/upload_all, which take it
+/// themselves — sync_now does not take it on that path).
 static CLOUD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 pub async fn sync_now(
@@ -1815,14 +1815,14 @@ pub async fn sync_now(
 ) -> anyhow::Result<SyncReport> {
     let mut report = SyncReport::default();
 
-    // (v7 fix, pérdida de datos) NO usar restore_snapshot (upsert POR id) para
-    // mergear: el id de flight_log es un autoincrement LOCAL, así que el id=5
-    // de una máquina y el id=5 de otra son vuelos DISTINTOS → el upsert pisaba
-    // vuelos locales con los del cloud que casualmente comparten id.
-    //   · DB vacía (reinstalación) → restore completo por id es seguro.
-    //   · DB con datos → merge por CLAVES ESTABLES (download_missing), que
-    //     inserta con id fresco y remapea tracks. Es el mismo camino probado
-    //     del botón "Bajar".
+    // (v7 fix, data loss) Do NOT use restore_snapshot (upsert BY id) to
+    // merge: the flight_log id is a LOCAL autoincrement, so id=5
+    // on one machine and id=5 on another are DIFFERENT flights → the upsert overwrote
+    // local flights with cloud ones that happen to share an id.
+    //   · Empty DB (reinstall) → full restore by id is safe.
+    //   · DB with data → merge by STABLE KEYS (download_missing), which
+    //     inserts with a fresh id and remaps tracks. It is the same proven path
+    //     as the "Download" button.
     let local_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM flight_log")
         .fetch_one(pool)
         .await
@@ -1854,7 +1854,7 @@ pub async fn sync_now(
         report.downloaded_settings = dl.new_settings;
     }
 
-    // Subida: merge incremental local → nube (idempotente, con su propio lock).
+    // Upload: incremental merge local → cloud (idempotent, with its own lock).
     let up = upload_all(pool, http, None).await?;
     report.uploaded_flights = up.uploaded_flights;
     report.uploaded_tracks = up.uploaded_tracks;
@@ -1870,9 +1870,9 @@ pub async fn sync_now(
 }
 
 // =============================================================================
-// (v3.5.0 F3) Split upload / download — el usuario reportó que el sync
-// "todo-en-uno" confunde: no se sabe si va a subir, bajar, o mergear.
-// Botones separados con semántica clara.
+// (v3.5.0 F3) Upload / download split — the user reported that the "all-in-one"
+// sync is confusing: you cannot tell whether it will upload, download, or merge.
+// Separate buttons with clear semantics.
 // =============================================================================
 
 #[derive(Debug, Serialize, Default)]
@@ -1891,24 +1891,24 @@ pub struct DownloadReport {
     pub skipped_existing: usize,
     pub new_tracks: usize,
     pub new_settings: usize,
-    /// (24/10) Vuelos borrados aquí porque se borraron en otra PC.
+    /// (24/10) Flights deleted here because they were deleted on another PC.
     pub deleted_flights: usize,
-    /// (24/10) Cambios del libro traídos (aviones, cobros, líneas GSX…).
+    /// (24/10) Ledger changes brought in (aircraft, charges, GSX lines…).
     pub ledger_changes: usize,
 }
 
-/// (24/10) Tras bajar vuelos, borrados o el libro: lo derivado se rehace
-/// (Tech Log de vuelos que ya no están, P&L huérfanos, economía).
+/// (24/10) After downloading flights, deletions or the ledger: what is derived is rebuilt
+/// (Tech Log of flights that are no longer there, orphan P&L, economy).
 async fn settle_after_sync(pool: &SqlitePool) {
     crate::flight_log::cascade_after_delete(pool).await;
 }
 
-/// (24/10) Lo que `upload_all` sube: la nube (`merged`) + lo de esta PC, sin
-/// lo borrado. Separado de la red para poder probarlo.
+/// (24/10) What `upload_all` uploads: the cloud (`merged`) + what is on this PC, without
+/// what was deleted. Separate from the network so it can be tested.
 struct UploadMerge {
     snapshot: Snapshot,
     report: UploadReport,
-    /// ¿Hay algo que la nube aún no tenga?
+    /// Is there anything the cloud does not have yet?
     changed: bool,
     removed_flights: usize,
     ledger_changed: bool,
@@ -1916,18 +1916,18 @@ struct UploadMerge {
 
 async fn merge_for_upload(pool: &SqlitePool, mut merged: Snapshot) -> anyhow::Result<UploadMerge> {
     use std::collections::{HashMap, HashSet};
-    // 2. (24/10) Borrados: los de otras PCs se aplican aquí antes de subir
-    //    (si no, esta PC volvería a subir lo borrado), y los vuelos que se
-    //    reimportaron aquí después de borrarlos dejan de estar borrados.
+    // 2. (24/10) Deletions: those from other PCs are applied here before uploading
+    //    (otherwise this PC would upload the deleted stuff again), and flights that were
+    //    reimported here after being deleted stop being deleted.
     if crate::ledger_sync::apply_remote_tombstones(pool, &merged.deleted).await? > 0 {
         settle_after_sync(pool).await;
     }
     crate::ledger_sync::revive_readded(pool).await?;
 
-    // Snapshot local (todo lo que hay en este PC).
+    // Local snapshot (everything that is on this PC).
     let local = build_snapshot(pool).await?;
 
-    // Lo borrado sale de la nube (vuelos con sus tracks, fases y puntos).
+    // What was deleted is removed from the cloud (flights with their tracks, phases and points).
     let tombs = crate::ledger_sync::union_tombstones(&merged.deleted, &local.deleted);
     let dead = crate::ledger_sync::active_keys(&tombs, crate::ledger_sync::KIND_FLIGHT);
     let dead_ids: HashSet<i64> = merged
@@ -1946,15 +1946,15 @@ async fn merge_for_upload(pool: &SqlitePool, mut merged: Snapshot) -> anyhow::Re
         merged.flight_log_score_item.retain(alive);
     }
 
-    // Libro: unión de la nube y esta PC, sin lo borrado.
+    // Ledger: union of the cloud and this PC, without what was deleted.
     let ledger = crate::ledger_sync::merge(&merged.ledger, &local.ledger, &tombs);
     let ledger_changed = ledger != merged.ledger;
     let deleted_changed = tombs != crate::ledger_sync::union_tombstones(&merged.deleted, &[]);
     merged.ledger = ledger;
     merged.deleted = tombs;
 
-    // 3. Índice de claves estables de los vuelos que YA están en la nube
-    //    + el id máximo usado (para asignar ids nuevos sin colisión).
+    // 3. Index of stable keys of the flights that are ALREADY in the cloud
+    //    + the maximum id used (to assign new ids without collision).
     let mut cloud_keys: HashSet<String> = HashSet::new();
     let mut max_id: i64 = 0;
     for row in &merged.flight_log {
@@ -1968,8 +1968,8 @@ async fn merge_for_upload(pool: &SqlitePool, mut merged: Snapshot) -> anyhow::Re
         }
     }
 
-    // 3b. Actualizar vuelos que YA están en la nube si la versión local
-    //     tiene más datos (status partial→completed, endedAt, landingFpm).
+    // 3b. Update flights that are ALREADY in the cloud if the local version
+    //     has more data (status partial→completed, endedAt, landingFpm).
     {
         let mut cloud_by_key: HashMap<String, usize> = HashMap::new();
         for (i, row) in merged.flight_log.iter().enumerate() {
@@ -2012,10 +2012,10 @@ async fn merge_for_upload(pool: &SqlitePool, mut merged: Snapshot) -> anyhow::Re
         }
     }
 
-    // 4. Añadimos SOLO los vuelos locales que no están en la nube. Cada
-    //    vuelo nuevo recibe un id fresco (sin colisión) y sus tracks /
-    //    fases / score-items se remapean a ese id. Los vuelos que ya están
-    //    arriba NO se re-suben ni se pisan (se preserva lo de otras máquinas).
+    // 4. We add ONLY the local flights that are not in the cloud. Each
+    //    new flight gets a fresh id (no collision) and its tracks /
+    //    phases / score-items are remapped to that id. Flights that are already
+    //    up there are NOT re-uploaded or overwritten (what comes from other machines is preserved).
     let mut next_id = max_id;
     let mut new_flights = 0usize;
     let mut new_tracks = 0usize;
@@ -2057,8 +2057,8 @@ async fn merge_for_upload(pool: &SqlitePool, mut merged: Snapshot) -> anyhow::Re
         remap(&local.flight_log_score_item, &mut merged.flight_log_score_item);
     }
 
-    // 5. Settings (pref_*): unión con la local como autoridad (son prefs de
-    //    esta máquina). Pequeñas; no afectan al peso.
+    // 5. Settings (pref_*): union with the local one as the authority (they are this
+    //    machine's prefs). Small; they do not affect the size.
     let mut smap: HashMap<String, String> = merged
         .settings
         .iter()
@@ -2094,21 +2094,21 @@ async fn merge_for_upload(pool: &SqlitePool, mut merged: Snapshot) -> anyhow::Re
     Ok(UploadMerge { snapshot: merged, report, changed, removed_flights, ledger_changed })
 }
 
-/// **Subir** TODO el contenido local a la nube (sobrescribe el snapshot
-/// remoto). Incluye vuelos sim-flown + imports (VAS-ACARS) + tracks +
-/// settings con prefijo `pref_`. Operación idempotente: re-subir no
-/// duplica nada porque el cloud guarda un único snapshot.
+/// **Upload** ALL the local content to the cloud (overwrites the remote
+/// snapshot). Includes sim-flown flights + imports (VAS-ACARS) + tracks +
+/// settings with the `pref_` prefix. Idempotent operation: re-uploading does not
+/// duplicate anything because the cloud keeps a single snapshot.
 pub async fn upload_all(
     pool: &SqlitePool,
     http: &reqwest::Client,
     app: Option<&AppHandle>,
 ) -> anyhow::Result<UploadReport> {
-    // (v7 fix, race) Serializa con las demás operaciones RMW del snapshot cloud.
+    // (v7 fix, race) Serializes with the other RMW operations on the cloud snapshot.
     let _cloud_guard = CLOUD_LOCK.lock().await;
     tracing::info!(target: "cloud", "upload_all: merge incremental local → nube…");
-    // (v6.2.16) Marca el subsistema "cloud" como ocupado mientras dura la
-    // subida — el panel de Diagnóstico lo muestra en vivo. El guard garantiza
-    // el reset aunque salgamos por error (`?`).
+    // (v6.2.16) Marks the "cloud" subsystem as busy for the duration of the
+    // upload — the Diagnostics panel shows it live. The guard guarantees
+    // the reset even if we exit through an error (`?`).
     crate::diagnostics::note_cloud_busy(true);
     struct BusyGuard;
     impl Drop for BusyGuard {
@@ -2119,11 +2119,11 @@ pub async fn upload_all(
     let _busy = BusyGuard;
     let access_token = fresh_access_token(pool, http).await?;
 
-    // 1. Snapshot remoto actual (si existe) — base del merge. Si está
-    //    corrupto, partimos de vacío (recuperación: se reescribe entero).
+    // 1. Current remote snapshot (if it exists) — base of the merge. If it is
+    //    corrupt, we start from empty (recovery: it is rewritten whole).
     let remote_file_id = find_sync_file(http, &access_token, crate::test_env::sync_upload_file_name()).await?;
-    // La bajada interna del snapshot remoto (para mergear) NO emite
-    // progreso — así la barra de "Subir" solo muestra la fase de subida.
+    // The internal download of the remote snapshot (to merge) does NOT emit
+    // progress — so the "Upload" bar shows only the upload phase.
     let cloud: Snapshot = match download_sync_file(http, &access_token, None, crate::test_env::sync_upload_file_name()).await? {
         Some(t) => match serde_json::from_str(&t) {
             Ok(s) => s,
@@ -2138,16 +2138,16 @@ pub async fn upload_all(
 
     let UploadMerge { snapshot: merged, report, changed, removed_flights, ledger_changed } = merge_for_upload(pool, cloud).await?;
 
-    // 6. Si no hay nada nuevo que añadir y los settings no cambiaron, y ya
-    //    existe un snapshot remoto, no re-subimos el archivo entero — era
-    //    justo lo que el usuario no quería ("que no suba todo otra vez").
+    // 6. If there is nothing new to add and the settings did not change, and a
+    //    remote snapshot already exists, we do not re-upload the whole file — it was
+    //    exactly what the user did not want ("don't upload everything again").
     if !changed && remote_file_id.is_some() {
         tracing::info!(
             target: "cloud",
             "upload_all: nada nuevo que subir — la nube ya tiene todos los vuelos locales"
         );
-        // Nada que subir → emitimos un done con tamaño 0 para que la barra
-        // cierre limpio (el frontend igual tiene su red de seguridad).
+        // Nothing to upload → we emit a done with size 0 so the bar
+        // closes cleanly (the frontend has its own safety net anyway).
         emit_transfer_progress(app, "upload", 0, 0, true);
         crate::settings_kv::set(
             pool,
@@ -2169,7 +2169,7 @@ pub async fn upload_all(
         merged.flight_log.len(),
         payload.len() as f64 / 1_048_576.0,
     );
-    // update/create_sync_file emite el evento final con el tamaño subido.
+    // update/create_sync_file emits the final event with the uploaded size.
     if let Some(file_id) = remote_file_id {
         update_sync_file(http, &access_token, &file_id, &payload, app).await?;
     } else {
@@ -2189,9 +2189,9 @@ pub async fn upload_all(
     Ok(report)
 }
 
-/// (v4.14.1) Claves estables de un row de flight_log (snapshot JSON) para
-/// dedup cross-machine — mismas que usa `download_missing`:
-///   · import_key = `{source}|{externalId}` (sólo imports VAS-ACARS).
+/// (v4.14.1) Stable keys of a flight_log row (JSON snapshot) for
+/// cross-machine dedup — the same ones `download_missing` uses:
+///   · import_key = `{source}|{externalId}` (only VAS-ACARS imports).
 ///   · sim_key    = `{startedAt}|{originLat:.2}|{originLon:.2}`.
 fn snapshot_flight_keys(row: &serde_json::Value) -> (Option<String>, String) {
     let source = json_str(row, "source").unwrap_or_else(|| "simconnect".into());
@@ -2204,31 +2204,31 @@ fn snapshot_flight_keys(row: &serde_json::Value) -> (Option<String>, String) {
     (import_key, sim_key)
 }
 
-/// **Bajar** los vuelos faltantes de la nube. NO sobrescribe los vuelos
-/// que ya existen localmente — los detecta por:
-///   1. `(source, external_id)` cuando el vuelo es un import (VAS-ACARS).
-///   2. `(started_at, origin_icao || origin_lat::round_2)` cuando es
-///      sim-flown — sin external_id, la combinación timestamp+origen
-///      es estable.
-/// Los vuelos nuevos se insertan con ID auto-asignado (NO se usa el ID
-/// del cloud para evitar conflictos cross-machine). Los tracks
-/// asociados a vuelos nuevos también se importan, mapeando el ID viejo
-/// del cloud al nuevo local.
+/// **Download** the missing flights from the cloud. It does NOT overwrite the flights
+/// that already exist locally — it detects them by:
+///   1. `(source, external_id)` when the flight is an import (VAS-ACARS).
+///   2. `(started_at, origin_icao || origin_lat::round_2)` when it is
+///      sim-flown — without an external_id, the timestamp+origin
+///      combination is stable.
+/// New flights are inserted with an auto-assigned ID (the cloud ID is NOT used
+/// to avoid cross-machine conflicts). The tracks
+/// associated with new flights are also imported, mapping the cloud's old ID
+/// to the new local one.
 ///
-/// Auto-cierre: si un vuelo descargado tiene `ended_at = NULL` (estaba
-/// en curso en otra máquina al momento del upload), lo cerramos con
-/// `ended_at = started_at` para que no aparezca como "FLYING NOW"
-/// fantasma en esta máquina.
+/// Auto-close: if a downloaded flight has `ended_at = NULL` (it was
+/// in progress on another machine at upload time), we close it with
+/// `ended_at = started_at` so it does not show up as a phantom "FLYING NOW"
+/// on this machine.
 pub async fn download_missing(
     pool: &SqlitePool,
     http: &reqwest::Client,
     app: Option<&AppHandle>,
 ) -> anyhow::Result<DownloadReport> {
-    // (v7 fix, race) Serializa con las demás operaciones RMW del snapshot cloud.
+    // (v7 fix, race) Serializes with the other RMW operations on the cloud snapshot.
     let _cloud_guard = CLOUD_LOCK.lock().await;
     let access_token = fresh_access_token(pool, http).await?;
 
-    // download_sync_file emite el evento final con el tamaño bajado.
+    // download_sync_file emits the final event with the downloaded size.
     let Some(text) = download_sync_file(http, &access_token, app, crate::test_env::sync_download_file_name()).await? else {
         tracing::info!(target: "cloud", "download: no remote snapshot exists yet");
         return Ok(DownloadReport::default());
@@ -2260,15 +2260,15 @@ pub async fn download_missing(
     Ok(report)
 }
 
-/// (v7.4.2) Fusiona un snapshot ya descargado en la DB local (el corazón de
-/// `download_missing`, separado de la red para poder testearlo con datos
-/// reales). Todo en UNA transacción: o entra el snapshot entero o nada.
+/// (v7.4.2) Merges an already-downloaded snapshot into the local DB (the heart of
+/// `download_missing`, separated from the network so it can be tested with real
+/// data). All in ONE transaction: either the whole snapshot enters or nothing.
 async fn merge_remote_snapshot(
     pool: &SqlitePool,
     remote: &Snapshot,
 ) -> anyhow::Result<DownloadReport> {
-    // (24/10) Primero los borrados de otras PCs: esos vuelos se van de aquí
-    // (con su Tech Log y su dinero) y no se vuelven a bajar.
+    // (24/10) First the deletions from other PCs: those flights leave here
+    // (with their Tech Log and their money) and are not downloaded again.
     let mut report = DownloadReport {
         cloud_flights: remote.flight_log.len(),
         deleted_flights: crate::ledger_sync::apply_remote_tombstones(pool, &remote.deleted).await?,
@@ -2277,26 +2277,26 @@ async fn merge_remote_snapshot(
     let tombs = crate::ledger_sync::load_tombstones(pool).await?;
     let dead = crate::ledger_sync::active_keys(&tombs, crate::ledger_sync::KIND_FLIGHT);
 
-    // Construye índice de claves estables existentes en local para
-    // hacer dedup eficiente. Un vuelo coincide si:
-    //  - (source, external_id) matchea, o
-    //  - (started_at, origin_lat round 2) matchea (sim-flown sin
+    // Builds an index of existing stable keys locally for
+    // efficient dedup. A flight matches if:
+    //  - (source, external_id) matches, or
+    //  - (started_at, origin_lat round 2) matches (sim-flown without
     //    external_id)
     let mut local_keys = build_local_dedup_keys(pool).await?;
 
-    // (v7.4.2) Dedup del índice `uq_flight_log_va_dedup_completed` (UN solo
-    // vuelo completed por aerolínea + nº de vuelo + día). Las claves de arriba
-    // no lo cubren: el snapshot (JSON, sin constraints) puede traer el mismo
-    // nº el mismo día en sesiones distintas — p.ej. un vuelo real + sesiones
-    // abortadas — y el 2º INSERT tumbaba TODA la bajada con
+    // (v7.4.2) Dedup for the `uq_flight_log_va_dedup_completed` index (ONE single
+    // completed flight per airline + flight no. + day). The keys above
+    // do not cover it: the snapshot (JSON, no constraints) may carry the same
+    // no. on the same day in different sessions — e.g. a real flight + aborted
+    // sessions — and the 2nd INSERT brought down the WHOLE download with
     // "UNIQUE constraint failed: index 'uq_flight_log_va_dedup_completed'".
-    // Misma política que el auto-link de SimBrief (`link_ofp_minimal`): se
-    // bajan TODOS los vuelos y el nº lo conserva uno solo — el que ya exista
-    // en local o, si no, el MÁS LARGO del snapshot; el resto entra sin
-    // flight_number/airline_icao (el callsign se conserva).
+    // Same policy as SimBrief's auto-link (`link_ofp_minimal`): ALL the flights are
+    // downloaded and only one keeps the no. — the one that already exists
+    // locally or, otherwise, the LONGEST in the snapshot; the rest enter without
+    // flight_number/airline_icao (the callsign is kept).
     let mut local_va = build_local_va_keys(pool).await?;
     let mut va_key_of: Vec<Option<String>> = Vec::with_capacity(remote.flight_log.len());
-    // clave VA → (flight_time_s, started_at, índice en el snapshot) del ganador.
+    // VA key → (flight_time_s, started_at, index in the snapshot) of the winner.
     let mut va_winner: std::collections::HashMap<String, (i64, String, usize)> =
         std::collections::HashMap::new();
     for (idx, row) in remote.flight_log.iter().enumerate() {
@@ -2315,7 +2315,7 @@ async fn merge_remote_snapshot(
     }
     let mut va_stripped = 0usize;
 
-    // Mapa de cloud_flight_id → new_local_id (para tracks).
+    // Map of cloud_flight_id → new_local_id (for tracks).
     let mut cloud_to_local_id: std::collections::HashMap<i64, i64> =
         std::collections::HashMap::new();
 
@@ -2348,20 +2348,20 @@ async fn merge_remote_snapshot(
             continue;
         }
 
-        // Auto-cierre del ended_at si es NULL (vuelo "en curso" en
-        // otra máquina) — evita el bug de FLYING NOW phantom.
+        // Auto-close of ended_at if it is NULL ("in progress" flight on
+        // another machine) — avoids the phantom FLYING NOW bug.
         let ended_at_cloud = json_str(row, "endedAt");
         let ended_at = match ended_at_cloud {
             Some(e) if !e.is_empty() => Some(e),
             _ => {
-                // Si el cloud no lo cerró, lo cerramos artificialmente
-                // con ended_at = started_at. Mejor que phantom.
+                // If the cloud did not close it, we close it artificially
+                // with ended_at = started_at. Better than a phantom.
                 Some(started_at.clone())
             }
         };
 
-        // (v7.4.2) ¿Este vuelo conserva el nº de vuelo? Sólo si no choca con
-        // el índice VA (ver el pre-pase de arriba).
+        // (v7.4.2) Does this flight keep its flight no.? Only if it does not clash with
+        // the VA index (see the pre-pass above).
         let va_key = va_key_of[idx].clone();
         let keep_number = match &va_key {
             None => true,
@@ -2384,9 +2384,9 @@ async fn merge_remote_snapshot(
         let result = if keep_number {
             match insert(true).execute(&mut *tx).await {
                 Ok(r) => r,
-                // Red de seguridad: si aun así choca (p.ej. un formato de
-                // fecha raro), entra sin nº en vez de abortar toda la bajada.
-                // SQLite sólo aborta la SENTENCIA; la transacción sigue viva.
+                // Safety net: if it still clashes (e.g. an odd date
+                // format), it enters without a no. instead of aborting the whole download.
+                // SQLite only aborts the STATEMENT; the transaction stays alive.
                 Err(e) if e.to_string().contains("uq_flight_log_va_dedup_completed") => {
                     va_stripped += 1;
                     insert(false).execute(&mut *tx).await?
@@ -2402,9 +2402,9 @@ async fn merge_remote_snapshot(
                 local_va.insert(k);
             }
         }
-        // (v7.4.2) Lo recién insertado cuenta para el dedup del RESTO del
-        // snapshot: antes un vuelo repetido dentro del propio snapshot entraba
-        // dos veces.
+        // (v7.4.2) What was just inserted counts for the dedup of the REST of the
+        // snapshot: before, a flight repeated within the snapshot itself entered
+        // twice.
         if let Some(k) = import_key {
             local_keys.insert(k);
         }
@@ -2424,8 +2424,8 @@ async fn merge_remote_snapshot(
         );
     }
 
-    // Importa solo los tracks de los vuelos NUEVOS — usando el mapping
-    // cloud_id → local_id que armamos arriba.
+    // Imports only the tracks of the NEW flights — using the
+    // cloud_id → local_id mapping we built above.
     for track in &remote.flight_log_track {
         let cloud_flight_id = match json_i64(track, "flightId") {
             Some(v) => v,
@@ -2433,17 +2433,17 @@ async fn merge_remote_snapshot(
         };
         let local_flight_id = match cloud_to_local_id.get(&cloud_flight_id) {
             Some(v) => *v,
-            None => continue, // este track corresponde a un vuelo que ya teníamos local
+            None => continue, // this track belongs to a flight we already had locally
         };
         let ts = json_str(track, "ts").unwrap_or_default();
         if ts.is_empty() {
             continue;
         }
-        // (v3.7.0 Phase O) Extendido para los simvars VAS-aligned.
+        // (v3.7.0 Phase O) Extended for the VAS-aligned simvars.
         let b_bool = |key: &str| -> Option<i64> {
             json_i64(track, key).map(|v| if v != 0 { 1 } else { 0 })
         };
-        // (v4.0.0 — P4) Extendido con 24 columnas de motor.
+        // (v4.0.0 — P4) Extended with 24 engine columns.
         sqlx::query(
             r#"INSERT OR IGNORE INTO flight_log_track (
                 flight_id, ts, lat, lon, alt_ft, gs_kt,
@@ -2513,7 +2513,7 @@ async fn merge_remote_snapshot(
         report.new_tracks += 1;
     }
 
-    // Settings: siempre se mergean (preserva preferencias del cloud).
+    // Settings: always merged (preserves the cloud's preferences).
     for kv in &remote.settings {
         sqlx::query(
             "INSERT INTO settings (key, value, updated_at) VALUES (?,?,datetime('now'))
@@ -2527,9 +2527,9 @@ async fn merge_remote_snapshot(
         report.new_settings += 1;
     }
 
-    // (v3.6.0 Phase H) Importa score items y phase transitions sólo
-    // para los vuelos NUEVOS — mismo mapping cloud_id → local_id que
-    // armamos arriba para los tracks.
+    // (v3.6.0 Phase H) Imports score items and phase transitions only
+    // for the NEW flights — same cloud_id → local_id mapping that
+    // we built above for the tracks.
     for item in &remote.flight_log_score_item {
         let cloud_flight_id = match json_i64(item, "flightId") {
             Some(v) => v,
@@ -2586,8 +2586,8 @@ async fn merge_remote_snapshot(
 
     tx.commit().await?;
 
-    // (24/10) El libro (Tech Log, cobros, GSX…) después de los vuelos: sus
-    // registros se enlazan a los vuelos por clave estable.
+    // (24/10) The ledger (Tech Log, charges, GSX…) after the flights: its
+    // records are linked to the flights by stable key.
     let ledger = crate::ledger_sync::apply(pool, &remote.ledger, &tombs).await?;
     report.ledger_changes = ledger.airframes + ledger.mx_flights + ledger.maintenance + ledger.gsx_lines + ledger.other;
     if report.new_flights > 0 || report.deleted_flights > 0 || ledger.any() {
@@ -2596,12 +2596,12 @@ async fn merge_remote_snapshot(
     Ok(report)
 }
 
-/// (v7.4.2) INSERT de un vuelo del snapshot en `flight_log` (antes inline en
-/// `download_missing`). Incluye flight_number/callsign/airline_icao/status/
-/// score_* para preservar la metadata VA sin recomputar. Con
-/// `with_number = false` entra SIN flight_number/airline_icao — así no choca
-/// con `uq_flight_log_va_dedup_completed` cuando ya hay otro vuelo completed
-/// con el mismo nº ese día.
+/// (v7.4.2) INSERT of a snapshot flight into `flight_log` (before, inline in
+/// `download_missing`). Includes flight_number/callsign/airline_icao/status/
+/// score_* to preserve the VA metadata without recomputing. With
+/// `with_number = false` it enters WITHOUT flight_number/airline_icao — so it does not clash
+/// with `uq_flight_log_va_dedup_completed` when there is already another completed flight
+/// with the same no. that day.
 #[allow(clippy::too_many_arguments)]
 fn insert_cloud_flight<'q>(
     row: &'q serde_json::Value,
@@ -2673,8 +2673,8 @@ fn insert_cloud_flight<'q>(
     .bind(json_str(row, "metarDest"))
 }
 
-/// (v7.4.2) Claves del índice `uq_flight_log_va_dedup_completed` de los
-/// vuelos LOCALES: `airline|flight_number|date(started_at)` de los completed.
+/// (v7.4.2) Keys of the `uq_flight_log_va_dedup_completed` index for the
+/// LOCAL flights: `airline|flight_number|date(started_at)` of the completed ones.
 async fn build_local_va_keys(
     pool: &SqlitePool,
 ) -> anyhow::Result<std::collections::HashSet<String>> {
@@ -2690,9 +2690,9 @@ async fn build_local_va_keys(
         .collect())
 }
 
-/// (v7.4.2) Clave del índice VA de un vuelo del snapshot (`None` si el índice
-/// no le aplica). El día se calcula con el `date()` de SQLite — exactamente
-/// la misma expresión que usa el índice, también con sufijos `Z`/offset.
+/// (v7.4.2) VA index key of a snapshot flight (`None` if the index
+/// does not apply to it). The day is computed with SQLite's `date()` — exactly
+/// the same expression the index uses, also with `Z`/offset suffixes.
 async fn cloud_va_key(
     pool: &SqlitePool,
     row: &serde_json::Value,
@@ -2713,11 +2713,11 @@ async fn cloud_va_key(
     Ok(day.map(|d| format!("{airline}|{number}|{d}")))
 }
 
-/// Construye un set de claves estables para los vuelos LOCALES, para
-/// hacer dedup contra los del cloud durante `download_missing`. Cada
-/// vuelo aporta hasta DOS claves:
-///   - `source|external_id` (si tiene external_id — todos los imports)
-///   - `started_at|origin_lat:2|origin_lon:2` (sim-flown sin external_id)
+/// Builds a set of stable keys for the LOCAL flights, to
+/// dedup against the cloud's during `download_missing`. Each
+/// flight contributes up to TWO keys:
+///   - `source|external_id` (if it has an external_id — all imports)
+///   - `started_at|origin_lat:2|origin_lon:2` (sim-flown without external_id)
 async fn build_local_dedup_keys(
     pool: &SqlitePool,
 ) -> anyhow::Result<std::collections::HashSet<String>> {
@@ -2740,28 +2740,28 @@ async fn build_local_dedup_keys(
 // Folder sync (v2.0.1) — alternativa simple a OAuth
 // =============================================================================
 
-/// Estado del folder sync — el frontend lo lee para mostrar el path
-/// configurado y el último sync.
+/// Folder sync state — the frontend reads it to show the configured
+/// path and the last sync.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderSyncConfig {
-    /// Path absoluto al folder que el usuario eligió. None si nunca
-    /// configuró uno. El folder NO tiene que existir todavía (se crea
-    /// al save) — útil cuando OneDrive aún no ha bajado la carpeta.
+    /// Absolute path to the folder the user chose. None if they never
+    /// configured one. The folder does NOT have to exist yet (it is created
+    /// on save) — useful when OneDrive has not downloaded the folder yet.
     pub folder_path: Option<String>,
-    /// Timestamp del último save exitoso (UTC ISO).
+    /// Timestamp of the last successful save (UTC ISO).
     pub last_sync_at: Option<String>,
-    /// True si el path existe en disco AHORA (puede haber sido movido).
+    /// True if the path exists on disk NOW (it may have been moved).
     pub folder_exists: bool,
-    /// True si el archivo `msfs-addons-data.json` ya existe ahí — útil
-    /// para distinguir "primer save" vs "ya hay un backup que restaurar".
+    /// True if the `msfs-addons-data.json` file already exists there — useful
+    /// to tell "first save" from "there is already a backup to restore".
     pub data_file_exists: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderSyncSaveReport {
-    /// Ruta absoluta donde se escribió el archivo.
+    /// Absolute path where the file was written.
     pub output_path: String,
     pub bytes_written: u64,
     pub flights: usize,
@@ -2779,10 +2779,10 @@ pub struct FolderSyncLoadReport {
     pub restored_settings: usize,
 }
 
-/// Lee `<folder>/msfs-addons-data.json` y mergea con la DB local.
-/// Reglas de merge: id-based upsert para flight_log, (flight_id, ts)
-/// INSERT-OR-IGNORE para track points, key-based upsert para settings.
-/// Si el archivo no existe, devuelve error claro.
+/// Reads `<folder>/msfs-addons-data.json` and merges it with the local DB.
+/// Merge rules: id-based upsert for flight_log, (flight_id, ts)
+/// INSERT-OR-IGNORE for track points, key-based upsert for settings.
+/// If the file does not exist, returns a clear error.
 pub async fn load_from_folder(
     pool: &SqlitePool,
     folder_path: &str,
@@ -2797,13 +2797,13 @@ pub async fn load_from_folder(
     let bytes_read = text.len() as u64;
     let snap: Snapshot = serde_json::from_str(&text)
         .with_context(|| crate::tr!("cloudSync.fileCorruptOrIncompatible"))?;
-    // (v7 fix, pérdida de datos) `restore_snapshot` hace upsert POR id, y el id
-    // de flight_log es un autoincrement LOCAL: el id=5 de esta PC y el id=5 del
-    // backup son vuelos DISTINTOS → restaurar por id sobre una DB con datos
-    // PISARÍA vuelos locales. Sólo es seguro en una DB vacía (reinstalación). Si
-    // ya hay vuelos, no arriesgamos. (v7.4.2) En vez de negarnos, usamos el
-    // mismo merge por CLAVES estables que "Bajar" (`merge_remote_snapshot`):
-    // añade sólo lo que falta y nunca pisa ni borra vuelos locales.
+    // (v7 fix, data loss) `restore_snapshot` does an upsert BY id, and the flight_log
+    // id is a LOCAL autoincrement: id=5 on this PC and id=5 in the
+    // backup are DIFFERENT flights → restoring by id over a DB with data
+    // WOULD OVERWRITE local flights. It is only safe on an empty DB (reinstall). If
+    // there are already flights, we do not risk it. (v7.4.2) Instead of refusing, we use the
+    // same merge by stable KEYS as "Download" (`merge_remote_snapshot`):
+    // it adds only what is missing and never overwrites or deletes local flights.
     let local_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM flight_log")
         .fetch_one(pool)
         .await
@@ -2818,9 +2818,9 @@ pub async fn load_from_folder(
     } else {
         restore_snapshot(pool, &snap).await?
     };
-    // Marcamos el path como activo y registramos last sync (incluso si
-    // fue un load, el merge es bidireccional desde el punto de vista
-    // del usuario: "la app ahora tiene los datos de Drive").
+    // We mark the path as active and record last sync (even if
+    // it was a load, the merge is bidirectional from the user's point
+    // of view: "the app now has the data from Drive").
     crate::settings_kv::set(pool, KEY_FOLDER_SYNC_PATH, folder_path.trim()).await?;
     crate::settings_kv::set(
         pool,
@@ -2843,8 +2843,8 @@ pub async fn load_from_folder(
 
 fn random_url_safe_string(len: usize) -> String {
     use base64::Engine;
-    // Mezclamos UUID v4 (en deps existentes) varias veces hasta llenar
-    // `len` bytes — UUID v4 da 16 bytes pseudo-random por iteración.
+    // We mix UUID v4 (in existing deps) several times until filling
+    // `len` bytes — UUID v4 gives 16 pseudo-random bytes per iteration.
     let mut bytes = Vec::with_capacity(len);
     while bytes.len() < len {
         bytes.extend_from_slice(uuid::Uuid::new_v4().as_bytes());
@@ -2863,8 +2863,8 @@ fn base64_urlsafe_no_pad(bytes: &[u8]) -> String {
 }
 
 mod sha256_impl {
-    // SHA-256 puro Rust, ~80 líneas. Suficiente para 32-byte hashes
-    // de un code_verifier. Evita arrastrar `sha2` por sólo el PKCE
+    // Pure Rust SHA-256, ~80 lines. Enough for the 32-byte hashes
+    // of a code_verifier. Avoids pulling in `sha2` just for the PKCE
     // challenge.
     const K: [u32; 64] = [
         0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
@@ -2993,10 +2993,10 @@ mod download_merge_tests {
         .unwrap()
     }
 
-    /// Reproduce el error del usuario: mismo nº de vuelo el mismo día (vuelo
-    /// real + sesiones cortas), un vuelo repetido dentro del snapshot y un
-    /// choque con un vuelo LOCAL. Antes: "UNIQUE constraint failed: index
-    /// 'uq_flight_log_va_dedup_completed'" y no bajaba nada.
+    /// Reproduces the user's error: same flight no. on the same day (real
+    /// flight + short sessions), a repeated flight inside the snapshot and a
+    /// clash with a LOCAL flight. Before: "UNIQUE constraint failed: index
+    /// 'uq_flight_log_va_dedup_completed'" and nothing was downloaded.
     #[tokio::test]
     async fn same_flight_number_same_day_does_not_abort_download() {
         let pool = mem_pool().await;
@@ -3019,7 +3019,7 @@ mod download_merge_tests {
         assert_eq!(report.new_flights, 4);
         assert_eq!(report.skipped_existing, 1);
 
-        // El nº lo conserva el vuelo MÁS LARGO; la sesión corta entra sin nº.
+        // The no. is kept by the LONGEST flight; the short session enters without a no.
         let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
             "SELECT started_at, flight_number, callsign FROM flight_log ORDER BY started_at",
         )
@@ -3037,8 +3037,8 @@ mod download_merge_tests {
         assert_eq!(again.new_flights, 0);
     }
 
-    /// El auto-sync con la DB VACÍA usa `restore_snapshot` (upsert por id) —
-    /// mismo choque, mismo arreglo.
+    /// The auto-sync with an EMPTY DB uses `restore_snapshot` (upsert by id) —
+    /// same clash, same fix.
     #[tokio::test]
     async fn restore_on_empty_db_survives_same_flight_number() {
         let pool = mem_pool().await;
@@ -3056,8 +3056,8 @@ mod download_merge_tests {
         assert_eq!(kept, vec![(174,)], "sólo el más largo conserva el nº");
     }
 
-    /// Repetición con un snapshot REAL (no corre por defecto):
-    ///   SIMFLEET_SNAPSHOT=<json> [SIMFLEET_DB_COPY=<copia .db>] cargo test --lib real_snapshot -- --ignored --nocapture
+    /// Replay with a REAL snapshot (does not run by default):
+    ///   SIMFLEET_SNAPSHOT=<json> [SIMFLEET_DB_COPY=<copy .db>] cargo test --lib real_snapshot -- --ignored --nocapture
     #[tokio::test]
     #[ignore]
     async fn real_snapshot_merges_cleanly() {
@@ -3081,7 +3081,7 @@ mod download_merge_tests {
         let again = merge_remote_snapshot(&pool, &snap).await.unwrap();
         println!("segunda bajada: nuevos={}", again.new_flights);
         assert_eq!(again.new_flights, 0);
-        // Y el camino del auto-sync con DB vacía (restore por id).
+        // And the auto-sync path with an empty DB (restore by id).
         let empty = mem_pool().await;
         let rr = restore_snapshot(&empty, &snap).await.expect("restore del snapshot real");
         println!("restore en DB vacía: vuelos={} tracks={}", rr.flights, rr.tracks);
@@ -3090,9 +3090,9 @@ mod download_merge_tests {
 
 #[cfg(test)]
 mod ledger_cloud_tests {
-    //! (24/10) Dos PCs y la nube, sin red: el Tech Log y las finanzas viajan,
-    //! lo borrado en una PC se borra en la otra con todo lo suyo y no vuelve,
-    //! y sin cambios no se re-sube.
+    //! (24/10) Two PCs and the cloud, no network: the Tech Log and finances travel,
+    //! what is deleted on one PC is deleted on the other with everything that belongs to it and does not come back,
+    //! and with no changes nothing is re-uploaded.
     use super::*;
     use crate::ledger_sync::{self, KIND_MAINT};
     use crate::mx::recorder::{FlightRecord, LandingRec};
@@ -3107,7 +3107,7 @@ mod ledger_cloud_tests {
         pool
     }
 
-    /// La nube guarda JSON: lo que baja es lo que se serializó.
+    /// The cloud stores JSON: what comes down is what was serialized.
     fn via_cloud(s: &Snapshot) -> Snapshot {
         serde_json::from_str(&serde_json::to_string(s).unwrap()).unwrap()
     }
@@ -3138,8 +3138,8 @@ mod ledger_cloud_tests {
         id
     }
 
-    /// Tech Log del avión sin ids (cada PC tiene los suyos). A 6 decimales: el
-    /// JSON de la nube puede mover el último bit de un REAL.
+    /// Aircraft Tech Log without ids (each PC has its own). To 6 decimals: the
+    /// cloud's JSON can move a REAL's last bit.
     async fn techlog(pool: &SqlitePool) -> (Vec<(String, String, i64, f64, f64, String)>, Vec<(String, String)>, String) {
         let comps = sqlx::query_as("SELECT key, position, serial, ROUND(wear, 6), ROUND(basis_at_install, 6), status FROM mx_component ORDER BY key, position")
             .fetch_all(pool)
@@ -3159,7 +3159,7 @@ mod ledger_cloud_tests {
 
     #[tokio::test]
     async fn two_pcs_share_the_ledger_and_deletions() {
-        // PC A: dos vuelos (el primero, aterrizaje duro), un cobro y una política.
+        // PC A: two flights (the first, a hard landing), a charge and a policy.
         let a = pc().await;
         let f1 = fly(&a, "2026-10-20T10:00:00Z", 720.0).await;
         fly(&a, "2026-10-20T14:00:00Z", 150.0).await;
@@ -3176,9 +3176,9 @@ mod ledger_cloud_tests {
             .await
             .unwrap();
         assert_eq!(count(&a, "SELECT COUNT(*) FROM mx_flight").await, 2);
-        crate::airline_economy::recompute(&a).await.unwrap(); // como al cerrar un vuelo
+        crate::airline_economy::recompute(&a).await.unwrap(); // as when closing a flight
 
-        // A sube a una nube vacía; volver a subir sin cambios no sube nada.
+        // A uploads to an empty cloud; uploading again with no changes uploads nothing.
         let up = merge_for_upload(&a, Snapshot::default()).await.unwrap();
         assert!(up.changed);
         let cloud1 = via_cloud(&up.snapshot);
@@ -3188,7 +3188,7 @@ mod ledger_cloud_tests {
         assert_eq!(cloud1.ledger.maintenance_log.len(), 2);
         assert!(!merge_for_upload(&a, via_cloud(&cloud1)).await.unwrap().changed, "A sin cambios no re-sube");
 
-        // PC B (nueva): recibe vuelos, Tech Log, cobros y política.
+        // PC B (new): receives flights, Tech Log, charges and policy.
         let b = pc().await;
         restore_snapshot(&b, &cloud1).await.unwrap();
         assert_eq!(count(&b, "SELECT COUNT(*) FROM flight_log").await, 2);
@@ -3198,7 +3198,7 @@ mod ledger_cloud_tests {
         assert_eq!(count(&b, "SELECT maintenance_level FROM airline_policy WHERE airline_key = 'IBE'").await, 2);
         assert!(!merge_for_upload(&b, via_cloud(&cloud1)).await.unwrap().changed, "B sin cambios no re-sube");
 
-        // A borra el vuelo 1 (y un cobro doble): la nube los pierde.
+        // A deletes flight 1 (and a double charge): the cloud loses them.
         let before_f1 = techlog(&a).await;
         crate::flight_log::delete_entry(&a, f1).await.unwrap();
         assert_ne!(techlog(&a).await, before_f1, "el Tech Log del vuelo 1 se revirtió en A");
@@ -3214,7 +3214,7 @@ mod ledger_cloud_tests {
         assert_eq!(cloud2.ledger.mx_flights.len(), 1);
         assert_eq!(cloud2.ledger.maintenance_log.len(), 1);
 
-        // B baja: el vuelo 1 se borra también allí, con su Tech Log y su cobro.
+        // B downloads: flight 1 is deleted there too, with its Tech Log and its charge.
         let rep = merge_remote_snapshot(&b, &cloud2).await.unwrap();
         assert_eq!(rep.deleted_flights, 1);
         assert_eq!(rep.new_flights, 0);
@@ -3223,7 +3223,7 @@ mod ledger_cloud_tests {
         assert_eq!(count(&b, "SELECT COUNT(*) FROM maintenance_log").await, 1);
         assert_eq!(techlog(&b).await, techlog(&a).await, "B quedó igual que A");
 
-        // Y no vuelve: ni al bajar otra vez, ni al subir B, ni desde la nube vieja.
+        // And it does not come back: not on downloading again, not on uploading from B, not from the old cloud.
         let again = merge_remote_snapshot(&b, &cloud2).await.unwrap();
         assert_eq!((again.new_flights, again.deleted_flights), (0, 0));
         assert!(!merge_for_upload(&b, via_cloud(&cloud2)).await.unwrap().changed, "B sin cambios no re-sube");
@@ -3233,16 +3233,16 @@ mod ledger_cloud_tests {
         assert_eq!(old.new_flights, 0, "bajar una nube vieja tampoco");
     }
 
-    /// Con una COPIA real (no corre por defecto):
-    ///   LEDGER_DB=<copia .db> cargo test --lib ledger_real_copy -- --ignored --nocapture
-    /// Sube todo desde la copia, lo restaura en una PC vacía y compara.
+    /// With a real COPY (does not run by default):
+    ///   LEDGER_DB=<copy .db> cargo test --lib ledger_real_copy -- --ignored --nocapture
+    /// Uploads everything from the copy, restores it on an empty PC and compares.
     #[tokio::test]
     #[ignore]
     async fn ledger_real_copy() {
         let Ok(path) = std::env::var("LEDGER_DB") else { return };
         let a = SqlitePool::connect(&format!("sqlite:{path}")).await.unwrap();
         sqlx::migrate!("./migrations").run(&a).await.unwrap();
-        crate::airline_economy::recompute(&a).await.unwrap(); // P&L con esta versión
+        crate::airline_economy::recompute(&a).await.unwrap(); // P&L with this version
         let up = merge_for_upload(&a, Snapshot::default()).await.unwrap();
         let l = &up.snapshot.ledger;
         println!(
@@ -3274,7 +3274,7 @@ mod ledger_cloud_tests {
             let (x, y) = (count(&a, sql).await, count(&b, sql).await);
             println!("{what:>22}: original {x:>6} · PC nueva {y:>6}");
         }
-        // Diferencias de P&L por vuelo (clave estable: cada PC tiene sus ids).
+        // P&L differences per flight (stable key: each PC has its own ids).
         let pnl = |pool: SqlitePool| async move {
             let rows = sqlx::query(
                 "SELECT p.*, f.started_at || '|' || printf('%.2f', f.origin_lat) || '|' || printf('%.2f', f.origin_lon) AS fkey
@@ -3307,7 +3307,7 @@ mod ledger_cloud_tests {
         assert!(!merge_for_upload(&b, via_cloud(&cloud)).await.unwrap().changed, "la PC nueva no re-sube");
     }
 
-    /// Borrado y luego reimportado a propósito: vuelve en todas las PCs.
+    /// Deleted and then reimported on purpose: it comes back on all PCs.
     #[tokio::test]
     async fn a_reimported_flight_comes_back_everywhere() {
         let flights = "SELECT COUNT(*) FROM flight_log";

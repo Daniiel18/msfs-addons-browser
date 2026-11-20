@@ -6,32 +6,32 @@ import { useUnits } from "../lib/units";
 import type { FlightStatus, SimBriefFlight } from "../lib/types";
 
 /**
- * Badge "Volando ahora" — visible en el header cuando MSFS
- * está corriendo. Tres niveles de información según lo que
- * tengamos disponible:
+ * "Flying now" badge — visible in the header when MSFS
+ * is running. Three levels of information depending on what
+ * we have available:
  *
- *   1. **SimConnect activo** (mejor caso): icono `Radio` + status
- *      granular ("Cruise", "Taxi out", "Deboarding"…). En vuelo
- *      muestra: ORIG → DEST · 234nm · ETA 12:34 · FL340 · 456kt.
- *      En tierra muestra: ORIG → DEST · Gate A34 · phase label.
- *   2. **Proceso MSFS + OFP**: icono `Plane` + ICAOs del plan.
- *   3. **Solo proceso**: "MSFS · sin OFP reciente".
+ *   1. **SimConnect active** (best case): `Radio` icon + granular
+ *      status ("Cruise", "Taxi out", "Deboarding"…). In flight it
+ *      shows: ORIG → DEST · 234nm · ETA 12:34 · FL340 · 456kt.
+ *      On the ground it shows: ORIG → DEST · Gate A34 · phase label.
+ *   2. **MSFS process + OFP**: `Plane` icon + the plan's ICAOs.
+ *   3. **Process only**: "MSFS · no recent OFP".
  *
- * (v3.0.0) Refactor: muestra ETA + FL + GS + NM restantes cuando
- * el OFP de SimBrief coincide con el vuelo en curso. La distancia
- * y ETA se calculan client-side desde la posición actual hasta
- * destinationLat/Lon del OFP.
+ * (v3.0.0) Refactor: shows ETA + FL + GS + remaining NM when
+ * the SimBrief OFP matches the flight in progress. The distance
+ * and ETA are computed client-side from the current position to the OFP's
+ * destinationLat/Lon.
  */
 export function FlyingNowBadge() {
   const status = useFlightLogStore((s) => s.status);
   const flights = useSimBriefStore((s) => s.flights);
-  // (v3.28.0 P7.11) Unidades reactivas. Hook ANTES de cualquier return.
+  // (v3.28.0 P7.11) Reactive units. Hook BEFORE any return.
   const u = useUnits();
 
-  // (v3.4.13) Guard reforzado: además de simRunning, requerimos
-  // que el watcher ya haya resuelto la posición real del avión
-  // (currentAirportIcao). Antes el badge se renderizaba mientras
-  // MSFS estaba en menú principal → tooltip y label sin sentido.
+  // (v3.4.13) Reinforced guard: besides simRunning, we require
+  // that the watcher has already resolved the aircraft's real position
+  // (currentAirportIcao). Before, the badge rendered while
+  // MSFS was in the main menu → senseless tooltip and label.
   if (!status || !status.simRunning) return null;
   const live = status.simconnectConnected;
   if (live && !status.currentAirportIcao && !status.originIcao) {
@@ -45,7 +45,7 @@ export function FlyingNowBadge() {
   const hasFlight = hasFullPlan;
   const phase = phaseDisplay(status.phaseLabel);
 
-  // NM restantes desde la posición actual al destino del OFP.
+  // Remaining NM from the current position to the OFP's destination.
   const nmRemaining = (() => {
     if (!live) return null;
     if (status.currentLat == null || status.currentLon == null) return null;
@@ -58,9 +58,9 @@ export function FlyingNowBadge() {
     );
   })();
 
-  // ETA al destino en formato HH:MM (hora LOCAL del PC del usuario).
-  // Usa GS actual y NM restantes. Si gs < 30kt o estamos en tierra,
-  // no muestra ETA. Cambio v3.5.0 — antes era UTC con sufijo "Z".
+  // ETA to the destination in HH:MM format (LOCAL time of the user's PC).
+  // Uses current GS and remaining NM. If gs < 30kt or we are on the ground,
+  // it shows no ETA. Change v3.5.0 — before it was UTC with a "Z" suffix.
   const etaLocal = (() => {
     if (nmRemaining == null) return null;
     if (status.currentGroundSpeedKt == null) return null;
@@ -73,16 +73,16 @@ export function FlyingNowBadge() {
     return `${hh}:${mm}`;
   })();
 
-  // FL (flight level): altitud en hundreds of feet, redondeada.
-  // Sólo aplica > FL100; debajo mostramos altitud cruda.
+  // FL (flight level): altitude in hundreds of feet, rounded.
+  // Only applies > FL100; below that we show raw altitude.
   const flText = (() => {
     if (status.currentAltFt == null) return null;
     if (status.currentAltFt >= 10_000) {
       const fl = Math.round(status.currentAltFt / 100);
       return `FL${fl.toString().padStart(3, "0")}`;
     }
-    // (v3.28.0 P7.11) Bajo FL100 mostramos altitud cruda en la unidad
-    // elegida (ft o m). FL es universal (centenas de pies) y no cambia.
+    // (v3.28.0 P7.11) Below FL100 we show raw altitude in the chosen
+    // unit (ft or m). FL is universal (hundreds of feet) and doesn't change.
     return `${Math.round(u.conv.altitude(status.currentAltFt)).toLocaleString("en-US")}${u.unit.altitude}`;
   })();
 
@@ -94,8 +94,8 @@ export function FlyingNowBadge() {
   const onGround = !!status.onGround;
   const showGate = onGround && status.currentGate;
 
-  // (v3.4.13) Tooltip más informativo + usa effective* en vez de
-  // los campos crudos.
+  // (v3.4.13) More informative tooltip + uses effective* instead of
+  // the raw fields.
   const tooltip = live
     ? `SimConnect · ${phase.long}${
         effectiveOrigin && effectiveDestination
@@ -130,8 +130,8 @@ export function FlyingNowBadge() {
       ) : (
         <Plane className="h-3.5 w-3.5" />
       )}
-      {/* (v3.4.13) Mostramos efectivos: origen siempre que exista,
-          destino si el OFP matchee O si el watcher lo conoce. */}
+      {/* (v3.4.13) We show effective ones: origin whenever it exists,
+          destination if the OFP matches OR the watcher knows it. */}
       {effectiveOrigin && effectiveDestination ? (
         <span className="font-mono">
           {effectiveOrigin}
@@ -180,7 +180,7 @@ export function FlyingNowBadge() {
         </span>
       )}
 
-      {/* Sin SimConnect: distancia total del plan. */}
+      {/* Without SimConnect: total distance of the plan. */}
       {!live && status.distanceNm != null && hasFlight && (
         <span className="text-[10px] text-emerald-300/70">
           · {Math.round(u.conv.distance(status.distanceNm))}{u.unit.distance}
@@ -190,7 +190,7 @@ export function FlyingNowBadge() {
   );
 }
 
-/** Distancia great-circle en millas náuticas. */
+/** Great-circle distance in nautical miles. */
 function haversineNm(
   lat1: number,
   lon1: number,
@@ -208,18 +208,18 @@ function haversineNm(
 }
 
 /**
- * Ruta efectiva del vuelo en curso. (Rediseño F2) Extraída del badge
- * para que la tarjeta "Vuelo actual" de Inicio muestre lo mismo.
+ * Effective route of the flight in progress. (Redesign F2) Extracted from the badge
+ * so the "Current flight" card on Home shows the same.
  *
- * (v3.4.13) Match SimBrief OFP — aceptamos match contra `originIcao`
- * del watcher (post-OUT) o `currentAirportIcao` (preflight). Esto hace
- * que el destino aparezca incluso antes de disparar el OUT.
- *   · origen — prioridad: status.originIcao (watcher detectó OUT)
- *     > currentAirportIcao (avión spawneado, aún sin OUT).
- *   · destino — prioridad: status.destinationIcao (raro en preflight)
- *     > matchedOfp.destinationIcao (lo más común). Si no hay OFP que
- *     matchee y el avión no está en vuelo, el destino queda null y
- *     mostramos sólo "AT KATL".
+ * (v3.4.13) SimBrief OFP match — we accept a match against the watcher's
+ * `originIcao` (post-OUT) or `currentAirportIcao` (preflight). This makes
+ * the destination appear even before firing the OUT.
+ *   · origin — priority: status.originIcao (watcher detected OUT)
+ *     > currentAirportIcao (aircraft spawned, still no OUT).
+ *   · destination — priority: status.destinationIcao (rare in preflight)
+ *     > matchedOfp.destinationIcao (the most common). If there is no OFP that
+ *     matches and the aircraft isn't in flight, the destination stays null and
+ *     we show only "AT KATL".
  */
 export function effectiveRoute(
   status: FlightStatus,
@@ -248,9 +248,9 @@ export function effectiveRoute(
 }
 
 /**
- * Traduce el `phaseLabel` del backend a un display amigable + paleta
- * de colores adecuada para cada fase. Por defecto (sin phase o
- * fallback de proceso-only) usa la paleta verde original.
+ * Translates the backend's `phaseLabel` to a friendly display + a color
+ * palette suited to each phase. By default (no phase or
+ * process-only fallback) it uses the original green palette.
  */
 export function phaseDisplay(phase: string | null): {
   short: string;
@@ -289,8 +289,8 @@ export function phaseDisplay(phase: string | null): {
     },
   };
 
-  // (v2.2.0) Labels en INGLÉS — pedido explícito del usuario "Todos
-  // absolutamente todos los labels deben de ser en ingles".
+  // (v2.2.0) Labels in ENGLISH — explicit user request "All
+  // absolutely all labels must be in English".
   switch (phase) {
     case "preflight":
       return { short: "Pre-flight", long: "Pre-flight (cold and dark)", ...palettes.slate };

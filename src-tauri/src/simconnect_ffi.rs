@@ -1,25 +1,25 @@
-//! FFI mínimo a `SimConnect.dll` (MSFS 2020/2024).
+//! Minimal FFI to `SimConnect.dll` (MSFS 2020/2024).
 //!
-//! Escribimos las signatures a mano para evitar la dep de
-//! `bindgen`/libclang que arrastran los crates `simconnect` y
-//! `simconnect-sdk`. Nos basta con:
+//! We write the signatures by hand to avoid the `bindgen`/libclang
+//! dependency that the `simconnect` and `simconnect-sdk` crates drag in.
+//! All we need is:
 //!
 //!   · `SimConnect_Open` / `SimConnect_Close` — handshake.
-//!   · `SimConnect_AddToDataDefinition` — registrar simvars.
-//!   · `SimConnect_RequestDataOnSimObject` — suscribirse al user
-//!     aircraft con periodo `SECOND`.
+//!   · `SimConnect_AddToDataDefinition` — register simvars.
+//!   · `SimConnect_RequestDataOnSimObject` — subscribe to the user
+//!     aircraft with period `SECOND`.
 //!   · `SimConnect_GetNextDispatch` — pull-based polling.
 //!
-//! El layout del struct `SIMCONNECT_RECV_SIMOBJECT_DATA` está
-//! tomado directo del header `SimConnect.h` de la SDK pública de
-//! Microsoft. No es complejo — DWORDs cabezales (DWORD = u32) +
-//! data values después.
+//! The layout of the `SIMCONNECT_RECV_SIMOBJECT_DATA` struct is
+//! taken straight from the `SimConnect.h` header of Microsoft's public
+//! SDK. It is not complex — header DWORDs (DWORD = u32) + data
+//! values after.
 //!
-//! ## Plataforma
+//! ## Platform
 //!
-//! Sólo Windows (`#[cfg(target_os = "windows")]`). En el resto
-//! exponemos stubs que devuelven errors — el watcher cae a la
-//! detección por proceso + SimBrief.
+//! Windows only (`#[cfg(target_os = "windows")]`). On the rest
+//! we expose stubs that return errors — the watcher falls back to
+//! process detection + SimBrief.
 
 #![allow(non_snake_case, non_camel_case_types, dead_code)]
 
@@ -33,18 +33,18 @@ pub type HANDLE = *mut c_void;
 // ----- Constantes SimConnect -------------------------------------------------
 
 pub const SIMCONNECT_DATATYPE_FLOAT64: DWORD = 4;
-// (v3.4.2 hotfix) ¡OJO! Los IDs del enum SimConnectDataType en
-// SimConnect.h del SDK oficial son:
+// (v3.4.2 hotfix) WATCH OUT! The IDs of the SimConnectDataType enum in
+// SimConnect.h of the official SDK are:
 //   FLOAT64 = 4, STRING8 = 5, STRING32 = 6, STRING64 = 7,
 //   STRING128 = 8, STRING256 = 9, STRING260 = 10, STRINGV = 11.
-// La primera versión de este file tenía STRING256 = 11 (= STRINGV
-// variable-length, layout incompatible) — eso causaba que el sim
-// rechazara nuestro AddToDataDefinition con DEFINITION_ERROR
-// (code=28) en cuanto procesaba el primer string simvar tras
-// los FLOAT64. El bug se manifestaba como "el watcher arranca
-// pero los gates nunca aparecen" porque las EXCEPTIONS dejaban
-// el define corrupto y los siguientes RECV_FACILITY_DATA quedaban
-// silenciados. Valor correcto: 9.
+// The first version of this file had STRING256 = 11 (= STRINGV,
+// variable-length, incompatible layout) — that made the sim
+// reject our AddToDataDefinition with DEFINITION_ERROR
+// (code=28) as soon as it processed the first string simvar after
+// the FLOAT64s. The bug showed up as "the watcher starts
+// but the gates never appear" because the EXCEPTIONS
+// left the define corrupted and the following RECV_FACILITY_DATA were
+// silenced. Correct value: 9.
 pub const SIMCONNECT_DATATYPE_STRING256: DWORD = 9;
 
 pub const SIMCONNECT_PERIOD_NEVER: DWORD = 0;
@@ -62,17 +62,17 @@ pub const SIMCONNECT_RECV_ID_QUIT: DWORD = 3;
 pub const SIMCONNECT_RECV_ID_EVENT: DWORD = 4;
 pub const SIMCONNECT_RECV_ID_SIMOBJECT_DATA: DWORD = 8;
 pub const SIMCONNECT_RECV_ID_SIMOBJECT_DATA_BYTYPE: DWORD = 9;
-/// (v3.4.4 hotfix) Los IDs de RECV están en el enum
-/// `SIMCONNECT_RECV_ID` del SDK oficial. La versión original de este
-/// file tenía valores incorrectos para CLIENT_DATA (=20), FACILITY_DATA
-/// (=33) y FACILITY_DATA_END (=34) — esos son los slots de
-/// JETWAY_DATA, CONTROLLERS_LIST y ACTION_CALLBACK respectivamente.
-/// SimConnect emite los eventos con los IDs reales (29/30), nuestro
-/// match no los captura y caen al branch `_ => ignorar`. Resultado:
-/// las requests de Facility Data se mandan correctamente pero la
-/// respuesta se descarta silenciosamente.
+/// (v3.4.4 hotfix) The RECV IDs are in the
+/// `SIMCONNECT_RECV_ID` enum of the official SDK. The original version of this
+/// file had wrong values for CLIENT_DATA (=20), FACILITY_DATA
+/// (=33) and FACILITY_DATA_END (=34) — those are the slots of
+/// JETWAY_DATA, CONTROLLERS_LIST and ACTION_CALLBACK respectively.
+/// SimConnect emits the events with the real IDs (29/30), our
+/// match does not catch them and they fall into the `_ => ignore` branch. Result:
+/// the Facility Data requests are sent correctly but the
+/// response is silently discarded.
 ///
-/// Valores correctos del enum SimConnectRecvId (MSFS 2020/2024 SDK):
+/// Correct values of the SimConnectRecvId enum (MSFS 2020/2024 SDK):
 ///   NULL=0, EXCEPTION=1, OPEN=2, QUIT=3, EVENT=4,
 ///   EVENT_OBJECT_ADDREMOVE=5, EVENT_FILENAME=6, EVENT_FRAME=7,
 ///   SIMOBJECT_DATA=8, SIMOBJECT_DATA_BYTYPE=9,
@@ -85,12 +85,12 @@ pub const SIMCONNECT_RECV_ID_SIMOBJECT_DATA_BYTYPE: DWORD = 9;
 ///   FACILITY_DATA_END=30, FACILITY_MINIMAL_LIST=31,
 ///   JETWAY_DATA=32, CONTROLLERS_LIST=33, ACTION_CALLBACK=34.
 pub const SIMCONNECT_RECV_ID_CLIENT_DATA: DWORD = 16;
-/// Emitido por cada nodo de la jerarquía AIRPORT (apertura, cada
-/// child como TAXI_PARKING, cierre).
+/// Emitted for each node of the AIRPORT hierarchy (opening, each
+/// child such as TAXI_PARKING, closing).
 pub const SIMCONNECT_RECV_ID_FACILITY_DATA: DWORD = 29;
-/// Emitido cuando la jerarquía completa de una request termina de
-/// transmitirse. El watcher usa esta señal para procesar la lista
-/// de parkings recolectados y elegir el más cercano al player.
+/// Emitted when the full hierarchy of a request has finished
+/// transmitting. The watcher uses this signal to process the list
+/// of collected parkings and pick the one closest to the player.
 pub const SIMCONNECT_RECV_ID_FACILITY_DATA_END: DWORD = 30;
 
 pub const SIMCONNECT_DATA_REQUEST_FLAG_DEFAULT: DWORD = 0;
@@ -98,10 +98,10 @@ pub const SIMCONNECT_DATA_REQUEST_FLAG_CHANGED: DWORD = 1;
 
 // ----- Client Data constants (used by the PMDG CDU and GSX client data areas) -----
 //
-// `SimConnect_AddToClientDataDefinition` acepta como `dwSizeOrType` o
-// bien un tamaño en bytes (positivo) o bien uno de los enum
-// `SIMCONNECT_CLIENTDATATYPE_*` (negativos). FLOAT32 = -5; lo pasamos
-// como DWORD en complemento a dos (0xFFFFFFFB).
+// `SimConnect_AddToClientDataDefinition` accepts as `dwSizeOrType` either
+// a size in bytes (positive) or one of the `SIMCONNECT_CLIENTDATATYPE_*`
+// enums (negative). FLOAT32 = -5; we pass it as a DWORD in two's
+// complement (0xFFFFFFFB).
 pub const SIMCONNECT_CLIENTDATATYPE_FLOAT32: DWORD = (-5i32) as DWORD;
 /// Periodo de stream del Client Data (enum SIMCONNECT_CLIENT_DATA_PERIOD).
 /// SECOND = 4. Brake temps cambian lento, 1 Hz sobra.
@@ -115,8 +115,8 @@ pub const SIMCONNECT_CLIENT_DATA_REQUEST_FLAG_DEFAULT: DWORD = 0;
 /// Flag por defecto en SetClientData.
 pub const SIMCONNECT_CLIENT_DATA_SET_FLAG_DEFAULT: DWORD = 0;
 
-// SimConnect_Open `ConfigIndex` parameter — un valor 0 indica
-// "config local default" que es lo que necesitamos.
+// SimConnect_Open `ConfigIndex` parameter — a value of 0 means
+// "default local config", which is what we need.
 pub const SIMCONNECT_OPEN_CONFIGINDEX_LOCAL: DWORD = 0;
 
 // ----- Estructuras -----------------------------------------------------------
@@ -140,8 +140,8 @@ pub struct SIMCONNECT_RECV_SIMOBJECT_DATA {
     pub dwentrynumber: DWORD,
     pub dwoutof: DWORD,
     pub dwDefineCount: DWORD,
-    /// Marker — los datos reales vienen inmediatamente después.
-    /// Calculamos su offset con `size_of::<SIMCONNECT_RECV_SIMOBJECT_DATA>()`.
+    /// Marker — the real data comes immediately after.
+    /// We compute its offset with `size_of::<SIMCONNECT_RECV_SIMOBJECT_DATA>()`.
     pub dwData: [DWORD; 1],
 }
 
@@ -155,10 +155,10 @@ pub struct SIMCONNECT_RECV_EXCEPTION {
     pub dwIndex: DWORD,
 }
 
-/// `SIMCONNECT_RECV_EVENT` — un evento de sistema (v0.1.25, usado
-/// para detectar pausa). El campo `dwData` es 0/1 (o el valor numérico
-/// específico del evento). Para "Pause", `dwData == 1` significa
-/// "simulator paused", `dwData == 0` significa "resumed".
+/// `SIMCONNECT_RECV_EVENT` — a system event (v0.1.25, used
+/// to detect pause). The `dwData` field is 0/1 (or the event's specific
+/// numeric value). For "Pause", `dwData == 1` means
+/// "simulator paused", `dwData == 0` means "resumed".
 #[repr(C, packed(4))]
 pub struct SIMCONNECT_RECV_EVENT {
     pub dwSize: DWORD,
@@ -169,12 +169,12 @@ pub struct SIMCONNECT_RECV_EVENT {
     pub dwData: DWORD,
 }
 
-/// `SIMCONNECT_RECV_FACILITY_DATA` (v0.1.26) — un nodo de la
-/// jerarquía AIRPORT solicitada vía `RequestFacilityData_EX1`.
+/// `SIMCONNECT_RECV_FACILITY_DATA` (v0.1.26) — a node of the
+/// AIRPORT hierarchy requested via `RequestFacilityData_EX1`.
 ///
-/// `Type` indica el tipo de nodo (apertura del airport, taxi parking,
-/// runway, cierre, etc). Los bytes después de `Data[0]` son los
-/// campos que pediste vía `AddToFacilityDefinition` en orden.
+/// `Type` indicates the node type (airport opening, taxi parking,
+/// runway, closing, etc). The bytes after `Data[0]` are the
+/// fields you asked for via `AddToFacilityDefinition`, in order.
 #[repr(C, packed(4))]
 pub struct SIMCONNECT_RECV_FACILITY_DATA {
     pub dwSize: DWORD,
@@ -187,12 +187,12 @@ pub struct SIMCONNECT_RECV_FACILITY_DATA {
     pub IsListItem: DWORD,
     pub ItemIndex: DWORD,
     pub ListSize: DWORD,
-    /// Marker — los datos reales comienzan en este offset.
+    /// Marker — the real data starts at this offset.
     pub Data: [DWORD; 1],
 }
 
-/// `SIMCONNECT_RECV_FACILITY_DATA_END` — disparado cuando la
-/// jerarquía completa de la request terminó de enviarse.
+/// `SIMCONNECT_RECV_FACILITY_DATA_END` — fired when the
+/// whole hierarchy of the request has finished being sent.
 #[repr(C, packed(4))]
 pub struct SIMCONNECT_RECV_FACILITY_DATA_END {
     pub dwSize: DWORD,
@@ -201,9 +201,9 @@ pub struct SIMCONNECT_RECV_FACILITY_DATA_END {
     pub RequestId: DWORD,
 }
 
-/// `SIMCONNECT_RECV_CLIENT_DATA` (v0.1.26) — payload de un Client
-/// Data Area. Usado para leer los datos que el módulo WASM de GSX
-/// expone (boarding state, pax count, etc.).
+/// `SIMCONNECT_RECV_CLIENT_DATA` (v0.1.26) — payload of a Client
+/// Data Area. Used to read the data that GSX's WASM module
+/// exposes (boarding state, pax count, etc.).
 #[repr(C, packed(4))]
 pub struct SIMCONNECT_RECV_CLIENT_DATA {
     pub dwSize: DWORD,
@@ -219,11 +219,11 @@ pub struct SIMCONNECT_RECV_CLIENT_DATA {
     pub dwData: [DWORD; 1],
 }
 
-// Facility data types — valores del enum `SIMCONNECT_FACILITY_DATA_TYPE`
-// según SimConnect.h. **OJO** (bug fix v1.1.2): en versiones previas
-// teníamos `TAXI_PARKING = 4`, lo cual es `HELIPAD` — por eso los
-// gates reales nunca se detectaban y se quedaban en el fallback feo
-// "Stand · X° Ym de ICAO".
+// Facility data types — values of the `SIMCONNECT_FACILITY_DATA_TYPE` enum
+// per SimConnect.h. **WATCH OUT** (bug fix v1.1.2): in previous versions
+// we had `TAXI_PARKING = 4`, which is `HELIPAD` — that is why the real
+// gates were never detected and we stayed on the ugly fallback
+// "Stand · X° Ym from ICAO".
 pub const SIMCONNECT_FACILITY_DATA_AIRPORT: DWORD = 0;
 pub const SIMCONNECT_FACILITY_DATA_RUNWAY: DWORD = 1;
 pub const SIMCONNECT_FACILITY_DATA_START: DWORD = 2;
@@ -274,14 +274,14 @@ pub type FnGetNextDispatch = unsafe extern "system" fn(
     pcbData: *mut DWORD,
 ) -> HRESULT;
 
-/// `SimConnect_SubscribeToSystemEvent` — registra un EventID para
-/// que llegue cuando el sim emita el evento sistema indicado
-/// (`SystemEventName`). Nombres usados:
-///   · "Pause"   — fires con dwData = 1 al pausar, 0 al despausar.
-///   · "Paused"  — fires SÓLO cuando se pausa (one-shot).
-///   · "Unpaused"— fires SÓLO cuando se despausa (one-shot).
-///   · "Sim"     — fires con dwData = 1 cuando arranca un vuelo
-///                 (estado "running"), 0 al "stopping".
+/// `SimConnect_SubscribeToSystemEvent` — registers an EventID so that
+/// it arrives when the sim emits the indicated system event
+/// (`SystemEventName`). Names used:
+///   · "Pause"   — fires with dwData = 1 on pause, 0 on unpause.
+///   · "Paused"  — fires ONLY when paused (one-shot).
+///   · "Unpaused"— fires ONLY when unpaused (one-shot).
+///   · "Sim"     — fires with dwData = 1 when a flight starts
+///                 ("running" state), 0 on "stopping".
 pub type FnSubscribeToSystemEvent = unsafe extern "system" fn(
     hSimConnect: HANDLE,
     EventID: DWORD,
@@ -290,18 +290,18 @@ pub type FnSubscribeToSystemEvent = unsafe extern "system" fn(
 
 // ───── Facility Data API (v0.1.26 — gates reales) ─────
 
-/// `SimConnect_AddToFacilityDefinition` — define qué campos quieres
-/// recibir de la jerarquía AIRPORT. Cada llamada añade un campo
-/// (los nombres incluyen marcadores OPEN/CLOSE — ver simconnect_watcher).
+/// `SimConnect_AddToFacilityDefinition` — defines which fields you want to
+/// receive from the AIRPORT hierarchy. Each call adds one field
+/// (the names include OPEN/CLOSE markers — see simconnect_watcher).
 pub type FnAddToFacilityDefinition = unsafe extern "system" fn(
     hSimConnect: HANDLE,
     DefineID: DWORD,
     FieldName: *const c_char,
 ) -> HRESULT;
 
-/// `SimConnect_RequestFacilityData` — dispara la transmisión de los
-/// datos del aeropuerto `ICAO` (`Region` puede ser ""). MSFS responde
-/// con varios `SIMCONNECT_RECV_FACILITY_DATA` + un único
+/// `SimConnect_RequestFacilityData` — triggers the transmission of the
+/// data of airport `ICAO` (`Region` can be ""). MSFS responds
+/// with several `SIMCONNECT_RECV_FACILITY_DATA` + a single
 /// `SIMCONNECT_RECV_FACILITY_DATA_END`.
 pub type FnRequestFacilityData = unsafe extern "system" fn(
     hSimConnect: HANDLE,
@@ -313,10 +313,10 @@ pub type FnRequestFacilityData = unsafe extern "system" fn(
 
 // ───── Client Data API (v0.1.26 — GSX WASM bridge) ─────
 
-/// `SimConnect_MapClientDataNameToID` — asocia el nombre del Client
-/// Data Area (string) con un ID local que usamos en siguientes calls.
-/// El WASM module de GSX define su propia area con un nombre fijo,
-/// nosotros mapeamos a un ID local.
+/// `SimConnect_MapClientDataNameToID` — associates the Client
+/// Data Area name (string) with a local ID that we use in subsequent calls.
+/// GSX's WASM module defines its own area with a fixed name,
+/// we map it to a local ID.
 pub type FnMapClientDataNameToID = unsafe extern "system" fn(
     hSimConnect: HANDLE,
     szClientDataName: *const c_char,
@@ -333,8 +333,8 @@ pub type FnCreateClientData = unsafe extern "system" fn(
     Flags: DWORD,
 ) -> HRESULT;
 
-/// `SimConnect_AddToClientDataDefinition` — define el layout
-/// (offsets + sizes) de un struct dentro de un Client Data Area.
+/// `SimConnect_AddToClientDataDefinition` — defines the layout
+/// (offsets + sizes) of a struct inside a Client Data Area.
 pub type FnAddToClientDataDefinition = unsafe extern "system" fn(
     hSimConnect: HANDLE,
     DefineID: DWORD,
@@ -344,8 +344,8 @@ pub type FnAddToClientDataDefinition = unsafe extern "system" fn(
     DatumID: DWORD,
 ) -> HRESULT;
 
-/// `SimConnect_RequestClientData` — subscribe al stream de updates
-/// del Client Data Area. `Period` igual que SimObject Data (SECOND,
+/// `SimConnect_RequestClientData` — subscribe to the stream of updates
+/// of the Client Data Area. `Period` is the same as SimObject Data (SECOND,
 /// SIM_FRAME, etc).
 pub type FnRequestClientData = unsafe extern "system" fn(
     hSimConnect: HANDLE,
@@ -371,12 +371,12 @@ pub type FnSetClientData = unsafe extern "system" fn(
     pDataSet: *const c_void,
 ) -> HRESULT;
 
-/// (v6.2.24) `SimConnect_GetLastSentPacketID` — devuelve el `dwSendID` del
-/// último paquete enviado. Permite construir un mapa sendID→llamada y así
-/// resolver las `EXCEPTION ... sendID=N` del sim a la petición EXACTA que
-/// falló (antes el DATA_ERROR era anónimo).
-/// (02/11) Etapa 5b — eventos de cliente (Cockpit propio): asocia un id
-/// nuestro a un evento del simulador ("NAV_LIGHTS_SET") y lo manda.
+/// (v6.2.24) `SimConnect_GetLastSentPacketID` — returns the `dwSendID` of the
+/// last packet sent. Lets us build a sendID→call map and thus
+/// resolve the sim's `EXCEPTION ... sendID=N` to the EXACT request that
+/// failed (before, the DATA_ERROR was anonymous).
+/// (02/11) Stage 5b — client events (own Cockpit): associates an id
+/// of ours with a simulator event ("NAV_LIGHTS_SET") and sends it.
 pub type FnMapClientEventToSimEvent =
     unsafe extern "system" fn(hSimConnect: HANDLE, EventID: DWORD, EventName: *const c_char) -> HRESULT;
 
@@ -389,7 +389,7 @@ pub type FnTransmitClientEvent = unsafe extern "system" fn(
     Flags: DWORD,
 ) -> HRESULT;
 
-/// Grupo de máxima prioridad y su flag (el evento va directo al avión).
+/// Highest-priority group and its flag (the event goes straight to the aircraft).
 pub const SIMCONNECT_GROUP_PRIORITY_HIGHEST: DWORD = 1;
 pub const SIMCONNECT_EVENT_FLAG_GROUPID_IS_PRIORITY: DWORD = 0x10;
 
@@ -407,9 +407,9 @@ pub struct SimConnectLib {
     pub RequestDataOnSimObject: FnRequestDataOnSimObject,
     pub GetNextDispatch: FnGetNextDispatch,
     pub SubscribeToSystemEvent: FnSubscribeToSystemEvent,
-    // v0.1.26 — Facility Data + Client Data. Cada uno es Option
-    // porque ciertos SDK / DLLs antiguos pueden no exportar el
-    // símbolo, y queremos degradar sin fallar al cargar.
+    // v0.1.26 — Facility Data + Client Data. Each one is an Option
+    // because some older SDKs / DLLs may not export the
+    // symbol, and we want to degrade without failing on load.
     pub AddToFacilityDefinition: Option<FnAddToFacilityDefinition>,
     pub RequestFacilityData: Option<FnRequestFacilityData>,
     pub MapClientDataNameToID: Option<FnMapClientDataNameToID>,
@@ -417,7 +417,7 @@ pub struct SimConnectLib {
     pub AddToClientDataDefinition: Option<FnAddToClientDataDefinition>,
     pub RequestClientData: Option<FnRequestClientData>,
     pub SetClientData: Option<FnSetClientData>,
-    /// (v6.2.24) Para mapear sendID→llamada en las EXCEPTION.
+    /// (v6.2.24) To map sendID→call in the EXCEPTIONs.
     pub GetLastSentPacketID: Option<FnGetLastSentPacketID>,
     /// (02/11) Etapa 5b — mover interruptores (Cockpit propio).
     pub MapClientEventToSimEvent: Option<FnMapClientEventToSimEvent>,
@@ -426,27 +426,27 @@ pub struct SimConnectLib {
 
 #[cfg(target_os = "windows")]
 impl SimConnectLib {
-    /// Carga `SimConnect.dll` probando una larga lista de paths.
+    /// Loads `SimConnect.dll` trying a long list of paths.
     ///
-    /// Estrategia (en orden de preferencia):
+    /// Strategy (in order of preference):
     ///
-    ///   1. **Junto al ejecutable** — la app **bundle** una copia de
-    ///      `SimConnect.dll` como Tauri resource. En producción
-    ///      vive en `<install-dir>/SimConnect.dll`; en dev en
-    ///      `target/debug/SimConnect.dll`. Es el primer candidato
-    ///      para que la app funcione "out of the box" aunque el
-    ///      usuario no tenga la SDK ni una install de MSFS detectable.
-    ///   2. **PATH** del sistema — captura SDKs instaladas que
-    ///      añaden el dir al PATH (raro fuera de devs).
-    ///   3. **SDKs típicas** — C:\MSFS SDK\, C:\MSFS 2024 SDK\.
-    ///   4. **Instalaciones de MSFS** — MS Store (Program Files), Steam
-    ///      (Program Files (x86)\Steam\steamapps), MSFS 2024 ídem.
+    ///   1. **Next to the executable** — the app **bundles** a copy of
+    ///      `SimConnect.dll` as a Tauri resource. In production
+    ///      it lives in `<install-dir>/SimConnect.dll`; in dev in
+    ///      `target/debug/SimConnect.dll`. It is the first candidate
+    ///      so the app works "out of the box" even if the
+    ///      user has neither the SDK nor a detectable MSFS install.
+    ///   2. System **PATH** — catches installed SDKs that
+    ///      add the dir to PATH (rare outside devs).
+    ///   3. **Typical SDKs** — C:\MSFS SDK\, C:\MSFS 2024 SDK\.
+    ///   4. **MSFS installs** — MS Store (Program Files), Steam
+    ///      (Program Files (x86)\Steam\steamapps), MSFS 2024 likewise.
     ///   5. **`%LOCALAPPDATA%\Packages\Microsoft.FlightSimulator*`** —
-    ///      donde MSFS guarda recursos compartidos en MS Store.
+    ///      where MSFS keeps shared resources in the MS Store.
     ///
-    /// Si todo falla devolvemos error con el último mensaje — el
-    /// caller (watcher) lo loguea como info (no error, no es fatal)
-    /// y cae al fallback proceso+SimBrief.
+    /// If everything fails we return an error with the last message — the
+    /// caller (watcher) logs it as info (not error, it is not fatal)
+    /// and falls back to process+SimBrief.
     pub unsafe fn load() -> anyhow::Result<Self> {
         let mut candidates: Vec<std::path::PathBuf> = Vec::new();
 
@@ -454,12 +454,12 @@ impl SimConnectLib {
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
                 candidates.push(dir.join("SimConnect.dll"));
-                // Algunos bundles ponen el dll en un subdir resources/.
+                // Some bundles put the dll in a resources/ subdir.
                 candidates.push(dir.join("resources").join("SimConnect.dll"));
             }
         }
 
-        // 2) Por nombre desnudo — Windows lo busca en PATH + exe dir.
+        // 2) By bare name — Windows looks it up in PATH + exe dir.
         candidates.push(std::path::PathBuf::from("SimConnect.dll"));
 
         // 3) SDKs.
@@ -485,9 +485,9 @@ impl SimConnectLib {
             }
         }
 
-        // 5) MS Store local cache. La ruta exacta varía según versión
-        // del paquete UWP, pero el padre `Microsoft.FlightSimulator_*`
-        // es estable.
+        // 5) MS Store local cache. The exact path varies by UWP package
+        // version, but the parent `Microsoft.FlightSimulator_*`
+        // is stable.
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
             let local_path = std::path::PathBuf::from(local);
             for pkg in &[
@@ -504,14 +504,14 @@ impl SimConnectLib {
             }
         }
 
-        // Probar cada candidato. Loguamos solo los que existen para
-        // no inundar el log con paths que nunca van a existir.
+        // Try each candidate. We log only the ones that exist so as not to
+        // flood the log with paths that will never exist.
         let mut tried: Vec<String> = Vec::new();
         for path in &candidates {
             let path_str = path.to_string_lossy().into_owned();
             let exists = path.is_file()
-                // Por nombre desnudo NO podemos saber si existe sin
-                // intentar load — lo intentamos siempre.
+                // By bare name we CANNOT know whether it exists without
+                // attempting the load — we always attempt it.
                 || path.components().count() == 1;
             if !exists {
                 continue;
@@ -542,8 +542,8 @@ impl SimConnectLib {
         ))
     }
 
-    /// Resuelve los símbolos contra una `Library` ya cargada. Separar
-    /// esto del `load()` mantiene la búsqueda multi-path manejable.
+    /// Resolves the symbols against an already-loaded `Library`. Keeping this
+    /// separate from `load()` keeps the multi-path search manageable.
     unsafe fn from_library(lib: libloading::Library) -> anyhow::Result<Self> {
         let open: libloading::Symbol<FnOpen> = lib.get(b"SimConnect_Open\0")?;
         let close: libloading::Symbol<FnClose> = lib.get(b"SimConnect_Close\0")?;
@@ -563,9 +563,9 @@ impl SimConnectLib {
         let get_next_fn = *get_next;
         let subscribe_fn = *subscribe;
 
-        // Optional v0.1.26 symbols — degradan a None si la DLL no
-        // los expone (versiones más antiguas, MSFS 2020 antes de
-        // algún SU). El watcher chequea Option antes de llamar.
+        // Optional v0.1.26 symbols — degrade to None if the DLL does not
+        // expose them (older versions, MSFS 2020 before some
+        // SU). The watcher checks the Option before calling.
         let add_fac_def: Option<FnAddToFacilityDefinition> = lib
             .get::<FnAddToFacilityDefinition>(b"SimConnect_AddToFacilityDefinition\0")
             .ok()
@@ -631,22 +631,22 @@ impl SimConnectLib {
 
 // ----- Helpers ---------------------------------------------------------------
 
-/// Convierte una `&str` Rust en `CString` para pasar a la API C.
-/// Usar siempre `as_ptr()` justo antes de la llamada y mantener el
-/// `CString` vivo durante la duración de la llamada (los punteros
-/// se invalidan al drop).
+/// Converts a Rust `&str` into a `CString` to pass to the C API.
+/// Always use `as_ptr()` right before the call and keep the
+/// `CString` alive for the duration of the call (pointers
+/// are invalidated on drop).
 pub fn cstr(s: &str) -> CString {
     CString::new(s).unwrap_or_else(|_| CString::new("").unwrap())
 }
 
-/// True si el HRESULT representa éxito (S_OK = 0). SimConnect usa
-/// HRESULTs estándar de Windows.
+/// True if the HRESULT represents success (S_OK = 0). SimConnect uses
+/// standard Windows HRESULTs.
 pub fn succeeded(hr: HRESULT) -> bool {
     hr >= 0
 }
 
-// Re-exports de las constantes para que el watcher sólo importe
-// este módulo y no `simconnect_ffi::*`.
+// Re-exports of the constants so the watcher only imports
+// this module and not `simconnect_ffi::*`.
 pub mod consts {
     pub use super::{
         SIMCONNECT_DATATYPE_FLOAT64, SIMCONNECT_DATA_REQUEST_FLAG_DEFAULT,

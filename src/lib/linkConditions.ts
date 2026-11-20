@@ -2,7 +2,7 @@ import { countryName } from "./countryName";
 import { t } from "./i18n";
 import type { LinkConditions } from "./types";
 
-/** Códigos de un campo: separados como se quiera. */
+/** Codes of a field: separated however you like. */
 export const parseCodes = (text: string): string[] =>
   text
     .toUpperCase()
@@ -12,7 +12,7 @@ export const parseCodes = (text: string): string[] =>
 const joined = (list: string[], word: string) =>
   list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} ${word} ${list[list.length - 1]}`;
 
-/** (05/11) «Solo si: país Brasil o Canadá y avión B738». */
+/** (05/11) «Only if: country Brazil or Canada and aircraft B738». */
 export function conditionsText(c: LinkConditions): string {
   const any = (list: string[]) => joined(list, t("linkmap.cond.or"));
   const parts = [

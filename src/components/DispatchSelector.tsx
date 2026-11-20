@@ -7,11 +7,11 @@ import { useDispatchPlan, useDispatchStore, type LaunchPlan } from "../stores/us
 
 export const DISPATCH_MODES: Exclude<DispatchMode, "set">[] = ["just", "add", "focus"];
 
-/** Lo que la fila del avión dice de la livery en En vuelo. */
+/** What the aircraft row says about the livery in In flight. */
 export const liveryNote = (plan: LaunchPlan): string | null =>
   plan.livery ? t(`inflight.need.livery_${plan.livery.status}`) : null;
 
-/** La línea que cuenta qué va a cambiar. */
+/** The line that says what is going to change. */
 export function dispatchLine(plan: LaunchPlan): { text: string; warn: boolean } {
   if (plan.needsChoice) return { text: t("dispatch.line.choose"), warn: true };
   if (plan.noFlight) return { text: t("dispatch.line.no_flight"), warn: false };
@@ -35,8 +35,8 @@ export function dispatchLine(plan: LaunchPlan): { text: string; warn: boolean } 
 }
 
 /**
- * (03/11) Etapa 7 — modo de lanzamiento encima de «Lanzar» en En vuelo. La línea
- * de debajo cuenta los cambios y abre el detalle.
+ * (03/11) Stage 7 — launch mode above «Launch» in In flight. The line
+ * below tells the changes and opens the detail.
  */
 export function DispatchSelector({ flight, className }: { flight: DispatchFlight | null; className?: string }) {
   const mode = useDispatchStore((s) => s.mode);

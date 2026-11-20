@@ -1,23 +1,23 @@
-//! Watcher de "vuelo en curso".
+//! Watcher for the "flight in progress".
 //!
-//! ## Dos capas de detección
+//! ## Two detection layers
 //!
-//! 1. **SimConnect FFI** (preferida) — abre conexión real con MSFS
-//!    vía `SimConnect.dll`. Suscribe simvars de posición / velocidad
-//!    / on-ground y emite eventos al frontend con coordenadas en
-//!    tiempo real. Cuando detecta despegue (transición ground→air
-//!    con groundspeed > 30 kt) inserta una fila en `flight_log`.
-//!    Cuando detecta aterrizaje, la cierra con destino + distancia.
+//! 1. **SimConnect FFI** (preferred) — opens a real connection to MSFS
+//!    via `SimConnect.dll`. Subscribes to position / speed / on-ground
+//!    simvars and emits events to the frontend with real-time
+//!    coordinates. When it detects takeoff (ground→air transition
+//!    with groundspeed > 30 kt) it inserts a row into `flight_log`.
+//!    When it detects landing, it closes it with destination + distance.
 //!
-//! 2. **Fallback proceso + SimBrief** — si SimConnect.dll no está
-//!    disponible (sim no instalado / SDK no en PATH) o el handshake
-//!    falla, caemos a polling de proceso (`sysinfo`) y cruzamos con
-//!    la última OFP fresca de SimBrief para responder al menos
-//!    "BIKF→KJFK estás volando ahora".
+//! 2. **Process + SimBrief fallback** — if SimConnect.dll is not
+//!    available (sim not installed / SDK not in PATH) or the handshake
+//!    fails, we fall back to process polling (`sysinfo`) and cross-check with
+//!    the latest fresh SimBrief OFP to answer at least
+//!    "you are flying BIKF→KJFK right now".
 //!
-//! El watcher emite los mismos eventos en ambas capas — el frontend
-//! no nota la diferencia salvo por la presencia de coordenadas
-//! reales (live position).
+//! The watcher emits the same events in both layers — the frontend
+//! can't tell the difference except for the presence of real
+//! coordinates (live position).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -37,54 +37,54 @@ const MSFS_PROCESS_NAMES: &[&str] = &["FlightSimulator.exe", "FlightSimulator202
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FlightStatus {
-    /// `true` si detectamos un proceso de MSFS corriendo o si el
-    /// handshake de SimConnect tuvo éxito.
+    /// `true` if we detect a running MSFS process or if the
+    /// SimConnect handshake succeeded.
     pub sim_running: bool,
-    /// `true` si la conexión SimConnect está activa — en ese caso
-    /// los campos `currentLat/Lon/Alt` están poblados en vivo.
+    /// `true` if the SimConnect connection is active — in that case
+    /// the `currentLat/Lon/Alt` fields are populated live.
     pub simconnect_connected: bool,
     pub origin_icao: Option<String>,
     pub origin_name: Option<String>,
     pub destination_icao: Option<String>,
     pub destination_name: Option<String>,
     pub aircraft_icao: Option<String>,
-    /// (v6.2.2) Avión REAL en vuelo (del sim, no del OFP) — para Crew VS:
-    /// matrícula (`ATC ID`) y aerolínea (`ATC AIRLINE`). Sólo con SimConnect.
+    /// (v6.2.2) REAL aircraft in flight (from the sim, not the OFP) — for Crew VS:
+    /// registration (`ATC ID`) and airline (`ATC AIRLINE`). SimConnect only.
     pub aircraft_registration: Option<String>,
     pub aircraft_airline: Option<String>,
-    /// (v7) Título/modelo del avión en vuelo (del sim) — lo usa el Rich
-    /// Presence de Discord para mostrar en qué avión estás volando.
+    /// (v7) Aircraft title/model in flight (from the sim) — used by Discord
+    /// Rich Presence to show which aircraft you are flying.
     pub aircraft_title: Option<String>,
     pub distance_nm: Option<i64>,
-    /// Posición actual del user aircraft (sólo cuando SimConnect
-    /// está conectado). Se actualiza cada segundo aprox.
+    /// Current position of the user aircraft (only when SimConnect
+    /// is connected). Updated roughly every second.
     pub current_lat: Option<f64>,
     pub current_lon: Option<f64>,
     pub current_alt_ft: Option<i64>,
     pub current_ground_speed_kt: Option<i64>,
-    /// (v1.1.4) Rumbo verdadero del avión en grados (0..360). Usado
-    /// por el mapa del FlightBook para rotar el icono del avión en
-    /// la posición en vivo.
+    /// (v1.1.4) True heading of the aircraft in degrees (0..360). Used
+    /// by the FlightBook map to rotate the aircraft icon at the
+    /// live position.
     pub current_heading_deg: Option<i64>,
     pub on_ground: Option<bool>,
-    /// (v0.1.25) Fase granular del vuelo en lenguaje humano:
+    /// (v0.1.25) Granular flight phase in human-readable language:
     /// "preflight" | "engine_start" | "pushback" | "taxi_out" |
     /// "takeoff" | "climbing" | "cruise" | "descent" | "approach" |
     /// "landed_rollout" | "taxi_in" | "parking" | "deboarding".
-    /// Lo deriva el watcher en cada tick desde los simvars (vs,
-    /// altitud, gs, on_ground, parking_brake, engines). El frontend
-    /// lo usa para mostrar status profesional en vez de "Volando".
+    /// The watcher derives it on every tick from the simvars (vs,
+    /// altitude, gs, on_ground, parking_brake, engines). The frontend
+    /// uses it to show a professional status instead of "Flying".
     pub phase_label: Option<String>,
-    /// (v3.0.0) Gate / parking actual del avión cuando está en tierra.
-    /// Se popula al conectar SimConnect (request asíncrona al
-    /// aeropuerto más cercano) y se persiste en `flight_log.departure_gate`
-    /// al disparar el OUT. La UI lo usa para pintar el gate en el
-    /// FlyingNowBadge antes de que arranque el vuelo.
+    /// (v3.0.0) Current gate / parking position of the aircraft while on the ground.
+    /// Populated when SimConnect connects (async request to the
+    /// nearest airport) and persisted in `flight_log.departure_gate`
+    /// when the OUT is triggered. The UI uses it to draw the gate in the
+    /// FlyingNowBadge before the flight starts.
     pub current_gate: Option<String>,
-    /// (v3.0.0) ICAO del aeropuerto donde está el avión ahora (nearest).
-    /// Usado por el frontend para detener la auto-refresh de SimBrief
-    /// cuando el origen del OFP coincide con la posición actual del
-    /// avión.
+    /// (v3.0.0) ICAO of the airport where the aircraft currently is (nearest).
+    /// Used by the frontend to stop the SimBrief auto-refresh
+    /// when the OFP origin matches the aircraft's current
+    /// position.
     pub current_airport_icao: Option<String>,
     pub last_checked_at: String,
 }
@@ -97,11 +97,11 @@ pub struct WatcherState {
 
 pub type SharedState = Arc<Mutex<WatcherState>>;
 
-/// (v6) Estado del watcher SIN arrancar el loop de SimConnect ni el fallback
-/// de proceso. Lo usa el MODO SEGURO (`SIMFLEET_SAFE_MODE`): una segunda
-/// instancia de SimFleet (build de pruebas) que corre junto a la principal
-/// mientras el usuario vuela, pero que NUNCA toca SimConnect — así no captura
-/// ni altera la data del vuelo en curso de la instancia principal.
+/// (v6) Watcher state WITHOUT starting the SimConnect loop or the process
+/// fallback. Used by SAFE MODE (`SIMFLEET_SAFE_MODE`): a second
+/// SimFleet instance (test build) that runs alongside the main one
+/// while the user flies, but NEVER touches SimConnect — so it does not capture
+/// or alter the in-progress flight data of the main instance.
 pub fn disabled_state() -> SharedState {
     Arc::new(Mutex::new(WatcherState::default()))
 }
@@ -113,9 +113,9 @@ pub fn spawn(pool: SqlitePool, app: AppHandle) -> SharedState {
     tokio::spawn(async move {
         tracing::info!(target: "simconnect", "watcher arrancando");
 
-        // Intento principal: SimConnect FFI. Vive en su propio
-        // thread blocking (la API de SimConnect es sync y nos exige
-        // poll loop con sleeps).
+        // Main attempt: SimConnect FFI. Lives in its own
+        // blocking thread (the SimConnect API is sync and requires a
+        // poll loop with sleeps).
         #[cfg(target_os = "windows")]
         {
             let pool_for_sc = pool.clone();
@@ -126,53 +126,53 @@ pub fn spawn(pool: SqlitePool, app: AppHandle) -> SharedState {
             });
         }
 
-        // Fallback proceso+SimBrief — corre siempre en paralelo. Si
-        // SimConnect está activo, el watcher principal sobrescribe
-        // los campos relevantes; si no, este fallback es la única
-        // fuente.
+        // Process+SimBrief fallback — always runs in parallel. If
+        // SimConnect is active, the main watcher overwrites the relevant
+        // fields; if not, this fallback is the only
+        // source.
         let mut last_emitted = FlightStatus::default();
-        // (v3.4.10) Heartbeat — forzar emit cada N polls aunque el
-        // status no haya cambiado. Asegura que el frontend siempre
-        // tiene el estado actual aunque el listener se haya suscrito
-        // tarde y el emit inicial se haya perdido.
+        // (v3.4.10) Heartbeat — force an emit every N polls even if the
+        // status has not changed. Ensures the frontend always
+        // has the current state even if the listener subscribed
+        // late and the initial emit was lost.
         const FALLBACK_HEARTBEAT_EVERY: u32 = 6; // ~30s con FALLBACK_POLL_INTERVAL=5s
         let mut polls_since_emit: u32 = 0;
         loop {
             let status = compute_fallback_status(&pool, &task_state).await;
             let changed = status_changed_for_fallback(&last_emitted, &status);
-            // (v4.0.0 — P1 fix flicker) **NUNCA emitir desde el fallback
-            // cuando SimConnect está conectado.**
+            // (v4.0.0 — P1 flicker fix) **NEVER emit from the fallback
+            // when SimConnect is connected.**
             //
-            // Bug reportado por el usuario: badge SimBrief + FlyingNow
-            // parpadeaban ~1s cada ~5s durante todo el vuelo. Causa
-            // raíz: este thread emite cada 5s un `FlightStatus` con
-            // `..Default::default()` → los campos `live` (current_lat,
-            // current_lon, phase_label, current_airport_icao…) salen
-            // como None. El frontend hacía `set({ status: s })` (replace
-            // total) y la badge cae al check
-            // `if (!currentAirportIcao && !originIcao) return null` en
-            // FlyingNowBadge.tsx hasta el próximo frame del SC thread
-            // (4Hz). Resultado: flicker de ~250ms cada 5s.
+            // Bug reported by the user: the SimBrief badge + FlyingNow
+            // flickered for ~1s every ~5s throughout the flight. Root
+            // cause: this thread emits a `FlightStatus` every 5s with
+            // `..Default::default()` → the `live` fields (current_lat,
+            // current_lon, phase_label, current_airport_icao…) come out
+            // as None. The frontend did `set({ status: s })` (full
+            // replace) and the badge fell into the check
+            // `if (!currentAirportIcao && !originIcao) return null` in
+            // FlyingNowBadge.tsx until the next frame from the SC thread
+            // (4Hz). Result: ~250ms flicker every 5s.
             //
-            // Cuando SimConnect está conectado, **él es la fuente
-            // autoritativa** de los campos live. Este fallback se
-            // diseñó para cuando NO hay SimConnect (proceso detectado
-            // + SimBrief OFP). Mantener el polling es útil para
-            // detectar desconexiones del proceso, pero el emit hacia
-            // el frontend es ruido contraproducente.
+            // When SimConnect is connected, **it is the authoritative
+            // source** of the live fields. This fallback was designed for
+            // when there is NO SimConnect (process detected
+            // + SimBrief OFP). Keeping the polling is useful to
+            // detect process disconnections, but the emit to
+            // the frontend is counterproductive noise.
             //
-            // Mantenemos `should_emit_now = false` cuando sc_connected,
-            // pero seguimos:
-            //   · Actualizando `task_state.shared.status` (abajo) para
-            //     que `getFlightStatus()` en bootstrap tenga datos
-            //     frescos del fallback.
-            //   · Computando el status para detectar transiciones.
+            // We keep `should_emit_now = false` when sc_connected,
+            // but we still:
+            //   · Update `task_state.shared.status` (below) so
+            //     `getFlightStatus()` at bootstrap has fresh data
+            //     from the fallback.
+            //   · Compute the status to detect transitions.
             let should_emit_now = (changed || polls_since_emit >= FALLBACK_HEARTBEAT_EVERY)
                 && !status.simconnect_connected;
             if should_emit_now {
-                // (v4.5.1) Solo logueamos cuando CAMBIA el estado; el
-                // heartbeat periódico sigue emitiendo a la UI pero en
-                // silencio para no inflar el log.
+                // (v4.5.1) We only log when the state CHANGES; the periodic
+                // heartbeat keeps emitting to the UI but silently
+                // so the log doesn't bloat.
                 if changed {
                     tracing::info!(
                         target: "simconnect",
@@ -191,9 +191,9 @@ pub fn spawn(pool: SqlitePool, app: AppHandle) -> SharedState {
             }
             {
                 let mut guard = task_state.lock().await;
-                // Sólo actualizamos los campos del fallback (proceso +
-                // SimBrief). Los campos de SimConnect (current_lat
-                // etc.) los pone el otro thread.
+                // We only update the fallback fields (process +
+                // SimBrief). The SimConnect fields (current_lat
+                // etc.) are set by the other thread.
                 guard.status.sim_running = status.sim_running;
                 guard.status.origin_icao = status.origin_icao.clone();
                 guard.status.origin_name = status.origin_name.clone();
@@ -214,18 +214,18 @@ async fn compute_fallback_status(pool: &SqlitePool, state: &SharedState) -> Flig
     let sim_running_proc = tokio::task::spawn_blocking(detect_sim_running)
         .await
         .unwrap_or(false);
-    // (v3.0.0) Cuando SimConnect dice "conectado" PERO el proceso ya
-    // NO está, asumimos que MSFS crasheó y todavía no se cerró la
-    // conexión SimConnect del lado nuestro. Forzar sim_running=false
-    // hace que el watcher principal entre en su heartbeat de
-    // desconexión más rápido — la UI deja de "esperar" un sim que
-    // no va a volver.
+    // (v3.0.0) When SimConnect says "connected" BUT the process is
+    // no longer there, we assume MSFS crashed and our side has not yet closed the
+    // SimConnect connection. Forcing sim_running=false
+    // makes the main watcher enter its disconnection heartbeat
+    // sooner — the UI stops "waiting" for a sim that
+    // won't come back.
     let sc_connected = state.lock().await.status.simconnect_connected;
     let sim_running = if sc_connected && !sim_running_proc {
-        // Conexión presente pero proceso ausente — dejamos
-        // sim_running=true (sc_connected es señal autoritativa) sólo
-        // por un tick más; en el siguiente ciclo del watcher principal
-        // el heartbeat resetea sc_connected y caemos a false aquí.
+        // Connection present but process absent — we leave
+        // sim_running=true (sc_connected is an authoritative signal) for only
+        // one more tick; on the main watcher's next cycle
+        // the heartbeat resets sc_connected and we fall to false here.
         sc_connected
     } else {
         sim_running_proc || sc_connected
@@ -244,10 +244,10 @@ async fn compute_fallback_status(pool: &SqlitePool, state: &SharedState) -> Flig
         return status;
     }
 
-    // (19/10) ANCLA: con SimConnect conectado, el origen del vuelo en curso
-    // (si lo hay) o el aeropuerto donde está el avión. Sólo vale un OFP MÍO
-    // con ese origen. Antes se copiaba el OFP más reciente de la cuenta
-    // compartida (también el de Hector) cada 5 s y el mapa dibujaba su ruta.
+    // (19/10) ANCHOR: with SimConnect connected, the origin of the flight in progress
+    // (if any) or the airport where the aircraft is. Only an OFP of MINE
+    // with that origin is valid. Before, the most recent OFP of the shared
+    // account (including Hector's) was copied every 5 s and the map drew its route.
     let open_origin = if sc_connected {
         open_flight_origin(pool).await
     } else {
@@ -268,13 +268,13 @@ async fn compute_fallback_status(pool: &SqlitePool, state: &SharedState) -> Flig
         status.aircraft_icao = latest.aircraft_icao;
         status.distance_nm = latest.distance_nm;
     } else if let Some(origin) = open_origin {
-        // Vuelo en curso sin OFP mío: conservamos su origen real.
+        // Flight in progress without an OFP of mine: we keep its real origin.
         status.origin_icao = Some(origin);
     }
     status
 }
 
-/// (19/10) Origen del vuelo abierto (sin terminar) de las últimas 24 h.
+/// (19/10) Origin of the open (unfinished) flight from the last 24 h.
 async fn open_flight_origin(pool: &SqlitePool) -> Option<String> {
     sqlx::query_scalar::<_, Option<String>>(
         r#"
@@ -298,12 +298,12 @@ async fn latest_recent_simbrief(
     pool: &SqlitePool,
     anchor: Option<&str>,
 ) -> anyhow::Result<Option<crate::simbrief::SimBriefFlight>> {
-    // (v4.20.0) Excluimos OFPs ya CONSUMIDOS: si un vuelo COMPLETADO con
-    // el mismo origen→destino (o linkeado a ese ofp_id) terminó DESPUÉS
-    // de que el OFP fue generado, ese plan ya se voló. Antes, tras
-    // terminar el vuelo, el OFP seguía siendo "reciente" (<6h) y el
-    // status volvía a mostrar la ruta vieja con fase PRE-FLIGHT en el
-    // panel del mapa y el badge del header (bug reportado).
+    // (v4.20.0) We exclude already CONSUMED OFPs: if a COMPLETED flight with
+    // the same origin→destination (or linked to that ofp_id) ended AFTER
+    // the OFP was generated, that plan has already been flown. Before, after
+    // the flight ended, the OFP was still "recent" (<6h) and the
+    // status showed the old route again with PRE-FLIGHT phase in the
+    // map panel and the header badge (reported bug).
     let rows = sqlx::query_as::<_, crate::simbrief::SimBriefFlight>(
         &format!(
             r#"
@@ -330,7 +330,7 @@ async fn latest_recent_simbrief(
     )
     .fetch_all(pool)
     .await?;
-    // (19/10) Propiedad (correo/357 + "No es mío") y anclaje por aeropuerto.
+    // (19/10) Ownership (email/357 + "Not mine") and anchoring by airport.
     let owner = crate::simbrief::ownership_filter(pool).await;
     Ok(rows
         .into_iter()
@@ -384,19 +384,19 @@ mod windows_simconnect {
 
     use super::SharedState;
 
-    /// (v6.2.24) Mapa dwSendID → etiqueta de la llamada SimConnect que lo
-    /// envió. Resuelve las `EXCEPTION ... sendID=N` (p.ej. el DATA_ERROR
-    /// code=20 recurrente en los logs) a la petición EXACTA que el sim
-    /// rechazó — antes eran anónimas e indepurables.
+    /// (v6.2.24) Map of dwSendID → label of the SimConnect call that
+    /// sent it. Resolves the `EXCEPTION ... sendID=N` (e.g. the recurring
+    /// DATA_ERROR code=20 in the logs) to the EXACT request the sim
+    /// rejected — before they were anonymous and undebuggable.
     static SEND_LABELS: once_cell::sync::Lazy<
         std::sync::Mutex<std::collections::HashMap<u32, String>>,
     > = once_cell::sync::Lazy::new(|| {
         std::sync::Mutex::new(std::collections::HashMap::new())
     });
 
-    /// Registra la etiqueta del ÚLTIMO paquete enviado (via
-    /// `SimConnect_GetLastSentPacketID`). Llamar inmediatamente después de
-    /// cada AddToDataDefinition / RequestDataOnSimObject a rastrear.
+    /// Records the label of the LAST packet sent (via
+    /// `SimConnect_GetLastSentPacketID`). Call immediately after
+    /// each AddToDataDefinition / RequestDataOnSimObject to track it.
     fn note_sent(lib: &sc::SimConnectLib, handle: sc::HANDLE, label: &str) {
         let Some(f) = lib.GetLastSentPacketID else {
             return;
@@ -413,7 +413,7 @@ mod windows_simconnect {
         }
     }
 
-    /// Etiqueta registrada para un sendID (o "?" si no se rastreó).
+    /// Label recorded for a sendID (or "?" if it was not tracked).
     fn sent_label(send_id: u32) -> String {
         SEND_LABELS
             .lock()
@@ -422,127 +422,127 @@ mod windows_simconnect {
             .unwrap_or_else(|| "?".to_string())
     }
 
-    /// Datos que pedimos al usuario aircraft. ORDEN IMPORTA — debe
-    /// coincidir con el orden en que llamamos a `AddToDataDefinition`.
-    /// SimConnect llena este struct directamente con los bytes de la
-    /// payload, así que `#[repr(C, packed(4))]` es obligatorio para
-    /// que el alignment coincida.
+    /// Data we request from the user aircraft. ORDER MATTERS — it must
+    /// match the order in which we call `AddToDataDefinition`.
+    /// SimConnect fills this struct directly with the bytes of the
+    /// payload, so `#[repr(C, packed(4))]` is mandatory so
+    /// the alignment matches.
     ///
-    /// `eng_combustion_N` (v0.1.22): `ENG COMBUSTION:N` con units
-    /// "bool" — 1.0 si el motor está encendido (combustión activa),
-    /// 0.0 si apagado. Para aviones con menos motores que el max (4),
-    /// los slots sobrantes leen 0.0 siempre. La condición "todos
-    /// apagados" se cumple naturalmente cuando los slots reales caen
-    /// a 0, sin tener que conocer NUMBER OF ENGINES.
+    /// `eng_combustion_N` (v0.1.22): `ENG COMBUSTION:N` with units
+    /// "bool" — 1.0 if the engine is on (combustion active),
+    /// 0.0 if off. For aircraft with fewer engines than the max (4),
+    /// the spare slots always read 0.0. The "all off"
+    /// condition is met naturally when the real slots drop
+    /// to 0, without having to know NUMBER OF ENGINES.
     #[repr(C, packed(4))]
     #[derive(Debug, Default, Clone, Copy)]
     struct AircraftData {
         latitude_deg: f64,
         longitude_deg: f64,
         altitude_ft: f64,
-        /// `INDICATED ALTITUDE` (v1.1.4) — la lectura del altímetro
-        /// del avión (con QNH ajustado por encima/debajo de transition,
-        /// 29.92" arriba). Esta es la altura que el piloto VE en el
-        /// avión y por tanto la que reportamos en `currentAltFt`.
-        /// `PLANE ALTITUDE` (MSL geométrica) sigue capturándose en
-        /// `altitude_ft` para `max_altitude_ft` consistente.
+        /// `INDICATED ALTITUDE` (v1.1.4) — the aircraft's altimeter
+        /// reading (with QNH set below/above transition,
+        /// 29.92" above). This is the height the pilot SEES in the
+        /// aircraft and therefore the one we report in `currentAltFt`.
+        /// `PLANE ALTITUDE` (geometric MSL) is still captured in
+        /// `altitude_ft` for a consistent `max_altitude_ft`.
         indicated_alt_ft: f64,
         ground_velocity_kt: f64,
         on_ground: f64, // bool en SimConnect viene como float64 0.0/1.0
         vertical_speed_fpm: f64,
         true_airspeed_kt: f64,
-        /// `PLANE HEADING DEGREES TRUE` — rumbo verdadero 0..360°.
-        /// Usado para rotar el icono del avión en el mapa en vivo.
+        /// `PLANE HEADING DEGREES TRUE` — true heading 0..360°.
+        /// Used to rotate the aircraft icon on the live map.
         heading_deg: f64,
         eng_combustion_1: f64,
         eng_combustion_2: f64,
         eng_combustion_3: f64,
         eng_combustion_4: f64,
-        /// `BRAKE PARKING POSITION` (bool) — 1.0 freno puesto, 0.0
-        /// freno suelto. La transición 1.0→0.0 estando en tierra con
-        /// motores corriendo dispara el OUT event (block-out, inicio
-        /// del block time real al estilo ACARS).
+        /// `BRAKE PARKING POSITION` (bool) — 1.0 brake set, 0.0
+        /// brake released. The 1.0→0.0 transition while on the ground with
+        /// engines running triggers the OUT event (block-out, start
+        /// of the real block time, ACARS style).
         parking_brake: f64,
-        /// `FUEL TOTAL QUANTITY WEIGHT` en libras (v0.1.25). Lo
-        /// capturamos al OUT (initial) y al IN (final), y la
-        /// diferencia → `fuel_used_kg` después de convertir lb→kg.
+        /// `FUEL TOTAL QUANTITY WEIGHT` in pounds (v0.1.25). We
+        /// capture it at OUT (initial) and at IN (final), and the
+        /// difference → `fuel_used_kg` after converting lb→kg.
         fuel_total_weight_lb: f64,
         /// (v2.2.0) `PUSHBACK STATE` enum 0..3:
         ///   0 = NoPushback (in motion or stopped, no pushback)
         ///   1 = Pushing back (moving backwards via tug)
         ///   2 = Pushing forward (rare — tow forward)
         ///   3 = Stopped (pushback paused)
-        /// Lo usamos para etiquetar EXPLÍCITAMENTE "pushback" en el
-        /// phase_label cuando GSX o el ATC interno lo dispara, en vez
-        /// de adivinar por threshold de velocidad.
+        /// We use it to EXPLICITLY label "pushback" in the
+        /// phase_label when GSX or the internal ATC triggers it, instead of
+        /// guessing from a speed threshold.
         pushback_state: f64,
-        /// (v3.6.7 N2) `PLANE TOUCHDOWN NORMAL VELOCITY` en
-        /// **feet/second** (negativo = descenso) — el simvar EXACTO
-        /// que MSFS actualiza AT the moment of touchdown. Lo que usan
-        /// todos los landing rate tools serios (LandingToast, Better
-        /// Pushback, Smart Landing). Multiplicar por 60 → fpm.
+        /// (v3.6.7 N2) `PLANE TOUCHDOWN NORMAL VELOCITY` in
+        /// **feet/second** (negative = descent) — the EXACT simvar
+        /// MSFS updates AT the moment of touchdown. What all
+        /// serious landing rate tools use (LandingToast, Better
+        /// Pushback, Smart Landing). Multiply by 60 → fpm.
         ///
-        /// MSFS lo actualiza con resolución de frame (60Hz típicamente),
-        /// no es un promedio sobre samples como nuestra estimación
-        /// previa por altitudes. Esto da el FPM REAL del touchdown
-        /// que coincide con lo que reportan los VA platforms.
+        /// MSFS updates it at frame resolution (typically 60Hz),
+        /// it is not an average over samples like our previous
+        /// estimate from altitudes. This gives the REAL touchdown FPM
+        /// that matches what the VA platforms report.
         touchdown_normal_velocity_fps: f64,
         // ==========================================================
-        // (v3.7.0 — Phase O) Simvars VAS-aligned para el rubric
-        // expandido. Se persisten por sample en `flight_log_track`.
-        // Los evaluators leen estos campos por phase (ej. flaps=0
-        // durante pre-departure, light_landing=1 durante takeoff…).
+        // (v3.7.0 — Phase O) VAS-aligned simvars for the
+        // expanded rubric. Persisted per sample in `flight_log_track`.
+        // The evaluators read these fields per phase (e.g. flaps=0
+        // during pre-departure, light_landing=1 during takeoff…).
         // ==========================================================
-        /// `PLANE PITCH DEGREES` — pitch en RADIANES (no degrees a
-        /// pesar del nombre — SimConnect quirk). Lo convertimos a
-        /// degrees al consumir. Rango ±π/2 ≈ ±1.57 rad.
+        /// `PLANE PITCH DEGREES` — pitch in RADIANS (not degrees despite
+        /// the name — SimConnect quirk). We convert it to
+        /// degrees when consuming it. Range ±π/2 ≈ ±1.57 rad.
         pitch_radians: f64,
-        /// `PLANE BANK DEGREES` — bank también en RADIANES. Misma
-        /// conversión.
+        /// `PLANE BANK DEGREES` — bank also in RADIANS. Same
+        /// conversion.
         bank_radians: f64,
         /// `G FORCE` — multiplicador G actual (1.0 reposo, >2 turn
         /// agresivo).
         g_force: f64,
-        /// `AIRSPEED INDICATED` en knots — la lectura del IAS bug del
-        /// avión. Diferente de AIRSPEED TRUE (que ya capturamos en
-        /// `true_airspeed_kt`) — IAS es lo que el ATC/VAS-ACARS usa
-        /// para reglas de velocidad (ej. "≤250 kt bajo 10k").
+        /// `AIRSPEED INDICATED` in knots — the aircraft's IAS bug
+        /// reading. Different from AIRSPEED TRUE (which we already capture in
+        /// `true_airspeed_kt`) — IAS is what ATC/VAS-ACARS uses
+        /// for speed rules (e.g. "≤250 kt below 10k").
         indicated_airspeed_kt: f64,
-        /// `FLAPS HANDLE PERCENT` — 0.0..1.0 (NO 0..100 como dice el
-        /// nombre — SimConnect quirk). Multiplicar por 100 al
-        /// consumir. 0 = retraídos, 1 = full extended.
+        /// `FLAPS HANDLE PERCENT` — 0.0..1.0 (NOT 0..100 as the
+        /// name says — SimConnect quirk). Multiply by 100 when
+        /// consuming. 0 = retracted, 1 = fully extended.
         flaps_handle_pct: f64,
         /// `GEAR HANDLE POSITION` — 0.0 (up) / 1.0 (down). Bool.
         gear_handle: f64,
-        /// `SPOILERS HANDLE POSITION` — 0.0..1.0 (otra que parece %
-        /// pero es fracción). 0 = retraídos, 1 = full extended.
+        /// `SPOILERS HANDLE POSITION` — 0.0..1.0 (another that looks like a %
+        /// but is a fraction). 0 = retracted, 1 = fully extended.
         spoilers_handle_pct: f64,
-        /// `LIGHT NAV` — bool 0/1. Luces de navegación.
+        /// `LIGHT NAV` — bool 0/1. Navigation lights.
         light_nav: f64,
         /// `LIGHT BEACON` — bool 0/1. Beacon rojo rotatorio.
         light_beacon: f64,
         /// `LIGHT TAXI` — bool 0/1. Luz de taxi (rodaje).
         light_taxi: f64,
-        /// `LIGHT LANDING` — bool 0/1. Luces de aterrizaje (las
-        /// fuertes que se encienden bajo 10k ft y durante takeoff).
+        /// `LIGHT LANDING` — bool 0/1. Landing lights (the
+        /// bright ones that come on below 10k ft and during takeoff).
         light_landing: f64,
         /// `LIGHT STROBE` — bool 0/1. Strobes (flashes blancos en
         /// punta de ala).
         light_strobe: f64,
-        /// `TRANSPONDER CODE:1` — código BCD del XPDR. Lo trataremos
-        /// como i64 al persistir (4 dígitos).
+        /// `TRANSPONDER CODE:1` — BCD code of the XPDR. We'll treat it
+        /// as i64 when persisting (4 digits).
         transponder_code: f64,
         // ==========================================================
-        // (v4.0.0 — P4) Métricas de motor por slot 1..4. Persistidas
-        // por sample en `flight_log_track` (migration 024). El
-        // Performance modal de P5 las grafica con Recharts.
+        // (v4.0.0 — P4) Engine metrics per slot 1..4. Persisted
+        // per sample in `flight_log_track` (migration 024). The P5
+        // Performance modal charts them with Recharts.
         //
-        // Aviones con menos de 4 motores: los slots sobrantes leen
-        // valores cercanos a 0 (SimConnect devuelve 0 cuando el slot
-        // no está poblado). Esa convención coincide con la que ya
-        // usamos para eng_combustion_3 / eng_combustion_4.
+        // Aircraft with fewer than 4 engines: the spare slots read
+        // values close to 0 (SimConnect returns 0 when the slot
+        // is not populated). That convention matches the one we
+        // already use for eng_combustion_3 / eng_combustion_4.
         //
-        // Units requested al SDK:
+        // Units requested from the SDK:
         //   N1, N2   → percent
         //   EGT      → celsius
         //   Fuel FF  → pounds per hour
@@ -577,82 +577,82 @@ mod windows_simconnect {
         // (v4.0.0 P7.7) Replay/Slew detection.
         //
         // - `SIMULATION RATE`: 1.0 normal, 0.25/0.5/2.0/4.0/16.0 etc.
-        //   en replay forward, ~0 al pausar. Float.
-        // - `IS SLEW ACTIVE`: 1 cuando el usuario está moviendo el
-        //   avión con el modo Slew (teleport, mover libremente con
-        //   teclado). Bool.
-        // - `ABSOLUTE TIME`: segundos desde 1/1/0001. Monotónicamente
-        //   creciente salvo durante slew/replay backward, que es la
-        //   señal más confiable. Float (precisión ~1ms).
+        //   in forward replay, ~0 when paused. Float.
+        // - `IS SLEW ACTIVE`: 1 when the user is moving the
+        //   aircraft with Slew mode (teleport, free movement with the
+        //   keyboard). Bool.
+        // - `ABSOLUTE TIME`: seconds since 1/1/0001. Monotonically
+        //   increasing except during slew/backward replay, which is the
+        //   most reliable signal. Float (~1ms precision).
         // ==========================================================
         simulation_rate: f64,
         is_slew_active: f64,
         absolute_time_s: f64,
-        // (v4.0.0 P7.7 iter 2) Freeze flags. Apps de terceros tipo
-        // "Flight Recorder" (SAMMaster) usan estos events SimConnect:
+        // (v4.0.0 P7.7 iter 2) Freeze flags. Third-party apps like
+        // "Flight Recorder" (SAMMaster) use these SimConnect events:
         //   - FREEZE_LATITUDE_LONGITUDE_SET
         //   - FREEZE_ALTITUDE_SET
         //   - FREEZE_ATTITUDE_SET
-        // Durante playback, congelan el avión y le inyectan posiciones
-        // pre-grabadas. Como el SIM corre normal (sim_rate=1, !slew,
-        // abs_time avanza), mi P7.7 iter 1 NO detectaba esto.
+        // During playback they freeze the aircraft and inject
+        // pre-recorded positions. Since the SIM runs normally (sim_rate=1, !slew,
+        // abs_time advances), my P7.7 iter 1 did NOT detect this.
         //
-        // Estas simvars reportan si CUALQUIERA de los freezes está
-        // activo — son la firma directa de un replay externo.
+        // These simvars report whether ANY of the freezes is
+        // active — they are the direct signature of an external replay.
         is_lat_lon_freeze: f64,
         is_altitude_freeze: f64,
         is_attitude_freeze: f64,
-        // (v4.0.0 P7.8) Altura sobre el terreno (AGL). El rubric de
-        // scoring define sus fases por bandas AGL:
+        // (v4.0.0 P7.8) Height above ground (AGL). The scoring rubric
+        // defines its phases by AGL bands:
         //   takeoff_accel    0..1000 ft AGL
         //   initial_climb    1000..10000 ft AGL
         //   final_approach   < 1800 ft AGL
-        // `PLANE ALTITUDE` (MSL) no sirve para esto — un aeropuerto a
-        // 5000ft MSL tiene el avión a 6000 MSL cuando está a 1000 AGL.
-        // Por eso capturamos AGL explícitamente para `derive_scoring_phase`.
+        // `PLANE ALTITUDE` (MSL) doesn't work for this — an airport at
+        // 5000ft MSL puts the aircraft at 6000 MSL when it is at 1000 AGL.
+        // That's why we capture AGL explicitly for `derive_scoring_phase`.
         alt_above_ground_ft: f64,
-        // (v4.0.0 P7.9) Weather AMBIENT — el sim sabe el clima real en
-        // la posición del avión. Se persiste por track sample para que
-        // el Weather modal dibuje viento/temp/nubes/lluvia REALES del
-        // vuelo sin depender de APIs de clima histórico de pago.
+        // (v4.0.0 P7.9) AMBIENT weather — the sim knows the real weather at
+        // the aircraft's position. It is persisted per track sample so that
+        // the Weather modal draws the flight's REAL wind/temp/clouds/rain
+        // without depending on paid historical weather APIs.
         ambient_wind_dir_deg: f64,
         ambient_wind_vel_kt: f64,
         ambient_temp_c: f64,
         ambient_pressure_mbar: f64,
         ambient_visibility_m: f64,
         ambient_precip_state: f64,
-        // (v3.21.0) STALL WARNING (bool 0/1) — para la regla "Stall
-        // never indicated" del Flight Evaluation. Debe ir AL FINAL del
-        // struct (y de AddToDataDefinition) para no mover offsets.
+        // (v3.21.0) STALL WARNING (bool 0/1) — for the "Stall
+        // never indicated" rule of the Flight Evaluation. It must go AT THE END of the
+        // struct (and of AddToDataDefinition) so as not to shift offsets.
         stall_warning: f64,
-        // (v3.26.0 P7.10) Warnings de daño/forzado — TAMBIÉN al final
-        // (tras stall_warning), mismo orden en AddToDataDefinition.
+        // (v3.26.0 P7.10) Damage/overstress warnings — ALSO at the end
+        // (after stall_warning), same order in AddToDataDefinition.
         overspeed_warning: f64,
         oil_press_warning: f64,
     }
 
-    /// (v3.5.0) Struct compañero a `AircraftData` con los simvars
-    /// STRING256 que describen la aeronave (TITLE / ATC TYPE / ATC
+    /// (v3.5.0) Companion struct to `AircraftData` with the
+    /// STRING256 simvars that describe the aircraft (TITLE / ATC TYPE / ATC
     /// AIRLINE / ATC ID).
     ///
-    /// **BUG FIX post-rebuild**: la versión inicial incluía
-    /// `ATC MODEL` como 5° campo, pero esa simvar **no existe** en
-    /// el SimConnect SDK (la confundí con el campo `model=` del
-    /// `aircraft.cfg`). SimConnect rechazaba el AddToDataDefinition
-    /// con `DEFINITION_ERROR` y arrastraba al watcher a un estado
-    /// zombi donde seguía logueando pausas pero no procesaba más
-    /// Facility Data ni transiciones de phase. Sin `ATC MODEL`,
-    /// derivamos el modelo de `TITLE` (que típicamente incluye el
-    /// nombre del avión).
+    /// **BUG FIX post-rebuild**: the initial version included
+    /// `ATC MODEL` as the 5th field, but that simvar **does not exist** in
+    /// the SimConnect SDK (I confused it with the `model=` field of
+    /// `aircraft.cfg`). SimConnect rejected the AddToDataDefinition
+    /// with `DEFINITION_ERROR` and dragged the watcher into a zombie
+    /// state where it kept logging pauses but no longer processed
+    /// Facility Data or phase transitions. Without `ATC MODEL`,
+    /// we derive the model from `TITLE` (which typically includes the
+    /// aircraft name).
     ///
-    /// SimConnect llena los 4 buffers contiguos en orden de
-    /// AddToDataDefinition. Cada uno son **256 bytes de ASCII
-    /// terminado en NUL** — no UTF-8 estricto pero `from_utf8_lossy`
-    /// maneja addons rebeldes con caracteres extendidos.
+    /// SimConnect fills the 4 contiguous buffers in the order of
+    /// AddToDataDefinition. Each one is **256 bytes of NUL-terminated
+    /// ASCII** — not strictly UTF-8, but `from_utf8_lossy`
+    /// handles rogue addons with extended characters.
     ///
-    /// Se requestea con `PERIOD_SECOND + FLAG_DEFAULT`: emisión cada
-    /// segundo para que tras un `start_flight()` el siguiente
-    /// dispatch persista el meta en menos de 1s.
+    /// It is requested with `PERIOD_SECOND + FLAG_DEFAULT`: emitted every
+    /// second so that after a `start_flight()` the next
+    /// dispatch persists the meta in under 1s.
     #[repr(C, packed(4))]
     #[derive(Clone, Copy)]
     struct AircraftMeta {
@@ -673,16 +673,16 @@ mod windows_simconnect {
         }
     }
 
-    /// (v4.0.0 P7.6b) Struct minimal del stream de touchdown. Mismo
-    /// orden de fields que el `AddToDataDefinition` que registra abajo:
+    /// (v4.0.0 P7.6b) Minimal struct of the touchdown stream. Same
+    /// field order as the `AddToDataDefinition` registered below:
     ///   1. SIM ON GROUND      (bool)
     ///   2. VERTICAL SPEED     (feet per minute)
     ///   3. RADIO HEIGHT       (feet)
     ///   4. G FORCE            (number)
     ///
-    /// Sólo 4 doubles = 32 bytes. El dispatch handler lo decodifica
-    /// frame-by-frame y detecta `flank 0→1` de on_ground para capturar
-    /// el VS exacto del touchdown.
+    /// Only 4 doubles = 32 bytes. The dispatch handler decodes it
+    /// frame by frame and detects the `0→1 edge` of on_ground to capture
+    /// the exact touchdown VS.
     #[repr(C, packed(4))]
     #[derive(Clone, Copy, Default)]
     struct TouchdownData {
@@ -692,7 +692,7 @@ mod windows_simconnect {
         g_force: f64,
     }
 
-    /// (19/10) Flujo del Tech Log. Mismo orden que su AddToDataDefinition.
+    /// (19/10) Tech Log flow. Same order as its AddToDataDefinition.
     #[repr(C, packed(4))]
     #[derive(Clone, Copy, Default)]
     struct MxExtraData {
@@ -719,9 +719,9 @@ mod windows_simconnect {
         b: f64,
     }
 
-    /// Lee una cstring de un buffer de 256 bytes — corta en el
-    /// primer NUL, trim, retorna None si queda vacío. SimConnect
-    /// rellena el buffer con NULs después del string real.
+    /// Reads a cstring from a 256-byte buffer — cuts at the
+    /// first NUL, trims, returns None if empty. SimConnect
+    /// pads the buffer with NULs after the real string.
     fn read_cstr(buf: &[u8; 256]) -> Option<String> {
         let end = buf.iter().position(|&b| b == 0).unwrap_or(256);
         if end == 0 { return None; }
@@ -731,67 +731,67 @@ mod windows_simconnect {
 
     const DEFINE_ID_AIRCRAFT: u32 = 1;
     const REQUEST_ID_AIRCRAFT: u32 = 1;
-    /// (v3.5.0) Meta strings de la aeronave — TITLE, ATC TYPE, ATC
-    /// MODEL, ATC AIRLINE, ATC ID. Separamos del DEFINE_ID_AIRCRAFT
-    /// porque mezclar STRING256 (256 bytes) con FLOAT64 (8 bytes) en
-    /// un mismo `#[repr(C, packed(4))]` puede dar problemas de
-    /// alignment según el SDK exacto. Lo pedimos como request aparte
-    /// con periodo SECOND + FLAG_CHANGED (sólo emite cuando cambia).
+    /// (v3.5.0) Aircraft meta strings — TITLE, ATC TYPE, ATC
+    /// MODEL, ATC AIRLINE, ATC ID. Separated from DEFINE_ID_AIRCRAFT
+    /// because mixing STRING256 (256 bytes) with FLOAT64 (8 bytes) in
+    /// a single `#[repr(C, packed(4))]` can cause alignment
+    /// problems depending on the exact SDK. We request it as a separate
+    /// request with period SECOND + FLAG_CHANGED (only emits on change).
     const DEFINE_ID_AIRCRAFT_META: u32 = 2;
     const REQUEST_ID_AIRCRAFT_META: u32 = 2;
-    /// (v4.0.0 P7.6b) Stream de touchdown — frame-exacto.
+    /// (v4.0.0 P7.6b) Touchdown stream — frame-exact.
     ///
-    /// El stream principal (DEFINE_ID_AIRCRAFT) corre a SIM_FRAME pero
-    /// con `interval=15` (cada 15 frames ≈ 4Hz). A esa resolución, el
-    /// touchdown puede caer entre dos samples y perdemos el VS exacto.
+    /// The main stream (DEFINE_ID_AIRCRAFT) runs at SIM_FRAME but
+    /// with `interval=15` (every 15 frames ≈ 4Hz). At that resolution the
+    /// touchdown can fall between two samples and we lose the exact VS.
     ///
-    /// Este stream es minimal (32 bytes: SIM_ON_GROUND, VERTICAL_SPEED,
-    /// RADIO_HEIGHT, G_FORCE) y se suscribe con `interval=1` — cada
-    /// frame. A 60fps = 16ms de resolución. Es lo que usa LandingToast.
+    /// This stream is minimal (32 bytes: SIM_ON_GROUND, VERTICAL_SPEED,
+    /// RADIO_HEIGHT, G_FORCE) and subscribes with `interval=1` — every
+    /// frame. At 60fps = 16ms resolution. It's what LandingToast uses.
     ///
-    /// Costo: ~3-5% CPU extra (Q4 del kickoff = aceptado). El struct es
-    /// 4 doubles = 32 bytes × 60 Hz = ~2 KB/s de tráfico SimConnect.
-    /// El handler en dispatch sólo detecta flanco 0→1 de SIM_ON_GROUND
-    /// y guarda el VS instantáneo — el resto de frames se ignora con
-    /// un return temprano.
+    /// Cost: ~3-5% extra CPU (Q4 of the kickoff = accepted). The struct is
+    /// 4 doubles = 32 bytes × 60 Hz = ~2 KB/s of SimConnect traffic.
+    /// The dispatch handler only detects the 0→1 edge of SIM_ON_GROUND
+    /// and stores the instantaneous VS — the remaining frames are ignored with
+    /// an early return.
     const DEFINE_ID_TOUCHDOWN: u32 = 3;
     const REQUEST_ID_TOUCHDOWN: u32 = 3;
-    /// (19/10) Etapa 3A — Tech Log propio: simvars extra en definiciones
-    /// APARTE de la principal. Si alguna no existe en el simulador, SimConnect
-    /// invalida sólo su definición y el registro de vuelos sigue intacto
-    /// (meter una simvar desconocida en la principal ya dejó el watcher
-    /// zombi una vez). Las temperaturas de freno y los avisos de velocidad
-    /// de flaps/tren van en definiciones propias por si faltan en MSFS 2020.
+    /// (19/10) Stage 3A — own Tech Log: extra simvars in definitions
+    /// SEPARATE from the main one. If one does not exist in the simulator, SimConnect
+    /// invalidates only its definition and flight logging stays intact
+    /// (putting an unknown simvar in the main one once left the watcher
+    /// zombie). Brake temperatures and flap/gear speed warnings
+    /// go in their own definitions in case they are missing in MSFS 2020.
     const DEFINE_ID_MX: u32 = 4;
     const REQUEST_ID_MX: u32 = 4;
     const DEFINE_ID_MX_BRAKES: u32 = 5;
     const REQUEST_ID_MX_BRAKES: u32 = 5;
     const DEFINE_ID_MX_WARN: u32 = 6;
     const REQUEST_ID_MX_WARN: u32 = 6;
-    /// (21/10) Freno de parking del FlyByWire: su palanca vive en la variable
-    /// local `L:A32NX_PARK_BRAKE_LEVER_POS` (la simvar estándar `BRAKE PARKING
-    /// POSITION` no cambia en el FBW). Definición aparte: si el simulador no
-    /// acepta variables `L:` por SimConnect, sólo se pierde esta.
+    /// (21/10) FlyByWire parking brake: its lever lives in the local
+    /// variable `L:A32NX_PARK_BRAKE_LEVER_POS` (the standard `BRAKE PARKING
+    /// POSITION` simvar does not change on the FBW). Separate definition: if the simulator
+    /// does not accept `L:` variables via SimConnect, only this one is lost.
     const DEFINE_ID_FBW_PB: u32 = 7;
     const REQUEST_ID_FBW_PB: u32 = 7;
-    /// (02/11) Etapa 5b — interruptores estándar del Cockpit propio.
+    /// (02/11) Stage 5b — standard switches of the own Cockpit.
     const DEFINE_ID_COCKPIT: u32 = 8;
     const REQUEST_ID_COCKPIT: u32 = 8;
     /// L-vars read straight through SimConnect once a second: brake
     /// temperatures, the GSX gate subtitle and real tyre wear (`sim_lvars`).
     const DEFINE_ID_LVARS: u32 = 10;
     const REQUEST_ID_LVARS: u32 = 10;
-    /// Primer id de evento de cliente (Cockpit propio).
+    /// First client event id (own Cockpit).
     const COCKPIT_EVENT_BASE: u32 = 9000;
     /// -1 = sin dato, 0 = suelto, 1 = puesto.
     static FBW_PARK_BRAKE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
-    /// El avión cargado es un FlyByWire (por su título).
+    /// The loaded aircraft is a FlyByWire (by its title).
     static AIRCRAFT_IS_FBW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     /// The loaded aircraft is the iniBuilds A350 (it publishes real tyre wear).
     static AIRCRAFT_IS_INI_A350: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-    /// Freno de parking a guardar en el track: el de la palanca del FBW si es
-    /// un FBW y hay dato; si no, la simvar estándar.
+    /// Parking brake to store in the track: the FBW lever's if it is
+    /// an FBW and there is data; otherwise, the standard simvar.
     fn effective_parking_brake(sim_value: f64) -> bool {
         use std::sync::atomic::Ordering;
         if AIRCRAFT_IS_FBW.load(Ordering::Relaxed) {
@@ -803,78 +803,78 @@ mod windows_simconnect {
         }
         sim_value >= 0.5
     }
-    /// ID local arbitrario para el evento "Pause" — sólo nosotros
-    /// usamos esta ID dentro del proceso, no choca con nada.
+    /// Arbitrary local ID for the "Pause" event — only we
+    /// use this ID within the process, it doesn't clash with anything.
     const EVENT_ID_PAUSE: u32 = 100;
-    /// (02/11) Evento "Sim": 1 = vuelo cargado, 0 = en el menú (secuencia de
-    /// arranque: pasos que esperan al avión cargado).
+    /// (02/11) "Sim" event: 1 = flight loaded, 0 = in the menu (startup
+    /// sequence: steps that wait for the aircraft to be loaded).
     const EVENT_ID_SIM: u32 = 101;
-    /// Definición de campos para los parkings de un AIRPORT (v0.1.26).
-    /// AddToFacilityDefinition se llama una vez con esta ID; MSFS la
-    /// recuerda y la usa para todas las RequestFacilityData siguientes.
+    /// Field definition for the parkings of an AIRPORT (v0.1.26).
+    /// AddToFacilityDefinition is called once with this ID; MSFS
+    /// remembers it and uses it for all subsequent RequestFacilityData calls.
     const DEFINE_ID_AIRPORT_PARKING: u32 = 200;
 
-    /// Cuántos ticks de gs < 1 kt hay que ver en `Landed` antes de
-    /// cerrar el vuelo si los engines no se han apagado. Fallback para
-    /// gliders y aviones cuya definición de motor MSFS no se traduce
-    /// a `ENG COMBUSTION` (helicópteros eléctricos, ULMs raros).
+    /// How many ticks of gs < 1 kt we must see in `Landed` before
+    /// closing the flight if the engines have not shut down. Fallback for
+    /// gliders and aircraft whose MSFS engine definition does not translate
+    /// to `ENG COMBUSTION` (electric helicopters, odd ULMs).
     ///
-    /// (v1.1.4) Watcher ahora corre a ~4Hz (SIM_FRAME, interval=15),
-    /// así que 90 segundos = 360 ticks.
+    /// (v1.1.4) The watcher now runs at ~4Hz (SIM_FRAME, interval=15),
+    /// so 90 seconds = 360 ticks.
     const LANDED_IDLE_TIMEOUT_TICKS: u32 = 360;
 
-    /// (v1.1.4) Tasa aproximada de muestreo en Hz — usada para
-    /// convertir ticks⇔segundos en cálculos del watcher.
+    /// (v1.1.4) Approximate sampling rate in Hz — used to
+    /// convert ticks⇔seconds in watcher calculations.
     const TICKS_PER_SECOND: u32 = 4;
-    /// Ticks entre cada persist de live position + track point. ~10s
-    /// igual que antes (10 ticks a 1Hz).
+    /// Ticks between each persist of live position + track point. ~10s
+    /// same as before (10 ticks at 1Hz).
     const PERSIST_INTERVAL_TICKS: u32 = 10 * TICKS_PER_SECOND;
-    /// (v4.18.0) Cadencia ACELERADA del track cuando el avión RUEDA en
-    /// tierra (on_ground + gs ≥ 2 kt): un punto cada 2 s ≈ 15-20 m en taxi
-    /// → la traza sigue las taxiways con precisión estilo VATSIM-Radar.
-    /// Con 10 s salían esquinas angulosas imposibles de suavizar sin
-    /// falsear (bug reportado). En el aire se mantienen los 10 s (a 450 kt
-    /// ya es suficiente densidad) y parado en gate también (el buffer
-    /// pre-departure conserva su ventana de ~40 min).
+    /// (v4.18.0) ACCELERATED track cadence when the aircraft is ROLLING on
+    /// the ground (on_ground + gs ≥ 2 kt): one point every 2 s ≈ 15-20 m while taxiing
+    /// → the trace follows the taxiways with VATSIM-Radar-style precision.
+    /// With 10 s the corners came out angular and impossible to smooth without
+    /// falsifying (reported bug). In the air the 10 s is kept (at 450 kt
+    /// that is dense enough) and also when stopped at the gate (the pre-departure
+    /// buffer keeps its ~40 min window).
     const GROUND_MOVING_PERSIST_TICKS: u32 = 2 * TICKS_PER_SECOND;
-    /// (v5.3.4) Gracia mínima tras el corte de combustible antes de cerrar
-    /// el vuelo: ~25s. Da tiempo al spool-down del motor y a que el piloto
-    /// ponga el parking brake DESPUÉS de cortar fuel. En aviones que NO
-    /// reportan `TURB ENG N2` (p.ej. PMDG) el cierre saltaba en el instante
-    /// exacto del fuel cutoff (`ENG COMBUSTION`→0); con esta gracia espera.
+    /// (v5.3.4) Minimum grace after the fuel cutoff before closing
+    /// the flight: ~25s. Gives time for engine spool-down and for the pilot to
+    /// set the parking brake AFTER cutting fuel. On aircraft that do NOT
+    /// report `TURB ENG N2` (e.g. PMDG) the close fired at the exact instant
+    /// of the fuel cutoff (`ENG COMBUSTION`→0); with this grace it waits.
     const ENGINES_OFF_GRACE_TICKS: u32 = 25 * TICKS_PER_SECOND;
-    /// Cada cuántos ticks emitimos `flight://current` al frontend.
-    /// Sin throttle, 4Hz inunda la UI; con 4 ticks emitimos cada ~1s
-    /// que es lo mismo que antes desde el punto de vista del usuario.
+    /// How many ticks between each `flight://current` emit to the frontend.
+    /// Without throttling, 4Hz floods the UI; with 4 ticks we emit about every ~1s,
+    /// which is the same as before from the user's point of view.
     const EMIT_INTERVAL_TICKS: u32 = TICKS_PER_SECOND;
 
-    /// State machine para detectar el ciclo OOOI completo:
+    /// State machine to detect the full OOOI cycle:
     /// `OnGround → BlockOut → Airborne → Landed → OnGround`.
     ///
-    /// Cambio v0.1.22: añadida `Landed` para no cerrar el vuelo en
-    /// pista; el cierre real es al engine shutdown.
-    /// Cambio v0.1.23: añadida `BlockOut` para arrancar el vuelo al
-    /// soltar el freno de mano (push-back) en lugar de al despegar.
-    /// El `flight_time_s` ahora es block-to-block real — incluye taxi
-    /// out, takeoff roll, vuelo, taxi in.
+    /// Change v0.1.22: added `Landed` so the flight is not closed on the
+    /// runway; the real close happens at engine shutdown.
+    /// Change v0.1.23: added `BlockOut` to start the flight when
+    /// releasing the parking brake (push-back) instead of at takeoff.
+    /// `flight_time_s` is now real block-to-block — it includes taxi
+    /// out, takeoff roll, flight, taxi in.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     enum FlightPhase {
         Disconnected,
         OnGround,
-        /// OUT event disparado: freno suelto + motores running en
-        /// tierra. `start_flight()` ya se llamó. Esperamos despegue
-        /// o engine shutdown (cancelación de salida).
+        /// OUT event fired: brake released + engines running on the
+        /// ground. `start_flight()` has already been called. We wait for takeoff
+        /// or engine shutdown (departure cancellation).
         BlockOut,
         Airborne,
-        /// Touchdown completado, taxiando al gate. El vuelo sigue
-        /// abierto en DB. Espera engine shutdown (o timeout idle).
+        /// Touchdown completed, taxiing to the gate. The flight remains
+        /// open in the DB. Waits for engine shutdown (or idle timeout).
         Landed,
     }
 
-    /// (05/11) Primera fase al conectar. «En el aire» solo se cree si la
-    /// posición es de verdad: cargando, MSFS 2024 deja el avión en (0, 90) a
-    /// 101.932 ft y 533 kt, y eso abría un vuelo fantasma que «aterrizaba» a
-    /// 0 fpm al aparecer el avión en su sitio. Sigue sin fase hasta entonces.
+    /// (05/11) First phase on connect. "Airborne" is only believed if the
+    /// position is real: while loading, MSFS 2024 leaves the aircraft at (0, 90) at
+    /// 101,932 ft and 533 kt, and that opened a ghost flight that "landed" at
+    /// 0 fpm when the aircraft appeared in its place. It stays without a phase until then.
     fn phase_on_connect(on_ground: bool, position_seems_real: bool) -> FlightPhase {
         match (on_ground, position_seems_real) {
             (true, _) => FlightPhase::OnGround,
@@ -883,17 +883,17 @@ mod windows_simconnect {
         }
     }
 
-    /// Estado pendiente de una request de gate via Facility Data
-    /// API (v0.1.26). Se crea cuando hacemos `RequestFacilityData`
-    /// para el aeropuerto de origen (OUT/preflight) o destino (IN),
-    /// se va llenando con cada `RECV_FACILITY_DATA` event, y se
-    /// procesa en el `RECV_FACILITY_DATA_END`.
+    /// Pending state of a gate request via the Facility Data
+    /// API (v0.1.26). Created when we call `RequestFacilityData`
+    /// for the origin airport (OUT/preflight) or destination (IN),
+    /// filled in with each `RECV_FACILITY_DATA` event, and
+    /// processed on `RECV_FACILITY_DATA_END`.
     ///
-    /// (v3.0.0) `flight_id` es `Option`: las requests "preflight" se
-    /// disparan ANTES del OUT (cuando el watcher detecta el avión en
-    /// el gate con motores apagados), así que no hay flight_id aún.
-    /// El resultado se guarda en el SharedState (`current_gate`)
-    /// para que la UI lo muestre y luego, al OUT, lo copiamos al
+    /// (v3.0.0) `flight_id` is an `Option`: "preflight" requests are
+    /// fired BEFORE the OUT (when the watcher detects the aircraft at
+    /// the gate with engines off), so there is no flight_id yet.
+    /// The result is stored in the SharedState (`current_gate`)
+    /// so the UI shows it and then, at OUT, we copy it to
     /// `flight_log.departure_gate`.
     struct PendingGate {
         flight_id: Option<i64>,
@@ -902,60 +902,60 @@ mod windows_simconnect {
         player_lat: f64,
         player_lon: f64,
         airport_icao: String,
-        /// (v3.4.5) Centro del aeropuerto en coordenadas absolutas
-        /// (degrees). Se popula al recibir el primer
-        /// `SIMCONNECT_RECV_FACILITY_DATA` con type=AIRPORT.
-        /// Las coordenadas absolutas de cada parking se calculan
-        /// como airport_center + bias_offset.
+        /// (v3.4.5) Airport center in absolute coordinates
+        /// (degrees). Populated on receiving the first
+        /// `SIMCONNECT_RECV_FACILITY_DATA` with type=AIRPORT.
+        /// The absolute coordinates of each parking are computed
+        /// as airport_center + bias_offset.
         airport_lat: Option<f64>,
         airport_lon: Option<f64>,
         parkings: Vec<ParkingSpot>,
     }
 
-    /// Una entrada de TAXI_PARKING parseada del buffer de
-    /// SIMCONNECT_RECV_FACILITY_DATA. Layout esperado del buffer
-    /// (orden de AddToFacilityDefinition — v3.4.5):
+    /// A TAXI_PARKING entry parsed from the buffer of
+    /// SIMCONNECT_RECV_FACILITY_DATA. Expected buffer layout
+    /// (order of AddToFacilityDefinition — v3.4.5):
     ///   [u32 TYPE enum] [u32 NAME enum] [u32 NUMBER] [u32 SUFFIX]
     ///   [f64 BIAS_X] [f64 BIAS_Y]
     /// Total 4×4 + 8×2 = 32 bytes.
     ///
-    /// `BIAS_X` (east) y `BIAS_Y` (north) son offsets en METROS
-    /// desde el centro del aeropuerto — para convertirlos a degrees:
+    /// `BIAS_X` (east) and `BIAS_Y` (north) are offsets in METERS
+    /// from the airport center — to convert them to degrees:
     ///   d_lat = bias_y / 111_320
     ///   d_lon = bias_x / (111_320 * cos(airport_lat_rad))
     #[derive(Debug, Clone)]
     struct ParkingSpot {
-        /// SIMCONNECT_AIRPORT_PARKING_TYPE — categoría del parking
+        /// SIMCONNECT_AIRPORT_PARKING_TYPE — parking category
         /// (GATE_SMALL/MEDIUM/HEAVY, RAMP_GA, CARGO, MIL, DOCK_GA…).
-        /// La usamos para decidir prefix "Gate" vs "Ramp" vs "Stand".
+        /// We use it to decide the "Gate" vs "Ramp" vs "Stand" prefix.
         type_id: u32,
-        /// SIMCONNECT_AIRPORT_PARKING_NAME — letra o cardinal del
-        /// parking. 13..=38 son GATE_A..GATE_Z; 2..=10 son
-        /// PARKING/N_PARKING/NE_PARKING/…; 11=GATE genérico; 12=DOCK.
+        /// SIMCONNECT_AIRPORT_PARKING_NAME — letter or cardinal of the
+        /// parking. 13..=38 are GATE_A..GATE_Z; 2..=10 are
+        /// PARKING/N_PARKING/NE_PARKING/…; 11=generic GATE; 12=DOCK.
         name_id: u32,
         number: u32,
         suffix: u32,
-        /// (v3.4.5) BIAS_X — offset este en metros desde el centro
-        /// del aeropuerto. NOTA: antes leíamos LATITUDE directo pero
-        /// SimConnect lo rechazaba con DATA_ERROR — TAXI_PARKING no
-        /// tiene esos campos en el SDK MSFS 2020.
+        /// (v3.4.5) BIAS_X — east offset in meters from the airport
+        /// center. NOTE: we used to read LATITUDE directly but
+        /// SimConnect rejected it with DATA_ERROR — TAXI_PARKING does not
+        /// have those fields in the MSFS 2020 SDK.
         bias_x: f64,
-        /// BIAS_Y — offset norte en metros desde el centro del aeropuerto.
+        /// BIAS_Y — north offset in meters from the airport center.
         bias_y: f64,
     }
 
     impl ParkingSpot {
-        /// (v3.0.0) Formato legible — "A34" / "B12" / "Stand 3" /
-        /// "Ramp 4". Antes (v2.x) leíamos sólo `NAME` y lo
-        /// interpretábamos como TYPE, lo que daba "Stand · 341° 855m"
-        /// genérico. Ahora separamos TYPE (categoría) y NAME (letra),
-        /// y formateamos como lo hace el sim:
-        ///   · GATE_A..GATE_Z + número  →  "A34", "C7B"
-        ///   · GATE genérico + número   →  "Gate 5"
-        ///   · PARKING cardinal         →  "NE Parking 12"
+        /// (v3.0.0) Human-readable format — "A34" / "B12" / "Stand 3" /
+        /// "Ramp 4". Before (v2.x) we only read `NAME` and
+        /// interpreted it as TYPE, which gave a generic "Stand · 341° 855m".
+        /// Now we separate TYPE (category) and NAME (letter),
+        /// and format it the way the sim does:
+        ///   · GATE_A..GATE_Z + number  →  "A34", "C7B"
+        ///   · generic GATE + number    →  "Gate 5"
+        ///   · cardinal PARKING         →  "NE Parking 12"
         ///   · RAMP/DOCK_GA             →  "Ramp 4" / "Dock 2"
         fn display_name(&self) -> String {
-            // Letra del NAME enum (13..=38 = A..Z) si aplica.
+            // Letter of the NAME enum (13..=38 = A..Z) if applicable.
             let letter_from_name: Option<char> = match self.name_id {
                 n if (13..=38).contains(&n) => {
                     Some((b'A' + (n - 13) as u8) as char)
@@ -970,7 +970,7 @@ mod windows_simconnect {
                 _ => String::new(),
             };
 
-            // 1) Gates con letra explícita en NAME → "A34" / "C7B".
+            // 1) Gates with an explicit letter in NAME → "A34" / "C7B".
             if let Some(letter) = letter_from_name {
                 if self.number == 0 && suffix_char.is_empty() {
                     return format!("Gate {}", letter);
@@ -978,7 +978,7 @@ mod windows_simconnect {
                 return format!("{}{}{}", letter, self.number, suffix_char);
             }
 
-            // 2) Prefijo desde el NAME enum (cardinales + genéricos).
+            // 2) Prefix from the NAME enum (cardinals + generics).
             let name_prefix = match self.name_id {
                 2 => "Parking",
                 3 => "N Parking",
@@ -994,7 +994,7 @@ mod windows_simconnect {
                 _ => "",
             };
 
-            // 3) Si NAME no nos dijo nada útil, usamos TYPE como fallback.
+            // 3) If NAME told us nothing useful, we use TYPE as a fallback.
             let prefix = if !name_prefix.is_empty() {
                 name_prefix.to_string()
             } else {
@@ -1018,13 +1018,13 @@ mod windows_simconnect {
         }
     }
 
-    // (v4.22.0) `RestoreCheck` + `restore_is_stale` eliminados — la
-    // validación del restore se hace ahora vía distancia+tiempo dentro
-    // de `close_stale_open_flights` y el flujo de reconexión (v2.0.4+);
-    // esta copia quedó huérfana sin llamadores.
+    // (v4.22.0) `RestoreCheck` + `restore_is_stale` removed — restore
+    // validation is now done via distance+time inside
+    // `close_stale_open_flights` and the reconnection flow (v2.0.4+);
+    // this copy was left orphaned with no callers.
 
-    /// Bucle principal — corre en un thread blocking dedicado.
-    /// Patrón: try_connect → poll loop → on disconnect, sleep + retry.
+    /// Main loop — runs in a dedicated blocking thread.
+    /// Pattern: try_connect → poll loop → on disconnect, sleep + retry.
     pub fn run_loop(pool: SqlitePool, app: AppHandle, state: SharedState) {
         let lib = unsafe {
             match sc::SimConnectLib::load() {
@@ -1049,10 +1049,10 @@ mod windows_simconnect {
                     tracing::debug!(target: "simconnect", "ciclo falló: {e:#}");
                 }
             }
-            // (v6.2.2) La sesión del sim terminó (QUIT / desconexión / pantalla
-            // de carga al volver al menú): cierra cualquier vuelo que aterrizó
-            // pero quedó abierto, para que aparezca en el FlightBook sin esperar
-            // a reiniciar la app.
+            // (v6.2.2) The sim session ended (QUIT / disconnect / loading screen
+            // when returning to the menu): closes any flight that landed
+            // but was left open, so it appears in the FlightBook without waiting
+            // for the app to restart.
             finalize_landed_open_sync(&pool, &app);
             // Marca desconectado y emite evento al frontend.
             mark_disconnected(&app, &state);
@@ -1060,8 +1060,8 @@ mod windows_simconnect {
         }
     }
 
-    /// (02/11) Etapa 5b — manda las órdenes del Cockpit propio: cada evento
-    /// se asocia una vez por conexión y va al avión del usuario.
+    /// (02/11) Stage 5b — sends the own Cockpit's commands: each event
+    /// is associated once per connection and goes to the user's aircraft.
     fn send_cockpit_commands(
         lib: &sc::SimConnectLib,
         handle: sc::HANDLE,
@@ -1112,17 +1112,17 @@ mod windows_simconnect {
         crate::cockpit_std::disconnected();
         crate::mx::failures::disconnected();
         crate::launch_flow::sim_disconnected();
-        // Spinlock breve sobre el lock async — el thread blocking
-        // no puede await, así que `try_lock` en un loop corto. Si
-        // el lock sigue ocupado tras 50 intentos, dejamos pasar
-        // (el siguiente ciclo lo intentará de nuevo).
+        // Brief spinlock on the async lock — the blocking thread
+        // can't await, so `try_lock` in a short loop. If
+        // the lock is still busy after 50 attempts, we let it go
+        // (the next cycle will try again).
         //
-        // (v3.0.0) Limpia TODOS los campos derivados de la conexión
-        // — incluyendo `phase_label`, que antes quedaba con el último
-        // valor ("cruise", "approach"…) cuando MSFS crasheaba. Ahora
-        // la UI ve `phaseLabel = null` + `simconnectConnected = false`
-        // y el badge "Flying now" desaparece o cae al fallback de
-        // proceso-only.
+        // (v3.0.0) Clears ALL the fields derived from the connection
+        // — including `phase_label`, which used to keep the last
+        // value ("cruise", "approach"…) when MSFS crashed. Now
+        // the UI sees `phaseLabel = null` + `simconnectConnected = false`
+        // and the "Flying now" badge disappears or falls back to the
+        // process-only fallback.
         for _ in 0..50 {
             if let Ok(mut guard) = state.try_lock() {
                 guard.status.simconnect_connected = false;
@@ -1144,16 +1144,16 @@ mod windows_simconnect {
         }
     }
 
-    /// (v6.2.2) Finaliza los vuelos que YA aterrizaron (tienen `landing_fpm`)
-    /// pero quedaron ABIERTOS, AL TERMINAR la sesión del sim — no sólo al
-    /// arrancar. Cubre el caso real de Héctor: aterriza y sale al menú sin
-    /// apagar motores (no se dispara el cierre por ENGINE SHUTDOWN ni el
-    /// IDLE TIMEOUT de 90s). Antes el vuelo quedaba INVISIBLE en el FlightBook
-    /// hasta el próximo arranque; ahora se cierra en cuanto el sim envía QUIT
-    /// o se pierde el heartbeat (pantalla de carga al volver al menú), así que
-    /// aparece sin reiniciar la app. Sólo toca filas con `landing_fpm` → un
-    /// vuelo realmente en el aire nunca se cierra aquí. Corre en un runtime
-    /// efímero porque este hilo es blocking (no puede `await`).
+    /// (v6.2.2) Finalizes the flights that ALREADY landed (have `landing_fpm`)
+    /// but were left OPEN, WHEN the sim session ENDS — not only on
+    /// startup. Covers Héctor's real case: lands and exits to the menu without
+    /// shutting down the engines (neither the ENGINE SHUTDOWN close nor the 90s
+    /// IDLE TIMEOUT fires). Before, the flight stayed INVISIBLE in the FlightBook
+    /// until the next startup; now it is closed as soon as the sim sends QUIT
+    /// or the heartbeat is lost (loading screen when returning to the menu), so it
+    /// appears without restarting the app. Only touches rows with `landing_fpm` → a
+    /// flight that is truly in the air is never closed here. Runs in an
+    /// ephemeral runtime because this thread is blocking (it can't `await`).
     fn finalize_landed_open_sync(pool: &SqlitePool, app: &AppHandle) {
         let n = std::thread::scope(|s| {
             s.spawn(|| {
@@ -1235,20 +1235,20 @@ mod windows_simconnect {
         let units_pounds = sc::cstr("pounds");
         // (v3.6.7 N2) "feet per second" para PLANE TOUCHDOWN NORMAL VELOCITY.
         let units_fps = sc::cstr("feet per second");
-        // (v3.7.0 Phase O) Units para los nuevos simvars VAS-aligned.
-        // SimConnect quirk: PITCH/BANK DEGREES vienen en RADIANES — la
-        // unidad "radians" es lo que el SDK acepta. "percent over 100"
-        // para FLAPS/SPOILERS HANDLE da fracción 0..1 — lo escalamos al
-        // consumir. "number" para G FORCE (multiplicador). El xpdr
-        // viene como número.
+        // (v3.7.0 Phase O) Units for the new VAS-aligned simvars.
+        // SimConnect quirk: PITCH/BANK DEGREES come in RADIANS — the
+        // "radians" unit is what the SDK accepts. "percent over 100"
+        // for FLAPS/SPOILERS HANDLE gives a 0..1 fraction — we scale it when
+        // consuming. "number" for G FORCE (multiplier). The xpdr
+        // comes as a number.
         let units_radians = sc::cstr("radians");
         let units_pct_over_100 = sc::cstr("percent over 100");
         let units_number = sc::cstr("number");
-        // (v4.0.0 — P4) Units para simvars de motor.
-        //   · "percent"          → N1/N2 (0..100, no la fracción).
-        //   · "celsius"          → EGT / Oil Temp (más útil que Rankine).
-        //   · "pounds per hour"  → Fuel Flow (PPH es el estándar).
-        //   · "psi"              → Oil Pressure (más legible que psf).
+        // (v4.0.0 — P4) Units for engine simvars.
+        //   · "percent"          → N1/N2 (0..100, not the fraction).
+        //   · "celsius"          → EGT / Oil Temp (more useful than Rankine).
+        //   · "pounds per hour"  → Fuel Flow (PPH is the standard).
+        //   · "psi"              → Oil Pressure (more readable than psf).
         let units_percent = sc::cstr("percent");
         let units_celsius = sc::cstr("celsius");
         let units_pph = sc::cstr("pounds per hour");
@@ -1263,57 +1263,57 @@ mod windows_simconnect {
             ("PLANE LATITUDE", units_deg.as_c_str()),
             ("PLANE LONGITUDE", units_deg.as_c_str()),
             ("PLANE ALTITUDE", units_feet.as_c_str()),
-            // (v1.1.4) Indicated altitude — la del altímetro del avión.
-            // El usuario reportó que en FL400 la app marcaba 41,619 ft,
-            // esa diferencia es exactamente lo que pasa con PLANE ALTITUDE
-            // (MSL geométrica) vs INDICATED ALTITUDE (con QNH 29.92" en FL).
+            // (v1.1.4) Indicated altitude — the aircraft's altimeter one.
+            // The user reported that at FL400 the app showed 41,619 ft;
+            // that difference is exactly what happens with PLANE ALTITUDE
+            // (geometric MSL) vs INDICATED ALTITUDE (with QNH 29.92" at FL).
             ("INDICATED ALTITUDE", units_feet.as_c_str()),
             ("GROUND VELOCITY", units_knots.as_c_str()),
             ("SIM ON GROUND", units_bool.as_c_str()),
-            // VERTICAL SPEED en feet/minute — lo necesitamos para
-            // capturar el FPM del touchdown.
+            // VERTICAL SPEED in feet/minute — we need it to
+            // capture the touchdown FPM.
             ("VERTICAL SPEED", units_fpm.as_c_str()),
-            // True airspeed — para tracking de velocidad máxima
-            // independiente del viento.
+            // True airspeed — for max speed tracking
+            // independent of wind.
             ("AIRSPEED TRUE", units_knots.as_c_str()),
-            // (v1.1.4) Heading verdadero — rota el icono del avión
-            // en el mapa en vivo del FlightBook.
+            // (v1.1.4) True heading — rotates the aircraft icon
+            // on the FlightBook live map.
             ("PLANE HEADING DEGREES TRUE", units_deg.as_c_str()),
-            // Engine combustion 1..4 (v0.1.22) — bool 0/1 por motor.
-            // Para "todos apagados" sumamos los 4; en aviones con
-            // menos de 4 motores los slots sobrantes leen 0.0 siempre,
-            // así que la suma cae a 0 cuando los motores reales se
-            // apagan. Cierre del vuelo OOOI (on-block) depende de
-            // esto.
+            // Engine combustion 1..4 (v0.1.22) — bool 0/1 per engine.
+            // For "all off" we sum the 4; on aircraft with
+            // fewer than 4 engines the spare slots always read 0.0,
+            // so the sum drops to 0 when the real engines
+            // shut down. The OOOI flight close (on-block) depends on
+            // this.
             ("ENG COMBUSTION:1", units_bool.as_c_str()),
             ("ENG COMBUSTION:2", units_bool.as_c_str()),
             ("ENG COMBUSTION:3", units_bool.as_c_str()),
             ("ENG COMBUSTION:4", units_bool.as_c_str()),
-            // (v0.1.23) Parking brake — para detectar OUT (block-out).
-            // Release del freno con motores corriendo en tierra = OUT.
+            // (v0.1.23) Parking brake — to detect OUT (block-out).
+            // Brake release with engines running on the ground = OUT.
             // Real ACARS: "Out of gate".
             ("BRAKE PARKING POSITION", units_bool.as_c_str()),
-            // (v0.1.25) Fuel total weight — capturado al OUT y al IN
-            // para reportar consumo de combustible (kg) por vuelo.
+            // (v0.1.25) Fuel total weight — captured at OUT and at IN
+            // to report fuel consumption (kg) per flight.
             ("FUEL TOTAL QUANTITY WEIGHT", units_pounds.as_c_str()),
-            // (v2.2.0) Pushback state — enum 0..3. Usado para
-            // etiquetar fase "pushback" explícitamente cuando GSX
-            // (o el ATC interno) lo dispara, en vez de adivinar
-            // por threshold de velocidad.
+            // (v2.2.0) Pushback state — enum 0..3. Used to
+            // label the "pushback" phase explicitly when GSX
+            // (or the internal ATC) triggers it, instead of guessing
+            // from a speed threshold.
             ("PUSHBACK STATE", units_bool.as_c_str()),
-            // (v3.6.7 N2) Touchdown rate REAL via simvar dedicado.
-            // MSFS lo actualiza AT touchdown con resolución de frame
-            // (60Hz). Unit "feet per second" — multiplicar × 60 → fpm.
-            // Es lo que usa LandingToast / Better Pushback / etc.
+            // (v3.6.7 N2) REAL touchdown rate via a dedicated simvar.
+            // MSFS updates it AT touchdown at frame resolution
+            // (60Hz). Unit "feet per second" — multiply × 60 → fpm.
+            // It's what LandingToast / Better Pushback / etc. use.
             //
-            // Antes calculábamos VS de altitudes / tiempo a 4Hz, que
-            // promediaba el flare + contacto → daba valores 2× los
-            // reales (-365 fpm cuando real era -188). Este simvar es
-            // el touchdown VS exacto.
+            // Before, we computed VS from altitudes / time at 4Hz, which
+            // averaged the flare + contact → gave values 2× the
+            // real ones (-365 fpm when the real one was -188). This simvar is
+            // the exact touchdown VS.
             ("PLANE TOUCHDOWN NORMAL VELOCITY", units_fps.as_c_str()),
             // ----------------------------------------------------------
-            // (v3.7.0 — Phase O) Simvars VAS-aligned. Mismo orden que
-            // los campos nuevos en `AircraftData`.
+            // (v3.7.0 — Phase O) VAS-aligned simvars. Same order as
+            // the new fields in `AircraftData`.
             // ----------------------------------------------------------
             ("PLANE PITCH DEGREES", units_radians.as_c_str()),
             ("PLANE BANK DEGREES", units_radians.as_c_str()),
@@ -1329,12 +1329,12 @@ mod windows_simconnect {
             ("LIGHT STROBE", units_bool.as_c_str()),
             ("TRANSPONDER CODE:1", units_number.as_c_str()),
             // ----------------------------------------------------------
-            // (v4.0.0 — P4) Métricas de motor por slot 1..4 para el
-            // Performance modal de P5. Orden DEBE coincidir con los
-            // campos del struct AircraftData (eng_n1_1..4, eng_n2_1..4,
+            // (v4.0.0 — P4) Engine metrics per slot 1..4 for the
+            // P5 Performance modal. The order MUST match the fields of
+            // the AircraftData struct (eng_n1_1..4, eng_n2_1..4,
             // egt_1..4, ff_pph_1..4, oil_temp_1..4, oil_press_1..4).
-            // SimConnect copia los bytes en orden — un desfase aquí
-            // rompe el alineamiento de TODOS los campos siguientes.
+            // SimConnect copies the bytes in order — an offset here
+            // breaks the alignment of ALL the following fields.
             // ----------------------------------------------------------
             ("TURB ENG N1:1", units_percent.as_c_str()),
             ("TURB ENG N1:2", units_percent.as_c_str()),
@@ -1361,8 +1361,8 @@ mod windows_simconnect {
             ("ENG OIL PRESSURE:3", units_psi.as_c_str()),
             ("ENG OIL PRESSURE:4", units_psi.as_c_str()),
             // ----------------------------------------------------------
-            // (v4.0.0 P7.7) Replay/Slew detection. Mismo orden que los
-            // campos del struct AircraftData.
+            // (v4.0.0 P7.7) Replay/Slew detection. Same order as the
+            // fields of the AircraftData struct.
             // ----------------------------------------------------------
             ("SIMULATION RATE", units_number.as_c_str()),
             ("IS SLEW ACTIVE", units_bool.as_c_str()),
@@ -1380,10 +1380,10 @@ mod windows_simconnect {
             ("AMBIENT PRESSURE", units_millibars.as_c_str()),
             ("AMBIENT VISIBILITY", units_meters.as_c_str()),
             ("AMBIENT PRECIP STATE", units_number.as_c_str()),
-            // (v3.21.0) Stall warning — al final, igual que en el struct.
+            // (v3.21.0) Stall warning — at the end, same as in the struct.
             ("STALL WARNING", units_bool.as_c_str()),
-            // (v3.26.0 P7.10) Warnings de daño/forzado — mismo orden que
-            // los campos overspeed_warning / oil_press_warning del struct.
+            // (v3.26.0 P7.10) Damage/overstress warnings — same order as
+            // the overspeed_warning / oil_press_warning fields of the struct.
             ("OVERSPEED WARNING", units_bool.as_c_str()),
             ("WARNING OIL PRESSURE", units_bool.as_c_str()),
         ];
@@ -1412,13 +1412,13 @@ mod windows_simconnect {
             names.len()
         );
 
-        // (v1.1.4) Subscribe a SIM_FRAME con interval=15 — eso es ~4Hz
-        // a 60fps típicos de MSFS (un sample cada ~250ms). Pasamos del
-        // SECOND anterior (1Hz) a 4Hz porque el usuario reportó
-        // que el FPM al aterrizar marcaba -103 cuando el real era -300:
-        // a 1Hz el sample posiblemente caía en el flare (justo antes
-        // de touchdown) o post-touchdown, perdiendo el peak. Con 4Hz
-        // tenemos 4× más resolución para capturar el momento exacto.
+        // (v1.1.4) Subscribe to SIM_FRAME with interval=15 — that is ~4Hz
+        // at the typical 60fps of MSFS (one sample every ~250ms). We moved from the
+        // previous SECOND (1Hz) to 4Hz because the user reported
+        // that the landing FPM read -103 when the real one was -300:
+        // at 1Hz the sample probably fell in the flare (just before
+        // touchdown) or post-touchdown, missing the peak. With 4Hz
+        // we have 4× more resolution to capture the exact moment.
         let hr = unsafe {
             (lib.RequestDataOnSimObject)(
                 handle,
@@ -1437,29 +1437,29 @@ mod windows_simconnect {
             anyhow::bail!("RequestDataOnSimObject falló (0x{:08x})", hr);
         }
 
-        // (v3.5.0) Meta strings de la aeronave — TITLE, ATC TYPE,
-        // ATC AIRLINE, ATC ID. STRING256 cada uno. Orden **debe
-        // coincidir** con la disposición de `AircraftMeta` arriba.
+        // (v3.5.0) Aircraft meta strings — TITLE, ATC TYPE,
+        // ATC AIRLINE, ATC ID. STRING256 each. The order **must
+        // match** the layout of `AircraftMeta` above.
         //
-        // El usuario explícitamente pidió que dejemos de depender de
-        // APIs externas (SimBrief) o nombres de carpeta para
-        // identificar el avión: estas son las variables CANÓNICAS de
-        // SimConnect, las mismas que MSFS expone al pilot ATC.
+        // The user explicitly asked us to stop depending on
+        // external APIs (SimBrief) or folder names to
+        // identify the aircraft: these are the CANONICAL SimConnect
+        // variables, the same ones MSFS exposes to the ATC pilot.
         //
-        // - `ATC ID` reemplaza a `ATC TAIL NUMBER` (deprecada en MSFS
-        //   2024); en MSFS 2020 ambas valen lo mismo así que usar
-        //   `ATC ID` es portable.
-        // - `TITLE` es el path interno del livery (ej. "Asobo A320
-        //   Neo Iberia"); útil cuando el usuario quiere distinguir
-        //   liveries. También sirve para derivar el "modelo" porque
-        //   la simvar `ATC MODEL` **no existe** en el SDK (rejected
-        //   con DEFINITION_ERROR + DATA_ERROR — la app cae en estado
-        //   zombi después).
+        // - `ATC ID` replaces `ATC TAIL NUMBER` (deprecated in MSFS
+        //   2024); in MSFS 2020 both are equal, so using
+        //   `ATC ID` is portable.
+        // - `TITLE` is the internal livery path (e.g. "Asobo A320
+        //   Neo Iberia"); useful when the user wants to tell
+        //   liveries apart. It also serves to derive the "model" because
+        //   the `ATC MODEL` simvar **does not exist** in the SDK (rejected
+        //   with DEFINITION_ERROR + DATA_ERROR — the app falls into a zombie
+        //   state afterwards).
         //
-        // NOTA importante sobre `UnitsName`: el SDK documenta NULL
-        // para tipos string. Usamos `ptr::null()` directo en vez de
-        // un puntero a string vacío — SimConnect parecía aceptar
-        // "" pero el path seguro es null.
+        // IMPORTANT NOTE about `UnitsName`: the SDK documents NULL
+        // for string types. We use `ptr::null()` directly instead of
+        // a pointer to an empty string — SimConnect seemed to accept
+        // "" but the safe path is null.
         let meta_names = &[
             "TITLE",
             "ATC TYPE",
@@ -1492,13 +1492,13 @@ mod windows_simconnect {
             }
         }
         if meta_defs_ok {
-            // PERIOD_SECOND + FLAG_DEFAULT — emisión cada segundo
-            // independiente de cambios. Payload de 1280 bytes/s es
-            // despreciable comparado al bandwidth típico de SimConnect.
-            // Necesitamos emisión continua para garantizar que tras
-            // un `start_flight()` (creado con title=None por timing
-            // race entre el dispatch del meta y el callsite del OUT)
-            // el siguiente dispatch en <1s persista los strings vía
+            // PERIOD_SECOND + FLAG_DEFAULT — emitted every second
+            // regardless of changes. A payload of 1280 bytes/s is
+            // negligible compared to typical SimConnect bandwidth.
+            // We need continuous emission to guarantee that after
+            // a `start_flight()` (created with title=None due to a timing
+            // race between the meta dispatch and the OUT callsite)
+            // the next dispatch within <1s persists the strings via
             // `update_aircraft_meta`.
             let hr = unsafe {
                 (lib.RequestDataOnSimObject)(
@@ -1528,14 +1528,14 @@ mod windows_simconnect {
             }
         }
 
-        // (v4.0.0 P7.6b) Stream B — touchdown frame-exacto.
+        // (v4.0.0 P7.6b) Stream B — frame-exact touchdown.
         //
-        // 4 vars en un struct minimal (32 bytes). Subscribed con
-        // `interval=1` → cada frame del simulador. A 60fps = 16ms
-        // resolución, suficiente para capturar el flank exacto de
-        // SIM ON GROUND y leer el VS instantáneo del touchdown.
+        // 4 vars in a minimal struct (32 bytes). Subscribed with
+        // `interval=1` → every simulator frame. At 60fps = 16ms
+        // resolution, enough to capture the exact edge of
+        // SIM ON GROUND and read the instantaneous touchdown VS.
         //
-        // Este stream se procesa en una rama separada del dispatch
+        // This stream is processed in a separate branch of the dispatch
         // handler (check `request_id == REQUEST_ID_TOUCHDOWN`).
         let touchdown_names: &[(&str, &std::ffi::CStr)] = &[
             ("SIM ON GROUND", units_bool.as_c_str()),
@@ -1569,9 +1569,9 @@ mod windows_simconnect {
             }
         }
         if touchdown_defs_ok {
-            // SIM_FRAME interval=1 — emit cada frame. Flag DEFAULT
-            // (emit always, no filter por changes — SIM ON GROUND
-            // cambia raras veces, queremos el flanco exacto).
+            // SIM_FRAME interval=1 — emit every frame. DEFAULT flag
+            // (emit always, no filtering by changes — SIM ON GROUND
+            // rarely changes, we want the exact edge).
             let hr = unsafe {
                 (lib.RequestDataOnSimObject)(
                     handle,
@@ -1600,8 +1600,8 @@ mod windows_simconnect {
             }
         }
 
-        // (19/10) Etapa 3A — definiciones del Tech Log (aparte de la
-        // principal: un fallo aquí no toca el registro de vuelos).
+        // (19/10) Stage 3A — Tech Log definitions (separate from the
+        // main one: a failure here does not affect the flight log).
         {
             let u = |s: &str| sc::cstr(s);
             let groups: [(u32, u32, &str, Vec<(&str, std::ffi::CString)>); 4] = [
@@ -1696,8 +1696,8 @@ mod windows_simconnect {
             tracing::info!(target: "simconnect", "Tech Log: flujos MX / MX_BRAKES / MX_WARN / FBW_PB registrados");
         }
 
-        // (02/11) Etapa 5b — Cockpit propio: interruptores estándar cada
-        // segundo (aparte: si alguno no existe, sólo se pierde esto).
+        // (02/11) Stage 5b — own Cockpit: standard switches every
+        // second (separate: if one doesn't exist, only this is lost).
         {
             let mut ok = true;
             for (name, unit) in crate::cockpit_std::sim_vars() {
@@ -1740,12 +1740,12 @@ mod windows_simconnect {
                 }
             }
         }
-        // Eventos ya asociados en esta conexión (nombre → id).
+        // Events already associated on this connection (name → id).
         let mut cockpit_events: std::collections::HashMap<&'static str, u32> = std::collections::HashMap::new();
 
-        // (v0.1.25) Subscribe al evento "Pause" para no contar el
-        // tiempo pausado dentro del block-time del vuelo. El evento
-        // dispara con dwData = 1 al pausar y 0 al despausar.
+        // (v0.1.25) Subscribe to the "Pause" event so as not to count
+        // paused time within the flight's block-time. The event
+        // fires with dwData = 1 on pause and 0 on unpause.
         let event_pause_name = sc::cstr("Pause");
         let hr = unsafe {
             (lib.SubscribeToSystemEvent)(
@@ -1755,8 +1755,8 @@ mod windows_simconnect {
             )
         };
         if !sc::succeeded(hr) {
-            // No-fatal: si falla la suscripción seguimos sin pause
-            // detection (las pausas contarán al block time como antes).
+            // Non-fatal: if the subscription fails we continue without pause
+            // detection (pauses will count toward block time as before).
             tracing::warn!(
                 target: "simconnect",
                 "SubscribeToSystemEvent('Pause') falló (0x{:08x}); pausa no detectable",
@@ -1771,23 +1771,23 @@ mod windows_simconnect {
             tracing::warn!(target: "simconnect", "SubscribeToSystemEvent('Sim') falló (0x{hr:08x})");
         }
 
-        // (v0.1.26 / refactor v3.0.0) Define una vez los campos de
-        // TAXI_PARKING. La jerarquía AIRPORT se construye con
-        // OPEN/CLOSE markers + fields del child. El orden es el orden
-        // en que MSFS escribe los bytes en el buffer del evento.
+        // (v0.1.26 / refactor v3.0.0) Defines the TAXI_PARKING fields
+        // once. The AIRPORT hierarchy is built with
+        // OPEN/CLOSE markers + the child's fields. The order is the order
+        // in which MSFS writes the bytes in the event buffer.
         //
-        // Field types del SDK oficial. **v3.4.4 BUG FIX**: el TAXI_PARKING
-        // NO tiene LATITUDE/LONGITUDE directos como yo asumí — SimConnect
-        // los rechaza con DATA_ERROR (code=20, sendID=31/32 en el log
-        // del usuario). Las coordenadas absolutas se calculan así:
+        // Field types from the official SDK. **v3.4.4 BUG FIX**: TAXI_PARKING
+        // does NOT have direct LATITUDE/LONGITUDE as I assumed — SimConnect
+        // rejects them with DATA_ERROR (code=20, sendID=31/32 in the user's
+        // log). The absolute coordinates are computed like this:
         //   absolute_lat = airport.LATITUDE  + (parking.BIAS_Y / m_per_deg_lat)
         //   absolute_lon = airport.LONGITUDE + (parking.BIAS_X / m_per_deg_lon)
-        // BIAS_X y BIAS_Y son offsets en METROS desde el centro del
-        // aeropuerto (X=este+, Y=norte+).
+        // BIAS_X and BIAS_Y are offsets in METERS from the center of the
+        // airport (X=east+, Y=north+).
         //
         //   AIRPORT level fields:
-        //     LATITUDE   → FLOAT64 (degrees) — centro del aeropuerto
-        //     LONGITUDE  → FLOAT64 (degrees) — centro del aeropuerto
+        //     LATITUDE   → FLOAT64 (degrees) — airport center
+        //     LONGITUDE  → FLOAT64 (degrees) — airport center
         //
         //   TAXI_PARKING level fields:
         //     TYPE       → DWORD enum SIMCONNECT_AIRPORT_PARKING_TYPE
@@ -1799,24 +1799,24 @@ mod windows_simconnect {
         //     SUFFIX     → DWORD letter (0=none, 1=A...)
         //     BIAS_X     → FLOAT64 (meters east of airport center)
         //     BIAS_Y     → FLOAT64 (meters north of airport center)
-        // (v3.4.6) **Pivot a GSX**: SimConnect Facility Data se reveló
-        // como buggy/incompleto en la DLL bundled de MSFS 2020 — 5
-        // hotfixes consecutivos fueron destapando bugs distintos
-        // (ATC MODEL inexistente, STRING256 type ID, RECV_ID_FACILITY
-        // constants, LATITUDE/LONGITUDE en TAXI_PARKING, BIAS_Y). Cada
-        // fix destapó el siguiente. La DLL claramente está incompleta
-        // para esta API.
+        // (v3.4.6) **Pivot to GSX**: SimConnect Facility Data turned out
+        // to be buggy/incomplete in the bundled MSFS 2020 DLL — 5
+        // consecutive hotfixes uncovered different bugs
+        // (nonexistent ATC MODEL, STRING256 type ID, RECV_ID_FACILITY
+        // constants, LATITUDE/LONGITUDE in TAXI_PARKING, BIAS_Y). Each
+        // fix uncovered the next one. The DLL is clearly incomplete
+        // for this API.
         //
-        // Decisión: deshabilitar TAXI_PARKING completamente. Mantenemos
-        // sólo AIRPORT (LATITUDE/LONGITUDE) como sanity check del
-        // request flow. El gate name viene ahora del módulo WASM de
-        // GSX vía Client Data Area `FSDT_GSX_AIRCRAFT_DATA` (set up
-        // más abajo).
-        // (v4.2.0) RE-HABILITADO TAXI_PARKING como FALLBACK. El gate
-        // preciso sigue viniendo del INI de GSX (prioridad); pero cuando
-        // un aeropuerto NO tiene perfil GSX, pedimos los parkings al
-        // propio MSFS (de donde GSX también los toma). El layout debe
-        // coincidir EXACTO con el parser de RECV_FACILITY_DATA:
+        // Decision: disable TAXI_PARKING completely. We keep
+        // only AIRPORT (LATITUDE/LONGITUDE) as a sanity check of the
+        // request flow. The gate name now comes from the GSX WASM module
+        // via the Client Data Area `FSDT_GSX_AIRCRAFT_DATA` (set up
+        // below).
+        // (v4.2.0) RE-ENABLED TAXI_PARKING as a FALLBACK. The precise
+        // gate still comes from the GSX INI (priority); but when
+        // an airport has NO GSX profile, we request the parkings from
+        // MSFS itself (where GSX also takes them from). The layout must
+        // match the RECV_FACILITY_DATA parser EXACTLY:
         //   AIRPORT      → [f64 LATITUDE][f64 LONGITUDE]
         //   TAXI_PARKING → [u32 TYPE][u32 NAME][u32 NUMBER][u32 SUFFIX]
         //                  [f64 BIAS_X][f64 BIAS_Y]
@@ -1868,19 +1868,19 @@ mod windows_simconnect {
             );
         }
 
-        // (v3.4.7 → eliminado en v3.4.15) **GSX Client Data Area
-        // discovery removido**. Probamos 4 CDA names candidatos
+        // (v3.4.7 → removed in v3.4.15) **GSX Client Data Area
+        // discovery removed**. We tried 4 candidate CDA names
         // (`FSDT_GSX_AIRCRAFT_DATA`, `FSDT_GSX_MENU`,
-        // `FSDT_GSX_PIPE_TO_PLANE`, `FSDT_GSX_BYPASS_PIN`) y los 4
-        // retornaban `ILLEGAL_OPERATION` async porque GSX no
-        // publica esos CDAs con esos nombres en la sesión actual.
-        // Eso spammeaba 4 EXCEPTIONs/segundo al log y nunca aportó
-        // valor — los gates funcionales vienen de `gsx_parking.rs`
-        // que lee los INIs del disco. Cleanup aquí.
+        // `FSDT_GSX_PIPE_TO_PLANE`, `FSDT_GSX_BYPASS_PIN`) and all 4
+        // returned an async `ILLEGAL_OPERATION` because GSX does not
+        // publish those CDAs under those names in the current session.
+        // That spammed 4 EXCEPTIONs/second to the log and never brought
+        // any value — the working gates come from `gsx_parking.rs`,
+        // which reads the INIs from disk. Cleaned up here.
         //
-        // El dispatch handler para `SIMCONNECT_RECV_ID_CLIENT_DATA`
-        // se mantiene (no estorba) por si en una iteración futura
-        // queremos suscribirnos a algún CDA específico.
+        // The dispatch handler for `SIMCONNECT_RECV_ID_CLIENT_DATA`
+        // is kept (it does no harm) in case in a future iteration
+        // we want to subscribe to a specific CDA.
 
         // Brake temperatures, the GSX gate subtitle and real tyre wear: L-vars
         // read straight through SimConnect once a second (see `sim_lvars`; it
@@ -1933,46 +1933,46 @@ mod windows_simconnect {
         // Marca conectado.
         update_connected(state, app, true);
 
-        // Poll loop. SimConnect API es pull — llamamos
-        // `GetNextDispatch` repetidamente. Devuelve E_FAIL cuando no
-        // hay nada (lo cual es normal); sólo mensajes con dwID
-        // específico nos interesan.
+        // Poll loop. The SimConnect API is pull — we call
+        // `GetNextDispatch` repeatedly. It returns E_FAIL when there is
+        // nothing (which is normal); we only care about messages with a
+        // specific dwID.
         //
-        // **v3.0.0 — Heartbeat / crash detection**. MSFS puede:
-        //   · Cerrarse limpio: dispara `RECV_ID_QUIT` y salimos.
-        //   · Crashear (Alt+F4, CTD, blue-screen del addon): NO
-        //     dispara QUIT — el dispatch simplemente devuelve E_FAIL
-        //     para siempre. Antes nos quedábamos colgados haciendo
-        //     poll eterno y la UI mostraba el último estado como si
-        //     siguiera volando.
+        // **v3.0.0 — Heartbeat / crash detection**. MSFS can:
+        //   · Close cleanly: fires `RECV_ID_QUIT` and we exit.
+        //   · Crash (Alt+F4, CTD, addon blue-screen): does NOT
+        //     fire QUIT — the dispatch just returns E_FAIL
+        //     forever. Before, we hung doing an endless
+        //     poll and the UI showed the last state as if
+        //     the flight were still going.
         //
-        // Nueva lógica:
-        //   1. Trackeamos `last_dispatch_at` cada vez que recibimos
-        //      un mensaje real (no E_FAIL).
-        //   2. Cada ~3s sin mensajes válidos chequeamos el proceso
-        //      FlightSimulator.exe / FlightSimulator2024.exe.
-        //   3. Si no está corriendo → sim crasheó → rompemos el loop,
-        //      el caller llama `mark_disconnected` y arranca el retry.
+        // New logic:
+        //   1. We track `last_dispatch_at` every time we receive
+        //      a real message (not E_FAIL).
+        //   2. Every ~3s without valid messages we check the
+        //      FlightSimulator.exe / FlightSimulator2024.exe process.
+        //   3. If it isn't running → sim crashed → we break the loop,
+        //      the caller calls `mark_disconnected` and starts the retry.
         let mut last_dispatch_at = std::time::Instant::now();
         let mut last_process_check_at = std::time::Instant::now();
         let mut phase = FlightPhase::Disconnected;
-        // El id del vuelo activo en `flight_log`. Lo envolvemos en
-        // `Arc<Mutex>` para poder pasarlo a tareas async (donde se
-        // hace start/finish del vuelo) y leer el resultado de
-        // vuelta. Sin esto las async tasks que escriben en él no
-        // serían `Send`.
+        // The id of the active flight in `flight_log`. We wrap it in
+        // `Arc<Mutex>` so we can pass it to async tasks (where the flight
+        // is started/finished) and read the result back. Without this the
+        // async tasks that write to it would not be
+        // `Send`.
         let current_flight_id: std::sync::Arc<std::sync::Mutex<Option<i64>>> =
             std::sync::Arc::new(std::sync::Mutex::new(None));
 
-        // **Restauración ACARS-like**: al iniciar el watcher, si la
-        // DB tiene un vuelo abierto reciente, lo reanudamos. Eso
-        // resuelve "?" como origen cuando la app se cerró a mitad
-        // de vuelo y se reabrió.
+        // **ACARS-like restore**: when the watcher starts, if the
+        // DB has a recent open flight, we resume it. That
+        // resolves "?" as origin when the app was closed mid-flight
+        // and reopened.
         //
-        // Usamos `tokio::runtime::Handle::current().block_on()` porque
-        // este hilo es blocking (spawn_blocking) y necesitamos
-        // ejecutar el query async aquí. El handle se hereda del
-        // runtime que llamó spawn_blocking.
+        // We use `tokio::runtime::Handle::current().block_on()` because
+        // this thread is blocking (spawn_blocking) and we need to
+        // run the async query here. The handle is inherited from the
+        // runtime that called spawn_blocking.
         let restore_result = std::thread::scope(|s| {
             let handle = s.spawn(|| {
                 let rt = tokio::runtime::Builder::new_current_thread()
@@ -1980,11 +1980,11 @@ mod windows_simconnect {
                     .build()
                     .ok()?;
                 rt.block_on(async {
-                    // (v6.2.1) Antes de restaurar: si quedó un vuelo abierto que
-                    // YA aterrizó (tiene landing_fpm) pero no se cerró porque el
-                    // piloto salió sin apagar motores, lo finalizamos como
-                    // completed para que aparezca en el FlightBook con su
-                    // aterrizaje (no se "reanuda" un vuelo ya terminado).
+                    // (v6.2.1) Before restoring: if an open flight is left that
+                    // ALREADY landed (has landing_fpm) but was not closed because the
+                    // pilot left without shutting down the engines, we finalize it as
+                    // completed so it appears in the FlightBook with its
+                    // landing (an already-finished flight is not "resumed").
                     match crate::flight_log::finalize_landed_open_flights(pool).await {
                         Ok(n) if n > 0 => tracing::info!(
                             target: "simconnect",
@@ -2006,55 +2006,55 @@ mod windows_simconnect {
         let mut max_gs_kt: i64 = 0;
         let mut max_tas_kt: i64 = 0;
         let mut ticks_since_persist: u32 = 0;
-        // (v1.1.4) Throttle del emit del frontend — el watcher samplea
-        // a 4Hz pero la UI sólo necesita un emit/segundo.
+        // (v1.1.4) Throttle of the frontend emit — the watcher samples
+        // at 4Hz but the UI only needs one emit/second.
         let mut ticks_since_emit: u32 = 0;
-        // Ventana de los últimos VS leídos — al detectar touchdown
-        // elegimos el MÁS negativo como "landing FPM". SimConnect
-        // a veces emite un 0 espurio en el cambio de fase, así que
-        // tomar el mínimo de la ventana evita ese artefacto.
-        // (v1.1.4) A 4Hz, 24 samples = ~6s — cubre el flare y la
-        // primera fracción de segundo tras touchdown. El usuario
-        // reportó que con la ventana antigua (4s a 1Hz) capturaba
-        // -103 cuando el real era -300.
+        // Window of the latest VS values read — on detecting touchdown
+        // we pick the MOST negative as the "landing FPM". SimConnect
+        // sometimes emits a spurious 0 on the phase change, so
+        // taking the window's minimum avoids that artifact.
+        // (v1.1.4) At 4Hz, 24 samples = ~6s — covers the flare and the
+        // first fraction of a second after touchdown. The user
+        // reported that with the old window (4s at 1Hz) it captured
+        // -103 when the real one was -300.
         let mut recent_vs: std::collections::VecDeque<f64> =
             std::collections::VecDeque::with_capacity(24);
-        // (v0.1.25) Combustible inicial en lb (al OUT). Si SimConnect
-        // se conectó después del OUT, queda None y no reportamos fuel.
+        // (v0.1.25) Initial fuel in lb (at OUT). If SimConnect
+        // connected after the OUT, it stays None and we don't report fuel.
         let mut initial_fuel_lb: Option<f64> = None;
-        // (v0.1.25) Acumulador de tiempo pausado en segundos.
-        // Crece cada vez que el sim recibe Unpause con un Pause
-        // previo activo. Se resta del flight_time_s al finish.
+        // (v0.1.25) Paused-time accumulator in seconds.
+        // Grows each time the sim receives an Unpause with a previous
+        // Pause active. Subtracted from flight_time_s at finish.
         let mut paused_seconds_total: u64 = 0;
-        // Marca de cuándo empezó la pausa actual; None = sim no
-        // pausado. Lo gestiona el handler del SIMCONNECT_RECV_EVENT
-        // para `Pause` (dwData = 1 → start, 0 → end).
+        // Timestamp of when the current pause started; None = sim not
+        // paused. Managed by the SIMCONNECT_RECV_EVENT handler
+        // for `Pause` (dwData = 1 → start, 0 → end).
         let mut paused_since: Option<std::time::Instant> = None;
-        // (v1.1.2) Flag que se enciende cuando en BlockOut cruzamos
-        // > 10 kt — significa que el pushback ya terminó. Lo usa el
-        // phase_label para no volver a etiquetar "pushback" si nos
-        // detenemos (esperando ATC, backtrack en pista, etc.).
+        // (v1.1.2) Flag that turns on when in BlockOut we cross
+        // > 10 kt — it means the pushback is over. phase_label uses
+        // it to avoid re-labelling "pushback" if we
+        // stop (waiting for ATC, runway backtrack, etc.).
         let mut passed_taxi_threshold = false;
-        // (v0.1.26) Requests de parking activas. Cada entrada es:
-        //   request_id → PendingGate { flight_id, role, player lat/lon, parkings recolectados }
-        // MSFS envía varios FACILITY_DATA events seguidos de un
-        // FACILITY_DATA_END. Al recibir END procesamos la lista,
-        // elegimos el parking más cercano al player saved, y
-        // actualizamos flight_log.departure_gate / arrival_gate.
+        // (v0.1.26) Active parking requests. Each entry is:
+        //   request_id → PendingGate { flight_id, role, player lat/lon, collected parkings }
+        // MSFS sends several FACILITY_DATA events followed by a
+        // FACILITY_DATA_END. On receiving END we process the list,
+        // pick the parking closest to the saved player, and
+        // update flight_log.departure_gate / arrival_gate.
         let mut pending_gates: std::collections::HashMap<u32, PendingGate> =
             std::collections::HashMap::new();
-        // Contador monótono dentro de cada base. Wrapping al máximo
-        // del rango (~1000 requests por sesión es más que de sobra).
+        // Monotonic counter within each base. Wraps at the maximum
+        // of the range (~1000 requests per session is more than enough).
         let mut next_gate_seq_dep: u32 = 0;
         let mut next_gate_seq_arr: u32 = 0;
         let mut next_gate_seq_pre: u32 = 0;
-        // (v4.3.0) Gate desde el menú in-sim de GSX (archivo en disco, vía
-        // `crate::gsx_menu`). Cuando un aeropuerto NO tiene perfil de GSX el
-        // INI no da match y la API de Facility Data del simulador no
-        // devuelve nada en MSFS 2020; pero GSX SIEMPRE muestra el gate en su
-        // menú. Cacheamos el último gate visto + cuándo, y recordamos cuál
-        // ya aplicamos para no re-disparar en bucle. NUNCA sobrescribe el
-        // gate de un perfil GSX (el INI tiene prioridad en
+        // (v4.3.0) Gate from GSX's in-sim menu (file on disk, via
+        // `crate::gsx_menu`). When an airport has NO GSX profile the
+        // INI doesn't match and the simulator's Facility Data API
+        // returns nothing in MSFS 2020; but GSX ALWAYS shows the gate in its
+        // menu. We cache the last gate seen + when, and remember which one
+        // we already applied so as not to re-fire in a loop. It NEVER overwrites the
+        // gate of a GSX profile (the INI has priority in
         // `request_gate_facility`).
         let mut last_menu_gate: Option<(String, std::time::Instant)> = None;
         let mut last_applied_menu_gate: Option<String> = None;
@@ -2065,146 +2065,146 @@ mod windows_simconnect {
         // `L:FSDT_GSX_MENU_SUBTITLE_*` L-vars read through SimConnect
         // (`sim_lvars`, once a second); the gate detection below uses it.
         let mut latest_gsx_subtitle: Option<String> = None;
-        // (v3.0.0) Throttle del preflight gate detection — re-disparamos
-        // cada vez que el avión cambia de aeropuerto en tierra. Si
-        // está parado en el mismo gate sólo lo pedimos UNA vez.
+        // (v3.0.0) Throttle of the preflight gate detection — we re-fire
+        // every time the aircraft changes airport on the ground. If
+        // it sits at the same gate we only request it ONCE.
         let mut preflight_gate_airport: Option<String> = None;
         let mut preflight_gate_at: Option<std::time::Instant> = None;
-        // (v3.4.11) Posición del player en la última request de gate
-        // (preflight + arrival). Permite re-disparar la detección
-        // cuando el avión se movió significativamente desde la última
-        // vez — ej. taxi de un gate inicial a otro gate del mismo
-        // aeropuerto, o taxi a gate destino tras el touchdown.
+        // (v3.4.11) Player position at the last gate request
+        // (preflight + arrival). Allows re-firing the detection
+        // when the aircraft has moved significantly since the last
+        // time — e.g. taxi from an initial gate to another gate at the same
+        // airport, or taxi to the destination gate after touchdown.
         let mut last_gate_request_pos: Option<(f64, f64)> = None;
         let mut last_arrival_check_at = std::time::Instant::now()
             .checked_sub(Duration::from_secs(60))
             .unwrap_or_else(std::time::Instant::now);
         let mut last_known_airport_icao: Option<String> = None;
-        // (v3.5.0) BUG FIX — antes inicializábamos a `Instant::now()`, lo
-        // que dejaba la detección de gate MUTE durante los primeros 10s
-        // tras conectar SimConnect. Si el usuario hacía spawn cold &
-        // dark y abría SimFleet justo después, el gate no aparecía
-        // hasta unos segundos más tarde y a veces se perdía si el
-        // usuario empezaba a moverse antes. Restamos 60s para garantizar
-        // que el PRIMER tick con `gs<1 + pos_real` dispare la request
-        // inmediatamente — la primera muestra de SimConnect ya trae al
-        // avión en su gate. El throttle de 10s sólo aplica entre
-        // requests sucesivas, no a la inicial.
+        // (v3.5.0) BUG FIX — before, we initialized it to `Instant::now()`, which
+        // left gate detection MUTE for the first 10s
+        // after connecting SimConnect. If the user spawned cold &
+        // dark and opened SimFleet right after, the gate didn't show up
+        // until a few seconds later and was sometimes lost if the
+        // user started moving first. We subtract 60s to guarantee
+        // that the FIRST tick with `gs<1 + real pos` fires the request
+        // immediately — the first SimConnect sample already has the
+        // aircraft at its gate. The 10s throttle only applies between
+        // successive requests, not to the initial one.
         let mut last_airport_check_at = std::time::Instant::now()
             .checked_sub(Duration::from_secs(60))
             .unwrap_or_else(std::time::Instant::now);
-        // (v0.1.22) Capturamos el landing_fpm en el touchdown
-        // (Airborne → Landed) y lo conservamos aquí hasta el finish.
-        // También lo persistimos en DB inmediatamente vía
-        // `touch_landing` para no perderlo si la app crashea entre
-        // touchdown y engine shutdown.
+        // (v0.1.22) We capture landing_fpm at touchdown
+        // (Airborne → Landed) and keep it here until finish.
+        // We also persist it in the DB immediately via
+        // `touch_landing` so as not to lose it if the app crashes between
+        // touchdown and engine shutdown.
         let mut captured_landing_fpm: Option<i64> = None;
-        // (v4.0.0 P7.5) Post-touchdown observation window. El simvar
-        // `PLANE TOUCHDOWN NORMAL VELOCITY` se actualiza AT touchdown
-        // pero a veces MSFS no lo tiene listo en el primer tick post-
-        // touchdown (especialmente con aviones custom como Fenix). Por
-        // eso, durante los ~3 segundos posteriores al touch (12 ticks
-        // a 4Hz) seguimos leyendo el simvar y el `vs` y conservamos el
-        // MIN (más negativo). Reset a 0 cuando salimos de Landed o
-        // cuando se vence el window.
+        // (v4.0.0 P7.5) Post-touchdown observation window. The simvar
+        // `PLANE TOUCHDOWN NORMAL VELOCITY` is updated AT touchdown
+        // but sometimes MSFS doesn't have it ready on the first post-
+        // touchdown tick (especially with custom aircraft like Fenix). So,
+        // during the ~3 seconds after touch (12 ticks
+        // at 4Hz) we keep reading the simvar and `vs` and keep
+        // the MIN (most negative). Reset to 0 when we leave Landed or
+        // when the window expires.
         let mut post_touchdown_ticks_remaining: u32 = 0;
-        // (v4.0.0 P7.6b) State del Stream B (touchdown frame-exact).
-        // `prev_on_ground` recuerda el valor previo para detectar el
-        // flanco 0→1. `stream_b_recent_vs` es un buffer corto (~500ms
-        // a 60fps = 30 frames) para agarrar el min VS justo antes del
-        // touchdown (el frame mismo del impacto suele leer vs=0 porque
-        // el avión ya está sobre el tren).
+        // (v4.0.0 P7.6b) State of Stream B (frame-exact touchdown).
+        // `prev_on_ground` remembers the previous value to detect the
+        // 0→1 edge. `stream_b_recent_vs` is a short buffer (~500ms
+        // at 60fps = 30 frames) to grab the min VS just before
+        // touchdown (the impact frame itself usually reads vs=0 because
+        // the aircraft is already on the gear).
         let mut prev_on_ground: Option<bool> = None;
         let mut stream_b_recent_vs: std::collections::VecDeque<f64> =
             std::collections::VecDeque::with_capacity(30);
 
         // (v4.0.0 P7.7) Replay/Slew detection state.
         //
-        // `in_replay_mode`: true mientras el watcher debe IGNORAR todo
-        // input del sim (no persistir track, no transicionar phases,
-        // no spawn de events OOOI). Se vuelve true cuando detectamos
-        // cualquiera de:
+        // `in_replay_mode`: true while the watcher must IGNORE all
+        // sim input (don't persist track, don't transition phases,
+        // don't spawn OOOI events). It turns true when we detect
+        // any of:
         //   - SIMULATION RATE != 1.0
-        //   - IS SLEW ACTIVE == 1 (Q14 del kickoff: slew cuenta igual)
-        //   - ABSOLUTE TIME retrocede vs el sample anterior
+        //   - IS SLEW ACTIVE == 1 (Q14 of the kickoff: slew counts the same)
+        //   - ABSOLUTE TIME goes backwards vs the previous sample
         //
-        // `replay_stable_ticks_normal`: ticks consecutivos en
-        // condiciones normales. Necesitamos 20 ticks (~5s a 4Hz) de
-        // operación normal sostenida antes de SALIR de replay mode.
-        // Sin esto, un mini-blip del sim (resume desde replay) podría
-        // dispararnos en una transición a media-replay.
+        // `replay_stable_ticks_normal`: consecutive ticks under
+        // normal conditions. We need 20 ticks (~5s at 4Hz) of
+        // sustained normal operation before LEAVING replay mode.
+        // Without this, a mini-blip of the sim (resume from replay) could
+        // trigger us into a mid-replay transition.
         //
-        // `prev_absolute_time_s`: para detectar retroceso temporal —
-        // la señal más confiable de replay/slew según docs SimConnect.
+        // `prev_absolute_time_s`: to detect time going backwards —
+        // the most reliable replay/slew signal according to the SimConnect docs.
         let mut in_replay_mode: bool = false;
         let mut replay_stable_ticks_normal: u32 = 0;
         let mut prev_absolute_time_s: Option<f64> = None;
-        // (v6 #2b) Estado del OSD de aterrizaje:
-        //  · osd_emitted  — ya emitido este toque (evita spam por tick).
-        //  · osd_touch_fpm — FPM del toque ACTUAL (lo fija STREAM-B en CADA
-        //    touch; se rearma al subir >150ft AGL). NO es el "más negativo de
-        //    la sesión" → cada aterrizaje refresca su valor.
-        //  · osd_bounced — hubo rebote en este aterrizaje.
+        // State of the landing OSD:
+        //  · osd_emitted  — already emitted for this touch (avoids per-tick spam).
+        //  · osd_touch_fpm — FPM of the CURRENT touch (set by STREAM-B on EACH
+        //    touch; re-armed on climbing >150ft AGL). It is NOT the "most negative of
+        //    the session" → each landing refreshes its value.
+        //  · osd_bounced — there was a bounce in this landing.
         let mut osd_emitted = false;
         let mut osd_touch_fpm: Option<i64> = None;
         let mut osd_bounced = false;
-        // (v6.1 fix) "Armado" del touchdown: solo contamos un toque como
-        // aterrizaje si el avión REALMENTE voló (radio-altura > 100ft) desde el
-        // último contacto con tierra. Sin esto, aparecer en el aeropuerto
-        // (spawn en tierra) disparaba un OSD/STREAM-B falso. Se rearma al subir
-        // y se desarma al asentarse en tierra (fase ya no Airborne).
+        // (v6.1 fix) Touchdown "armed" flag: we only count a touch as a
+        // landing if the aircraft REALLY flew (radio altitude > 100ft) since the
+        // last ground contact. Without this, appearing at the airport
+        // (ground spawn) triggered a false OSD/STREAM-B. It is re-armed on climbing
+        // and disarmed on settling on the ground (phase no longer Airborne).
         let mut flew_high = false;
-        // (v6.2.35 fix) MISMA idea para la MÁQUINA DE ESTADOS (handle_aircraft_data):
-        // sólo permitimos la transición Airborne→Landed si el avión REALMENTE voló
-        // (AGL > 100ft) desde el último despegue. Sin esto, un bache en el takeoff
-        // roll (el avión deja el suelo 1 tick a 30-50kt) disparaba
-        // (Airborne, on_ground, gs<50) → Landed → aterrizaje FALSO en medio del
-        // despegue, que finalizaba el vuelo (destino "?"). Se rearma al asentarse.
+        // (v6.2.35 fix) SAME idea for the STATE MACHINE (handle_aircraft_data):
+        // we only allow the Airborne→Landed transition if the aircraft REALLY flew
+        // (AGL > 100ft) since the last takeoff. Without this, a bump in the takeoff
+        // roll (the aircraft leaves the ground for 1 tick at 30-50kt) triggered
+        // (Airborne, on_ground, gs<50) → Landed → a FALSE landing in the middle of the
+        // takeoff, which finalized the flight (destination "?"). Re-armed on settling.
         let mut airborne_confirmed = false;
-        // (v3.30.0 #2) Buffer de muestras PRE-DEPARTURE (cold-and-dark).
-        // El track sólo se persiste cuando ya existe flight_id (post-OUT),
-        // así que las reglas de pre-departure salían "No data to evaluate".
-        // Aquí bufferizamos un snapshot MÍNIMO (lo que leen esas reglas:
-        // freno/N1/flaps/spoilers) en cada ciclo de persist mientras NO
-        // hay flight_id y el avión está en tierra; al crearse el vuelo
-        // (OUT) se vuelca conservando el ts original y se registra el
-        // rango de fase pre_departure. Cap acotado (en handle_aircraft_data)
-        // para no crecer en preflights largos.
+        // (v3.30.0 #2) PRE-DEPARTURE sample buffer (cold-and-dark).
+        // The track is only persisted once a flight_id exists (post-OUT),
+        // so the pre-departure rules came out as "No data to evaluate".
+        // Here we buffer a MINIMAL snapshot (what those rules read:
+        // brake/N1/flaps/spoilers) on every persist cycle while there is NO
+        // flight_id and the aircraft is on the ground; when the flight is created
+        // (OUT) it is flushed preserving the original ts and the
+        // pre_departure phase range is recorded. Bounded cap (in handle_aircraft_data)
+        // so it doesn't grow during long preflights.
         let mut predeparture_buffer: std::collections::VecDeque<(
             String,
             crate::flight_log::TrackPointInsert,
         )> = std::collections::VecDeque::new();
-        // True si vimos al menos un motor encendido durante este
-        // vuelo. Sin esto, la condición "todos los motores apagados"
-        // sería trivialmente cierta al arrancar el sim antes de
-        // encender motores — y dispararía un finish espurio. También
-        // se setea a true en el restore por seguridad (un vuelo
-        // abierto en DB implica que en algún momento había engines
+        // True if we saw at least one engine on during this
+        // flight. Without this, the "all engines off" condition
+        // would be trivially true when starting the sim before
+        // turning on the engines — and would trigger a spurious finish. It
+        // is also set to true on restore for safety (an open flight
+        // in the DB implies that at some point there were engines
         // running).
         let mut engines_seen_running = false;
-        // (v4.32.0) ¿El avión usa N2 (turbina)? Se enciende al ver N2
-        // ≥ 50% alguna vez. Si es true, el cierre del vuelo usa el
-        // trigger N2<5% (tardío); si nunca vimos N2 alto (GA pistón,
-        // eléctrico, turbohélice que no reporta N2) caemos al criterio
-        // de combustión para no cerrar demasiado tarde/nunca.
+        // (v4.32.0) Does the aircraft use N2 (turbine)? It turns on when we see N2
+        // ≥ 50% at any point. If true, the flight close uses the
+        // N2<5% trigger (late); if we never saw high N2 (GA piston,
+        // electric, turboprop that doesn't report N2) we fall back to the
+        // combustion criterion so as not to close too late/never.
         let mut n2_seen_running = false;
-        // Ticks consecutivos en Landed con gs < 1 kt. Fallback para
-        // cerrar gliders/eléctricos que nunca disparan ENG COMBUSTION
-        // o usuarios que se olvidan de apagar motores y dejan la
-        // app abierta.
+        // Consecutive ticks in Landed with gs < 1 kt. Fallback to
+        // close gliders/electrics that never trigger ENG COMBUSTION
+        // or users who forget to shut down the engines and leave the
+        // app open.
         let mut idle_ticks_in_landed: u32 = 0;
-        // (v5.3.4) Ticks consecutivos en Landed con TODOS los motores
-        // apagados (combustión). Gracia para no cerrar el vuelo en el
-        // instante del fuel cutoff (ver ENGINES_OFF_GRACE_TICKS).
+        // (v5.3.4) Consecutive ticks in Landed with ALL engines
+        // off (combustion). Grace so as not to close the flight at the
+        // instant of the fuel cutoff (see ENGINES_OFF_GRACE_TICKS).
         let mut engines_off_ticks: u32 = 0;
-        // (v5.3.4) `true` justo después de cerrar un vuelo (IN). Mientras
-        // dure (hasta que arranquen motores de nuevo), el badge/card muestran
-        // "deboarding" en vez de "preflight" — el vuelo YA terminó.
+        // (v5.3.4) `true` right after closing a flight (IN). While it
+        // lasts (until engines start again), the badge/card show
+        // "deboarding" instead of "preflight" — the flight is ALREADY over.
         let mut flight_just_ended = false;
-        // (v6.2.7) Momento del cierre del vuelo. "deboarding" sólo se muestra
-        // ~10 min tras aterrizar; luego vuelve a "preflight" para no marcar
-        // "deboarding" durante el BOARDING del siguiente vuelo (motores aún
-        // apagados → el flag seguía pegado).
+        // (v6.2.7) Moment the flight closed. "deboarding" is only shown
+        // ~10 min after landing; then it goes back to "preflight" so as not to show
+        // "deboarding" during the BOARDING of the next flight (engines still
+        // off → the flag stayed stuck).
         let mut flight_ended_at: Option<std::time::Instant> = None;
 
         // Highest brake temperature (°C) and tyre wear (%) seen in the open
@@ -2215,22 +2215,22 @@ mod windows_simconnect {
         let mut max_tire_wear_pct: Option<f64> = None;
         let mut lvar_flight: Option<i64> = None;
 
-        // (v3.5.0) Cache de meta strings de la aeronave — actualizado
-        // cuando llega un dispatch de REQUEST_ID_AIRCRAFT_META.
-        // Lo usamos al disparar `start_flight` (OUT/OFF) para
-        // poblar de entrada los campos aircraft_title / atc_type /
-        // model / airline / registration, y vuelve a persistirse vía
-        // `update_aircraft_meta` cuando cambia mid-flight (el usuario
-        // entró al Hangar y cambió livery).
+        // (v3.5.0) Cache of the aircraft's meta strings — updated
+        // when a REQUEST_ID_AIRCRAFT_META dispatch arrives.
+        // We use it when firing `start_flight` (OUT/OFF) to
+        // populate the aircraft_title / atc_type /
+        // model / airline / registration fields from the start, and it is persisted again via
+        // `update_aircraft_meta` when it changes mid-flight (the user
+        // went into the Hangar and changed livery).
         let mut aircraft_meta_cache: Option<AircraftMeta> = None;
 
-        // (v4.23.0) Datos para el SMART RESTORE CHECK: al recibir la
-        // PRIMERA muestra de SimConnect comparamos la posición real del
-        // avión contra el último punto guardado del vuelo restaurado.
-        // Si está a >20 nm o el último tick tiene >6 h (PC apagada a
-        // mitad de vuelo, sesión nueva del sim), el vuelo se cierra
-        // como 'partial' (NO completed) y el modal de vuelos
-        // incompletos pregunta al usuario si mantenerlo o eliminarlo.
+        // (v4.23.0) Data for the SMART RESTORE CHECK: on receiving the
+        // FIRST SimConnect sample we compare the aircraft's real position
+        // against the last saved point of the restored flight.
+        // If it is >20 nm away or the last tick is >6 h old (PC turned off
+        // mid-flight, new sim session), the flight is closed
+        // as 'partial' (NOT completed) and the incomplete flights
+        // modal asks the user whether to keep or delete it.
         let mut restore_check: Option<(i64, f64, f64, Option<String>)> = None;
         if let Some(open) = restore_result {
             tracing::info!(
@@ -2244,24 +2244,24 @@ mod windows_simconnect {
                 *g = Some(open.id);
             }
             phase = FlightPhase::Airborne;
-            // Si la fila tenía max_altitude_ft, lo seedeamos para
-            // que no sobreescribamos con un valor menor al primer
-            // tick (caso descenso).
+            // If the row had max_altitude_ft, we seed it so
+            // we don't overwrite it with a lower value on the first
+            // tick (descent case).
             if let Some(alt) = open.max_altitude_ft {
                 if alt > 0 {
                     max_alt_ft = alt;
                 }
             }
             engines_seen_running = true;
-            // (v4.30.0) Seedear origin_icao en el status compartido al
-            // recuperar el vuelo. Sin esto, el FlyingNowBadge se
-            // ocultaba (guard `if live && !currentAirportIcao &&
-            // !originIcao → null`) porque en crucero currentAirportIcao
-            // es None y el restore no reconstruía el origen — el badge,
-            // el panel de destino y la ruta en vivo desaparecían tras
-            // actualizar/reiniciar a mitad de vuelo. Con el origen
-            // presente, además el match del OFP de SimBrief resuelve el
-            // destino, así que todo el contexto del vuelo reaparece.
+            // (v4.30.0) Seed origin_icao in the shared status when
+            // recovering the flight. Without this, the FlyingNowBadge was
+            // hidden (guard `if live && !currentAirportIcao &&
+            // !originIcao → null`) because in cruise currentAirportIcao
+            // is None and the restore did not rebuild the origin — the badge,
+            // the destination panel and the live route disappeared after
+            // updating/restarting mid-flight. With the origin
+            // present, the SimBrief OFP match also resolves the
+            // destination, so the whole flight context reappears.
             if let Some(ref oicao) = open.origin_icao {
                 if let Ok(mut g) = state.try_lock() {
                     g.status.origin_icao = Some(oicao.clone());
@@ -2278,7 +2278,7 @@ mod windows_simconnect {
         }
 
         loop {
-            // (02/11) Órdenes pendientes del Cockpit propio.
+            // (02/11) Pending orders of the own Cockpit.
             send_cockpit_commands(lib, handle, &mut cockpit_events);
             let mut p_data: *mut sc::SIMCONNECT_RECV = ptr::null_mut();
             let mut cb_data: u32 = 0;
@@ -2286,10 +2286,10 @@ mod windows_simconnect {
                 (lib.GetNextDispatch)(handle, &mut p_data, &mut cb_data)
             };
             if !sc::succeeded(hr) {
-                // E_FAIL = nada en cola. Aquí hacemos el heartbeat:
-                // si llevamos > 5s sin mensajes Y el proceso de MSFS
-                // ya no está corriendo, asumimos crash y rompemos el
-                // loop para que el caller reinicie la conexión.
+                // E_FAIL = nothing in the queue. Here we do the heartbeat:
+                // if we have gone > 5s without messages AND the MSFS process
+                // is no longer running, we assume a crash and break the
+                // loop so the caller restarts the connection.
                 if last_process_check_at.elapsed() >= Duration::from_secs(3)
                     && last_dispatch_at.elapsed() >= Duration::from_secs(5)
                 {
@@ -2300,11 +2300,10 @@ mod windows_simconnect {
                             "MSFS no responde (sin dispatch en {}s + proceso ausente) — asumiendo crash; cerrando conexión",
                             last_dispatch_at.elapsed().as_secs()
                         );
-                        // Si quedó un vuelo abierto, no lo cerramos
-                        // automáticamente — el restore del próximo
-                        // arranque decidirá. Pero limpiamos el state
-                        // visible para que la UI deje de mostrar el
-                        // avión "en vuelo".
+                        // If a flight was left open, we don't close it
+                        // automatically — the restore on the next
+                        // startup will decide. But we clear the visible state
+                        // so the UI stops showing the aircraft "in flight".
                         return Ok(());
                     }
                 }
@@ -2316,7 +2315,7 @@ mod windows_simconnect {
                 continue;
             }
 
-            // Recibimos algo válido → reseteamos el heartbeat.
+            // We received something valid → reset the heartbeat.
             last_dispatch_at = std::time::Instant::now();
             let dw_id = unsafe { (*p_data).dwID };
             match dw_id {
@@ -2328,10 +2327,10 @@ mod windows_simconnect {
                     let exc = unsafe {
                         &*(p_data as *const sc::SIMCONNECT_RECV_EXCEPTION)
                     };
-                    // (v2.0.0) Loggeamos también `dwSendID` y `dwIndex`
-                    // para correlacionar la excepción con el send que
-                    // la disparó. Esencial para diagnosticar problemas
-                    // de RequestFacilityData (errores típicos: 22 =
+                    // (v2.0.0) We also log `dwSendID` and `dwIndex`
+                    // to correlate the exception with the send that
+                    // triggered it. Essential to diagnose RequestFacilityData
+                    // problems (typical errors: 22 =
                     // UNRECOGNIZED_ID, 30 = NAME_UNRECOGNIZED, etc).
                     let exc_code = exc.dwException;
                     let send_id = exc.dwSendID;
@@ -2376,8 +2375,8 @@ mod windows_simconnect {
                         37 => "OBJECT_SCHEDULE",
                         _ => "OTHER",
                     };
-                    // (v6.2.24) Resuelve el sendID a la llamada exacta que lo
-                    // envió — antes el DATA_ERROR era anónimo e indepurable.
+                    // (v6.2.24) Resolves the sendID to the exact call that
+                    // sent it — before, the DATA_ERROR was anonymous and undebuggable.
                     tracing::warn!(
                         target: "simconnect",
                         "EXCEPTION code={} ({}) sendID={} [{}] index={}",
@@ -2385,9 +2384,9 @@ mod windows_simconnect {
                     );
                 }
                 SIMCONNECT_RECV_ID_EVENT => {
-                    // (v0.1.25) Eventos de sistema — actualmente sólo
-                    // suscribimos "Pause". dwData = 1 → sim pausado,
-                    // 0 → sim corriendo.
+                    // (v0.1.25) System events — currently we only
+                    // subscribe to "Pause". dwData = 1 → sim paused,
+                    // 0 → sim running.
                     let evt = unsafe {
                         &*(p_data as *const sc::SIMCONNECT_RECV_EVENT)
                     };
@@ -2422,30 +2421,30 @@ mod windows_simconnect {
                     }
                 }
                 SIMCONNECT_RECV_ID_SIMOBJECT_DATA => {
-                    // Acceso a los datos: el struct comienza en el
-                    // offset de `dwData` (que es donde colocamos el
-                    // marker `[DWORD; 1]`).
+                    // Data access: the struct starts at the
+                    // offset of `dwData` (which is where we placed the
+                    // `[DWORD; 1]` marker).
                     let header = p_data as *const sc::SIMCONNECT_RECV_SIMOBJECT_DATA;
                     let request_id = unsafe { (*header).dwRequestID };
 
-                    // (v4.0.0 P7.6b) Stream B — touchdown frame-exacto.
-                    // Procesa SOLO la detección de flanco 0→1 de
-                    // SIM_ON_GROUND para capturar el VS exacto del
-                    // touchdown. NO ejecuta state machine — ese sigue
-                    // en el Stream A (4Hz). Performance: ~60 events/s
-                    // pero solo guardamos VS en buffer + detectamos
-                    // flanco (operaciones O(1)).
+                    // (v4.0.0 P7.6b) Stream B — frame-exact touchdown.
+                    // Processes ONLY the 0→1 edge detection of
+                    // SIM_ON_GROUND to capture the exact touchdown VS.
+                    // It does NOT run the state machine — that stays
+                    // in Stream A (4Hz). Performance: ~60 events/s
+                    // but we only store VS in a buffer + detect the
+                    // edge (O(1) operations).
                     //
-                    // (v4.0.0 P7.7 iter 3) DURANTE REPLAY: skip total.
-                    // Si el watcher está en replay mode, no procesamos
-                    // este dispatch — Flight Recorder y otros pueden
-                    // disparar flancos artificiales al "aterrizar" un
-                    // avión replayed. Sin este check, Stream B captura
-                    // touchdowns falsos durante el playback.
+                    // (v4.0.0 P7.7 iter 3) DURING REPLAY: skip entirely.
+                    // If the watcher is in replay mode, we don't process
+                    // this dispatch — Flight Recorder and others can
+                    // fire artificial edges when "landing" a replayed
+                    // aircraft. Without this check, Stream B captures false
+                    // touchdowns during playback.
                     if request_id == REQUEST_ID_TOUCHDOWN && in_replay_mode {
-                        // Mantenemos prev_on_ground actualizado para
-                        // que al salir de replay no haya un flank
-                        // espurio (false→true sin razón real).
+                        // We keep prev_on_ground updated so
+                        // that on leaving replay there is no spurious
+                        // edge (false→true for no real reason).
                         let data_ptr = unsafe {
                             let header_size =
                                 std::mem::size_of::<sc::SIMCONNECT_RECV_SIMOBJECT_DATA>();
@@ -2475,9 +2474,9 @@ mod windows_simconnect {
                         let radio_alt = td.radio_height_ft;
                         let g = td.g_force;
 
-                        // (v6.1 fix) Arma el touchdown al volar >100ft; lo desarma
-                        // cuando ya está asentado en tierra (fase no Airborne).
-                        // Así un spawn en tierra NO cuenta como aterrizaje.
+                        // (v6.1 fix) Arms the touchdown on flying >100ft; disarms it
+                        // once it is settled on the ground (phase not Airborne).
+                        // That way a ground spawn does NOT count as a landing.
                         if !on_ground_now && radio_alt > 100.0 {
                             flew_high = true;
                         } else if on_ground_now && !matches!(phase, FlightPhase::Airborne) {
@@ -2492,13 +2491,13 @@ mod windows_simconnect {
                             stream_b_recent_vs.push_back(vs_now);
                         }
 
-                        // Detección de flanco 0→1 = touchdown REAL.
-                        // Solo dispara cuando:
-                        //   1. Estamos en Airborne (no en taxi previo)
-                        //   2. RADIO HEIGHT está bajo (≤30 ft típico
-                        //      en touchdown — los aviones reportan
-                        //      gear-to-ground height aquí)
-                        //   3. El estado previo era false (no on_ground)
+                        // 0→1 edge detection = REAL touchdown.
+                        // Only fires when:
+                        //   1. We are in Airborne (not in a previous taxi)
+                        //   2. RADIO HEIGHT is low (≤30 ft typical
+                        //      at touchdown — aircraft report
+                        //      gear-to-ground height here)
+                        //   3. The previous state was false (not on_ground)
                         let prev = prev_on_ground.unwrap_or(false);
                         if !prev
                             && on_ground_now
@@ -2506,35 +2505,35 @@ mod windows_simconnect {
                             && matches!(phase, FlightPhase::Airborne)
                             && radio_alt < 50.0
                         {
-                            // (v4.0.0 P7.6b iter 2) ESTRATEGIA QUE
-                            // COINCIDE CON LANDING TOAST:
+                            // (v4.0.0 P7.6b iter 2) STRATEGY THAT
+                            // MATCHES LANDING TOAST:
                             //
-                            // LandingToast usa el `live_vs` del frame
-                            // exacto donde SIM_ON_GROUND transita 0→1
-                            // — verificado vs nuestro log:
+                            // LandingToast uses the `live_vs` of the exact frame
+                            // where SIM_ON_GROUND transitions 0→1
+                            // — verified against our log:
                             //   STREAM-B fpm=-614 (live_vs=-525.7)
-                            //   LandingToast reportó -525.
+                            //   LandingToast reported -525.
                             //
-                            // El min(buffer) era MÁS negativo (-614)
-                            // porque incluía la pendiente del descenso
-                            // pre-flare. La convención aeronáutica
-                            // (FAA, LandingToast, VA platforms) usa
-                            // el VS exacto AL TOQUE, no el peak del
-                            // descenso → cambiamos a `live_vs`.
+                            // The min(buffer) was MORE negative (-614)
+                            // because it included the slope of the pre-flare
+                            // descent. The aeronautical convention
+                            // (FAA, LandingToast, VA platforms) uses
+                            // the exact VS AT touch, not the peak of the
+                            // descent → we switch to `live_vs`.
                             //
-                            // Fallback al min(buffer_tail=5) si el live
-                            // vs en este frame es 0 o positivo (caso
-                            // raro donde el gear ya absorbió y vs ya
-                            // está cero/positivo en el flank exacto).
+                            // Fallback to min(buffer_tail=5) if the live
+                            // vs on this frame is 0 or positive (rare case
+                            // where the gear already absorbed and vs is already
+                            // zero/positive on the exact edge).
                             let fpm_candidate: Option<i64> = if vs_now.is_finite()
                                 && vs_now < -0.01
                             {
                                 Some(vs_now as i64)
                             } else {
-                                // Fallback: min de los últimos 5
-                                // frames (~80ms) — captura el VS justo
-                                // antes del touch sin agarrar la
-                                // pendiente lejana del descenso.
+                                // Fallback: min of the last 5
+                                // frames (~80ms) — captures the VS just
+                                // before the touch without grabbing the distant
+                                // slope of the descent.
                                 let tail_min = stream_b_recent_vs
                                     .iter()
                                     .rev()
@@ -2550,24 +2549,22 @@ mod windows_simconnect {
                             };
 
                             if let Some(fpm_val) = fpm_candidate {
-                                // (v4.0.0 P7.6b iter 2) Política
-                                // "most negative wins" — si hay rebote
-                                // posterior con valor menos negativo,
-                                // CONSERVAMOS el peor (primer touch real).
+                                // (v4.0.0 P7.6b iter 2) "Most negative wins"
+                                // policy — if a later bounce has a less negative
+                                // value, we KEEP the worst one (the first real touch).
                                 let should_update = match captured_landing_fpm {
                                     None => true,
                                     Some(prev) => fpm_val < prev,
                                 };
 
-                                // (v4.0.0 P7.6b iter 3) Detección de
-                                // rebote — si ya teníamos un FPM
-                                // capturado y volvió a disparar el
-                                // flanco 0→1, es porque el avión
-                                // saltó del piso y volvió a tocar.
-                                // LandingToast lo señala como
-                                // "Bouncing Detected". Persistimos a
-                                // DB para que UI lo dibuje al lado
-                                // del FPM (Q del usuario v3.13.3).
+                                // (v4.0.0 P7.6b iter 3) Bounce
+                                // detection — if we already had a captured FPM
+                                // and the 0→1 edge fired again, it is
+                                // because the aircraft jumped off the ground and touched again.
+                                // LandingToast flags it as
+                                // "Bouncing Detected". We persist it to
+                                // the DB so the UI draws it next to
+                                // the FPM (user's question v3.13.3).
                                 let is_bounce = captured_landing_fpm.is_some();
                                 if is_bounce {
                                     let id_opt = current_flight_id.lock().ok().and_then(|g| *g);
@@ -2584,10 +2581,10 @@ mod windows_simconnect {
                                     }
                                 }
 
-                                // (v6 #2b) OSD: FPM del toque ACTUAL (refresca en
-                                // cada aterrizaje) + flag de rebote. osd_emitted
-                                // a false fuerza re-emitir con el valor nuevo en
-                                // el próximo tick (también re-emite tras un rebote).
+                                // (v6 #2b) OSD: FPM of the CURRENT touch (refreshes on
+                                // each landing) + bounce flag. osd_emitted
+                                // set to false forces a re-emit with the new value on the
+                                // next tick (also re-emits after a bounce).
                                 osd_touch_fpm = Some(fpm_val);
                                 osd_bounced |= is_bounce;
                                 osd_emitted = false;
@@ -2621,7 +2618,7 @@ mod windows_simconnect {
                             }
                         }
                         prev_on_ground = Some(on_ground_now);
-                        // No procesar nada más para REQUEST_ID_TOUCHDOWN
+                        // Don't process anything else for REQUEST_ID_TOUCHDOWN
                         continue;
                     }
 
@@ -2722,7 +2719,7 @@ mod windows_simconnect {
                             continue;
                         }
                         if request_id == REQUEST_ID_FBW_PB {
-                            // (21/10) Palanca del freno de parking del FBW (0/1).
+                            // (21/10) FBW parking brake lever (0/1).
                             let v = unsafe { std::ptr::read_unaligned(base as *const f64) };
                             if v.is_finite() {
                                 FBW_PARK_BRAKE.store(
@@ -2760,8 +2757,8 @@ mod windows_simconnect {
                         continue;
                     }
 
-                    // (v3.5.0) Meta strings de la aeronave — caché +
-                    // persist a DB si hay vuelo abierto.
+                    // (v3.5.0) Aircraft meta strings — cache +
+                    // persist to DB if there is an open flight.
                     if request_id == REQUEST_ID_AIRCRAFT_META {
                         let data_ptr = unsafe {
                             let header_size =
@@ -2775,17 +2772,17 @@ mod windows_simconnect {
                         let meta = unsafe { *data_ptr };
                         let title = read_cstr(&meta.title);
                         let atc_type = read_cstr(&meta.atc_type);
-                        // (v4.23.0) Extracción INTELIGENTE: los creadores de
-                        // liveries rellenan ATC AIRLINE con el dev ("Fly By
-                        // Wire") y ATC ID con basura ("'"), pero el TITLE trae
-                        // la aerolínea y matrícula reales. `livery_meta` valida
-                        // el raw y, si es placeholder, las extrae del TITLE
-                        // (diccionario de ~90 aerolíneas + regex de matrícula).
+                        // (v4.23.0) SMART extraction: livery creators
+                        // fill ATC AIRLINE with the dev ("Fly By
+                        // Wire") and ATC ID with garbage ("'"), but the TITLE carries
+                        // the real airline and registration. `livery_meta` validates
+                        // the raw value and, if it is a placeholder, extracts them from the TITLE
+                        // (dictionary of ~90 airlines + registration regex).
                         let raw_airline = read_cstr(&meta.atc_airline);
                         let raw_reg = read_cstr(&meta.atc_id);
                         // (19/10) Tech Log: perfil (familia/variante/motor).
                         crate::mx::recorder::set_aircraft(title.clone(), atc_type.clone());
-                        // (21/10) ¿FlyByWire? Su freno de parking va por su variable.
+                        // (21/10) FlyByWire? Its parking brake goes through its own variable.
                         {
                             let t = format!(
                                 "{} {}",
@@ -2811,25 +2808,25 @@ mod windows_simconnect {
                             raw_reg.as_deref(),
                             title.as_deref(),
                         );
-                        // Derivamos `model` del TITLE — la simvar
-                        // `ATC MODEL` no existe en el SDK. Heurística
-                        // simple: nos quedamos con la primera fragmento
-                        // antes del primer paréntesis o palabra de
-                        // separación de livery (no perfecto, pero útil
-                        // para agrupar). El usuario puede editar a mano.
+                        // We derive `model` from the TITLE — the `ATC MODEL`
+                        // simvar does not exist in the SDK. Simple
+                        // heuristic: we keep the first fragment
+                        // before the first parenthesis or livery separator
+                        // word (not perfect, but useful
+                        // for grouping). The user can edit it by hand.
                         let model = title.as_ref().map(|t| {
                             t.split(['(', '|', '-']).next().unwrap_or(t).trim().to_string()
                         });
-                        // (v3.4.15) Throttle del log — antes loggeábamos
-                        // cada segundo (con FLAG_DEFAULT). Ahora sólo
-                        // loggeamos cuando el TITLE (o atc_type/reg)
-                        // cambia respecto del cache previo. Eso evita
-                        // 60+ líneas/min idénticas en el log sin perder
-                        // la traza del primer fetch ni de un cambio de
-                        // avión mid-session.
-                        // (v4.23.0) Comparamos contra los valores RAW del
-                        // cache (no los sanitizados) para que el throttle del
-                        // log siga funcionando.
+                        // (v3.4.15) Log throttle — before, we logged
+                        // every second (with FLAG_DEFAULT). Now we only
+                        // log when the TITLE (or atc_type/reg)
+                        // changes relative to the previous cache. That avoids
+                        // 60+ identical lines/min in the log without losing
+                        // the trace of the first fetch or of an aircraft change
+                        // mid-session.
+                        // (v4.23.0) We compare against the cache's RAW values
+                        // (not the sanitized ones) so the log throttle
+                        // keeps working.
                         let changed = match &aircraft_meta_cache {
                             None => true,
                             Some(prev) => {
@@ -2846,12 +2843,12 @@ mod windows_simconnect {
                                 title, atc_type, model, airline, registration
                             );
                         }
-                        // (v6.2.2) Publica el avión REAL (matrícula + aerolínea,
-                        // ya extraídas con smart_*) en el status compartido para
-                        // Crew VS — la ficha usa esto, no el OFP de SimBrief.
-                        // (02/11) Cockpit propio: qué avión está cargado.
+                        // (v6.2.2) Publishes the REAL aircraft (registration + airline,
+                        // already extracted with smart_*) to the shared status for
+                        // Crew VS — the card uses this, not the SimBrief OFP.
+                        // (02/11) Own Cockpit: which aircraft is loaded.
                         crate::cockpit_std::set_aircraft(registration.clone());
-                        // (14/11) Fallos del Tech Log propio en el avión cargado.
+                        // (14/11) Own Tech Log failures on the loaded aircraft.
                         crate::mx::failures::aircraft_seen(title.as_deref(), registration.as_deref());
                         if let Ok(mut guard) = state.try_lock() {
                             guard.status.aircraft_registration = registration.clone();
@@ -2861,9 +2858,9 @@ mod windows_simconnect {
                         }
                         aircraft_meta_cache = Some(meta);
 
-                        // Si hay vuelo abierto, persistirlo. La
-                        // tarea async corre en su propio thread
-                        // porque este bloque es síncrono (spawn_blocking).
+                        // If there is an open flight, persist it. The
+                        // async task runs in its own thread
+                        // because this block is synchronous (spawn_blocking).
                         if let Ok(g) = current_flight_id.lock() {
                             if let Some(id) = *g {
                                 let pool_c = pool.clone();
@@ -2897,8 +2894,8 @@ mod windows_simconnect {
                         let header_size =
                             std::mem::size_of::<sc::SIMCONNECT_RECV_SIMOBJECT_DATA>();
                         let base = p_data as *const u8;
-                        // El offset de dwData es ese tamaño - el
-                        // marker `[DWORD;1]` (4 bytes).
+                        // The dwData offset is that size minus the
+                        // `[DWORD;1]` marker (4 bytes).
                         base.add(header_size - 4) as *const AircraftData
                     };
                     if data_ptr.is_null() {
@@ -2906,14 +2903,14 @@ mod windows_simconnect {
                     }
                     let data = unsafe { *data_ptr };
 
-                    // (v4.23.0) SMART RESTORE CHECK — un solo intento con la
-                    // primera muestra real. Si el avión apareció lejos del
-                    // último punto del vuelo restaurado (>20 nm) o el último
-                    // tick es viejo (>6 h), el vuelo anterior quedó huérfano
-                    // (PC apagada / sim cerrado a mitad de vuelo): se cierra
-                    // como 'partial' y se resetea el estado para empezar
-                    // limpio. Antes ese vuelo se "completaba" falsamente al
-                    // detectar engines-off en el nuevo spawn (bug reportado).
+                    // (v4.23.0) SMART RESTORE CHECK — a single attempt with the
+                    // first real sample. If the aircraft appeared far from the
+                    // last point of the restored flight (>20 nm) or the last
+                    // tick is old (>6 h), the previous flight was left orphaned
+                    // (PC turned off / sim closed mid-flight): it is closed
+                    // as 'partial' and the state is reset to start
+                    // clean. Before, that flight was falsely "completed" on
+                    // detecting engines-off at the new spawn (reported bug).
                     if let Some((rid, rlat, rlon, rts)) = restore_check.take() {
                         let dist = crate::flight_log::haversine_nm(
                             rlat, rlon, data.latitude_deg, data.longitude_deg,
@@ -2939,15 +2936,15 @@ mod windows_simconnect {
                                     > 6 * 60 * 60
                             })
                             .unwrap_or(false);
-                        // (v5.0.0 M1) Sólo orfanamos por TIEMPO real (>6h):
-                        // un reinicio a mitad de vuelo en crucero deja al
-                        // avión a decenas/cientos de NM del último punto —
-                        // eso es ESPERADO (la app estuvo apagada), NO un
-                        // vuelo distinto. Antes `dist > 20` cerraba el vuelo
-                        // y abría uno nuevo (CYYZ -> ?), perdiendo la
-                        // continuidad. Ahora RESUMIMOS el mismo vuelo y el
-                        // hueco queda sin track (el render lo segmenta, no
-                        // lo interpola). `dist` se mantiene sólo para el log.
+                        // (v5.0.0 M1) We only orphan by real TIME (>6h):
+                        // a restart mid-flight in cruise leaves the
+                        // aircraft tens/hundreds of NM from the last point —
+                        // that is EXPECTED (the app was off), NOT a different
+                        // flight. Before, `dist > 20` closed the flight
+                        // and opened a new one (CYYZ -> ?), losing
+                        // continuity. Now we RESUME the same flight and the
+                        // gap is left without track (the render segments it, it does not
+                        // interpolate it). `dist` is kept only for the log.
                         if stale_by_time {
                             tracing::warn!(
                                 target: "simconnect",
@@ -2991,16 +2988,14 @@ mod windows_simconnect {
                                 "restore VALIDADO: flight {} a {:.1} nm del último punto — continuamos el vuelo",
                                 rid, dist
                             );
-                            // (v4.29.0) FIX: tras recuperar un vuelo en
-                            // curso al reiniciar (p.ej. el usuario
-                            // actualizó la app a mitad de vuelo),
-                            // avisamos al frontend para que RECARGUE la
-                            // lista. Sin esto, el FlightBook seguía con
-                            // la lista vieja (sin el vuelo abierto), no
-                            // lo reconocía como "en vivo" y dibujaba una
-                            // proyección recta en vez del track real.
-                            // El usuario tenía que cambiar de pestaña a
-                            // mano para forzar el reload.
+                            // (v4.29.0) FIX: after recovering a flight in
+                            // progress on restart (e.g. the user
+                            // updated the app mid-flight), we
+                            // notify the frontend so it RELOADS the
+                            // list. Without this, the FlightBook kept the old list
+                            // (without the open flight), didn't recognize it as "live"
+                            // and drew a straight projection instead of the real track.
+                            // The user had to switch tabs manually to force the reload.
                             let _ = app.emit("flightlog://changed", ());
                         }
                     }
@@ -3039,30 +3034,30 @@ mod windows_simconnect {
                         &mut osd_bounced,
                         &mut airborne_confirmed,
                     );
-                    // (v4.1.1 FIX) La detección de gate usa el INI de GSX
-                    // en disco (`gsx_parking::find_nearest_parking`), que
-                    // NO depende de SimConnect Facility Data. Antes todo
-                    // este bloque estaba envuelto en `if facility_def_ok`,
-                    // así que si la API de Facility Data fallaba —
-                    // justamente lo que ocurre en MSFS 2020, motivo por el
-                    // que la abandonamos— TODA la detección de gate moría en
-                    // silencio aunque el INI de GSX existiera. Desacoplado:
-                    // los triggers corren siempre; el INI hace el trabajo.
+                    // (v4.1.1 FIX) Gate detection uses the GSX INI
+                    // on disk (`gsx_parking::find_nearest_parking`), which
+                    // does NOT depend on SimConnect Facility Data. Before, this whole
+                    // block was wrapped in `if facility_def_ok`,
+                    // so if the Facility Data API failed —
+                    // exactly what happens in MSFS 2020, the reason
+                    // we abandoned it — ALL gate detection died
+                    // silently even though the GSX INI existed. Decoupled:
+                    // the triggers always run; the INI does the work.
                     let _ = facility_def_ok;
 
-                    // (v4.6.3 FIX) Al DESPEGAR (flanco a Airborne):
-                    //   1. Si el gate de SALIDA no se persistió pero lo
-                    //      detectamos en preflight (SharedState.current_gate),
-                    //      lo guardamos AHORA en departure_gate — así no se
-                    //      pierde aunque el trigger del OUT no lo escribiera
-                    //      (p. ej. el avión se alejó >75 m del parking en el
-                    //      pushback antes del OUT).
-                    //   2. Limpiamos current_gate y la caché del menú GSX. El
-                    //      gate de salida NO debe reaparecer como gate de
-                    //      LLEGADA en el destino — ese era el bug: como
-                    //      current_gate (de la salida) nunca se limpiaba,
-                    //      finish_flight lo reusaba de fallback para arrival.
-                    //      v4.5.0 solo limpió la caché del MENÚ; faltaba esto.
+                    // (v4.6.3 FIX) On TAKEOFF (edge to Airborne):
+                    //   1. If the DEPARTURE gate was not persisted but
+                    //      we detected it in preflight (SharedState.current_gate),
+                    //      we save it NOW to departure_gate — so it is not
+                    //      lost even if the OUT trigger didn't write it
+                    //      (e.g. the aircraft moved >75 m away from the parking during
+                    //      pushback before the OUT).
+                    //   2. We clear current_gate and the GSX menu cache. The
+                    //      departure gate must NOT reappear as the ARRIVAL gate
+                    //      at the destination — that was the bug: since
+                    //      current_gate (of the departure) was never cleared,
+                    //      finish_flight reused it as a fallback for arrival.
+                    //      v4.5.0 only cleared the MENU cache; this was missing.
                     if !matches!(prev_phase, FlightPhase::Airborne)
                         && matches!(phase, FlightPhase::Airborne)
                     {
@@ -3074,15 +3069,15 @@ mod windows_simconnect {
                         let pool_c = pool.clone();
                         let app_c = app.clone();
                         tokio::spawn(async move {
-                            // Tomar (y limpiar) el gate de salida del
-                            // SharedState para que no contamine la llegada.
+                            // Take (and clear) the departure gate from
+                            // SharedState so it doesn't contaminate the arrival.
                             let dep_gate = {
                                 let mut guard = state_c.lock().await;
                                 guard.status.current_gate.take()
                             };
                             if let (Some(id), Some(g)) = (fid, dep_gate) {
-                                // Solo rellena si departure_gate está vacío
-                                // (no pisa un valor del INI ya guardado).
+                                // Only fills in if departure_gate is empty
+                                // (doesn't overwrite a value already saved from the INI).
                                 let r = sqlx::query(
                                     "UPDATE flight_log SET departure_gate = ?1 \
                                      WHERE id = ?2 AND (departure_gate IS NULL OR departure_gate = '')",
@@ -3098,15 +3093,15 @@ mod windows_simconnect {
                         });
                     }
 
-                    // (v4.3.0) Leer el gate que GSX muestra en su menú
-                    // in-sim (archivo en disco; NO toca la API del
-                    // simulador). Cubre aeropuertos SIN perfil de GSX.
-                    // Mientras el avión está parado en tierra leemos el
-                    // archivo cada ~1 s; al ver un gate NUEVO disparamos la
-                    // detección con el rol correcto (preflight a la salida,
-                    // arrival a la llegada). `request_gate_facility` da
-                    // prioridad al INI de GSX, así que esto NUNCA
-                    // sobrescribe un perfil GSX.
+                    // (v4.3.0) Read the gate that GSX shows in its in-sim
+                    // menu (file on disk; does NOT touch the
+                    // simulator's API). Covers airports WITHOUT a GSX profile.
+                    // While the aircraft is stopped on the ground we read the
+                    // file about every ~1 s; on seeing a NEW gate we fire the
+                    // detection with the right role (preflight at departure,
+                    // arrival at arrival). `request_gate_facility` gives
+                    // priority to the GSX INI, so this NEVER
+                    // overwrites a GSX profile.
                     {
                         let m_lat = data.latitude_deg;
                         let m_lon = data.longitude_deg;
@@ -3168,11 +3163,11 @@ mod windows_simconnect {
                             }
                         }
                     }
-                    // Gate del menú GSX más reciente que siga fresco
-                    // (≤30 min). Se pasa a los triggers de gate de abajo
-                    // como fallback cuando el INI no da match — p. ej. al
-                    // OUT, con el menú ya cerrado, reusamos el que vimos
-                    // mientras el usuario pedía servicios en el preflight.
+                    // Most recent GSX menu gate that is still fresh
+                    // (≤30 min). It is passed to the gate triggers below
+                    // as a fallback when the INI doesn't match — e.g. at
+                    // OUT, with the menu already closed, we reuse the one we saw
+                    // while the user was requesting services in preflight.
                     let menu_gate_fresh: Option<String> = last_menu_gate
                         .as_ref()
                         .filter(|(_, t)| {
@@ -3217,15 +3212,15 @@ mod windows_simconnect {
                             );
                         }
 
-                        // (v3.0.0) Preflight gate — detectamos el gate
-                        // antes del OUT para que la UI pueda mostrarlo
-                        // mientras el usuario está cargando combustible,
+                        // (v3.0.0) Preflight gate — we detect the gate
+                        // before the OUT so the UI can show it
+                        // while the user is loading fuel,
                         // pax, ATC, etc. Trigger:
                         //   · phase = OnGround
-                        //   · gs < 1 kt (avión parado)
-                        //   · posición real (no la de carga)
-                        //   · aún no hemos pedido para este aeropuerto
-                        //     (o han pasado >15min desde la última)
+                        //   · gs < 1 kt (aircraft stopped)
+                        //   · real position (not the loading one)
+                        //   · we haven't requested yet for this airport
+                        //     (or >15min have passed since the last one)
                         let lat = data.latitude_deg;
                         let lon = data.longitude_deg;
                         let gs = data.ground_velocity_kt;
@@ -3237,8 +3232,8 @@ mod windows_simconnect {
                                 >= Duration::from_secs(10)
                         {
                             last_airport_check_at = std::time::Instant::now();
-                            // Resolver nearest airport para saber si
-                            // cambió desde la última request.
+                            // Resolve the nearest airport to know whether it
+                            // changed since the last request.
                             let nearest_icao = std::thread::scope(|s| {
                                 let h = s.spawn(|| {
                                     let rt = tokio::runtime::Builder::new_current_thread()
@@ -3262,23 +3257,23 @@ mod windows_simconnect {
                                     last_known_airport_icao =
                                         Some(icao.clone());
                                     // Update SharedState.current_airport_icao
-                                    // — frontend lo usa para SimBrief match.
+                                    // — the frontend uses it for the SimBrief match.
                                     if let Ok(mut g) = state.try_lock() {
                                         g.status.current_airport_icao =
                                             Some(icao.clone());
                                     }
                                 }
-                                // (v3.4.11) Re-dispara la detección si:
-                                //   · cambió el aeropuerto, O
-                                //   · pasaron >15min (fallback periódico
-                                //     por si la primera detección
-                                //     devolvió un gate equivocado), O
-                                //   · **el avión se movió >50m desde la
-                                //     última request** — esto resuelve
-                                //     el caso "spawneo en gate inicial
-                                //     y luego taxi a otro gate del mismo
-                                //     aeropuerto". Antes el watcher se
-                                //     quedaba en el gate viejo.
+                                // (v3.4.11) Re-fire the detection if:
+                                //   · the airport changed, OR
+                                //   · >15min have passed (periodic fallback
+                                //     in case the first detection
+                                //     returned a wrong gate), OR
+                                //   · **the aircraft moved >50m since the
+                                //     last request** — this resolves
+                                //     the case "spawned at an initial gate
+                                //     and then taxied to another gate at the same
+                                //     airport". Before, the watcher stayed
+                                //     at the old gate.
                                 let stale = preflight_gate_at
                                     .map(|t| t.elapsed() > Duration::from_secs(15 * 60))
                                     .unwrap_or(true);
@@ -3324,14 +3319,14 @@ mod windows_simconnect {
                         }
 
                         // (v3.4.11) **Arrival gate post-taxi**.
-                        // El trigger del touchdown (Airborne→Landed,
-                        // arriba en la match) se dispara en la pista
-                        // — lejos del gate, sin parking dentro de
-                        // 75m, → None. Ahora también disparamos
-                        // mientras `phase == Landed` cada vez que el
-                        // avión está parado (`gs<1`) y se movió >50m
-                        // desde la última detección. Eso captura el
-                        // momento "ya estoy en el gate destino".
+                        // The touchdown trigger (Airborne→Landed,
+                        // above in the match) fires on the runway
+                        // — far from the gate, no parking within
+                        // 75m, → None. Now we also fire
+                        // while `phase == Landed` every time the
+                        // aircraft is stopped (`gs<1`) and moved >50m
+                        // since the last detection. That captures the
+                        // "I'm now at the destination gate" moment.
                         if matches!(phase, FlightPhase::Landed)
                             && gs < 1.0
                             && pos_real
@@ -3374,8 +3369,8 @@ mod windows_simconnect {
                     }
                 }
                 SIMCONNECT_RECV_ID_FACILITY_DATA => {
-                    // (v0.1.26) Un nodo de la jerarquía AIRPORT.
-                    // Sólo nos interesan los TAXI_PARKING.
+                    // (v0.1.26) A node of the AIRPORT hierarchy.
+                    // We only care about TAXI_PARKING.
                     let evt = unsafe {
                         &*(p_data as *const sc::SIMCONNECT_RECV_FACILITY_DATA)
                     };
@@ -3384,11 +3379,11 @@ mod windows_simconnect {
                     let is_list = evt.IsListItem;
                     let item_idx = evt.ItemIndex;
                     let list_size = evt.ListSize;
-                    // (v2.0.0) Loggeamos cada evento para diagnosticar
-                    // por qué a veces no recolectamos parkings. El
-                    // usuario reportó "Stand · X° Ym de ICAO" (fallback)
-                    // incluso en aeropuertos grandes — si vemos tipos
-                    // distintos de 15 (TAXI_PARKING) tendremos pistas.
+                    // (v2.0.0) We log every event to diagnose
+                    // why we sometimes don't collect parkings. The
+                    // user reported "Stand · X° Ym from ICAO" (fallback)
+                    // even at large airports — if we see types
+                    // other than 15 (TAXI_PARKING) we'll have clues.
                     tracing::debug!(
                         target: "simconnect",
                         "FACILITY_DATA req={} type={} is_list={} item={} list_size={}",
@@ -3459,10 +3454,10 @@ mod windows_simconnect {
                         &*(p_data as *const sc::SIMCONNECT_RECV_FACILITY_DATA_END)
                     };
                     let req_id = evt.RequestId;
-                    // (v3.4.4) Log de diagnóstico — si llegamos acá pero
-                    // pending_gates no tiene la entry, sabemos que el
-                    // RequestId no matchea. Antes este branch era
-                    // silencioso y nos dejaba ciegos cuando algo fallaba.
+                    // (v3.4.4) Diagnostic log — if we get here but
+                    // pending_gates doesn't have the entry, we know
+                    // the RequestId doesn't match. Before, this branch was
+                    // silent and left us blind when something failed.
                     if let Some(pending) = pending_gates.remove(&req_id) {
                         tracing::info!(
                             target: "simconnect",
@@ -3480,10 +3475,10 @@ mod windows_simconnect {
                     }
                 }
                 SIMCONNECT_RECV_ID_CLIENT_DATA => {
-                    // (v3.4.7) GSX Client Data Area dispatch — modo
-                    // discovery con MÚLTIPLES candidates. Cada uno
-                    // tiene un request_id distinto (100..103), así
-                    // sabemos cuál CDA fue el que emitió.
+                    // (v3.4.7) GSX Client Data Area dispatch — discovery
+                    // mode with MULTIPLE candidates. Each one
+                    // has a different request_id (100..103), so
+                    // we know which CDA emitted it.
                     let evt = unsafe {
                         &*(p_data as *const sc::SIMCONNECT_RECV_CLIENT_DATA)
                     };
@@ -3518,9 +3513,9 @@ mod windows_simconnect {
                             });
                             if i % 16 == 15 { all_ascii.push(' '); }
                         }
-                        // Sólo logueamos cuando hay bytes no-cero o
-                        // cada 30 emisiones de zeros — evita inundar
-                        // el log con "todos ceros" eternos.
+                        // We only log when there are non-zero bytes or
+                        // every 30 emissions of zeros — avoids flooding
+                        // the log with endless "all zeros".
                         let should_log = nonzero > 0 || (ticks_since_emit % 30 == 0);
                         if should_log {
                             tracing::info!(
@@ -3537,8 +3532,8 @@ mod windows_simconnect {
                     }
                 }
                 _ => {
-                    // Otros mensajes (OPEN, EVENT, etc.) los
-                    // ignoramos — sólo nos interesa SIMOBJECT_DATA.
+                    // Other messages (OPEN, EVENT, etc.) we
+                    // ignore — we only care about SIMOBJECT_DATA.
                 }
             }
         }
@@ -3580,21 +3575,21 @@ mod windows_simconnect {
         osd_bounced: &mut bool,
         airborne_confirmed: &mut bool,
     ) {
-        // (v4.0.0 P7.7) Replay/Slew detection FIRST — antes de
-        // procesar cualquier otra lógica del state machine.
+        // (v4.0.0 P7.7) Replay/Slew detection FIRST — before
+        // processing any other state machine logic.
         //
-        // Tres señales:
-        //   1. SIMULATION RATE != 1.0 (replay forward/backward o
-        //      tiempo acelerado). Tolerancia: 0.95..1.05 normal.
-        //   2. IS SLEW ACTIVE == 1 (Q14: slew cuenta como replay).
-        //   3. ABSOLUTE TIME retrocede vs sample anterior.
-        //      → la señal más fuerte; con replay forward se puede
-        //      confundir con un blip pero el retroceso es indiscutible.
+        // Three signals:
+        //   1. SIMULATION RATE != 1.0 (forward/backward replay or
+        //      accelerated time). Tolerance: 0.95..1.05 normal.
+        //   2. IS SLEW ACTIVE == 1 (Q14: slew counts as replay).
+        //   3. ABSOLUTE TIME goes backwards vs the previous sample.
+        //      → the strongest signal; with forward replay it can be
+        //      confused with a blip but going backwards is indisputable.
         //
-        // Entrada al replay mode: instantánea (1 tick basta).
-        // Salida del replay mode: 20 ticks (~5s a 4Hz) sostenidos
-        //   de condiciones normales. Sin esto, podríamos salir
-        //   prematuramente en un tick aislado de SIMULATION RATE=1.
+        // Entering replay mode: instantaneous (1 tick is enough).
+        // Leaving replay mode: 20 ticks (~5s at 4Hz) sustained
+        //   of normal conditions. Without this, we could leave
+        //   prematurely on an isolated tick of SIMULATION RATE=1.
         let sim_rate = data.simulation_rate;
         let slew_active = data.is_slew_active >= 0.5;
         let abs_time = data.absolute_time_s;
@@ -3606,38 +3601,38 @@ mod windows_simconnect {
         };
         *prev_absolute_time_s = if abs_time.is_finite() { Some(abs_time) } else { None };
         let rate_abnormal = sim_rate.is_finite() && (sim_rate < 0.95 || sim_rate > 1.05);
-        // (v4.0.0 P7.7 iter 2) Detección de replay externo.
+        // (v4.0.0 P7.7 iter 2) External replay detection.
         let lat_lon_frozen = data.is_lat_lon_freeze >= 0.5;
         let altitude_frozen = data.is_altitude_freeze >= 0.5;
         let attitude_frozen = data.is_attitude_freeze >= 0.5;
-        // (v3.20.0) GSX hace el pushback congelando lat/lon + altitud +
-        // actitud del avión EN TIERRA, y algunos handlers además activan
-        // slew brevemente. Eso disparaba un FALSO "replay/slew" en cada
-        // pushback. Un replay real (Flight Recorder, replay nativo de
-        // MSFS) reproduce el vuelo EN EL AIRE. Por eso las señales de
-        // freeze y slew sólo cuentan como replay cuando el avión está
-        // EN VUELO. En tierra, freeze/slew = ops normales (GSX, jetway,
-        // reposicionar) y se ignoran. `sim_rate` y `time_regress` siguen
-        // contando siempre (GSX no los causa).
+        // (v3.20.0) GSX does the pushback by freezing the aircraft's lat/lon + altitude +
+        // attitude ON THE GROUND, and some handlers also briefly activate
+        // slew. That triggered a FALSE "replay/slew" on every
+        // pushback. A real replay (Flight Recorder, MSFS native replay)
+        // reproduces the flight IN THE AIR. That's why the
+        // freeze and slew signals only count as replay when the aircraft is
+        // IN FLIGHT. On the ground, freeze/slew = normal ops (GSX, jetway,
+        // repositioning) and are ignored. `sim_rate` and `time_regress` still
+        // always count (GSX doesn't cause them).
         let on_ground = data.on_ground >= 0.5;
         let airborne = !on_ground;
 
-        // (v6 #2b) OSD INSTANTÁNEO de aterrizaje. Usa `osd_touch_fpm` (FPM del
-        // toque ACTUAL, lo fija STREAM-B en CADA touch — no el "más negativo de
-        // la sesión" de `captured_landing_fpm`, que repetía el mismo valor entre
-        // aterrizajes). Emite en el toque (no al frenar). El rearme usa altura
-        // AGL > 150ft para NO confundir un rebote (sigue bajo) con un go-around
-        // (sube): así un rebote re-emite con el flag bounced en vez de resetear.
+        // (v6 #2b) INSTANT landing OSD. Uses `osd_touch_fpm` (FPM of the
+        // CURRENT touch, set by STREAM-B on EACH touch — not the "most negative of
+        // the session" of `captured_landing_fpm`, which repeated the same value between
+        // landings). Emits at the touch (not on braking). The re-arm uses height
+        // AGL > 150ft to NOT confuse a bounce (still low) with a go-around
+        // (climbing): so a bounce re-emits with the bounced flag instead of resetting.
         let agl_ft = data.alt_above_ground_ft;
         if airborne && agl_ft > 150.0 {
             *osd_emitted = false;
             *osd_touch_fpm = None;
             *osd_bounced = false;
         } else if on_ground && !*osd_emitted && data.ground_velocity_kt >= 30.0 {
-            // (v6.2.9) Guarda anti-falso-positivo: un aterrizaje REAL toca pista
-            // rodando rápido (>=30 kt). En el MENÚ de MSFS 2024 (cambiar avión)
-            // el avión aparece PARADO (0 kt) y disparaba un OSD espurio
-            // "0 fpm / 1.00 G" sobre el menú — ahora se ignora.
+            // (v6.2.9) Anti-false-positive guard: a REAL landing touches the runway
+            // rolling fast (>=30 kt). In the MSFS 2024 MENU (changing aircraft)
+            // the aircraft appears STOPPED (0 kt) and triggered a spurious OSD
+            // "0 fpm / 1.00 G" over the menu — now it is ignored.
             if let Some(td_fpm) = *osd_touch_fpm {
                 let g = data.g_force;
                 let pitch_rad = data.pitch_radians;
@@ -3666,24 +3661,24 @@ mod windows_simconnect {
         }
 
         let any_freeze = lat_lon_frozen || altitude_frozen || attitude_frozen;
-        // (v3.29.0 #1) HISTÉRESIS entrar/permanecer en replay.
+        // (v3.29.0 #1) HYSTERESIS entering/staying in replay.
         //
-        // Señales "duras" (rate de sim anormal, tiempo que retrocede) las
-        // causa SÓLO un replay/slew — GSX nunca las produce. Cuentan
-        // siempre, en aire o en tierra.
+        // "Hard" signals (abnormal sim rate, time going backwards) are
+        // caused ONLY by a replay/slew — GSX never produces them. They always
+        // count, in the air or on the ground.
         //
-        // Señales "blandas" (freeze de lat-lon/alt/actitud, slew activo):
-        //   · Para ENTRAR exigimos `airborne`. GSX hace el pushback
-        //     congelando el avión EN TIERRA; sin el gate, cada pushback
-        //     daría un falso "replay".
-        //   · Para PERMANECER NO exigimos airborne. Un replay (nativo o
-        //     Flight Recorder) que YA aterrizó sigue congelado en tierra.
-        //     El bug previo: al tocar pista el avión pasaba a on_ground,
-        //     `airborne` caía a false, las señales blandas se anulaban y
-        //     el watcher SALÍA de replay justo en el touchdown → procesaba
-        //     un aterrizaje FALSO. Manteniendo las señales blandas activas
-        //     en tierra mientras ya estamos en replay, el replay sigue
-        //     detectado durante y después del aterrizaje.
+        // "Soft" signals (lat-lon/alt/attitude freeze, active slew):
+        //   · To ENTER we require `airborne`. GSX does the pushback
+        //     by freezing the aircraft ON THE GROUND; without the gate, every pushback
+        //     would give a false "replay".
+        //   · To STAY we do NOT require airborne. A replay (native or
+        //     Flight Recorder) that ALREADY landed stays frozen on the ground.
+        //     The previous bug: on touching the runway the aircraft went on_ground,
+        //     `airborne` fell to false, the soft signals were nullified and
+        //     the watcher LEFT replay right at touchdown → it processed
+        //     a FALSE landing. By keeping the soft signals active
+        //     on the ground while we are already in replay, the replay stays
+        //     detected during and after the landing.
         let hard_signal = rate_abnormal || time_regressed;
         let soft_signal = any_freeze || slew_active;
         let is_replay_enter = hard_signal || (airborne && soft_signal);
@@ -3694,9 +3689,9 @@ mod windows_simconnect {
             is_replay_enter
         };
 
-        // Determinar la causa primaria para el payload UI. En tierra sólo
-        // etiquetamos freeze/slew como causa si YA estamos en replay
-        // (coherente con la histéresis de arriba).
+        // Determine the primary cause for the UI payload. On the ground we only
+        // label freeze/slew as the cause if we are ALREADY in replay
+        // (consistent with the hysteresis above).
         let soft_counts = airborne || *in_replay_mode;
         let cause = if any_freeze && soft_counts {
             "external_replay"
@@ -3720,11 +3715,11 @@ mod windows_simconnect {
                 );
                 *in_replay_mode = true;
                 // (v4.0.0 P7.7 iter 3) Reset captured_landing_fpm.
-                // Si Stream B había capturado un FPM antes del replay
-                // y todavía no se persistió en finish, no queremos
-                // que un dispatch durante el replay reuse ese valor.
-                // El próximo touchdown REAL (post-cooldown) tendrá
-                // que volver a capturar desde 0.
+                // If Stream B had captured an FPM before the replay
+                // and it was not yet persisted in finish, we don't want
+                // a dispatch during the replay to reuse that value.
+                // The next REAL touchdown (post-cooldown) will have
+                // to capture again from 0.
                 *captured_landing_fpm = None;
                 *post_touchdown_ticks_remaining = 0;
                 #[derive(serde::Serialize, Clone)]
@@ -3750,15 +3745,15 @@ mod windows_simconnect {
             *replay_stable_ticks_normal = 0;
         } else if *in_replay_mode {
             *replay_stable_ticks_normal = replay_stable_ticks_normal.saturating_add(1);
-            // (v4.0.0 P7.7 iter 3) Threshold ampliado: 20→60 ticks
-            // (5s→15s) sostenidos de operación normal. Motivación:
-            // tras un replay externo (Flight Recorder), el avión puede
-            // quedar en estado físico extraño (aire+vs=0 en pista, o
-            // ground+motores OFF). Con solo 5s el state machine
-            // resumía y disparaba transiciones espurias (touchdowns
-            // falsos, engine shutdowns que cerraban el vuelo abierto).
-            // 15s da margen para que el avión "se asiente" o para que
-            // el usuario inicie/finalice manualmente.
+            // (v4.0.0 P7.7 iter 3) Widened threshold: 20→60 ticks
+            // (5s→15s) of sustained normal operation. Motivation:
+            // after an external replay (Flight Recorder), the aircraft may
+            // be left in a strange physical state (air+vs=0 on the runway, or
+            // ground+engines OFF). With only 5s the state machine
+            // resumed and fired spurious transitions (false
+            // touchdowns, engine shutdowns that closed the open flight).
+            // 15s gives margin for the aircraft to "settle" or for
+            // the user to start/finish manually.
             if *replay_stable_ticks_normal >= 60 {
                 tracing::info!(
                     target: "simconnect",
@@ -3789,21 +3784,21 @@ mod windows_simconnect {
             }
         }
 
-        // Mientras estemos en replay, NO procesamos nada. Salimos.
-        // Esto previene:
-        //   · Persistencia de track samples con coords del replay.
-        //   · Transiciones OOOI (OUT/OFF/ON/IN) falsas.
-        //   · Updates de max_altitude / max_gs con valores re-vividos.
-        //   · Captura de touchdown FPM durante replay (Stream B sigue
-        //     pero no escribe porque captured_landing_fpm es leído
-        //     desde Stream A, que no ejecuta este path).
+        // While we are in replay, we process NOTHING. We exit.
+        // This prevents:
+        //   · Persisting track samples with the replay's coords.
+        //   · False OOOI transitions (OUT/OFF/ON/IN).
+        //   · Updates of max_altitude / max_gs with re-lived values.
+        //   · Touchdown FPM capture during replay (Stream B continues
+        //     but doesn't write because captured_landing_fpm is read
+        //     from Stream A, which does not execute this path).
         if *in_replay_mode {
             return;
         }
 
-        // (19/10) Etapa 3A — Tech Log propio: cada muestra real (no replay)
-        // alimenta el registrador de mantenimiento del vuelo abierto.
-        // Ojo: en SimConnect el pitch con morro ARRIBA es negativo.
+        // (19/10) Stage 3A — own Tech Log: every real sample (not replay)
+        // feeds the open flight's maintenance recorder.
+        // Note: in SimConnect, pitch with the nose UP is negative.
         crate::mx::recorder::feed(crate::mx::recorder::WatcherSample {
             sim_time_s: data.absolute_time_s,
             on_ground: data.on_ground >= 0.5,
@@ -3832,13 +3827,13 @@ mod windows_simconnect {
         let on_ground = data.on_ground >= 0.5;
         let vs = data.vertical_speed_fpm;
         let tas = data.true_airspeed_kt;
-        // (21/10) En el FBW, su palanca (la simvar estándar no cambia).
+        // (21/10) On the FBW, its lever (the standard simvar doesn't change).
         let parking_brake_set = effective_parking_brake(data.parking_brake);
-        // Suma de los 4 slots de ENG COMBUSTION. >= 0.5 en CUALQUIER
-        // slot significa que ese motor está encendido. "Todos
-        // apagados" = ningún slot ≥ 0.5. Para aviones < 4 motores
-        // los slots no usados son 0.0 constantes, así que no hace
-        // falta saber NUMBER OF ENGINES.
+        // Sum of the 4 ENG COMBUSTION slots. >= 0.5 in ANY
+        // slot means that engine is on. "All off"
+        // = no slot ≥ 0.5. For aircraft with < 4 engines
+        // the unused slots are constant 0.0, so there is no
+        // need to know NUMBER OF ENGINES.
         let engine_slots = [
             data.eng_combustion_1,
             data.eng_combustion_2,
@@ -3847,13 +3842,13 @@ mod windows_simconnect {
         ];
         let any_engine_running = engine_slots.iter().any(|v| *v >= 0.5);
         let all_engines_off = !any_engine_running;
-        // (v4.32.0) N2 (core RPM) por motor. Lo usamos como trigger de
-        // FIN de vuelo en jets: N2 baja LENTO tras cortar combustible
-        // (de ~60% a <5% en ~30s), a diferencia de ENG COMBUSTION que
-        // se apaga al instante. Eso da tiempo a que el piloto complete
-        // el shutdown + ponga el parking brake ANTES de que el vuelo
-        // cierre y deje de grabar (pedido del usuario + arregla el
-        // falso "parking brake no aplicado").
+        // (v4.32.0) N2 (core RPM) per engine. We use it as the flight-END
+        // trigger on jets: N2 drops SLOWLY after cutting fuel
+        // (from ~60% to <5% in ~30s), unlike ENG COMBUSTION which
+        // goes off instantly. That gives the pilot time to complete the
+        // shutdown + set the parking brake BEFORE the flight
+        // closes and stops recording (user request + fixes the
+        // false "parking brake not applied").
         let n2_slots = [
             data.eng_n2_1,
             data.eng_n2_2,
@@ -3866,17 +3861,17 @@ mod windows_simconnect {
         let pushback_raw = data.pushback_state;
         let in_pushback = pushback_raw >= 0.5 && pushback_raw < 2.5;
 
-        // Validación básica — ocasionalmente SimConnect emite NaN
-        // durante carga del flight.
+        // Basic validation — SimConnect occasionally emits NaN
+        // while the flight is loading.
         if !(lat.is_finite() && lon.is_finite()) {
             return;
         }
 
-        // Marcador one-shot: una vez visto un motor encendido en
-        // este vuelo, lo recordamos. Sin esto el chequeo "all engines
-        // off" sería trivialmente true al cargar el sim antes de
-        // encender — y dispararía un finish espurio. Cuenta durante
-        // todas las fases con vuelo activo (BlockOut/Airborne/Landed).
+        // One-shot marker: once an engine is seen on during
+        // this flight, we remember it. Without this the "all engines
+        // off" check would be trivially true when loading the sim before
+        // turning engines on — and would trigger a spurious finish. It counts during
+        // all phases with an active flight (BlockOut/Airborne/Landed).
         if matches!(
             *phase,
             FlightPhase::BlockOut | FlightPhase::Airborne | FlightPhase::Landed
@@ -3884,8 +3879,8 @@ mod windows_simconnect {
         {
             *engines_seen_running = true;
         }
-        // (v4.32.0) Marcador one-shot del N2: una vez visto N2 alto en
-        // este vuelo, el avión es un jet y usamos el trigger N2<5%.
+        // (v4.32.0) One-shot N2 marker: once high N2 is seen in
+        // this flight, the aircraft is a jet and we use the N2<5% trigger.
         if matches!(
             *phase,
             FlightPhase::BlockOut | FlightPhase::Airborne | FlightPhase::Landed
@@ -3894,19 +3889,19 @@ mod windows_simconnect {
             *n2_seen_running = true;
         }
 
-        // Update max altitude tracking (solo en fases con vuelo activo;
-        // muestras de carga/menú pueden dar altitudes irreales).
+        // Update max altitude tracking (only in phases with an active flight;
+        // loading/menu samples can give unrealistic altitudes).
         let alt_int = alt as i64;
         if matches!(*phase, FlightPhase::BlockOut | FlightPhase::Airborne | FlightPhase::Landed)
             && alt_int > *max_alt_ft
         {
             let prev = *max_alt_ft;
             *max_alt_ft = alt_int;
-            // (fix) Throttle de escritura: sólo persistimos al CRUZAR cada banda
-            // de 100 ft, no en cada tick. Antes, a ~4 Hz, un ascenso disparaba
-            // miles de UPDATE flight_log (contención en el pool + desgaste de
-            // disco). El max en memoria sigue exacto; la DB queda a ±100 ft, que
-            // es de sobra para un dato de "altitud máxima".
+            // (fix) Write throttle: we only persist when CROSSING each 100 ft
+            // band, not on every tick. Before, at ~4 Hz, a climb triggered
+            // thousands of UPDATE flight_log (pool contention + disk
+            // wear). The in-memory max stays exact; the DB stays within ±100 ft, which
+            // is plenty for a "max altitude" datum.
             if alt_int / 100 > prev / 100 {
                 let id_opt = current_flight_id.lock().ok().and_then(|g| *g);
                 if let Some(id) = id_opt {
@@ -3919,8 +3914,8 @@ mod windows_simconnect {
             }
         }
 
-        // Track max GS / TAS sólo mientras hay un vuelo abierto
-        // (evitamos contar el taxi previo al despegue como "max").
+        // Track max GS / TAS only while a flight is open
+        // (we avoid counting the pre-takeoff taxi as "max").
         if matches!(*phase, FlightPhase::Airborne | FlightPhase::Landed) {
             let gs_int = gs as i64;
             if gs_int > *max_gs_kt {
@@ -3932,16 +3927,16 @@ mod windows_simconnect {
             }
         }
 
-        // Ventana de VS — capacidad 24 (~6s a 4Hz) para capturar
-        // el VS del touchdown sin perder el peak.
+        // VS window — capacity 24 (~6s at 4Hz) to capture
+        // the touchdown VS without missing the peak.
         if recent_vs.len() >= 24 {
             recent_vs.pop_front();
         }
         recent_vs.push_back(vs);
 
-        // Track idle ticks en Landed — usado como fallback timeout
-        // si los engines nunca se apagan (gliders, eléctricos,
-        // usuario que dejó la app abierta tras parquear).
+        // Track idle ticks in Landed — used as a fallback timeout
+        // if the engines are never shut down (gliders, electrics,
+        // a user who left the app open after parking).
         if matches!(*phase, FlightPhase::Landed) {
             if gs < 1.0 {
                 *idle_ticks_in_landed = idle_ticks_in_landed.saturating_add(1);
@@ -3952,34 +3947,34 @@ mod windows_simconnect {
             *idle_ticks_in_landed = 0;
         }
 
-        // (v5.3.4) Cuenta ticks con motores apagados en Landed — empieza en
-        // el corte de combustible. Da la gracia para el spool-down antes de
-        // cerrar (ver `engines_shutdown`).
+        // (v5.3.4) Counts ticks with engines off in Landed — starts at
+        // the fuel cutoff. Gives the grace for the spool-down before
+        // closing (see `engines_shutdown`).
         if matches!(*phase, FlightPhase::Landed) && all_engines_off {
             *engines_off_ticks = engines_off_ticks.saturating_add(1);
         } else {
             *engines_off_ticks = 0;
         }
-        // (v5.3.4) Si los motores vuelven a arrancar, ya no es "post-arribo".
+        // (v5.3.4) If the engines start again, it is no longer "post-arrival".
         if any_engine_running {
             *flight_just_ended = false;
             *flight_ended_at = None;
         }
 
-        // (v4.0.0 P7.5) Post-touchdown observation window. La
-        // transición Airborne→Landed setea `post_touchdown_ticks_remaining`
-        // a 12 (3s @ 4Hz). Mientras esté > 0 y sigamos en Landed,
-        // releemos el simvar `PLANE TOUCHDOWN NORMAL VELOCITY` y el
-        // `vs` en CADA tick, conservando el MIN (más negativo) si
-        // mejora el valor capturado. Esto cubre el caso donde el
-        // simvar todavía no estaba listo al primer tick post-touch
-        // (Fenix A319, FBW A380, otros aviones third-party que
-        // actualizan el simvar 1-3 frames más tarde).
+        // (v4.0.0 P7.5) Post-touchdown observation window. The
+        // Airborne→Landed transition sets `post_touchdown_ticks_remaining`
+        // to 12 (3s @ 4Hz). While it is > 0 and we are still in Landed,
+        // we re-read the `PLANE TOUCHDOWN NORMAL VELOCITY` simvar and
+        // `vs` on EVERY tick, keeping the MIN (most negative) if it
+        // improves the captured value. This covers the case where the
+        // simvar was not yet ready on the first post-touch tick
+        // (Fenix A319, FBW A380, other third-party aircraft that
+        // update the simvar 1-3 frames later).
         //
-        // Persistimos en DB sólo cuando el MIN baja (no spam de
-        // touch_landing). Al salir de Landed (touch-and-go o
-        // IN/OnGround), no necesitamos reset explícito — la transición
-        // del state machine lo hace.
+        // We persist to the DB only when the MIN drops (no touch_landing
+        // spam). On leaving Landed (touch-and-go or
+        // IN/OnGround), we don't need an explicit reset — the state
+        // machine transition does it.
         if matches!(*phase, FlightPhase::Landed) && *post_touchdown_ticks_remaining > 0 {
             *post_touchdown_ticks_remaining -= 1;
             // Lee simvar otra vez.
@@ -3989,7 +3984,7 @@ mod windows_simconnect {
             } else {
                 None
             };
-            // Live vs (instantáneo).
+            // Live vs (instantaneous).
             let live_vs_fpm = if vs.is_finite() && vs < -1.0 {
                 Some(vs as i64)
             } else {
@@ -4028,41 +4023,41 @@ mod windows_simconnect {
             }
         }
 
-        // (v1.1.1) Guard de posición — MSFS reporta el avión en una
-        // posición de carga durante el splash/menú/carga antes de que
-        // cargue el escenario. Sin esto, el watcher disparaba OUT con
-        // ese origen y registraba un "vuelo fantasma" cada vez que
-        // abrías el sim. Ver `flight_log::is_limbo`.
+        // (v1.1.1) Position guard — MSFS reports the aircraft at a
+        // loading position during the splash/menu/loading before the
+        // scenery loads. Without this, the watcher fired OUT with
+        // that origin and logged a "ghost flight" every time
+        // you opened the sim. See `flight_log::is_limbo`.
         let position_seems_real = !crate::flight_log::is_limbo(lat, lon);
 
-        // State machine completa OOOI (v0.1.23):
+        // Full OOOI state machine (v0.1.23):
         //
         //   OnGround  ──!parking_brake & engines_running──> BlockOut    (OUT: block time start)
         //   BlockOut  ──gs≥30 & !on_ground──>               Airborne    (OFF: takeoff)
-        //   Airborne  ──gs<50 & on_ground──>                Landed      (ON: touchdown, captura FPM)
+        //   Airborne  ──gs<50 & on_ground──>                Landed      (ON: touchdown, captures FPM)
         //   Landed    ──gs≥30 & !on_ground──>               Airborne    (touch-and-go)
-        //   Landed    ──all_engines_off──>                  OnGround    (IN: cierre con gate real)
-        //   Landed    ──gs<1 por ~90s──>                    OnGround    (fallback timeout)
+        //   Landed    ──all_engines_off──>                  OnGround    (IN: close with real gate)
+        //   Landed    ──gs<1 for ~90s──>                    OnGround    (fallback timeout)
         //
         // Fallbacks (compat):
         //   OnGround  ──gs≥30 & !on_ground──>               Airborne    (spawn-in-air / no pushback)
-        //   BlockOut  ──parking_brake & engines_off──>      OnGround    (cancelar salida)
-        // (v4.32.0) Trigger de cierre del vuelo:
-        //   · JET (vimos N2 alto): cerrar cuando TODOS los N2 < 5%.
-        //     N2 baja lento tras cortar fuel, así que el piloto tiene
-        //     tiempo de completar el shutdown + parking brake antes de
-        //     que el vuelo cierre. Antes usábamos ENG COMBUSTION, que
-        //     se apaga al instante y cortaba la grabación demasiado
-        //     pronto (parking brake quedaba sin registrar).
-        //   · GA/pistón/eléctrico (nunca vimos N2 alto): seguimos con
-        //     ENG COMBUSTION — N2 puede ser 0 siempre y cerraría mal.
-        //   · Fallback de idle timeout para cualquier caso colgado.
-        // (v5.3.4) Cierre = motores realmente apagados + gracia mínima desde
-        // el corte de combustible. "Realmente apagados" = combustión off Y,
-        // si el avión reporta N2, N2 < 5%. La gracia (`engines_off_ticks`)
-        // evita cerrar en el instante exacto del fuel cutoff aunque el addon
-        // (PMDG) no exponga N2 o lo ponga a 0 de golpe — da tiempo al
-        // spool-down y al parking brake.
+        //   BlockOut  ──parking_brake & engines_off──>      OnGround    (cancel departure)
+        // (v4.32.0) Flight close trigger:
+        //   · JET (we saw high N2): close when ALL N2 < 5%.
+        //     N2 drops slowly after cutting fuel, so the pilot has
+        //     time to complete the shutdown + parking brake before
+        //     the flight closes. Before we used ENG COMBUSTION, which
+        //     goes off instantly and cut the recording too
+        //     early (parking brake went unrecorded).
+        //   · GA/piston/electric (never saw high N2): we stay with
+        //     ENG COMBUSTION — N2 can be 0 always and would close wrongly.
+        //   · Idle timeout fallback for any stuck case.
+        // (v5.3.4) Close = engines really off + minimum grace since
+        // the fuel cutoff. "Really off" = combustion off AND,
+        // if the aircraft reports N2, N2 < 5%. The grace (`engines_off_ticks`)
+        // avoids closing at the exact instant of the fuel cutoff even if the addon
+        // (PMDG) doesn't expose N2 or drops it to 0 at once — it gives time for the
+        // spool-down and the parking brake.
         let engines_fully_off =
             all_engines_off && (!*n2_seen_running || all_n2_below_5);
         let engines_shutdown = *engines_seen_running
@@ -4071,17 +4066,17 @@ mod windows_simconnect {
         let landed_should_finish = matches!(*phase, FlightPhase::Landed)
             && (engines_shutdown
                 || (*idle_ticks_in_landed >= LANDED_IDLE_TIMEOUT_TICKS && parking_brake_set));
-        // Cancelar BlockOut: si el usuario suelta el freno por error
-        // y luego vuelve a frenar + apagar motores sin haber despegado,
-        // volvemos a OnGround sin haber cerrado fila (cierra como
-        // vuelo vacío con destination=origin, lo cual es OK).
+        // Cancel BlockOut: if the user releases the brake by mistake
+        // and then brakes again + shuts down the engines without having taken off,
+        // we go back to OnGround without having closed the row (it closes as an
+        // empty flight with destination=origin, which is OK).
         let blockout_should_cancel = matches!(*phase, FlightPhase::BlockOut)
             && parking_brake_set
             && all_engines_off;
-        // (v6.2.35 fix) Arma "voló de verdad" al superar 100ft AGL en el aire;
-        // se rearma (desactiva) al asentarse en tierra a baja velocidad. Bloquea
-        // el falso Landed durante el takeoff roll (baches a 30-50kt que nunca
-        // suben >100ft).
+        // (v6.2.35 fix) Arms "really flew" on exceeding 100ft AGL in the air;
+        // re-arms (deactivates) on settling on the ground at low speed. Blocks
+        // the false Landed during the takeoff roll (bumps at 30-50kt that never
+        // climb >100ft).
         if !on_ground && agl_ft > 100.0 {
             *airborne_confirmed = true;
         } else if on_ground && gs < 5.0 {
@@ -4089,14 +4084,14 @@ mod windows_simconnect {
         }
         let new_phase = match (*phase, on_ground, gs) {
             (FlightPhase::Disconnected, ground, _) => phase_on_connect(ground, position_seems_real),
-            // (v2.2.0) OUT — Flight Time arranca cuando el avión SE MUEVE
-            // con motores encendidos. Esto distingue del towing de GSX
-            // (motores apagados + movimiento = NO contar) y del pushback
-            // con motores corriendo (cuenta como inicio del bloque).
-            // El "freno suelto" se relaja — algunos pilotos arrancan
-            // motores con freno suelto y eso ya no es bloqueante.
-            // Conditions: en tierra + motores ON + gs > 0.5 kt + posición
-            // real + no flight activo.
+            // (v2.2.0) OUT — Flight Time starts when the aircraft MOVES
+            // with engines on. This distinguishes it from GSX towing
+            // (engines off + movement = do NOT count) and from pushback
+            // with engines running (counts as the start of the block).
+            // The "brake released" condition is relaxed — some pilots start
+            // engines with the brake released and that is no longer blocking.
+            // Conditions: on the ground + engines ON + gs > 0.5 kt + real
+            // position + no active flight.
             (FlightPhase::OnGround, true, gs)
                 if any_engine_running
                     && gs > 0.5
@@ -4107,26 +4102,26 @@ mod windows_simconnect {
             }
             // OFF — takeoff desde BlockOut (camino normal).
             (FlightPhase::BlockOut, false, gs) if gs >= 30.0 => FlightPhase::Airborne,
-            // OFF — takeoff sin BlockOut previo (spawn-in-air,
-            // teletransporte, app abierta mid-flight). Fallback de
-            // compat con v0.1.22: dispara start_flight. Mismo guard
-            // de posición que el OUT principal.
+            // OFF — takeoff without a previous BlockOut (spawn-in-air,
+            // teleport, app opened mid-flight). Compat fallback
+            // with v0.1.22: fires start_flight. Same position guard
+            // as the main OUT.
             (FlightPhase::OnGround, false, gs)
                 if gs >= 30.0 && position_seems_real =>
             {
                 FlightPhase::Airborne
             }
-            // ON — touchdown REAL: sólo si el avión llegó a volar (>100ft AGL)
-            // y la posición no es limbo (menú/carga).
+            // ON — REAL touchdown: only if the aircraft actually flew (>100ft AGL)
+            // and the position is not limbo (menu/loading).
             (FlightPhase::Airborne, true, gs)
                 if gs < 50.0 && *airborne_confirmed && position_seems_real =>
             {
                 FlightPhase::Landed
             }
-            // (v6.2.35 fix) Bache en el takeoff roll: el avión dejó el suelo un
-            // instante a 30-50kt SIN haber volado (airborne_confirmed=false).
-            // NO es aterrizaje — volvemos a BlockOut (vuelo abierto, en pista);
-            // el despegue real re-disparará BlockOut→Airborne.
+            // (v6.2.35 fix) Bump in the takeoff roll: the aircraft left the ground for an
+            // instant at 30-50kt WITHOUT having flown (airborne_confirmed=false).
+            // It is NOT a landing — we go back to BlockOut (flight open, on the runway);
+            // the real takeoff will re-fire BlockOut→Airborne.
             (FlightPhase::Airborne, true, gs) if gs < 50.0 => FlightPhase::BlockOut,
             // Touch-and-go.
             (FlightPhase::Landed, false, gs) if gs >= 30.0 => FlightPhase::Airborne,
@@ -4145,17 +4140,17 @@ mod windows_simconnect {
             );
             match (*phase, new_phase) {
                 (FlightPhase::OnGround, FlightPhase::BlockOut) => {
-                    // OUT — pushback / freno suelto. Block time
-                    // arranca AQUÍ. (v2.0.0) Llamamos a `start_flight`
-                    // de forma SÍNCRONA via block_on antes de continuar
-                    // — antes lo hacíamos en `tokio::spawn` async, lo
-                    // que dejaba `current_flight_id = None` cuando el
-                    // main loop disparaba `request_gate_facility`
-                    // inmediatamente después. Resultado: el gate de
-                    // salida nunca se actualizaba y quedaba el fallback
-                    // "Stand · X° Ym de ICAO". Bloquear ~10 ms aquí es
-                    // aceptable; el watcher samplea a 4 Hz, así que un
-                    // tick perdido es invisible.
+                    // OUT — pushback / brake released. Block time
+                    // starts HERE. (v2.0.0) We call `start_flight`
+                    // SYNCHRONOUSLY via block_on before continuing
+                    // — before, we did it in an async `tokio::spawn`, which
+                    // left `current_flight_id = None` when the
+                    // main loop fired `request_gate_facility`
+                    // right afterwards. Result: the departure gate was
+                    // never updated and the fallback
+                    // "Stand · X° Ym from ICAO" remained. Blocking ~10 ms here is
+                    // acceptable; the watcher samples at 4 Hz, so a lost
+                    // tick is invisible.
                     let fuel_lb = data.fuel_total_weight_lb;
                     *initial_fuel_lb = Some(fuel_lb);
                     tracing::info!(
@@ -4168,12 +4163,12 @@ mod windows_simconnect {
                     let lon_c = lon;
                     let id_slot = current_flight_id.clone();
                     let app_c = app.clone();
-                    // Nota: pasamos `None, None` para aircraft meta —
-                    // al OUT el dispatch de meta puede no haber llegado
-                    // todavía. `populate_simbrief_async` (que corre
-                    // después y lee aircraft_atc del DB tras
-                    // update_aircraft_meta) hace el matching real con
-                    // validación de aircraft (P7.6).
+                    // Note: we pass `None, None` for aircraft meta —
+                    // at OUT the meta dispatch may not have arrived
+                    // yet. `populate_simbrief_async` (which runs
+                    // afterwards and reads aircraft_atc from the DB after
+                    // update_aircraft_meta) does the real matching with
+                    // aircraft validation (P7.6).
                     let start_result = std::thread::scope(|s| {
                         let h = s.spawn(|| {
                             let rt = tokio::runtime::Builder::new_current_thread()
@@ -4198,22 +4193,22 @@ mod windows_simconnect {
                             *g = Some(id);
                         }
                         let _ = app_c.emit("flightlog://changed", ());
-                        // (v2.0.0) Pre-populate SimBrief en BACKGROUND —
-                        // no bloquea el watcher. Ventana 7 días (era 48h
-                        // que el usuario reportó como demasiado estricta;
-                        // los OFPs viejos también deberían contar).
-                        // (v4.0.0 P7.5b) populate_simbrief_async hace
-                        // scoring multi-factor: reg + aircraft + fuel +
-                        // freshness. Pasamos el fuel_lb capturado AL OUT
-                        // (justo arriba) para usarlo como discriminador.
+                        // (v2.0.0) Pre-populate SimBrief in the BACKGROUND —
+                        // doesn't block the watcher. 7-day window (it was 48h,
+                        // which the user reported as too strict;
+                        // old OFPs should count too).
+                        // (v4.0.0 P7.5b) populate_simbrief_async does
+                        // multi-factor scoring: reg + aircraft + fuel +
+                        // freshness. We pass the fuel_lb captured AT OUT
+                        // (just above) to use it as a discriminator.
                         let pool_b = pool_c.clone();
                         let app_b = app_c.clone();
                         let fuel_lb_at_out = fuel_lb;
                         tokio::spawn(async move {
-                            // Delay 2s para que update_aircraft_meta tenga
-                            // tiempo de poblar aircraft_atc_type y
-                            // aircraft_registration en el DB. El dispatch de
-                            // meta llega típicamente 1-3s después del OUT
+                            // 2s delay so update_aircraft_meta has
+                            // time to populate aircraft_atc_type and
+                            // aircraft_registration in the DB. The meta dispatch
+                            // typically arrives 1-3s after the OUT
                             // (FLAG_DEFAULT = 1s polling).
                             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                             populate_simbrief_async(
@@ -4223,7 +4218,7 @@ mod windows_simconnect {
                                 lat_c,
                                 lon_c,
                                 Some(fuel_lb_at_out),
-                                false, // OUT: pre-populate clásico (badge en vivo)
+                                false, // OUT: classic pre-populate (live badge)
                             ).await;
                         });
                     } else {
@@ -4234,9 +4229,9 @@ mod windows_simconnect {
                     }
                 }
                 (FlightPhase::BlockOut, FlightPhase::Airborne) => {
-                    // OFF — el vuelo ya estaba abierto desde el OUT;
-                    // sólo logueamos la transición. start_flight ya
-                    // fue llamado.
+                    // OFF — the flight was already open since the OUT;
+                    // we only log the transition. start_flight was
+                    // already called.
                     tracing::info!(
                         target: "simconnect",
                         "OFF — takeoff (vuelo ya abierto desde OUT)"
@@ -4244,10 +4239,10 @@ mod windows_simconnect {
                 }
                 (FlightPhase::OnGround, FlightPhase::Airborne)
                 | (FlightPhase::Disconnected, FlightPhase::Airborne) => {
-                    // Fallback: despegue sin BlockOut previo (spawn
-                    // in air, teletransporte, app abierta mid-flight).
-                    // Mantenemos el comportamiento de v0.1.22:
-                    // start_flight con origen = posición actual.
+                    // Fallback: takeoff without a previous BlockOut (spawn
+                    // in air, teleport, app opened mid-flight).
+                    // We keep the v0.1.22 behavior:
+                    // start_flight with origin = current position.
                     let pool_c = pool.clone();
                     let lat_c = lat;
                     let lon_c = lon;
@@ -4281,12 +4276,12 @@ mod windows_simconnect {
                     });
                 }
                 (FlightPhase::BlockOut, FlightPhase::OnGround) => {
-                    // (v4.6.0) Salida cancelada SIN despegar: el usuario
-                    // salió del gate (motores + movimiento) pero volvió a
-                    // frenar y apagar motores sin volar. Esto NO es un
-                    // vuelo — es lo típico tras ver un replay o reposicionar
-                    // el avión en el gate para cambiar de aeronave o
-                    // empezar otro vuelo.
+                    // (v4.6.0) Departure cancelled WITHOUT taking off: the user
+                    // left the gate (engines + movement) but braked again
+                    // and shut down the engines without flying. This is NOT a
+                    // flight — it's typical after watching a replay or repositioning
+                    // the aircraft at the gate to switch aircraft or
+                    // start another flight.
                     let id_opt = current_flight_id
                         .lock()
                         .ok()
@@ -4295,8 +4290,8 @@ mod windows_simconnect {
                         let pool_c = pool.clone();
                         let app_c = app.clone();
                         if *max_alt_ft > 0 {
-                            // Vuelo restaurado tras reconexión que SÍ voló:
-                            // cerrar como partial en vez de borrar.
+                            // Flight restored after reconnection that DID fly:
+                            // close as partial instead of deleting.
                             tokio::spawn(async move {
                                 let r = sqlx::query(
                                     "UPDATE flight_log SET ended_at = COALESCE(last_position_at, datetime('now')), \
@@ -4321,7 +4316,7 @@ mod windows_simconnect {
                                 }
                             });
                         } else {
-                            // Nunca voló — borrar la fila fantasma.
+                            // Never flew — delete the ghost row.
                             tokio::spawn(async move {
                                 if let Err(e) =
                                     crate::flight_log::delete_entry(&pool_c, id).await
@@ -4344,39 +4339,38 @@ mod windows_simconnect {
                     }
                 }
                 (FlightPhase::Airborne, FlightPhase::Landed) => {
-                    // Touchdown — captura landing_fpm pero NO cierra
-                    // la fila. El vuelo sigue abierto durante el
-                    // taxi-in; el cierre real es al engine shutdown.
+                    // Touchdown — captures landing_fpm but does NOT close
+                    // the row. The flight stays open during the
+                    // taxi-in; the real close is at engine shutdown.
                     //
-                    // (v3.6.7 N2) PRIORIZAR el simvar dedicado
+                    // (v3.6.7 N2) PRIORITIZE the dedicated simvar
                     // PLANE TOUCHDOWN NORMAL VELOCITY (ft/s × 60 = fpm).
-                    // MSFS lo actualiza AT the moment of touchdown con
-                    // resolución de frame (60Hz). Es lo que usa
-                    // LandingToast y los VA platforms para reportar
-                    // landing rate exacto.
+                    // MSFS updates it AT the moment of touchdown at
+                    // frame resolution (60Hz). It's what LandingToast
+                    // and the VA platforms use to report the
+                    // exact landing rate.
                     //
-                    // El simvar viene NEGATIVO al descender (convención
-                    // SimConnect: Y positivo arriba). Multiplicamos × 60
-                    // para convertir ft/s → ft/min.
+                    // The simvar comes NEGATIVE on descent (SimConnect
+                    // convention: Y positive up). We multiply × 60
+                    // to convert ft/s → ft/min.
                     //
-                    // (v4.0.0 — P6.3 fix) **Sólo aceptar valores
-                    // NEGATIVOS** del simvar. El simvar `PLANE
-                    // TOUCHDOWN NORMAL VELOCITY` reporta el VS del
-                    // touchdown — para un aterrizaje real es siempre
-                    // negativo (descenso). Casos donde sale positivo:
-                    //   · Avión rebotando (`bounce`) — segundo contacto
-                    //     desde abajo, velocidad neta positiva.
-                    //   · Aviones de terceros con modelado dudoso que
-                    //     no actualizan el signo correctamente.
-                    //   · El simvar no se actualizó (~0) → consideramos
-                    //     no-touchdown válido.
+                    // (v4.0.0 — P6.3 fix) **Only accept NEGATIVE values**
+                    // of the simvar. The `PLANE
+                    // TOUCHDOWN NORMAL VELOCITY` simvar reports the VS of the
+                    // touchdown — for a real landing it is always
+                    // negative (descent). Cases where it comes out positive:
+                    //   · Aircraft bouncing (`bounce`) — second contact
+                    //     from below, net velocity positive.
+                    //   · Third-party aircraft with dubious modeling that
+                    //     don't update the sign correctly.
+                    //   · The simvar was not updated (~0) → we consider it
+                    //     not a valid touchdown.
                     //
-                    // Si el simvar da algo no-negativo, **caemos al
-                    // fallback** del min(recent_vs) que SÍ filtra
-                    // por signo. Sin este check, el watcher persistía
-                    // valores positivos y el frontend los filtraba al
-                    // render → el FPM aparecía en logs pero "no se
-                    // pintaba en la app" (bug reportado P6.3).
+                    // If the simvar gives anything non-negative, **we fall back
+                    // to** the min(recent_vs) fallback, which DOES filter
+                    // by sign. Without this check, the watcher persisted positive
+                    // values and the frontend filtered them at render → the FPM
+                    // appeared in logs but "wasn't drawn in the app" (reported bug P6.3).
                     let touchdown_fps_raw = data.touchdown_normal_velocity_fps;
                     let touchdown_fpm = if touchdown_fps_raw.is_finite()
                         && touchdown_fps_raw < -0.01
@@ -4407,14 +4401,14 @@ mod windows_simconnect {
                             fallback_fpm
                         );
                     }
-                    // (v4.0.0 P7.6b iter 2) NO sobrescribir si Stream B
-                    // ya capturó algo más negativo. Stream B corre a
-                    // SIM_FRAME interval=1 (60Hz) y es frame-exacto.
-                    // Stream A corre a interval=15 (~4Hz) y puede
-                    // disparar 19s después del touchdown REAL (cuando
-                    // gs<50 — fin del landing roll). Si llegamos acá
-                    // con captured_landing_fpm ya seteado por Stream B,
-                    // ese valor ya es el verdadero.
+                    // (v4.0.0 P7.6b iter 2) Do NOT overwrite if Stream B
+                    // already captured something more negative. Stream B runs at
+                    // SIM_FRAME interval=1 (60Hz) and is frame-exact.
+                    // Stream A runs at interval=15 (~4Hz) and can
+                    // fire 19s after the REAL touchdown (when
+                    // gs<50 — end of the landing roll). If we get here
+                    // with captured_landing_fpm already set by Stream B,
+                    // that value is already the true one.
                     let should_update_from_a = match (*captured_landing_fpm, fpm) {
                         (None, Some(_)) => true,
                         (Some(prev), Some(new_v)) => new_v < prev,
@@ -4435,14 +4429,14 @@ mod windows_simconnect {
                             }
                         }
                     }
-                    // (v4.0.0 P7.5) Abrir window de observación post-
-                    // touchdown — 12 ticks ≈ 3s a 4Hz. Durante ese
-                    // window seguimos leyendo el simvar y `vs` en
-                    // cada tick (en el branch `else` de Landed más
-                    // abajo) y actualizamos `captured_landing_fpm`
-                    // con el MIN observado. Cubre casos donde el
-                    // simvar todavía no estaba listo al ingresar a
-                    // Landed (Fenix A319 / aviones third-party).
+                    // (v4.0.0 P7.5) Open the post-touchdown observation
+                    // window — 12 ticks ≈ 3s at 4Hz. During that
+                    // window we keep reading the simvar and `vs` on
+                    // each tick (in the `else` branch of Landed
+                    // below) and update `captured_landing_fpm`
+                    // with the MIN observed. Covers cases where the
+                    // simvar was not yet ready on entering
+                    // Landed (Fenix A319 / third-party aircraft).
                     *post_touchdown_ticks_remaining = 12;
                     tracing::info!(
                         target: "simconnect",
@@ -4452,12 +4446,12 @@ mod windows_simconnect {
                     *idle_ticks_in_landed = 0;
                 }
                 (FlightPhase::Landed, FlightPhase::Airborne) => {
-                    // Touch-and-go o despegue forzado tras Landed
-                    // (raro pero posible). Reseteamos idle, dejamos
-                    // captured_landing_fpm como está — si el usuario
-                    // hace varios touch-and-go, conservamos sólo el
-                    // primer FPM. Aceptable: el de "real" suele ser
-                    // ese; los siguientes son re-aproximaciones.
+                    // Touch-and-go or forced takeoff after Landed
+                    // (rare but possible). We reset idle, leave
+                    // captured_landing_fpm as is — if the user
+                    // does several touch-and-gos, we keep only the
+                    // first FPM. Acceptable: the "real" one is usually
+                    // that one; the following ones are re-approaches.
                     tracing::info!(
                         target: "simconnect",
                         "TOUCH-AND-GO — fpm conservado, vuelo sigue abierto"
@@ -4465,24 +4459,24 @@ mod windows_simconnect {
                     *idle_ticks_in_landed = 0;
                 }
                 (FlightPhase::Landed, FlightPhase::OnGround) => {
-                    // (v5.3.4) El vuelo acaba de cerrar → el badge/card deben
-                    // mostrar "deboarding", NO "preflight" (que parecería un
-                    // vuelo nuevo). Se limpia cuando arranquen motores otra vez.
+                    // (v5.3.4) The flight just closed → the badge/card must
+                    // show "deboarding", NOT "preflight" (which would look like a
+                    // new flight). It is cleared when the engines start again.
                     *flight_just_ended = true;
                     *flight_ended_at = Some(std::time::Instant::now());
-                    // OOOI on-block — cierre real del vuelo. La lat/lon
-                    // de aquí es la posición actual = gate / parking
-                    // donde el usuario apagó los motores (o donde lleva
-                    // 90s parado).
+                    // OOOI on-block — the real close of the flight. The lat/lon
+                    // here is the current position = gate / parking
+                    // where the user shut down the engines (or where it has been
+                    // stopped for 90s).
                     let id_opt = current_flight_id
                         .lock()
                         .ok()
                         .and_then(|mut g| g.take());
                     if let Some(id) = id_opt {
                         // Fuel used (kg) = (initial_lb - final_lb) / 2.2046.
-                        // Si SimConnect se conectó después del OUT,
-                        // initial_fuel_lb es None y no reportamos
-                        // consumo (mejor sin dato que con uno engañoso).
+                        // If SimConnect connected after the OUT,
+                        // initial_fuel_lb is None and we don't report
+                        // consumption (better no data than misleading data).
                         let final_fuel_lb = data.fuel_total_weight_lb;
                         let fuel_used = match *initial_fuel_lb {
                             Some(init) if init > final_fuel_lb => {
@@ -4490,12 +4484,12 @@ mod windows_simconnect {
                             }
                             _ => None,
                         };
-                        // (v3.1.0) Fallback arrival_gate desde SharedState.
-                        // Si la facility data request del IN no ha resuelto
-                        // todavía (o falló por scenery sin TAXI_PARKING),
-                        // usamos el current_gate como respaldo. Si Facility
-                        // Data ya populó arrival_gate en la fila, COALESCE
-                        // en finish_flight lo conserva.
+                        // (v3.1.0) Fallback arrival_gate from SharedState.
+                        // If the IN's facility data request hasn't resolved
+                        // yet (or failed due to scenery without TAXI_PARKING),
+                        // we use current_gate as a backup. If Facility
+                        // Data already populated arrival_gate in the row, COALESCE
+                        // in finish_flight keeps it.
                         let fallback_gate = state
                             .try_lock()
                             .ok()
@@ -4547,35 +4541,35 @@ mod windows_simconnect {
                                         metrics_c.max_ground_speed_kt,
                                         metrics_c.max_true_airspeed_kt
                                     );
-                                    // (v2.2.0) Re-intentamos pre-populate
-                                    // de SimBrief al IN — si el usuario
-                                    // planificó el OFP DESPUÉS del OUT,
-                                    // ahora puede que esté disponible y
-                                    // los pax/cargo/fuel se completan.
-                                    // update_entry ignora None, así que
-                                    // sólo escribe los nuevos.
-                                    // (v4.0.0 P7.5b) Pasamos None para fuel
-                                    // — al IN ya el fuel cambió por consumo,
-                                    // no es comparable con plan_ramp. El
-                                    // scorer cae al match por reg+type+
-                                    // freshness, que ya es robusto.
+                                    // (v2.2.0) We retry the SimBrief
+                                    // pre-populate at the IN — if the user
+                                    // planned the OFP AFTER the OUT,
+                                    // it may now be available and the
+                                    // pax/cargo/fuel get completed.
+                                    // update_entry ignores None, so it
+                                    // only writes the new ones.
+                                    // (v4.0.0 P7.5b) We pass None for fuel
+                                    // — by the IN the fuel has changed due to consumption,
+                                    // it's not comparable with plan_ramp. The
+                                    // scorer falls back to the match by reg+type+
+                                    // freshness, which is already robust.
                                     // confirm_mode=true: at engine shutdown the
                                     // pilot's own OFP for this origin is linked
                                     // (see `populate_simbrief_async`).
                                     populate_simbrief_async(&pool_c, &app_c, id, lat_c, lon_c, None, true).await;
                                     let _ = app_c.emit("flightlog://changed", ());
-                                    // (19/10) Tech Log propio: aplica el
-                                    // registro de mantenimiento del vuelo.
+                                    // (19/10) Own Tech Log: applies the
+                                    // flight's maintenance record.
                                     crate::mx::flight_closed(&pool_c, &app_c, id, metrics_c.landing_fpm).await;
 
-                                    // (v3.6.0 Phase H — H13) Cierra el
-                                    // último flight_log_phase pendiente
-                                    // (exited_at = NULL), luego corre
-                                    // scoring + auto-upload al cloud
-                                    // (Q15 del kickoff). NO bloquea —
-                                    // si el cloud falla, el vuelo queda
-                                    // local OK y los eventos emiten el
-                                    // detalle al frontend.
+                                    // (v3.6.0 Phase H — H13) Closes the
+                                    // last pending flight_log_phase
+                                    // (exited_at = NULL), then runs
+                                    // scoring + auto-upload to the cloud
+                                    // (Q15 of the kickoff). Does NOT block —
+                                    // if the cloud fails, the flight stays
+                                    // local OK and the events emit the
+                                    // detail to the frontend.
                                     let _ = sqlx::query(
                                         r#"
                                         UPDATE flight_log_phase
@@ -4619,19 +4613,19 @@ mod windows_simconnect {
             *phase = new_phase;
         }
 
-        // **Persist live position cada 10 ticks** (≈10s) si hay un
-        // vuelo abierto. Doble propósito:
-        //   1. ACARS-like: si la app se cierra a mitad de vuelo, al
-        //      reabrirse podemos restaurar el state desde la última
-        //      posición conocida (last_position_*).
-        //   2. (v0.1.23) Track polyline: además inserta un punto en
-        //      `flight_log_track` cada muestreo. Una consulta
-        //      ORDER BY ts reconstruye la traza real del vuelo —
-        //      lo que pinta el FlightBook detail map.
+        // **Persist live position every 10 ticks** (≈10s) if there is an
+        // open flight. Dual purpose:
+        //   1. ACARS-like: if the app closes mid-flight, on
+        //      reopening we can restore the state from the last
+        //      known position (last_position_*).
+        //   2. (v0.1.23) Track polyline: it also inserts a point into
+        //      `flight_log_track` on every sampling. A query
+        //      ORDER BY ts reconstructs the real trace of the flight —
+        //      what the FlightBook detail map draws.
         *ticks_since_persist = ticks_since_persist.saturating_add(1);
-        // (v4.18.0) Cadencia adaptativa: rodando en tierra (gs ≥ 2 kt) un
-        // punto cada 2 s para que el track siga las taxiways con precisión;
-        // en el aire o parado, los 10 s de siempre.
+        // (v4.18.0) Adaptive cadence: rolling on the ground (gs ≥ 2 kt) one
+        // point every 2 s so the track follows the taxiways precisely;
+        // in the air or stopped, the usual 10 s.
         let persist_interval = if on_ground && gs >= 2.0 {
             GROUND_MOVING_PERSIST_TICKS
         } else {
@@ -4643,10 +4637,10 @@ mod windows_simconnect {
             // (v3.30.0 #2) Captura/flush PRE-DEPARTURE (cold-and-dark).
             match id_opt {
                 None => {
-                    // Sin vuelo todavía. Bufferizamos un snapshot MÍNIMO
-                    // (lo que leen las reglas pre-departure) SÓLO en tierra
-                    // y con posición plausible (evita basura de menús /
-                    // lat-lon 0,0). No crea filas en DB — sólo memoria.
+                    // No flight yet. We buffer a MINIMAL snapshot
+                    // (what the pre-departure rules read) ONLY on the ground
+                    // and with a plausible position (avoids junk from menus /
+                    // lat-lon 0,0). Creates no DB rows — memory only.
                     if on_ground
                         && !crate::flight_log::is_limbo(lat, lon)
                     {
@@ -4688,11 +4682,11 @@ mod windows_simconnect {
                     }
                 }
                 Some(id) => {
-                    // Ya hay flight_id (post-OUT). Volcamos el buffer
-                    // cold-and-dark conservando los ts ORIGINALES y
-                    // registramos UN rango de fase pre_departure cerrado
-                    // (para la regla "ample pre-departure time"). drain()
-                    // garantiza que se hace una sola vez.
+                    // There is now a flight_id (post-OUT). We flush the
+                    // cold-and-dark buffer keeping the ORIGINAL ts and
+                    // register ONE closed pre_departure phase range
+                    // (for the "ample pre-departure time" rule). drain()
+                    // guarantees it is done only once.
                     if !predeparture_buffer.is_empty() {
                         let drained: Vec<(String, crate::flight_log::TrackPointInsert)> =
                             predeparture_buffer.drain(..).collect();
@@ -4743,10 +4737,10 @@ mod windows_simconnect {
                 let pool_c = pool.clone();
                 let lat_c = lat;
                 let lon_c = lon;
-                // (v4.0.0 P7.8c) Calculamos el scoring_phase de ESTE
-                // sample y lo escribimos EN el track point — no en una
-                // tabla separada. Esto elimina el race de timestamps que
-                // causaba "No data to evaluate" en fases cortas.
+                // (v4.0.0 P7.8c) We compute the scoring_phase of THIS
+                // sample and write it IN the track point — not in a
+                // separate table. This eliminates the timestamp race that
+                // caused "No data to evaluate" in short phases.
                 let scoring_phase_c = derive_scoring_phase(
                     *phase,
                     on_ground,
@@ -4759,24 +4753,24 @@ mod windows_simconnect {
                     in_pushback,
                     *engines_seen_running,
                 );
-                // (v4.0.0 P7.9) Snapshot weather AMBIENT del sim. NaN
-                // guard: SimConnect ocasionalmente emite NaN durante
-                // carga; lo convertimos a None para no escribir basura.
-                // (v6.2.7) Weather/clouds RETIRADO: ya no se leen los simvars
-                // ambient ni se consulta Open-Meteo (cloud_for_position) — la
-                // feature de clima se quitó de la app. Los campos del sample van
-                // a None (abajo).
-                // (v3.21.0) Stall warning del sim (bool) para el scoring.
+                // (v4.0.0 P7.9) AMBIENT weather snapshot from the sim. NaN
+                // guard: SimConnect occasionally emits NaN during
+                // loading; we convert it to None so as not to write junk.
+                // (v6.2.7) Weather/clouds REMOVED: the ambient simvars are no longer read
+                // and Open-Meteo (cloud_for_position) is no longer queried — the
+                // weather feature was removed from the app. The sample's fields go
+                // to None (below).
+                // (v3.21.0) Sim stall warning (bool) for scoring.
                 let stall_warning_c = data.stall_warning >= 0.5;
-                // (v3.26.0 P7.10) Warnings de daño/forzado (bool).
+                // (v3.26.0 P7.10) Damage/overstress warnings (bool).
                 let overspeed_warning_c = data.overspeed_warning >= 0.5;
                 let oil_press_warning_c = data.oil_press_warning >= 0.5;
                 let alt_c = alt as i64;
                 let gs_c = gs as i64;
-                // (v3.7.0 — Phase O) Snapshot de todos los simvars
-                // VAS-aligned para persistir junto al punto. Algunos
-                // necesitan conversión de unidad — radians→degrees,
-                // fracción→pct, f64→bool.
+                // (v3.7.0 — Phase O) Snapshot of all the
+                // VAS-aligned simvars to persist along with the point. Some
+                // need unit conversion — radians→degrees,
+                // fraction→pct, f64→bool.
                 let pitch_deg_c = data.pitch_radians.to_degrees();
                 let bank_deg_c = data.bank_radians.to_degrees();
                 let g_force_c = data.g_force;
@@ -4791,17 +4785,17 @@ mod windows_simconnect {
                 let light_landing_c = data.light_landing >= 0.5;
                 let light_strobe_c = data.light_strobe >= 0.5;
                 let parking_brake_c = parking_brake_set;
-                // (fix) `TRANSPONDER CODE:1` es BCD16 (0x7000 = squawk 7000),
-                // no un entero — antes se guardaba 28672 en vez de 7000.
+                // (fix) `TRANSPONDER CODE:1` is BCD16 (0x7000 = squawk 7000),
+                // not an integer — before, 28672 was saved instead of 7000.
                 let raw_xpdr = data.transponder_code as i64;
                 let transponder_c = ((raw_xpdr >> 12) & 0xF) * 1000
                     + ((raw_xpdr >> 8) & 0xF) * 100
                     + ((raw_xpdr >> 4) & 0xF) * 10
                     + (raw_xpdr & 0xF);
-                // (v4.0.0 — P4) Snapshot de motor por slot 1..4. Para
-                // aviones con menos motores los slots sobrantes leen
-                // ~0 desde SimConnect — el frontend (P5) los descarta
-                // si todos los samples del slot son 0/NULL.
+                // (v4.0.0 — P4) Engine snapshot per slot 1..4. For
+                // aircraft with fewer engines the spare slots read
+                // ~0 from SimConnect — the frontend (P5) discards them
+                // if all the slot's samples are 0/NULL.
                 let eng_n1_c = [
                     data.eng_n1_1,
                     data.eng_n1_2,
@@ -4849,10 +4843,10 @@ mod windows_simconnect {
                             "touch_live_position falló: {e:#}"
                         );
                     }
-                    // Append a la traza — independiente del update
-                    // de last_position porque queremos conservar TODOS
-                    // los puntos. Incluye TODOS los simvars VAS-aligned
-                    // para que el scoring engine los lea por phase.
+                    // Append to the trace — independent of the
+                    // last_position update because we want to keep ALL
+                    // the points. Includes ALL the VAS-aligned simvars
+                    // so the scoring engine reads them per phase.
                     let pt = crate::flight_log::TrackPointInsert {
                         lat: lat_c,
                         lon: lon_c,
@@ -4880,8 +4874,8 @@ mod windows_simconnect {
                         eng_oil_temp: eng_oil_temp_c.map(Some),
                         eng_oil_press: eng_oil_press_c.map(Some),
                         scoring_phase: scoring_phase_c,
-                        // (v6.2.7) Weather/clouds RETIRADO — ya no se captura ni
-                        // se muestra (la feature de clima se quitó de la app).
+                        // (v6.2.7) Weather/clouds REMOVED — no longer captured or
+                        // shown (the weather feature was removed from the app).
                         wind_dir_deg: None,
                         wind_speed_kt: None,
                         oat_c: None,
@@ -4910,22 +4904,22 @@ mod windows_simconnect {
             }
         }
 
-        // (v3.6.0 Phase H — H11) Persist phase transitions a
-        // `flight_log_phase` para que el scoring engine tenga ventanas
-        // temporales por phase. La query es idempotente: cierra el
-        // phase anterior abierto si difiere del nuevo, y crea el nuevo
-        // sólo si no existe ya un row abierto con el mismo phase.
+        // (v3.6.0 Phase H — H11) Persist phase transitions to
+        // `flight_log_phase` so the scoring engine has
+        // time windows per phase. The query is idempotent: it closes the
+        // previous open phase if it differs from the new one, and creates the new one
+        // only if there isn't already an open row with the same phase.
         //
-        // Se ejecuta junto al persist del track (cada ~10s) — esa
-        // resolución cubre el caso "phase cambia y dura segundos"
-        // (pushback → taxi → takeoff suelen tomar varios segundos cada
-        // uno, así que el muestreo es suficiente).
+        // It runs together with the track persist (every ~10s) — that
+        // resolution covers the case "phase changes and lasts seconds"
+        // (pushback → taxi → takeoff usually take several seconds each,
+        // so the sampling is enough).
         //
-        // (v4.0.0 P7.8) Persistimos el SCORING phase (nombres del
-        // rubric, bandas AGL) — NO el label del badge UI. Antes
-        // persistíamos `phase_label` ("climbing"/"approach") que el
-        // rubric no reconocía → "No data to evaluate" en Cruise /
-        // Final Approach. Ahora derive_scoring_phase genera
+        // (v4.0.0 P7.8) We persist the SCORING phase (rubric
+        // names, AGL bands) — NOT the UI badge label. Before
+        // we persisted `phase_label` ("climbing"/"approach") which the
+        // rubric didn't recognize → "No data to evaluate" in Cruise /
+        // Final Approach. Now derive_scoring_phase generates
         // initial_climb / final_approach / pre_departure / etc.
         if *ticks_since_persist == 0 {
             let id_opt = current_flight_id.lock().ok().and_then(|g| *g);
@@ -4996,38 +4990,38 @@ mod windows_simconnect {
             }
         }
 
-        // (v1.1.4) Tracking sticky para distinguir pushback de taxi.
-        // Pushback real raras veces pasa de 2-3 kt; en cuanto el
-        // avión rueda por su propio motor cruza 4-5 kt sostenidos.
-        // Threshold a 3 kt → cambia el label rápido al taxi real.
-        // Sticky: una vez cruzado, el label es "taxi_out" aunque
-        // baje a 0 (esperando ATC, backtrack, etc.).
-        // (v3.4.13) Threshold subido de 3 → 8 kt. Antes el truck de
-        // pushback excedía fácil los 3 kt y volvía sticky el
-        // `passed_taxi_threshold`, lo que hacía que el phase_label
-        // saltase a "taxi_out" durante el pushback. 8 kt es el límite
-        // típico real del taxi (los trucks de pushback raramente
-        // pasan de 5-6 kt) — eso mantiene "pushback" mientras estás
-        // siendo empujado y sólo cambia a "taxi_out" cuando vos
-        // empezás a rodar con tus propios motores.
+        // (v1.1.4) Sticky tracking to tell pushback apart from taxi.
+        // Real pushback rarely exceeds 2-3 kt; as soon as the
+        // aircraft rolls on its own engines it crosses 4-5 kt sustained.
+        // Threshold at 3 kt → the label changes quickly to real taxi.
+        // Sticky: once crossed, the label is "taxi_out" even if it
+        // drops to 0 (waiting for ATC, backtrack, etc.).
+        // (v3.4.13) Threshold raised from 3 → 8 kt. Before, the pushback
+        // truck easily exceeded 3 kt and made
+        // `passed_taxi_threshold` sticky, which made phase_label
+        // jump to "taxi_out" during the pushback. 8 kt is the typical
+        // real taxi limit (pushback trucks rarely
+        // exceed 5-6 kt) — that keeps "pushback" while you are
+        // being pushed and only changes to "taxi_out" when you
+        // start rolling on your own engines.
         if matches!(*phase, FlightPhase::BlockOut) && gs > 8.0 {
             *passed_taxi_threshold = true;
         }
-        // Reset al cerrar el vuelo (Landed → OnGround se gestiona en
-        // la transición ya — agregamos aquí el reset cuando salimos
-        // de phases activas).
+        // Reset on closing the flight (Landed → OnGround is handled in
+        // the transition already — we add the reset here when we leave
+        // the active phases).
         if matches!(*phase, FlightPhase::OnGround | FlightPhase::Disconnected)
             && current_flight_id.lock().ok().and_then(|g| *g).is_none()
         {
             *passed_taxi_threshold = false;
         }
 
-        // (v0.1.25) Phase label granular para UI profesional.
-        // Derivado del estado actual + simvars. El frontend lo mapea
-        // a un string traducido para el badge "En vuelo ahora".
-        // (v6.2.7) "deboarding" sólo dentro de ~10 min del cierre; pasado eso
-        // se trata como preflight (evita "deboarding" durante el boarding del
-        // siguiente vuelo, con motores aún apagados).
+        // (v0.1.25) Granular phase label for a professional UI.
+        // Derived from the current state + simvars. The frontend maps it
+        // to a translated string for the "Flying now" badge.
+        // (v6.2.7) "deboarding" only within ~10 min of the close; after that
+        // it is treated as preflight (avoids "deboarding" during the boarding of the
+        // next flight, with engines still off).
         let deboarding_recent = *flight_just_ended
             && (*flight_ended_at)
                 .map(|t| t.elapsed() < std::time::Duration::from_secs(600))
@@ -5045,10 +5039,10 @@ mod windows_simconnect {
             deboarding_recent,
         );
 
-        // (v1.1.4) Update shared state SIEMPRE (los lectores leen
-        // del state directamente para FFI con frontend), pero
-        // sólo emitimos al frontend cada `EMIT_INTERVAL_TICKS`
-        // (~1s a 4Hz) para no inundar la UI con eventos a 4Hz.
+        // (v1.1.4) Update shared state ALWAYS (readers read
+        // from the state directly for FFI with the frontend), but
+        // we only emit to the frontend every `EMIT_INTERVAL_TICKS`
+        // (~1s at 4Hz) so as not to flood the UI with 4Hz events.
         *ticks_since_emit = ticks_since_emit.saturating_add(1);
         if let Ok(mut guard) = state.try_lock() {
             let st = &mut guard.status;
@@ -5056,18 +5050,18 @@ mod windows_simconnect {
             st.sim_running = true;
             st.current_lat = Some(lat);
             st.current_lon = Some(lon);
-            // (v1.1.4) Usamos INDICATED ALTITUDE para la lectura
-            // visible — el usuario reportó "FL400 marcaba 41,619 ft"
-            // porque antes usábamos PLANE ALTITUDE (MSL geométrica).
-            // Copia local del field packed para evitar el warning de
-            // unaligned reference.
+            // (v1.1.4) We use INDICATED ALTITUDE for the visible
+            // reading — the user reported "FL400 showed 41,619 ft"
+            // because before we used PLANE ALTITUDE (geometric MSL).
+            // Local copy of the packed field to avoid the
+            // unaligned reference warning.
             let indicated_alt = data.indicated_alt_ft;
             st.current_alt_ft = Some(indicated_alt as i64);
             st.current_ground_speed_kt = Some(gs as i64);
             // (v1.1.4) Heading 0..360 — copia local del field packed.
             let heading = data.heading_deg;
-            // Normaliza al rango [0, 360) — SimConnect ocasionalmente
-            // devuelve valores fuera de rango durante init.
+            // Normalizes to the range [0, 360) — SimConnect occasionally
+            // returns out-of-range values during init.
             let heading_norm = ((heading % 360.0) + 360.0) % 360.0;
             st.current_heading_deg = Some(heading_norm as i64);
             st.on_ground = Some(on_ground);
@@ -5079,10 +5073,10 @@ mod windows_simconnect {
             if should_emit {
                 let snapshot = st.clone();
                 drop(guard);
-                // (v4.5.1) Log del emit SÓLO cuando cambia el resumen
-                // (sim/conn/gate/fase). Antes lo escribía cada ~10s aunque
-                // no hubiera novedad, inflando el log. El emit a la UI sí
-                // sigue saliendo cada intervalo; solo se calla el log.
+                // (v4.5.1) Log the emit ONLY when the summary changes
+                // (sim/conn/gate/phase). Before, it wrote every ~10s even if
+                // there was nothing new, bloating the log. The emit to the UI
+                // still goes out every interval; only the log is silenced.
                 static LAST_EMIT_SIG: std::sync::OnceLock<std::sync::Mutex<Option<String>>> =
                     std::sync::OnceLock::new();
                 let sig = format!(
@@ -5113,10 +5107,10 @@ mod windows_simconnect {
         }
     }
 
-    /// (v4.5.0) Loguea el resultado de detección de gate SÓLO cuando
-    /// cambia respecto al último logueado — evita repetir la misma línea
-    /// cada vez que el trigger periódico (preflight cada ~15 min, etc.)
-    /// re-evalúa el mismo gate sin cambios. Dedup global por el texto.
+    /// (v4.5.0) Logs the gate detection result ONLY when
+    /// it changes relative to the last one logged — avoids repeating the same line
+    /// every time the periodic trigger (preflight every ~15 min, etc.)
+    /// re-evaluates the same gate unchanged. Global dedup by the text.
     fn log_gate_outcome_once(msg: &str) {
         use std::sync::Mutex;
         static LAST: Mutex<Option<String>> = Mutex::new(None);
@@ -5129,25 +5123,25 @@ mod windows_simconnect {
         tracing::info!(target: "simconnect", "{}", msg);
     }
 
-    /// (v0.1.26) Dispara una `RequestFacilityData` para el aeropuerto
-    /// más cercano al player y registra la request como pendiente.
-    /// Cuando lleguen los `FACILITY_DATA_END` events procesaremos la
-    /// lista y elegiremos el parking más cercano.
+    /// (v0.1.26) Fires a `RequestFacilityData` for the airport
+    /// nearest to the player and registers the request as pending.
+    /// When the `FACILITY_DATA_END` events arrive we'll process the
+    /// list and pick the nearest parking.
     ///
-    /// El ICAO se resuelve via `nearest_airport_with_coords` (mismo
-    /// helper que el fallback). Si no hay aeropuerto cercano, la
-    /// request no se lanza (no nos sirve).
-    /// (v3.4.8) **Reescrito** — en lugar de pedir TAXI_PARKING vía
-    /// SimConnect Facility Data (5 hotfixes consecutivos demostraron
-    /// que la DLL bundled rechaza fields críticos) ahora leemos el
-    /// INI de GSX directamente desde el disco. Es file IO local +
-    /// math: 100% determinístico, cero fragilidad SDK.
+    /// The ICAO is resolved via `nearest_airport_with_coords` (same
+    /// helper as the fallback). If there is no nearby airport, the
+    /// request is not launched (it's no use to us).
+    /// (v3.4.8) **Rewritten** — instead of requesting TAXI_PARKING via
+    /// SimConnect Facility Data (5 consecutive hotfixes showed
+    /// the bundled DLL rejects critical fields) we now read the
+    /// GSX INI directly from disk. It's local file IO +
+    /// math: 100% deterministic, zero SDK fragility.
     ///
-    /// El `lib`, `handle`, `next_seq` y `pending_gates` se siguen
-    /// recibiendo para mantener la signatura del callsite igual (no
-    /// quería tocar 3 callsites para limpiar uno) pero `lib` y
-    /// `handle` ya no se usan dentro de la función — y `pending_gates`
-    /// queda intacto.
+    /// `lib`, `handle`, `next_seq` and `pending_gates` are still
+    /// received to keep the callsite signature the same (I
+    /// didn't want to touch 3 callsites to clean up one) but `lib` and
+    /// `handle` are no longer used inside the function — and `pending_gates`
+    /// is left untouched.
     #[allow(unused_variables)]
     fn request_gate_facility(
         lib: &sc::SimConnectLib,
@@ -5161,19 +5155,19 @@ mod windows_simconnect {
         current_flight_id: &std::sync::Arc<std::sync::Mutex<Option<i64>>>,
         next_seq: &mut u32,
         pending_gates: &mut std::collections::HashMap<u32, PendingGate>,
-        // (v4.3.0) Gate que GSX muestra en su menú in-sim (leído de disco
-        // por `crate::gsx_menu`). Sólo se usa como FALLBACK cuando el INI
-        // de GSX no da match — NUNCA sobrescribe un perfil GSX.
+        // (v4.3.0) Gate that GSX shows in its in-sim menu (read from disk
+        // by `crate::gsx_menu`). Only used as a FALLBACK when the GSX INI
+        // doesn't match — it NEVER overwrites a GSX profile.
         menu_gate: Option<&str>,
     ) {
-        // "preflight" no requiere flight activo — actualiza SharedState
-        // sólo. "departure"/"arrival" sí requieren flight_id.
+        // "preflight" doesn't require an active flight — it only updates SharedState.
+        // "departure"/"arrival" do require a flight_id.
         let flight_id = current_flight_id.lock().ok().and_then(|g| *g);
         if role != "preflight" && flight_id.is_none() {
             return;
         }
 
-        // Resolver ICAO del aeropuerto más cercano.
+        // Resolve the ICAO of the nearest airport.
         let icao_opt = std::thread::scope(|s| {
             let h = s.spawn(|| {
                 let rt = tokio::runtime::Builder::new_current_thread()
@@ -5200,16 +5194,16 @@ mod windows_simconnect {
 
         *next_seq = next_seq.wrapping_add(1);
 
-        // Helper local: aplica un gate YA resuelto — emite a la UI
-        // (SharedState.current_gate) y, para departure/arrival, lo persiste
-        // en DB. Reutilizado por el INI de GSX y por el menú de GSX.
+        // Local helper: applies an ALREADY resolved gate — emits to the UI
+        // (SharedState.current_gate) and, for departure/arrival, persists it
+        // to the DB. Reused by the GSX INI and by the GSX menu.
         let apply_gate = |name: String, source: &'static str| {
             log_gate_outcome_once(&format!(
                 "gate {} {} → \"{}\" ({})",
                 role, icao, name, source
             ));
-            // 1) SharedState + emit inmediato (incluye preflight, para que
-            //    el chip "Volando ahora" pinte el gate ANTES del OUT).
+            // 1) SharedState + immediate emit (includes preflight, so that
+            //    the "Flying now" chip draws the gate BEFORE the OUT).
             {
                 let state_c = state.clone();
                 let app_c = app.clone();
@@ -5222,10 +5216,10 @@ mod windows_simconnect {
                     let _ = app_c.emit("flight://current", &snapshot);
                 });
             }
-            // 2) Persistir a DB para departure/arrival. Preflight no lo
-            //    necesita: el gate viaja por SharedState.current_gate;
-            //    finish_flight lo usa como fallback_arrival_gate y el
-            //    trigger "departure" del OUT lo persiste a departure_gate.
+            // 2) Persist to the DB for departure/arrival. Preflight doesn't
+            //    need it: the gate travels via SharedState.current_gate;
+            //    finish_flight uses it as fallback_arrival_gate and the OUT's
+            //    "departure" trigger persists it to departure_gate.
             if let Some(fid) = flight_id {
                 let pool_c = pool.clone();
                 let role_owned = role;
@@ -5249,9 +5243,9 @@ mod windows_simconnect {
             }
         };
 
-        // **PRIORIDAD: GSX INI parser en disco (preciso).** Si hay match, lo
-        // usamos y terminamos — el fallback NO corre, así que nunca
-        // sobrescribe el gate de un perfil GSX.
+        // **PRIORITY: GSX INI parser on disk (precise).** If there is a match, we
+        // use it and finish — the fallback does NOT run, so it never
+        // overwrites the gate of a GSX profile.
         if let Some(parking) = crate::gsx_parking::find_nearest_parking(
             &icao, player_lat, player_lon,
         ) {
@@ -5259,12 +5253,12 @@ mod windows_simconnect {
             return;
         }
 
-        // (v4.3.0) FALLBACK sin perfil GSX → usamos el gate que GSX muestra
-        // en su MENÚ in-sim (leído de disco por `crate::gsx_menu`). GSX
-        // SIEMPRE sabe el gate aunque no haya perfil. NO usamos la API de
-        // Facility Data del simulador (TAXI_PARKING): en MSFS 2020 no
-        // devuelve nada — confirmado por el usuario. Esto NUNCA sobrescribe
-        // un gate de GSX porque el INI tiene prioridad y ya hizo `return`.
+        // (v4.3.0) FALLBACK without a GSX profile → we use the gate that GSX shows
+        // in its in-sim MENU (read from disk by `crate::gsx_menu`). GSX
+        // ALWAYS knows the gate even without a profile. We do NOT use the simulator's
+        // Facility Data API (TAXI_PARKING): in MSFS 2020 it returns
+        // nothing — confirmed by the user. This NEVER overwrites
+        // a GSX gate because the INI has priority and already did `return`.
         if let Some(gate) = menu_gate {
             apply_gate(gate.to_string(), "GSX menú");
             return;
@@ -5276,16 +5270,16 @@ mod windows_simconnect {
         ));
     }
 
-    /// (v0.1.26) Procesa una request de gate completada — elige el
-    /// parking más cercano al player saved y actualiza la fila en
-    /// flight_log. Llamado en el `FACILITY_DATA_END` event.
-    /// (v2.0.0) Pre-populate de pax/cargo/fuel desde el último OFP
-    /// de SimBrief para el origen detectado. Antes vivía inline en el
-    /// handler OUT pero ahora se llama desde el spawn async post
-    /// start_flight síncrono.
+    /// (v0.1.26) Processes a completed gate request — picks the
+    /// parking nearest to the saved player and updates the row in
+    /// flight_log. Called on the `FACILITY_DATA_END` event.
+    /// (v2.0.0) Pre-populate pax/cargo/fuel from the latest SimBrief
+    /// OFP for the detected origin. Before it lived inline in the
+    /// OUT handler but is now called from the async spawn after the
+    /// synchronous start_flight.
     ///
-    /// Ventana 7 días — antes era 48h, pero el usuario reportó
-    /// vuelos sin valores cuando el OFP estaba en otro horario.
+    /// 7-day window — before it was 48h, but the user reported
+    /// flights without values when the OFP was at a different time.
     pub(crate) async fn populate_simbrief_async(
         pool: &SqlitePool,
         app: &AppHandle,
@@ -5293,16 +5287,16 @@ mod windows_simconnect {
         lat: f64,
         lon: f64,
         fuel_loaded_lb: Option<f64>,
-        // (v4.17.0) `true` cuando se invoca al CIERRE del vuelo (apagado de
-        // motores): en ese modo NUNCA se auto-linkea — se emiten los OFP
-        // candidatos para que el usuario confirme en el modal (cuenta
-        // SimBrief compartida). `false` en el OUT: comportamiento clásico
-        // (pre-populate del badge en vivo).
+        // (v4.17.0) `true` when invoked at the flight CLOSE (engine
+        // shutdown): in that mode it NEVER auto-links — the candidate
+        // OFPs are emitted so the user confirms in the modal (shared
+        // SimBrief account). `false` at OUT: classic behavior
+        // (pre-populate of the live badge).
         confirm_mode: bool,
     ) {
-        // (v4.0.0 P7.5b) Leemos meta del vuelo incluyendo
-        // aircraft_registration que update_aircraft_meta poblaró por
-        // dispatch SimConnect (ATC ID simvar).
+        // (v4.0.0 P7.5b) We read the flight's meta including
+        // aircraft_registration, which update_aircraft_meta populated from the
+        // SimConnect dispatch (ATC ID simvar).
         let row: Option<(
             Option<String>,    // origin_icao
             Option<String>,    // aircraft_atc_type
@@ -5321,18 +5315,18 @@ mod windows_simconnect {
             None => (None, None, None, None),
         };
 
-        // (v4.0.0 P7.5b) Si ya hay OFP linked, hacemos re-scoring
-        // (no solo aircraft type) — si el score no llega a viable,
-        // lo deslinkamos. Esto cubre el caso de start_flight pre-v3.11
-        // que pudo haber linkeado por matching legacy.
-        // (v4.17.0) En confirm_mode este bloque se SALTA por completo
-        // (filter !confirm_mode): al cierre el usuario decide en el modal;
-        // no re-validamos ni deslinkeamos por nuestra cuenta.
+        // (v4.0.0 P7.5b) If there is already a linked OFP, we re-score
+        // (not just aircraft type) — if the score doesn't reach viable,
+        // we unlink it. This covers the case of a pre-v3.11 start_flight
+        // that may have linked via legacy matching.
+        // (v4.17.0) In confirm_mode this block is SKIPPED entirely
+        // (filter !confirm_mode): at close the user decides in the modal;
+        // we don't re-validate or unlink on our own.
         if let Some(linked_ofp_id) =
             ofp_id_from_db.as_deref().filter(|s| !s.is_empty() && !confirm_mode)
         {
-            // Re-validamos: si la decisión inicial sigue siendo el top
-            // ganador del scorer actual, la respetamos. Si no, deslinkamos.
+            // We re-validate: if the initial decision is still the top
+            // winner of the current scorer, we respect it. If not, we unlink.
             let candidates_result = crate::simbrief::score_simbrief_candidates(
                 pool,
                 origin_from_db.as_deref().unwrap_or(""),
@@ -5372,7 +5366,7 @@ mod windows_simconnect {
             .await;
         }
 
-        // Resolver origen para el query.
+        // Resolve the origin for the query.
         let icao = match origin_from_db.clone() {
             Some(s) if !s.is_empty() => s,
             _ => {
@@ -5428,10 +5422,10 @@ mod windows_simconnect {
                 }
             }
 
-            // (v5.0.0 M3) DEDUP POR CALLSIGN: un OFP editado conserva el
-            // callsign pero recibe un ofp_id nuevo. Nos quedamos con el
-            // MÁS RECIENTE por callsign — así el modal muestra cada
-            // CallSign una sola vez (no 10 OFPs colgados / ediciones).
+            // (v5.0.0 M3) DEDUP BY CALLSIGN: an edited OFP keeps its
+            // callsign but gets a new ofp_id. We keep the
+            // MOST RECENT per callsign — so the modal shows each
+            // CallSign only once (not 10 dangling OFPs / edits).
             let recency = |f: &crate::simbrief::SimBriefFlight| -> String {
                 f.generated_at
                     .clone()
@@ -5465,17 +5459,17 @@ mod windows_simconnect {
                 ordered.extend(no_cs);
             }
 
-            // (v5.3.0) PROPIEDAD AUTOMÁTICA (cuenta compartida): la app sabe
-            // quién soy por el correo del Google Drive conectado. Conserva
-            // solo los OFP MÍOS (Jose → excluye el 357 de Hector; Hector →
-            // solo 357). Lo que queda es mío; si es un único CallSign se
-            // AUTO-LINKEA sin modal.
+            // (v5.3.0) AUTOMATIC OWNERSHIP (shared account): the app knows
+            // who I am from the email of the connected Google Drive. It keeps
+            // only MY OFPs (Jose → excludes Hector's 357; Hector →
+            // only 357). What remains is mine; if it is a single CallSign it is
+            // AUTO-LINKED without a modal.
             let owner = crate::simbrief::ownership_filter(pool).await;
             let before_owner = ordered.len();
-            // (19/10) BLOQUEO POR AEROPUERTO: sólo OFP míos cuyo origen es el
-            // del vuelo. Antes, si ninguno casaba, se enlazaba el MÁS RECIENTE
-            // de todos — el de Hector cuando olvidaba el 357. Ahora, sin
-            // coincidencia no se enlaza nada.
+            // (19/10) AIRPORT LOCK: only my OFPs whose origin is
+            // the flight's. Before, if none matched, the MOST RECENT
+            // of all was linked — Hector's when he forgot the 357. Now, with no
+            // match, nothing is linked.
             ordered.retain(|f| crate::simbrief::ofp_eligible(f, &owner, Some(icao.as_str())));
             tracing::info!(
                 target: "simbrief",
@@ -5492,12 +5486,12 @@ mod windows_simconnect {
                 return;
             }
 
-            // (v5.3.3) De los OFP MÍOS (ya descartados los del amigo por el
-            // filtro de propiedad), prefiere los que casan con el ORIGEN del
-            // vuelo actual; de esos auto-linkea el MÁS RECIENTE — que es el
-            // plan de ESTE vuelo (el que el piloto acaba de generar). SIN
-            // modal: con la identidad por correo ya sabemos que todos los
-            // restantes son suyos, así que el más nuevo es el correcto.
+            // (v5.3.3) Of MY OFPs (the friend's already discarded by the
+            // ownership filter), prefer those matching the ORIGIN of the
+            // current flight; of those, auto-link the MOST RECENT — which is the
+            // plan for THIS flight (the one the pilot just generated). WITHOUT a
+            // modal: with identity by email we already know all the
+            // remaining ones are theirs, so the newest is the right one.
             let origin_hits: Vec<crate::simbrief::SimBriefFlight> = ordered
                 .iter()
                 .filter(|f| f.origin_icao.eq_ignore_ascii_case(&icao))
@@ -5506,7 +5500,7 @@ mod windows_simconnect {
             if !origin_hits.is_empty() {
                 ordered = origin_hits;
             }
-            // `ordered` viene ordenado por recencia desc → [0] es el más nuevo.
+            // `ordered` comes sorted by recency desc → [0] is the newest.
             let ofp = &ordered[0];
             let derived_airline =
                 crate::flight_log::derive_airline_icao(ofp.callsign.as_deref());
@@ -5545,8 +5539,8 @@ mod windows_simconnect {
                     ofp.callsign, ofp.ofp_id, flight_id, ordered.len()
                 ),
                 Err(e) => {
-                    // (v6.2.18) Duplicado del índice de dedup → enlace mínimo
-                    // (sin flight_number/airline) en vez de perder el link.
+                    // (v6.2.18) Duplicate of the dedup index → minimal link
+                    // (without flight_number/airline) instead of losing the link.
                     let msg = format!("{e:#}");
                     if msg.contains("uq_flight_log_va_dedup_completed") {
                         match link_ofp_minimal(pool, ofp, flight_id).await {
@@ -5617,7 +5611,7 @@ mod windows_simconnect {
                         let _ = app.emit("flightlog://changed", ());
                     }
                     Err(e) => {
-                        // (v6.2.18) Mismo fallback de dedup que en confirm.
+                        // (v6.2.18) Same dedup fallback as in confirm.
                         let msg = format!("{e:#}");
                         if msg.contains("uq_flight_log_va_dedup_completed") {
                             match link_ofp_minimal(pool, &ofp, flight_id).await {
@@ -5646,11 +5640,11 @@ mod windows_simconnect {
                 }
             }
             crate::simbrief::MatchResult::Ambiguous { candidates } => {
-                // (v4.19.1) Ya NO se emite `simbrief://ambiguous` ni existe
-                // el toast de elección en pleno vuelo — el usuario decidió
-                // que el ÚNICO flujo de atribución es el modal de
-                // confirmación al apagar motores (confirm_mode arriba).
-                // El vuelo queda sin atribuir hasta entonces.
+                // (v4.19.1) `simbrief://ambiguous` is NO longer emitted and the
+                // choice toast mid-flight no longer exists — the user decided
+                // that the ONLY attribution flow is the confirmation
+                // modal on engine shutdown (confirm_mode above).
+                // The flight stays unattributed until then.
                 tracing::info!(
                     target: "simbrief",
                     "AMBIGUOUS — {} candidatos viables para flight_id={} reg_sim={:?} ac_sim={:?} — se resolverá en el modal de confirmación al cierre",
@@ -5667,11 +5661,11 @@ mod windows_simconnect {
         }
     }
 
-    /// (v6.2.18) Fallback del auto-link cuando el UPDATE completo choca con el
-    /// índice de dedup `uq_flight_log_va_dedup_completed` (ya existe OTRO vuelo
-    /// completed con la misma aerolínea+número+día — típico al repetir un plan
-    /// o con la cuenta SimBrief compartida). Enlaza el OFP SIN tocar los campos
-    /// del índice (flight_number/airline_icao) para no perder pax/fuel/ruta.
+    /// (v6.2.18) Fallback of the auto-link when the full UPDATE hits the
+    /// dedup index `uq_flight_log_va_dedup_completed` (ANOTHER completed
+    /// flight already exists with the same airline+number+day — typical when repeating
+    /// a plan or with the shared SimBrief account). Links the OFP WITHOUT touching the
+    /// index fields (flight_number/airline_icao) so as not to lose pax/fuel/route.
     async fn link_ofp_minimal(
         pool: &SqlitePool,
         ofp: &crate::simbrief::SimBriefFlight,
@@ -5715,12 +5709,12 @@ mod windows_simconnect {
             );
             return;
         }
-        // (v3.4.5) Calcular coordenadas absolutas de cada parking
-        // como airport_center + bias_offset (convertir metros a
-        // grados). Si no llegó el `AIRPORT` facility data (no
-        // debería pasar, pero por seguridad) caemos a `player_lat/lon`
-        // como aproximación del centro — los biases siguen siendo
-        // offsets relativos consistentes.
+        // (v3.4.5) Compute the absolute coordinates of each parking
+        // as airport_center + bias_offset (converting meters to
+        // degrees). If the `AIRPORT` facility data didn't arrive (it
+        // shouldn't happen, but for safety) we fall back to `player_lat/lon`
+        // as an approximation of the center — the biases are still
+        // consistent relative offsets.
         let airport_lat = pending.airport_lat.unwrap_or(pending.player_lat);
         let airport_lon = pending.airport_lon.unwrap_or(pending.player_lon);
         if pending.airport_lat.is_none() {
@@ -5731,7 +5725,7 @@ mod windows_simconnect {
             );
         }
 
-        // Conversión metros → grados, aproximación local.
+        // Meters → degrees conversion, local approximation.
         let m_per_deg_lat = 111_320.0_f64;
         let m_per_deg_lon = 111_320.0_f64 * airport_lat.to_radians().cos().abs().max(1e-6);
 
@@ -5758,10 +5752,10 @@ mod windows_simconnect {
             pending.parkings.len()
         );
 
-        // (v3.0.0) Para "preflight" sólo populamos SharedState — no
-        // hay flight_log row aún. Para "departure"/"arrival" hacemos
-        // update del DB Y refrescamos también el SharedState para
-        // que el badge muestre el gate mientras está en tierra.
+        // (v3.0.0) For "preflight" we only populate SharedState — there is
+        // no flight_log row yet. For "departure"/"arrival" we update
+        // the DB AND also refresh the SharedState so
+        // the badge shows the gate while on the ground.
         let pool_c = pool.clone();
         let app_c = app.clone();
         let state_c = state.clone();
@@ -5777,7 +5771,7 @@ mod windows_simconnect {
                 drop(guard);
                 let _ = app_c.emit("flight://current", &snapshot);
             }
-            // 2) Si hay flight_id, persiste también al DB.
+            // 2) If there is a flight_id, also persist to the DB.
             if let Some(flight_id) = flight_id_opt {
                 let input = match role {
                     "departure" => crate::flight_log::UpdateEntryInput {
@@ -5804,26 +5798,26 @@ mod windows_simconnect {
         });
     }
 
-    /// Mapea (phase + simvars + flag de progreso) → string corto.
-    /// Keys (no localizadas):
-    ///   · preflight       — sim abierto, sin vuelo activo, engines off
-    ///   · engine_running  — engines on, en gate, freno set, no flight aún
-    ///   · pushback        — BlockOut, antes de cruzar 10 kt (sticky)
-    ///   · taxi_out        — BlockOut, ya pasamos pushback, gs típico de taxi
-    ///   · takeoff         — BlockOut o Airborne con gs ≥ 60 kt (takeoff roll)
+    /// Maps (phase + simvars + progress flag) → short string.
+    /// Keys (not localized):
+    ///   · preflight       — sim open, no active flight, engines off
+    ///   · engine_running  — engines on, at gate, brake set, no flight yet
+    ///   · pushback        — BlockOut, before crossing 10 kt (sticky)
+    ///   · taxi_out        — BlockOut, already past pushback, typical taxi gs
+    ///   · takeoff         — BlockOut or Airborne with gs ≥ 60 kt (takeoff roll)
     ///   · climbing        — Airborne, vs > 500
     ///   · cruise          — Airborne, |vs| ≤ 500, alt > 10000
     ///   · descent         — Airborne, vs < -500, alt > 8000
-    ///   · approach        — Airborne, alt ≤ 3000 (o vs<-500 & alt<8000)
+    ///   · approach        — Airborne, alt ≤ 3000 (or vs<-500 & alt<8000)
     ///   · landed_rollout  — Landed, gs ≥ 30 (post-touchdown)
-    ///   · taxi_in         — Landed, gs < 30 con o sin pasar threshold
-    ///   · parking         — Landed, gs < 3, engines aún encendidos
-    ///   · deboarding      — engines apagados después de un IN reciente
+    ///   · taxi_in         — Landed, gs < 30 with or without passing threshold
+    ///   · parking         — Landed, gs < 3, engines still on
+    ///   · deboarding      — engines off after a recent IN
     ///
-    /// (v1.1.2) `passed_taxi_threshold` evita el bug de etiquetar
-    /// "pushback" cuando el usuario está parado en pista esperando
-    /// ATC o haciendo backtrack — una vez pasamos 10 kt es taxi para
-    /// siempre dentro del mismo bloque.
+    /// (v1.1.2) `passed_taxi_threshold` avoids the bug of labelling
+    /// "pushback" when the user is stopped on the runway waiting for
+    /// ATC or doing a backtrack — once we pass 10 kt it is taxi
+    /// forever within the same block.
     fn derive_phase_label(
         phase: FlightPhase,
         on_ground: bool,
@@ -5836,12 +5830,12 @@ mod windows_simconnect {
         in_pushback: bool,
         flight_just_ended: bool,
     ) -> String {
-        // (v4.24.0) ROLLOUT del aterrizaje: si venimos del aire (enum aún
-        // Airborne) y ya estamos EN TIERRA, eso es un aterrizaje — jamás
-        // "takeoff". El bug (visto en el vuelo 150 en SBGR): el branch
-        // on_ground del takeoff atrapaba el rollout (gs 139→69
-        // decelerando) porque el enum tarda unos ticks en pasar a Landed,
-        // y el badge mostraba TAKEOFF justo al tocar pista.
+        // (v4.24.0) Landing ROLLOUT: if we come from the air (enum still
+        // Airborne) and are already ON THE GROUND, that is a landing — never
+        // "takeoff". The bug (seen on flight 150 at SBGR): the takeoff's on_ground
+        // branch caught the rollout (gs 139→69
+        // decelerating) because the enum takes a few ticks to switch to Landed,
+        // and the badge showed TAKEOFF right at touching the runway.
         if matches!(phase, FlightPhase::Airborne) && on_ground {
             return if gs >= 30.0 {
                 "landed_rollout".to_string()
@@ -5850,9 +5844,9 @@ mod windows_simconnect {
             };
         }
 
-        // Takeoff roll: SOLO desde BlockOut en tierra (carrera de
-        // despegue real), o recién levantado con VS POSITIVO (v4.22.0 —
-        // el corto final descendiendo no cuenta; un touch-and-go sí).
+        // Takeoff roll: ONLY from BlockOut on the ground (real takeoff
+        // run), or just lifted off with POSITIVE VS (v4.22.0 —
+        // the short final descending doesn't count; a touch-and-go does).
         if gs >= 60.0
             && ((matches!(phase, FlightPhase::BlockOut) && on_ground)
                 || (matches!(phase, FlightPhase::BlockOut | FlightPhase::Airborne)
@@ -5863,19 +5857,19 @@ mod windows_simconnect {
             return "takeoff".to_string();
         }
 
-        // (v2.2.0 → v3.0.0) Detección de pushback más robusta. Tres
-        // señales convergen al label "pushback":
+        // (v2.2.0 → v3.0.0) More robust pushback detection. Three
+        // signals converge on the "pushback" label:
         //
-        //   1. PUSHBACK STATE simvar = 1 o 2 (ATC interno de MSFS).
-        //   2. GSX towing: en tierra + motores APAGADOS + se mueve
-        //      (gs > 0.3 kt) + freno suelto + no estamos esperando ATC
-        //      con engines off (parking + gs ≈ 0). GSX baja los motores
-        //      durante el tow y mueve el avión con su propio script;
-        //      esto es lo que dispara el caso del usuario "se salta
-        //      pushback y va directo a taxi out".
-        //   3. Antes del taxi threshold en BlockOut (camino normal con
-        //      motores ON: pilotos que arrancan en gate y empujan con
-        //      motores running, o ATC pushback dentro del sim).
+        //   1. PUSHBACK STATE simvar = 1 or 2 (MSFS internal ATC).
+        //   2. GSX towing: on the ground + engines OFF + moving
+        //      (gs > 0.3 kt) + brake released + we're not waiting for ATC
+        //      with engines off (parking + gs ≈ 0). GSX shuts down the engines
+        //      during the tow and moves the aircraft with its own script;
+        //      this is what triggers the user's case "it skips
+        //      pushback and goes straight to taxi out".
+        //   3. Before the taxi threshold in BlockOut (normal path with
+        //      engines ON: pilots who start at the gate and push back with
+        //      engines running, or in-sim ATC pushback).
         let gsx_towing = matches!(phase, FlightPhase::OnGround)
             && on_ground
             && !any_engine_running
@@ -5894,8 +5888,8 @@ mod windows_simconnect {
             FlightPhase::Disconnected => "preflight".to_string(),
             FlightPhase::OnGround => {
                 if !any_engine_running {
-                    // (v5.3.4) Si el vuelo ACABA de terminar, es "deboarding"
-                    // (arribo), no "preflight" — que parecería un vuelo nuevo.
+                    // (v5.3.4) If the flight JUST ended, it is "deboarding"
+                    // (arrival), not "preflight" — which would look like a new flight.
                     if flight_just_ended {
                         "deboarding".to_string()
                     } else {
@@ -5904,17 +5898,17 @@ mod windows_simconnect {
                 } else if parking_brake_set {
                     "engine_running".to_string()
                 } else {
-                    // Engines on, brake released, pero no estamos en
-                    // BlockOut formal — caso raro (current_flight_id
-                    // ya None tras IN reciente). Probable "deboarding"
-                    // o trotando pero sin OUT detectado.
+                    // Engines on, brake released, but we're not in a formal
+                    // BlockOut — rare case (current_flight_id
+                    // already None after a recent IN). Probably "deboarding"
+                    // or moving but without a detected OUT.
                     "deboarding".to_string()
                 }
             }
             FlightPhase::BlockOut => {
-                // (v2.2.0) Si pasamos taxi threshold → taxi_out.
-                // Si no, asumimos pushback (compat con casos donde
-                // PUSHBACK STATE no se reporta o GSX no lo expone).
+                // (v2.2.0) If we passed the taxi threshold → taxi_out.
+                // If not, we assume pushback (compat with cases where
+                // PUSHBACK STATE isn't reported or GSX doesn't expose it).
                 if passed_taxi_threshold {
                     "taxi_out".to_string()
                 } else {
@@ -5922,14 +5916,14 @@ mod windows_simconnect {
                 }
             }
             FlightPhase::Airborne => {
-                // (v1.1.4) Orden corregido: PRIMERO chequeamos VS (la
-                // intención del piloto), DESPUÉS la altitud. El usuario
-                // reportó que justo tras despegar (alt < 3000ft, VS
-                // positivo grande) decía "approach" — porque la rama
-                // alt <= 3000 ganaba antes de mirar VS. Ahora:
-                //   1. VS positivo fuerte → climbing (independiente de alt)
-                //   2. VS negativo fuerte → descent o approach según alt
-                //   3. VS ≈ 0 → cruise si alto, approach si bajando, climbing si recién despegó
+                // (v1.1.4) Order fixed: FIRST we check VS (the
+                // pilot's intent), THEN the altitude. The user
+                // reported that right after takeoff (alt < 3000ft, large positive
+                // VS) it said "approach" — because the
+                // alt <= 3000 branch won before looking at VS. Now:
+                //   1. Strong positive VS → climbing (regardless of alt)
+                //   2. Strong negative VS → descent or approach depending on alt
+                //   3. VS ≈ 0 → cruise if high, approach if descending, climbing if just took off
                 if vs_fpm > 500.0 {
                     "climbing".to_string()
                 } else if vs_fpm < -500.0 {
@@ -5944,7 +5938,7 @@ mod windows_simconnect {
                 } else if alt_ft > 10_000.0 {
                     "cruise".to_string()
                 } else {
-                    // 3000-10000 con vs cercano a 0 — transición.
+                    // 3000-10000 with vs close to 0 — transition.
                     "cruise".to_string()
                 }
             }
@@ -5957,40 +5951,40 @@ mod windows_simconnect {
                     // (v6.2.7) Parado + motores APAGADOS = realmente en puerta.
                     "parking".to_string()
                 } else {
-                    // (v6.2.7) Parado con motores ENCENDIDOS = sólo detenido
-                    // (espera de tráfico, cruce, etc.) — NO es "at gate".
+                    // (v6.2.7) Stopped with engines ON = merely halted
+                    // (waiting for traffic, crossing, etc.) — NOT "at gate".
                     "taxi_in".to_string()
                 }
             }
         }
     }
 
-    /// (v4.0.0 P7.8) Deriva la fase de SCORING — los nombres EXACTOS
-    /// que el rubric (`scoring::rubric::Phase::as_str`) busca, usando
-    /// bandas de altitud AGL.
+    /// (v4.0.0 P7.8) Derives the SCORING phase — the EXACT names
+    /// the rubric (`scoring::rubric::Phase::as_str`) looks for, using
+    /// AGL altitude bands.
     ///
-    /// Esto es DISTINTO de `derive_phase_label` (que alimenta el badge
-    /// UI con labels amigables "climbing"/"approach"). El bug que esto
-    /// arregla: el watcher persistía el label del badge a
-    /// `flight_log_phase`, pero el rubric busca nombres diferentes
-    /// (`initial_climb`, `final_approach`, `pre_departure`, etc.) y por
-    /// bandas AGL — resultado: "No data to evaluate" en Cruise / Final
+    /// This is DIFFERENT from `derive_phase_label` (which feeds the UI
+    /// badge with friendly labels "climbing"/"approach"). The bug this
+    /// fixes: the watcher persisted the badge label to
+    /// `flight_log_phase`, but the rubric looks for different names
+    /// (`initial_climb`, `final_approach`, `pre_departure`, etc.) and by
+    /// AGL bands — result: "No data to evaluate" in Cruise / Final
     /// Approach / etc.
     ///
-    /// Nombres generados (deben coincidir 1:1 con `Phase::as_str`):
+    /// Names generated (must match `Phase::as_str` 1:1):
     ///   pre_departure | pushback | taxi_out | takeoff | takeoff_accel |
     ///   initial_climb | climb | cruise | descent | initial_approach |
     ///   final_approach | landing | taxi_in | arrived
     ///
-    /// Bandas AGL (del rubric):
-    ///   takeoff_accel    0..1000 ft AGL  (subiendo)
-    ///   initial_climb    1000..10000 ft AGL (subiendo)
-    ///   final_approach   < 1800 ft AGL (bajando)
-    ///   initial_approach 1800..10000 ft AGL (bajando)
+    /// AGL bands (from the rubric):
+    ///   takeoff_accel    0..1000 ft AGL  (climbing)
+    ///   initial_climb    1000..10000 ft AGL (climbing)
+    ///   final_approach   < 1800 ft AGL (descending)
+    ///   initial_approach 1800..10000 ft AGL (descending)
     ///
-    /// (21/10) El límite de 10.000 ft (250 kt, luces) es ALTITUD sobre el mar:
-    /// `msl_ft` decide initial_climb/climb e initial_approach/descent; la
-    /// altura sobre el terreno sigue mandando para 1.000 y 1.800 ft.
+    /// (21/10) The 10,000 ft limit (250 kt, lights) is ALTITUDE above sea level:
+    /// `msl_ft` decides initial_climb/climb and initial_approach/descent; height
+    /// above the terrain still rules for 1,000 and 1,800 ft.
     #[allow(clippy::too_many_arguments)]
     fn derive_scoring_phase(
         phase: FlightPhase,
@@ -6004,11 +5998,11 @@ mod windows_simconnect {
         in_pushback: bool,
         engines_seen_running: bool,
     ) -> Option<String> {
-        // (v4.24.0) ROLLOUT del aterrizaje: viniendo del aire (enum aún
-        // Airborne) + en tierra = fase "landing" (gs alto) o taxi_in.
-        // Antes el branch on_ground del takeoff etiquetaba el rollout
-        // como "takeoff" (vuelo 150 en SBGR: 23 s de rollout robados a
-        // la fase landing — afectaba la regla de spoilers desplegados).
+        // (v4.24.0) Landing ROLLOUT: coming from the air (enum still
+        // Airborne) + on the ground = "landing" phase (high gs) or taxi_in.
+        // Before, the takeoff's on_ground branch labelled the rollout
+        // as "takeoff" (flight 150 at SBGR: 23 s of rollout stolen from
+        // the landing phase — it affected the deployed spoilers rule).
         if matches!(phase, FlightPhase::Airborne) && on_ground {
             return Some(if gs >= 40.0 {
                 "landing".to_string()
@@ -6017,8 +6011,8 @@ mod windows_simconnect {
             });
         }
 
-        // Takeoff roll: SOLO desde BlockOut en tierra, o recién
-        // levantado con VS positivo (v4.22.0).
+        // Takeoff roll: ONLY from BlockOut on the ground, or just
+        // lifted off with positive VS (v4.22.0).
         if gs >= 60.0
             && ((matches!(phase, FlightPhase::BlockOut) && on_ground)
                 || (!on_ground && agl_ft < 50.0 && vs_fpm > 100.0))
@@ -6037,12 +6031,12 @@ mod windows_simconnect {
         }
 
         match phase {
-            // Antes de despegar: pre_departure (incluye preflight,
-            // engine start, gate). El rubric agrupa todo lo previo al
-            // pushback acá.
+            // Before takeoff: pre_departure (includes preflight,
+            // engine start, gate). The rubric groups everything prior to
+            // pushback here.
             FlightPhase::Disconnected => None,
             FlightPhase::OnGround => {
-                // Si ya voló (engines_seen + Landed antes) → arrived.
+                // If it already flew (engines_seen + Landed before) → arrived.
                 if engines_seen_running && !any_engine_running {
                     Some("arrived".to_string())
                 } else {
@@ -6083,10 +6077,10 @@ mod windows_simconnect {
                     } else if msl_ft >= 10_000.0 {
                         Some("cruise".to_string())
                     } else {
-                        // 1800..10000 nivelado — transición, lo más
-                        // útil para scoring es initial_approach si
-                        // veníamos bajando, pero sin historial lo
-                        // dejamos cruise (banda intermedia).
+                        // 1800..10000 level — transition, the most
+                        // useful for scoring is initial_approach if
+                        // we were descending, but with no history we
+                        // leave it as cruise (intermediate band).
                         Some("cruise".to_string())
                     }
                 }
@@ -6123,8 +6117,8 @@ mod windows_simconnect {
         }
     }
 
-    // Necesitamos `TokioMutex` re-export para que los tipos resuelvan
-    // sin cambiar el call site externo.
+    // We need the `TokioMutex` re-export so the types resolve
+    // without changing the external call site.
     #[allow(dead_code)]
     fn _force_imports(_a: &TokioMutex<()>, _b: *mut c_void) {}
 
@@ -6138,7 +6132,7 @@ mod windows_simconnect {
             assert_eq!(phase_on_connect(false, true), FlightPhase::Airborne);
         }
 
-        /// Lo de la prueba real: en el aire, 533 kt, en la posición de carga.
+        /// The real-test case: in the air, 533 kt, at the loading position.
         #[test]
         fn the_loading_position_never_opens_a_flight() {
             assert_eq!(phase_on_connect(false, false), FlightPhase::Disconnected);
@@ -6155,8 +6149,8 @@ mod windows_simconnect {
 mod ofp_tests {
     use super::*;
 
-    /// (04/11) Con un OFP reciente la lectura debe funcionar: sin filas no
-    /// se decodifica nada y una columna que falte no se nota.
+    /// (04/11) With a recent OFP the read must work: without rows nothing
+    /// gets decoded and a missing column goes unnoticed.
     #[tokio::test]
     async fn a_recent_ofp_can_be_read() {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()

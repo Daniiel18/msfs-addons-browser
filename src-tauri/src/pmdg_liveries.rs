@@ -1,38 +1,38 @@
-//! Escáner de **liveries de aircraft addons** instaladas en Community.
+//! Scanner of **aircraft addon liveries** installed in Community.
 //!
-//! Originalmente sólo PMDG (v3.0.0). En v3.1.0 generalizado a cubrir
-//! cualquier vendor con la convención MSFS estándar:
-//!   · `{vendor}-aircraft-{model}` (base aircraft con todas las
-//!     variantes adentro — patrón Fenix, iniBuilds, FlyByWire…)
-//!   · `{vendor}-aircraft-{model}-liveries` (paquete dedicado de
-//!     liveries — patrón PMDG)
+//! Originally only PMDG (v3.0.0). In v3.1.0 generalized to cover
+//! any vendor following the standard MSFS convention:
+//!   · `{vendor}-aircraft-{model}` (base aircraft with all
+//!     the variants inside: Fenix, iniBuilds, FlyByWire pattern…)
+//!   · `{vendor}-aircraft-{model}-liveries` (dedicated liveries
+//!     package: PMDG pattern)
 //!
-//! Estructura común dentro de cada paquete:
-//!   `{paquete}/SimObjects/Airplanes/{Aircraft Title}/aircraft.cfg`
+//! Common structure inside each package:
+//!   `{package}/SimObjects/Airplanes/{Aircraft Title}/aircraft.cfg`
 //!
-//! El `aircraft.cfg` define una o más [fltsim.N] sections, una por
-//! variante. Campos relevantes que parseamos:
-//!   · title          → nombre canónico de la variante.
-//!   · ui_variation   → nombre amigable en el sim.
-//!   · atc_id         → tail number / matrícula.
-//!   · atc_airline    → operador (United, Lufthansa…).
-//!   · texture        → subcarpeta del livery.
-//!   · ui_thumbnailfile → ruta relativa del thumbnail (DDS/PNG/JPG).
+//! The `aircraft.cfg` defines one or more [fltsim.N] sections, one per
+//! variant. Relevant fields we parse:
+//!   · title          → canonical name of the variant.
+//!   · ui_variation   → friendly name in the sim.
+//!   · atc_id         → tail number / registration.
+//!   · atc_airline    → operator (United, Lufthansa…).
+//!   · texture        → livery subfolder.
+//!   · ui_thumbnailfile → relative path of the thumbnail (DDS/PNG/JPG).
 //!
-//! Vendors reconocidos (extensible):
+//! Recognized vendors (extensible):
 //!   · pmdg, fnx (Fenix), inibuilds, fbw (FlyByWire), aerosoft,
 //!     leonardo, headwind, dc-designs, justflight…
 //!
-//! Esta operación es síncrona y bloqueante porque la carpeta vive
-//! en SSD local. En el comando lo envolvemos en `spawn_blocking`.
+//! This operation is synchronous and blocking because the folder lives
+//! on a local SSD. In the command we wrap it in `spawn_blocking`.
 
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-/// Una livery individual instalada. Se mapea 1:1 a una sección
-/// `[fltsim.N]` del `aircraft.cfg`. (Mantengo el nombre `PmdgLivery`
-/// por retrocompat con el frontend — el campo `vendor` distingue
+/// An individual installed livery. It maps 1:1 to a `[fltsim.N]`
+/// section of the `aircraft.cfg`. (I keep the name `PmdgLivery`
+/// for backward compat with the frontend; the `vendor` field distinguishes
 /// PMDG / Fenix / etc.)
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,41 +40,41 @@ pub struct PmdgLivery {
     /// Vendor del addon: "pmdg" | "fnx" | "inibuilds" | "fbw" |
     /// "aerosoft" | …
     pub vendor: String,
-    /// Modelo normalizado a NIVEL DE PAQUETE: "77er", "77w", "320",
-    /// "a350", "320neo", "crj", etc. Cuando el paquete contiene
-    /// múltiples sub-modelos (Aerosoft CRJ trae 550/700/900/1000),
-    /// el sub-modelo concreto vive en `variant_folder`.
+    /// Model at PACKAGE LEVEL: "77er", "77w", "320",
+    /// "a350", "320neo", "crj", etc. When the package contains
+    /// multiple sub-models (Aerosoft CRJ brings 550/700/900/1000),
+    /// the concrete sub-model lives in `variant_folder`.
     pub model: String,
-    /// (v3.5.0) Sub-modelo concreto: nombre del subdirectorio en
-    /// `SimObjects/Airplanes/`. Para Aerosoft CRJ aquí aparece
-    /// "Aerosoft_CRJ_700", "Aerosoft_CRJ_900", etc. El UI puede
-    /// agrupar por este campo para distinguir variantes dentro del
-    /// mismo paquete. Vacío cuando hay un único variant.
+    /// (v3.5.0) Concrete sub-model: name of the subdirectory in
+    /// `SimObjects/Airplanes/`. For Aerosoft CRJ this shows
+    /// "Aerosoft_CRJ_700", "Aerosoft_CRJ_900", etc. The UI can
+    /// group by this field to tell variants apart within the
+    /// same package. Empty when there is a single variant.
     pub variant_folder: Option<String>,
     /// Nombre del paquete tal como aparece en Community
     /// (ej. "pmdg-aircraft-77er-liveries", "fnx-aircraft-320",
     /// "aerosoft-crj").
     pub package_folder: String,
-    /// `title` de la sección — único dentro del aircraft.cfg.
+    /// `title` of the section: unique within the aircraft.cfg.
     pub title: String,
-    /// `ui_variation` o `ui_type` — string amigable de la UI MSFS.
+    /// `ui_variation` or `ui_type`: friendly string in the MSFS UI.
     pub variation: Option<String>,
     /// `atc_id` — registro / tail number (ej. "N12345", "G-VIIA").
     pub tail_number: Option<String>,
     /// `atc_airline` — operador en plain text (ej. "United Airlines").
     pub airline: Option<String>,
-    /// `texture` — subcarpeta del livery dentro del paquete.
+    /// `texture`: livery subfolder inside the package.
     pub texture: Option<String>,
-    /// Data URL del thumbnail (PNG/JPG → base64). DDS no se soporta
-    /// porque WebView2 no las renderiza. Si el livery sólo trae .dds
-    /// devolvemos `None` y la UI muestra un placeholder.
+    /// Data URL of the thumbnail (PNG/JPG → base64). DDS is not supported
+    /// because WebView2 does not render it. If the livery only has .dds
+    /// we return `None` and the UI shows a placeholder.
     pub thumbnail_data_url: Option<String>,
 }
 
-/// Lista de prefijos de vendor reconocidos. Cualquier carpeta de
-/// Community cuyo nombre matchea `{vendor}-aircraft-…` (case
-/// insensitive) entra al scanner. Extensible — añadir nuevos vendors
-/// es trivial.
+/// List of recognized vendor prefixes. Any Community
+/// folder whose name matches `{vendor}-aircraft-…` (case
+/// insensitive) enters the scanner. Extensible: adding new vendors
+/// is trivial.
 const KNOWN_VENDORS: &[&str] = &[
     "pmdg",
     "fnx",      // Fenix Simulations
@@ -85,19 +85,19 @@ const KNOWN_VENDORS: &[&str] = &[
     "headwind",
     "dc-designs",
     "justflight",
-    "asobo",    // shouldn't show — pero por si acaso
+    "asobo",    // shouldn't show, but just in case
 ];
 
-/// Recorre la carpeta Community y devuelve TODAS las liveries de
-/// aircraft addons detectadas en cualquier paquete con prefijo de
-/// vendor reconocido.
+/// Walks the Community folder and returns ALL the aircraft addon
+/// liveries detected in any package with a recognized
+/// vendor prefix.
 ///
-/// **Robustez**:
-///   · Si un paquete tiene varios subdirs `SimObjects/Airplanes/*`,
-///     parseamos el `aircraft.cfg` de cada uno y mergeamos.
-///   · Si un aircraft.cfg está mal-formado / inválido UTF-8, lo
-///     logueamos y pasamos al siguiente.
-///   · Las thumbnails ausentes no rompen la entrada — devolvemos
+/// **Robustness**:
+///   · If a package has several `SimObjects/Airplanes/*` subdirs,
+///     we parse each one's `aircraft.cfg` and merge.
+///   · If an aircraft.cfg is malformed / invalid UTF-8, we
+///     log it and move on to the next.
+///   · Missing thumbnails don't break the entry: we return
 ///     `thumbnail_data_url = None`.
 pub fn scan_pmdg_liveries(community_path: &Path) -> anyhow::Result<Vec<PmdgLivery>> {
     let mut liveries = Vec::new();
@@ -127,8 +127,8 @@ pub fn scan_pmdg_liveries(community_path: &Path) -> anyhow::Result<Vec<PmdgLiver
             continue;
         };
 
-        // Cada paquete contiene SimObjects/Airplanes/* — uno o más
-        // subdirs. Iteramos todos.
+        // Each package contains SimObjects/Airplanes/*: one or more
+        // subdirs. We iterate over all of them.
         let airplanes_dir = path.join("SimObjects").join("Airplanes");
         if !airplanes_dir.is_dir() {
             tracing::debug!(
@@ -158,10 +158,10 @@ pub fn scan_pmdg_liveries(community_path: &Path) -> anyhow::Result<Vec<PmdgLiver
             if !cfg_path.is_file() {
                 continue;
             }
-            // Sub-modelo concreto: nombre del subdir bajo
-            // SimObjects/Airplanes/. Para Aerosoft CRJ aquí aparece
-            // "Aerosoft_CRJ_700" etc. — lo guardamos en la livery
-            // para que el UI agrupe variantes del mismo paquete.
+            // Concrete sub-model: name of the subdir under
+            // SimObjects/Airplanes/. For Aerosoft CRJ this shows
+            // "Aerosoft_CRJ_700" etc.; we store it in the livery
+            // so the UI groups variants of the same package.
             let variant_folder = plane_dir
                 .file_name()
                 .and_then(|s| s.to_str())
@@ -197,17 +197,17 @@ pub fn scan_pmdg_liveries(community_path: &Path) -> anyhow::Result<Vec<PmdgLiver
     Ok(liveries)
 }
 
-/// Match `{vendor}-aircraft-{model}` con opcional `-liveries` al
-/// final. Devuelve `(vendor, model)` si matchea un vendor conocido.
+/// Matches `{vendor}-aircraft-{model}` with an optional `-liveries` at the
+/// end. Returns `(vendor, model)` if it matches a known vendor.
 ///
-/// (v3.5.0) Ampliado para cubrir patrones NO canónicos usados por
-/// algunos vendors históricos que no siguen el infix `-aircraft-`:
+/// (v3.5.0) Extended to cover NON-canonical patterns used by
+/// some historical vendors that do not follow the `-aircraft-` infix:
 ///   · `aerosoft-crj`, `aerosoft-crj-pro`, `aerosoft-crj-bundle`
 ///     → ("aerosoft", "crj")
-/// La lista es estrictamente whitelisteada por seguridad — sin esto
-/// confundiríamos `aerosoft-airport-xyz` con un aircraft pack.
+/// The list is strictly whitelisted for safety; without this
+/// we would confuse `aerosoft-airport-xyz` with an aircraft pack.
 ///
-/// Ejemplos:
+/// Examples:
 ///   · "pmdg-aircraft-77er-liveries" → ("pmdg", "77er")
 ///   · "fnx-aircraft-320"            → ("fnx", "320")
 ///   · "inibuilds-aircraft-a350"     → ("inibuilds", "a350")
@@ -215,7 +215,7 @@ pub fn scan_pmdg_liveries(community_path: &Path) -> anyhow::Result<Vec<PmdgLiver
 ///   · "aerosoft-crj"                → ("aerosoft", "crj")
 ///   · "aerosoft-crj-pro"            → ("aerosoft", "crj")
 fn detect_vendor_model(lower_folder: &str) -> Option<(String, String)> {
-    // 1. Patrón canónico {vendor}-aircraft-{model}[-liveries].
+    // 1. Canonical pattern {vendor}-aircraft-{model}[-liveries].
     for vendor in KNOWN_VENDORS {
         let prefix = format!("{}-aircraft-", vendor);
         if let Some(rest) = lower_folder.strip_prefix(&prefix) {
@@ -228,14 +228,14 @@ fn detect_vendor_model(lower_folder: &str) -> Option<(String, String)> {
         }
     }
 
-    // 2. Whitelist de patrones NO canónicos (vendor-model[-suffix]).
-    //    Cada entry: (prefix, vendor, normalized_model). El prefix se
-    //    chequea con `starts_with` para tolerar suffixes (`-pro`,
-    //    `-bundle`, `-700`, etc.) — el modelo normalizado es el mismo.
+    // 2. Whitelist of NON-canonical patterns (vendor-model[-suffix]).
+    //    Each entry: (prefix, vendor, normalized_model). The prefix is
+    //    checked with `starts_with` to tolerate suffixes (`-pro`,
+    //    `-bundle`, `-700`, etc.); the normalized model is the same.
     const NON_CANONICAL: &[(&str, &str, &str)] = &[
         ("aerosoft-crj", "aerosoft", "crj"),
-        // Más entries pueden añadirse aquí cuando el usuario reporta
-        // otro pack que no sigue la convención. Ej.:
+        // More entries can be added here when the user reports
+        // another pack that does not follow the convention. E.g.:
         // ("flightfactor-757", "flightfactor", "757"),
     ];
     for (prefix, vendor, model) in NON_CANONICAL {
@@ -288,13 +288,13 @@ mod tests {
     }
 }
 
-/// Parsea un `aircraft.cfg` en formato INI-like (no es INI puro:
-/// usa `=` sin espacios mandatorios, comentarios con `//` o `;`,
-/// secciones `[fltsim.N]`).
+/// Parses an `aircraft.cfg` in INI-like format (it is not pure INI:
+/// it uses `=` without mandatory spaces, comments with `//` or `;`,
+/// `[fltsim.N]` sections).
 ///
-/// Devuelve UNA `PmdgLivery` por cada sección `[fltsim.N]`.
-/// `plane_dir` se usa para resolver `ui_thumbnailfile` a path
-/// absoluto (relativo a la carpeta del aircraft.cfg).
+/// Returns ONE `PmdgLivery` per `[fltsim.N]` section.
+/// `plane_dir` is used to resolve `ui_thumbnailfile` to an
+/// absolute path (relative to the aircraft.cfg folder).
 fn parse_aircraft_cfg(
     cfg_path: &Path,
     plane_dir: &Path,
@@ -406,9 +406,9 @@ impl PmdgLiveryDraft {
         let thumbnail_data_url = thumbnail_path.and_then(|p| encode_thumbnail(&p));
 
         Some(PmdgLivery {
-            vendor: String::new(), // populado por el caller
+            vendor: String::new(), // populated by the caller
             model: String::new(),
-            variant_folder: None, // populado por el caller
+            variant_folder: None, // populated by the caller
             package_folder: String::new(),
             title,
             variation: self.variation,

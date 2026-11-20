@@ -1,20 +1,20 @@
-//! (v6.2.15) Diagnóstico de memoria — enumera el ÁRBOL de procesos de SimFleet
-//! (el binario principal + los procesos hijo del WebView2 + cualquier proceso
-//! que la app haya lanzado) con la RAM (working set) de cada uno. Sirve para
-//! cazar fugas de memoria: el Task Manager agrupa los WebView2 bajo "SimFleet",
-//! así que aquí los desglosamos para ver QUIÉN consume.
+//! (v6.2.15) Memory diagnostics — enumerates SimFleet's process TREE
+//! (the main binary + the WebView2 child processes + any process
+//! the app has launched) with each one's RAM (working set). Useful to
+//! hunt memory leaks: Task Manager groups the WebView2s under "SimFleet",
+//! so here we break them down to see WHO is consuming.
 //!
-//! El comando vuelca además el reporte al log (`target: "diag"`). En el frontend
-//! está detrás de una clave de acceso (sección Diagnóstico de Ajustes).
+//! The command also dumps the report to the log (`target: "diag"`). In the frontend
+//! it is behind an access key (Diagnostics section of Settings).
 
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 
 // ─────────────────────────────────────────────────────────────────────────
-// (v6.2.16) Métricas de ACTIVIDAD de los subsistemas internos. No es memoria
-// por subsistema (todos comparten el heap del proceso), sino contadores en
-// vivo para ver cuál está trabajando de más (o atascado). Cada subsistema
-// llama a su `note_*` en su punto caliente; el panel de Diagnóstico los lee.
+// (v6.2.16) ACTIVITY metrics of the internal subsystems. Not memory
+// per subsystem (they all share the process heap), but live counters to
+// see which one is working too much (or stuck). Each subsystem
+// calls its `note_*` at its hot spot; the Diagnostics panel reads them.
 // ─────────────────────────────────────────────────────────────────────────
 
 static SIMCONNECT_CONNECTED: AtomicBool = AtomicBool::new(false);
@@ -34,31 +34,31 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// SimConnect emitió un estado al frontend (con su flag de conexión real).
+/// SimConnect emitted a state to the frontend (with its real connection flag).
 pub fn note_simconnect_emit(connected: bool) {
     SIMCONNECT_CONNECTED.store(connected, Ordering::Relaxed);
     SIMCONNECT_EMITS.fetch_add(1, Ordering::Relaxed);
     SIMCONNECT_LAST_EMIT_MS.store(now_ms(), Ordering::Relaxed);
 }
 
-/// Se escribieron `n` puntos de track en la DB.
+/// `n` track points were written to the DB.
 pub fn note_track_rows(n: u64) {
     TRACK_ROWS_WRITTEN.fetch_add(n, Ordering::Relaxed);
 }
 
-/// La subida a la nube empezó (`true`) o terminó (`false`).
+/// The cloud upload started (`true`) or finished (`false`).
 pub fn note_cloud_busy(busy: bool) {
     CLOUD_BUSY.store(busy, Ordering::Relaxed);
 }
 
-/// Se completó una subida del snapshot a la nube de `bytes`.
+/// A snapshot upload of `bytes` to the cloud completed.
 pub fn note_cloud_upload(bytes: u64) {
     CLOUD_UPLOADS.fetch_add(1, Ordering::Relaxed);
     CLOUD_LAST_BYTES.store(bytes, Ordering::Relaxed);
     CLOUD_LAST_MS.store(now_ms(), Ordering::Relaxed);
 }
 
-/// El grabador de aterrizajes está armado (`true`) o no.
+/// The landing recorder is armed (`true`) or not.
 pub fn note_recorder_armed(armed: bool) {
     RECORDER_ARMED.store(armed, Ordering::Relaxed);
 }
@@ -78,7 +78,7 @@ pub struct AppMetrics {
     pub now_ms: i64,
 }
 
-/// Lee las métricas de actividad de los subsistemas internos (backend).
+/// Reads the activity metrics of the internal subsystems (backend).
 #[tauri::command]
 pub fn diagnostics_app_metrics() -> AppMetrics {
     AppMetrics {
@@ -102,7 +102,7 @@ pub struct ProcInfo {
     pub parent_pid: Option<u32>,
     pub name: String,
     pub memory_bytes: u64,
-    /// true si es el proceso principal de SimFleet (el binario Rust).
+    /// true if it is SimFleet's main process (the Rust binary).
     pub is_main: bool,
 }
 
@@ -114,8 +114,8 @@ pub struct ProcReport {
     pub processes: Vec<ProcInfo>,
 }
 
-/// Enumera el árbol de procesos propio (PID actual + todos sus descendientes) y
-/// reporta la RAM de cada uno, ordenado de mayor a menor. Loguea el reporte.
+/// Enumerates our own process tree (current PID + all its descendants) and
+/// reports each one's RAM, sorted from largest to smallest. Logs the report.
 #[tauri::command]
 pub fn diagnostics_process_tree() -> ProcReport {
     use std::collections::HashMap;
@@ -139,12 +139,12 @@ pub fn diagnostics_process_tree() -> ProcReport {
         }
     };
 
-    // pid -> parent pid (para resolver descendencia por cadena de padres).
+    // pid -> parent pid (to resolve descendants through the parent chain).
     let mut parent_of: HashMap<u32, Option<u32>> = HashMap::new();
     for (pid, proc) in sys.processes() {
         parent_of.insert(pid.as_u32(), proc.parent().map(|p| p.as_u32()));
     }
-    // ¿`start` es el proceso actual o un descendiente suyo?
+    // Is `start` the current process or a descendant of it?
     let is_ours = |start: u32| -> bool {
         if start == me {
             return true;

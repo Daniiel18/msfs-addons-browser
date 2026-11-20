@@ -1,15 +1,15 @@
 /**
- * (v4.0.0 P7.7) Banner top-right que aparece cuando el watcher detecta
- * modo Replay o Slew activo en el simulador.
+ * (v4.0.0 P7.7) Top-right banner that appears when the watcher detects
+ * Replay or Slew mode active in the simulator.
  *
- * Backend emite `flight://replay` con payload:
+ * The backend emits `flight://replay` with payload:
  *   { active: bool, simRate: number, isSlew: bool }
  *
- * Mientras está activo, el watcher CONGELA toda la lógica del state
- * machine — no persiste track, no transiciona OOOI, no escribe FPM.
- * Esto evita corromper la DB con telemetría re-vivida cuando el piloto
- * usa el replay para revisar su propio aterrizaje, o cuando se mueve
- * libremente con Slew.
+ * While it is active, the watcher FREEZES all the state machine logic:
+ * it does not persist the track, does not transition OOOI, does not write FPM.
+ * This avoids corrupting the DB with relived telemetry when the pilot
+ * uses replay to review their own landing, or when moving
+ * freely with Slew.
  */
 
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -33,8 +33,8 @@ export function ReplayBanner() {
   const [state, setState] = useState<ReplayPayload | null>(null);
 
   useEffect(() => {
-    // (v7.4.2) En el demo del navegador no hay backend de Tauri: `listen`
-    // lanzaba "Cannot read properties of undefined (transformCallback)".
+    // (v7.4.2) In the browser demo there is no Tauri backend: `listen`
+    // threw "Cannot read properties of undefined (transformCallback)".
     if (!isTauri) return;
     let unlisten: UnlistenFn | null = null;
     listen<ReplayPayload>("flight://replay", (event) => {

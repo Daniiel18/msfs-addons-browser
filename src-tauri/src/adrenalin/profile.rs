@@ -1,7 +1,7 @@
-//! Ajustes gráficos de MSFS guardados (`Documentos\Arreglo-Adrenalin\perfil-<id>`,
-//! la misma carpeta y formato que el script): opciones de la entrada en la
-//! biblioteca, el perfil del juego en `GExDb.blb` y el almacén del driver
-//! (`User.blb`). Si Adrenalin los pierde, se restauran.
+//! Saved MSFS graphics settings (`Documentos\Arreglo-Adrenalin\perfil-<id>`,
+//! the same folder and format as the script): options of the library
+//! entry, the game's profile in `GExDb.blb` and the driver's store
+//! (`User.blb`). If Adrenalin loses them, they are restored.
 
 use std::path::{Path, PathBuf};
 
@@ -14,8 +14,8 @@ use super::library::{self, json_str, str_of};
 use super::report::Report;
 use super::{Paths, Sim};
 
-/// Campos de la entrada del juego en la biblioteca que forman parte de sus
-/// ajustes gráficos (los mismos del script).
+/// Fields of the game's library entry that are part of its
+/// graphics settings (the same ones as the script).
 pub const FIELDS: [&str; 24] = [
     "framegen_enabled",
     "UFG_Algo",
@@ -47,13 +47,13 @@ pub fn dir(paths: &Paths, sim: &Sim) -> PathBuf {
     paths.fix_dir.join(format!("perfil-{}", sim.steam_id))
 }
 
-/// Un `perfil.json` leído.
+/// A `perfil.json` that has been read.
 pub struct Saved {
     pub date: String,
     pub drivers: Vec<String>,
     pub library: Map<String, Value>,
     pub gexdb: Option<Value>,
-    /// El perfil de `GExDb` tal cual está en el archivo (sin espacios).
+    /// The `GExDb` profile just as it is in the file (without spaces).
     pub gexdb_raw: Vec<u8>,
     pub signature: String,
 }
@@ -90,7 +90,7 @@ pub fn load(dir: &Path) -> Load {
     }))
 }
 
-/// Un valor como lo pondría PowerShell en un texto (`"$x"`).
+/// A value as PowerShell would put it in a string (`"$x"`).
 pub fn ps_str(v: Option<&Value>) -> String {
     match v {
         None | Some(Value::Null) => String::new(),
@@ -113,7 +113,7 @@ fn ps_int(v: Option<&Value>) -> i64 {
     }
 }
 
-/// `@($x)` de PowerShell: una lista, o el valor solo como lista de uno.
+/// PowerShell's `@($x)`: a list, or the single value as a one-item list.
 fn as_list(v: Option<&Value>) -> Box<dyn Iterator<Item = &Value> + '_> {
     match v {
         None | Some(Value::Null) => Box::new(std::iter::empty()),
@@ -122,8 +122,8 @@ fn as_list(v: Option<&Value>) -> Box<dyn Iterator<Item = &Value> + '_> {
     }
 }
 
-/// Texto comparable del perfil de `GExDb`: GPUs por BDF y ajustes por
-/// FeatureID, sin importar el orden.
+/// Comparable text of the `GExDb` profile: GPUs by BDF and settings by
+/// FeatureID, regardless of order.
 pub fn canonical(p: Option<&Value>) -> String {
     let Some(Value::Object(p)) = p else { return String::new() };
     let mut lines = Vec::new();
@@ -147,9 +147,9 @@ pub fn canonical(p: Option<&Value>) -> String {
     lines.join("\n")
 }
 
-/// Huella de los valores guardados en `User.blb` ("0x0300::55", uno por
-/// ajuste). Si Adrenalin solo añade un programa al perfil, no cambia; si
-/// cambia un valor, sí.
+/// Fingerprint of the values stored in `User.blb` ("0x0300::55", one per
+/// setting). If Adrenalin only adds a program to the profile, it does not change; if a
+/// value changes, it does.
 pub fn signature(bytes: &[u8]) -> String {
     static RE: once_cell::sync::Lazy<regex::Regex> =
         once_cell::sync::Lazy::new(|| regex::Regex::new(r"0x[0-9A-Fa-f]{4}::[\x20-\x7e]+").unwrap());
@@ -170,8 +170,8 @@ pub fn signature(bytes: &[u8]) -> String {
     Sha256::digest(values.join("\n").as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Huella del `User.blb` en uso ("" si no existe). Se lee de una copia: el
-/// driver puede tenerlo abierto.
+/// Fingerprint of the `User.blb` in use ("" if it does not exist). It is read from a copy: the
+/// driver may have it open.
 pub fn file_signature(path: &Path) -> anyhow::Result<String> {
     if !path.is_file() {
         return Ok(String::new());
@@ -184,7 +184,7 @@ pub fn file_signature(path: &Path) -> anyhow::Result<String> {
     Ok(signature(&bytes))
 }
 
-/// Literal JSON de un valor guardado, como lo escribe el script.
+/// JSON literal of a saved value, as the script writes it.
 fn literal(v: &Value) -> String {
     match v {
         Value::String(s) => json_str(s),
@@ -192,7 +192,7 @@ fn literal(v: &Value) -> String {
     }
 }
 
-/// `GExDb.blb` con el perfil `guid` cambiado por el guardado (o añadido).
+/// `GExDb.blb` with the `guid` profile replaced by the saved one (or added).
 fn spliced_gexdb(text: &[u8], guid: &str, saved_min: &[u8]) -> Option<(Vec<u8>, bool)> {
     let members = json_text::members(text)?;
     let body = json_text::indent_qt(saved_min, 1);
@@ -218,8 +218,8 @@ fn spliced_gexdb(text: &[u8], guid: &str, saved_min: &[u8]) -> Option<(Vec<u8>, 
     Some((out, added))
 }
 
-/// Restore-PerfilJuego: compara los ajustes de ahora con los guardados y, con
-/// `apply`, los restaura. `drivers` = gráficas AMD y su driver ahora mismo.
+/// Restore-PerfilJuego: compares the current settings with the saved ones and, with
+/// `apply`, restores them. `drivers` = AMD graphics cards and their driver right now.
 pub fn review(paths: &Paths, sim: &Sim, drivers: &Result<Vec<String>, String>, apply: bool, rep: &mut Report) {
     let dir = dir(paths, sim);
     let saved = match load(&dir) {
@@ -302,7 +302,7 @@ pub fn review(paths: &Paths, sim: &Sim, drivers: &Result<Vec<String>, String>, a
         restore_fields(&gmdb_path, sim, &saved, &fields, rep);
     }
     if profile_differs {
-        // `entry` y `gexdb` existen: si no, no habría diferencia de perfil.
+        // `entry` and `gexdb` exist: otherwise there would be no profile difference.
         let guid = entry.as_ref().map(|e| str_of(e, "guid").to_string()).unwrap_or_default();
         restore_profile(&gexdb_path, gexdb_bytes.as_deref().unwrap_or_default(), &guid, &saved, rep);
     }
@@ -379,8 +379,8 @@ fn restore_profile(gexdb_path: &Path, text: &[u8], guid: &str, saved: &Saved, re
     }
 }
 
-/// Save-PerfilJuego: guarda los ajustes que tiene ahora el juego en Adrenalin.
-/// Devuelve `true` si se guardaron.
+/// Save-PerfilJuego: saves the settings the game currently has in Adrenalin.
+/// Returns `true` if they were saved.
 pub fn save(paths: &Paths, sim: &Sim, drivers: &Result<Vec<String>, String>, rep: &mut Report) -> bool {
     rep.step("adr.save.step", &[("sim", sim.name)]);
     let Some(gmdb) = library::read(&paths.cn.join("gmdb.blb")) else {
@@ -432,7 +432,7 @@ pub fn save(paths: &Paths, sim: &Sim, drivers: &Result<Vec<String>, String>, rep
         rep.fail("adr.error", &[("e", &e.to_string())]);
         return false;
     }
-    // La versión anterior se guarda al lado (no se pierde nada).
+    // The previous version is saved alongside (nothing is lost).
     let _ = std::fs::copy(dir.join("perfil.json"), dir.join("perfil-anterior.json"));
     let _ = std::fs::copy(dir.join("User.blb"), dir.join("User-anterior.blb"));
     let blb_copy = dir.join("User.blb");
@@ -466,7 +466,7 @@ pub fn save(paths: &Paths, sim: &Sim, drivers: &Result<Vec<String>, String>, rep
         return false;
     }
 
-    // IDs confirmados: 58 = AFMF, 36/37 = FPS mínimo/máximo de Chill (en la GPU dedicada).
+    // Confirmed IDs: 58 = AFMF, 36/37 = Chill min/max FPS (on the dedicated GPU).
     let gpu = as_list(first.get("GPUS"))
         .filter_map(Value::as_object)
         .max_by_key(|g| as_list(g.get("GraphicsFeatures")).count());
@@ -507,8 +507,8 @@ mod tests {
         )
     }
 
-    /// UTF-16 con valores del driver, como `User.blb` (cada ajuste en su
-    /// propia cadena, separadas por un nulo).
+    /// UTF-16 with driver values, like `User.blb` (each setting in its
+    /// own string, separated by a null).
     fn blb(values: &[&str]) -> Vec<u8> {
         let mut text = String::from("\u{0}cabecera ");
         for v in values {
@@ -579,7 +579,7 @@ mod tests {
         review(&p, &sim(), &drivers(), false, &mut rep);
         assert_eq!(rep.keys(Kind::Ok), ["adr.profile.same"], "{:?}", rep.lines);
 
-        // Adrenalin pierde todo: opciones, perfil (vuelve a Default) y el driver.
+        // Adrenalin loses everything: options, profile (goes back to Default) and the driver.
         let lib = std::fs::read_to_string(p.cn.join("gmdb.blb")).unwrap();
         std::fs::write(p.cn.join("gmdb.blb"), lib.replace("\"framegen_enabled\": 1", "\"framegen_enabled\": 0")).unwrap();
         std::fs::write(p.cn.join("GExDb.blb"), gexdb("144", "Default")).unwrap();
@@ -601,7 +601,7 @@ mod tests {
             "{:?}",
             rep.lines
         );
-        // Restaurado con el mismo formato de Qt.
+        // Restored with the same Qt format.
         assert_eq!(std::fs::read_to_string(p.cn.join("GExDb.blb")).unwrap(), gexdb("60", "Custom"));
         assert_eq!(std::fs::read_to_string(p.cn.join("gmdb.blb")).unwrap(), lib);
         assert_eq!(std::fs::read(&p.user_blb).unwrap(), blb(&["0x0300::55", "0x1300::60"]));
@@ -610,7 +610,7 @@ mod tests {
         review(&p, &sim(), &drivers(), false, &mut rep);
         assert_eq!(rep.keys(Kind::Ok), ["adr.profile.same"]);
 
-        // Guardar otra vez deja la versión anterior al lado.
+        // Saving again leaves the previous version alongside.
         let mut rep = Report::default();
         assert!(save(&p, &sim(), &drivers(), &mut rep));
         assert!(saved_dir.join("perfil-anterior.json").is_file());
@@ -657,8 +657,8 @@ mod tests {
         assert!(!super::dir(&p, &sim()).join("perfil.json").exists());
     }
 
-    /// `ADR_COPIAS=<carpeta con gmdb.blb, GExDb.blb, User.blb y perfil-2537590>`:
-    /// la huella y el perfil guardados por el script se leen igual.
+    /// `ADR_COPIAS=<folder with gmdb.blb, GExDb.blb, User.blb and perfil-2537590>`:
+    /// the fingerprint and profile saved by the script are read the same way.
     #[test]
     #[ignore]
     fn real_saved_profile_matches() {
@@ -671,7 +671,7 @@ mod tests {
         let now = canonical(v.get("{dea5884c-8124-4879-9554-d0e5aba436b6}"));
         eprintln!("perfil igual al guardado: {}", now == canonical(s.gexdb.as_ref()));
         eprintln!("driver igual al guardado: {}", signature(&std::fs::read(dir.join("User.blb")).unwrap()) == s.signature);
-        // El perfil guardado, con la sangría de Qt, vuelve a ser texto válido.
+        // The saved profile, with Qt's indentation, becomes valid text again.
         let body = json_text::indent_qt(&s.gexdb_raw, 1);
         assert!(serde_json::from_slice::<Value>(&body).is_ok());
     }

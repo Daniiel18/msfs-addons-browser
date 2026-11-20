@@ -1,48 +1,48 @@
 /**
- * (v4.0.0 — P6 · v7.4.2) Terminator día/noche del RoutesMapView.
+ * (v4.0.0 — P6 · v7.4.2) Day/night terminator of RoutesMapView.
  *
- * Computa el polígono GeoJSON de la zona donde el sol está por debajo de
- * `altitudeDeg` (0° = noche geométrica, -6/-12/-18° = crepúsculos) para un
- * instante UTC. Pintado como `fill-layer` sobre el globo.
+ * Computes the GeoJSON polygon of the area where the sun is below
+ * `altitudeDeg` (0° = geometric night, -6/-12/-18° = twilights) for a
+ * UTC instant. Drawn as a `fill-layer` over the globe.
  *
- * ## Por qué se reescribió (v7.4.2)
+ * ## Why it was rewritten (v7.4.2)
  *
- * La versión anterior buscaba, para cada longitud, UNA latitud frontera por
- * bisección entre -90° y +90° y cerraba el polígono contra un polo. Eso sólo
- * vale si la zona oscura toca un polo. Para las bandas de crepúsculo
- * (-12°/-18°) cerca de los equinoccios (|declinación| < |umbral|, p.ej. en
- * octubre) la zona es un casquete que NO toca ningún polo: la bisección no
- * encontraba cambio de signo, devolvía `null` y el código saltaba al polo
- * N o S según la altitud en el ecuador → franjas oscuras de polo a polo que
- * no correspondían con la hora real ("la noche se desincroniza del reloj").
+ * The previous version looked for, for each longitude, ONE boundary latitude by
+ * bisection between -90° and +90° and closed the polygon against a pole. That only
+ * works if the dark zone touches a pole. For the twilight bands
+ * (-12°/-18°) near the equinoxes (|declination| < |threshold|, e.g. in
+ * October) the zone is a cap that touches NO pole: the bisection
+ * found no sign change, returned `null` and the code jumped to the N
+ * or S pole depending on the altitude at the equator → dark bands from pole to pole that
+ * did not match the real time ("the night gets out of sync with the clock").
  *
- * ## Matemática
+ * ## Math
  *
- * Posición del sol con las mismas fórmulas que SunCalc (declinación δ,
- * ascensión recta α, tiempo sidéreo θ₀). Para un punto (φ, λ):
+ * Sun position with the same formulas as SunCalc (declination δ,
+ * right ascension α, sidereal time θ₀). For a point (φ, λ):
  *
  *   sin(alt) = sin φ · sin δ + cos φ · cos δ · cos H,   H = θ₀ + λ − α
  *
- * Con A = sin δ y B = cos δ · cos H: sin(alt) = R · sin(φ + γ), con
- * R = √(A² + B²) y γ = atan2(B, A). Así, para cada meridiano, la zona
- * `alt < umbral` es UN intervalo de latitudes [lo, hi] (o vacío) que se
- * resuelve de forma exacta con asin — sin bisección.
+ * With A = sin δ and B = cos δ · cos H: sin(alt) = R · sin(φ + γ), with
+ * R = √(A² + B²) and γ = atan2(B, A). So, for each meridian, the zone
+ * `alt < threshold` is ONE interval of latitudes [lo, hi] (or empty) that is
+ * solved exactly with asin — no bisection.
  *
- * ## Construcción del polígono
+ * ## Polygon construction
  *
- *   · La noche contiene el polo N  → anillo por `lo(λ)` + cierre por +90°.
- *   · La noche contiene el polo S  → anillo por `hi(λ)` + cierre por −90°.
- *   · No toca ningún polo (casquete) → por cada tramo continuo de longitudes
- *     con noche: `hi` de oeste a este y `lo` de vuelta. Si el casquete cruza
- *     el antimeridiano salen dos tramos (MultiPolygon) que comparten borde.
+ *   · Night contains the N pole  → ring along `lo(λ)` + closure at +90°.
+ *   · Night contains the S pole  → ring along `hi(λ)` + closure at −90°.
+ *   · Touches no pole (cap) → for each continuous stretch of longitudes
+ *     with night: `hi` from west to east and `lo` back. If the cap crosses
+ *     the antimeridian two stretches result (MultiPolygon) sharing an edge.
  *
- * Coste: ~361 muestras × 4 bandas con trigonometría directa ≈ <1 ms.
+ * Cost: ~361 samples × 4 bands with direct trigonometry ≈ <1 ms.
  */
 
 const RAD = Math.PI / 180;
 const DEG = 180 / Math.PI;
 
-/** Declinación y longitud subsolar (rad) — fórmulas de SunCalc. */
+/** Subsolar declination and longitude (rad) — SunCalc formulas. */
 function sunPosition(date: Date): { dec: number; subLon: number } {
   const d = date.valueOf() / 86_400_000 - 0.5 + 2_440_588 - 2_451_545;
   const M = RAD * (357.5291 + 0.98560028 * d);
@@ -57,8 +57,8 @@ function sunPosition(date: Date): { dec: number; subLon: number } {
   return { dec, subLon };
 }
 
-/** Intervalo [lo, hi] (grados) de latitudes con alt < umbral en el meridiano
- *  `lonDeg`, o `null` si en ese meridiano no hay noche. */
+/** Interval [lo, hi] (degrees) of latitudes with alt < threshold on meridian
+ *  `lonDeg`, or `null` if there is no night on that meridian. */
 function nightInterval(
   dec: number,
   subLon: number,
@@ -71,11 +71,11 @@ function nightInterval(
   const R = Math.hypot(A, B);
   if (R < 1e-12) return sinThreshold > 0 ? [-90, 90] : null;
   const k = sinThreshold / R;
-  if (k <= -1) return null; // el sol nunca baja del umbral aquí
+  if (k <= -1) return null; // the sun never drops below the threshold here
   if (k >= 1) return [-90, 90];
   const gamma = Math.atan2(B, A);
   const a = Math.asin(k);
-  // sin(u) < sin(a)  ⇔  u ∈ (π − a, 2π + a)  (mod 2π),  con u = φ + γ.
+  // sin(u) < sin(a)  ⇔  u ∈ (π − a, 2π + a)  (mod 2π),  with u = φ + γ.
   const start = Math.PI - a - gamma;
   const end = 2 * Math.PI + a - gamma;
   let best: [number, number] | null = null;
@@ -88,12 +88,12 @@ function nightInterval(
 }
 
 /**
- * Polígono GeoJSON de la zona con el sol por debajo de `altitudeDeg` en el
- * instante `date`.
+ * Polygon GeoJSON of the area with the sun below `altitudeDeg` at
+ * instant `date`.
  *
- * @param date Instante (típicamente `new Date()`); se usa en UTC.
- * @param step Espaciado en longitud entre muestras (°).
- * @param altitudeDeg Umbral de altitud solar (0, -6, -12, -18…).
+ * @param date Instant (typically `new Date()`); used in UTC.
+ * @param step Longitude spacing between samples (°).
+ * @param altitudeDeg Solar altitude threshold (0, -6, -12, -18…).
  */
 export function buildTerminatorPolygon(
   date: Date = new Date(),
@@ -107,7 +107,7 @@ export function buildTerminatorPolygon(
   lons.push(180);
   const samples = lons.map((lon) => ({ lon, iv: nightInterval(dec, subLon, lon, sinT) }));
 
-  // Altitud del sol en cada polo = ±δ → ¿el polo está dentro de la noche?
+  // Sun altitude at each pole = ±δ → is the pole inside the night?
   const northNight = Math.sin(dec) < sinT;
   const southNight = -Math.sin(dec) < sinT;
 
@@ -120,8 +120,8 @@ export function buildTerminatorPolygon(
   });
 
   if (northNight || southNight) {
-    // La noche toca un polo → existe en todos los meridianos; la frontera es
-    // el extremo opuesto al polo.
+    // Night touches a pole → it exists on every meridian; the boundary is
+    // the end opposite the pole.
     const ring: [number, number][] = samples.map(({ lon, iv }) => [
       lon,
       iv ? (northNight ? iv[0] : iv[1]) : northNight ? 90 : -90,
@@ -131,7 +131,7 @@ export function buildTerminatorPolygon(
     return feature({ type: "Polygon", coordinates: [ring] });
   }
 
-  // Casquete que no toca polos: un polígono por tramo continuo con noche.
+  // Cap that touches no poles: one polygon per continuous stretch with night.
   const polygons: [number, number][][][] = [];
   let run: { lon: number; iv: [number, number] }[] = [];
   const flush = () => {

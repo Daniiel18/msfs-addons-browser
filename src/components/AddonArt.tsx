@@ -1,15 +1,15 @@
 import type { DerivedType } from "../lib/packageType";
 
 /**
- * (v4.29.0) Arte premium para addons sin thumbnail real.
+ * (v4.29.0) Premium art for addons without a real thumbnail.
  *
- * El usuario quiere: "premium oscuro con la silueta del modelo de
- * avión correspondiente". Adiós a iniciales y iconos pequeños — ahora
- * cada card vacía muestra una silueta GIGANTE de avión en bajo
- * contraste sobre un gradiente oscuro, estilo placeholder de
- * marketplace de MSFS. La silueta varía por tipo de avión cuando se
- * detecta (wide-body / narrow-body / GA); fallback a un perfil
- * comercial genérico para todo lo demás. */
+ * The user wants: "dark premium with the silhouette of the matching
+ * aircraft model". Goodbye to initials and small icons: now
+ * each empty card shows a GIANT aircraft silhouette in low
+ * contrast over a dark gradient, in the style of an MSFS marketplace placeholder.
+ * The silhouette varies by aircraft type when it is
+ * detected (wide-body / narrow-body / GA); fallback to a generic
+ * commercial profile for everything else. */
 export function AddonFallbackArt({
   derived,
   title,
@@ -24,8 +24,8 @@ export function AddonFallbackArt({
     >
       {/* Resplandor radial sutil — da profundidad al fondo. */}
       <div className={`pointer-events-none absolute inset-0 ${tone.glow}`} />
-      {/* Silueta del avión: SVG inline, full-width. Lo hacemos pasar de
-          borde a borde para que se sienta una imagen, no un icono. */}
+      {/* Aircraft silhouette: inline SVG, full-width. We make it run from
+   edge to edge so it feels like an image, not an icon. */}
       <AircraftSilhouette
         kind={kindFor(title, derived)}
         className={`relative h-[58%] w-[78%] ${tone.silhouette}`}
@@ -34,7 +34,7 @@ export function AddonFallbackArt({
   );
 }
 
-/** Devuelve el tipo visual de silueta basado en el título / categoría. */
+/** Returns the silhouette's visual type based on the title / category. */
 function kindFor(title: string, derived: DerivedType): SilhouetteKind {
   const t = title.toLowerCase();
   if (
@@ -51,7 +51,7 @@ function kindFor(title: string, derived: DerivedType): SilhouetteKind {
   if (derived === "INSTRUMENT") return "panel";
   if (derived === "MISC") return "soundwave";
   if (derived === "UNKNOWN") return "questionmark";
-  return "narrowbody"; // 737/A320 default — el avión más común
+  return "narrowbody"; // 737/A320 default: the most common aircraft
 }
 
 type SilhouetteKind =
@@ -84,16 +84,16 @@ function AircraftSilhouette({
 }
 
 const PATHS: Record<SilhouetteKind, string> = {
-  // Narrow-body comercial (A320 / 737) — fuselaje + alas en cruz +
-  // estabilizadores. Trazo simplificado, idea: silueta vista desde
-  // arriba (top-down) que se lee a cualquier tamaño.
+  // Commercial narrow-body (A320 / 737): fuselage + wings in a cross +
+  // stabilizers. Simplified stroke, the idea: a top-down silhouette
+  // that reads at any size.
   narrowbody:
     "M100 12 L108 18 L114 28 L120 32 L168 38 L120 42 L114 46 L114 54 L150 58 L114 62 L110 66 L106 70 L100 72 L94 70 L90 66 L86 62 L50 58 L86 54 L86 46 L80 42 L32 38 L80 32 L86 28 L92 18 Z",
-  // Wide-body (777 / A350 / 747) — alas más amplias, fuselaje grueso.
+  // Wide-body (777 / A350 / 747): broader wings, thicker fuselage.
   widebody:
     "M100 8 L110 16 L118 30 L124 34 L188 40 L124 44 L118 50 L116 58 L160 62 L116 66 L112 70 L108 74 L100 76 L92 74 L88 70 L84 66 L40 62 L84 58 L82 50 L76 44 L12 40 L76 34 L82 30 L90 16 Z",
-  // Regional jet / turboprop — fuselaje fino, alas medianas, hélice
-  // sugerida con punta redonda.
+  // Regional jet / turboprop: thin fuselage, medium wings, a propeller
+  // hinted with a round tip.
   regional:
     "M100 16 L106 22 L112 30 L116 32 L162 36 L116 40 L112 44 L110 54 L140 58 L110 62 L108 66 L104 70 L100 72 L96 70 L92 66 L90 62 L60 58 L90 54 L88 44 L84 40 L38 36 L84 32 L88 30 L94 22 Z",
   // GA (Cessna 172): ala alta, fuselaje corto.
@@ -104,7 +104,7 @@ const PATHS: Record<SilhouetteKind, string> = {
   // Onda de sonido (sound packs).
   soundwave:
     "M30 40 L40 40 L40 48 L52 32 L52 64 L66 26 L66 70 L80 22 L80 74 L100 14 L100 82 L120 22 L120 74 L134 26 L134 70 L148 32 L148 64 L160 40 L170 40",
-  // ?: paquetes sin clasificar — ya casi no salen pero por si acaso.
+  // ?: unclassified packages: they hardly ever show up now but just in case.
   questionmark:
     "M100 14 Q120 14 130 32 Q130 48 110 52 Q108 56 108 62 L92 62 Q92 50 96 46 Q112 38 112 32 Q112 26 100 26 Q88 26 88 36 L72 36 Q72 14 100 14 Z M92 70 L108 70 L108 84 L92 84 Z",
 };

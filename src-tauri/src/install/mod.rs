@@ -11,15 +11,15 @@
 //!   for `manifest.json` + `layout.json`. Many archives wrap their
 //!   package inside an extra folder (e.g. `release/pkgname/manifest.json`).
 //!   We BFS up to depth 3.
-//! * **Formatos soportados: .zip, .rar, .7z.** El código heredado
-//!   abortaba ante RAR ("opened Explorer as a side effect") — aquí
-//!   extraemos en proceso con `unrar` + `sevenz-rust2`. Si aparece un
-//!   formato desconocido, devolvemos un error limpio.
+//! * **Supported formats: .zip, .rar, .7z.** The legacy code
+//!   aborted on RAR ("opened Explorer as a side effect") — here we
+//!   extract in-process with `unrar` + `sevenz-rust2`. If an unknown
+//!   format shows up, we return a clean error.
 //!
-//! **`.ptp` no soportado** (v0.1.13): el formato `.ptp` (PMDG liveries)
-//! es propietario encriptado AES — sin la key de PMDG es imposible
-//! instalarlo. La app rechaza explícitamente archivos `.ptp` y los
-//! `.ptp` dentro de archivos comprimidos se ignoran.
+//! **`.ptp` not supported** (v0.1.13): the `.ptp` format (PMDG liveries)
+//! is proprietary AES-encrypted — without PMDG's key it is impossible to
+//! install. The app explicitly rejects `.ptp` files and
+//! `.ptp` files inside compressed archives are ignored.
 
 use std::fs;
 use std::io;
@@ -33,10 +33,10 @@ use serde::Serialize;
 /// archives without wandering into the layout.json-listed asset tree.
 const MAX_PACKAGE_DEPTH: usize = 3;
 
-/// (04/11) Carpeta de trabajo para cambiar un paquete por otro. Vive dentro de
-/// Community para estar en el mismo disco (renombrar es instantáneo, también
-/// si Community es un enlace a otro disco) y MSFS no la lee: no tiene manifest
-/// y el simulador no mira dentro de las subcarpetas de un paquete.
+/// (04/11) Working folder for swapping one package for another. It lives inside
+/// Community to be on the same disk (renaming is instant, even
+/// if Community is a link to another disk) and MSFS does not read it: it has no manifest
+/// and the simulator does not look inside a package's subfolders.
 const WORK_DIR: &str = ".simfleet-install";
 
 #[derive(Debug, Clone, Serialize)]
@@ -52,25 +52,25 @@ pub struct InstalledPackage {
 pub struct InstallResult {
     pub packages: Vec<InstalledPackage>,
     pub total_bytes: u64,
-    /// Si el archivo contenía un instalador (.exe / .msi / .msixbundle)
-    /// pero **ningún** paquete MSFS válido, dejamos los archivos
-    /// extraídos en una ruta persistente y reportamos el path absoluto
-    /// del primer instalador para que el frontend pueda ofrecérselo
-    /// al usuario. `None` cuando todo se instaló como paquete normal
-    /// o cuando no había nada útil dentro.
+    /// If the archive contained an installer (.exe / .msi / .msixbundle)
+    /// but **no** valid MSFS package, we leave the extracted
+    /// files in a persistent path and report the absolute path of
+    /// the first installer so the frontend can offer it
+    /// to the user. `None` when everything was installed as a normal package
+    /// or when there was nothing useful inside.
     pub installer_payload: Option<InstallerPayload>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallerPayload {
-    /// Carpeta donde se persistió el contenido extraído (sobrevive
-    /// al borrado del temp dir). Para que el usuario pueda navegar.
+    /// Folder where the extracted content was persisted (survives
+    /// the deletion of the temp dir). So the user can browse it.
     pub extracted_dir: String,
-    /// Path absoluto al instalador principal recomendado para ejecutar.
+    /// Absolute path to the main installer recommended to run.
     pub primary_installer: String,
-    /// Resto de instaladores detectados (puede haber múltiples
-    /// en archivos de pago con .exe + uninstall + helpers).
+    /// Rest of the installers detected (there may be several
+    /// in paid archives with .exe + uninstall + helpers).
     pub other_installers: Vec<String>,
 }
 
@@ -96,9 +96,9 @@ pub fn install_archive(
         ));
     }
 
-    // `.ptp` rechazado explícitamente — formato encriptado AES
-    // de PMDG que sólo PMDG Operations Center puede instalar.
-    // Nunca tuvimos la clave; la app no soporta este formato.
+    // `.ptp` explicitly rejected — PMDG's AES-encrypted format
+    // that only PMDG Operations Center can install.
+    // We never had the key; the app does not support this format.
     let ext = archive_path
         .extension()
         .and_then(|s| s.to_str())
@@ -123,12 +123,12 @@ pub fn install_archive(
 
     let packages = find_msfs_packages(extract_root);
 
-    // Sin paquetes MSFS dentro: probar instaladores ejecutables.
+    // No MSFS packages inside: try executable installers.
     //
-    //   1. `.exe` / `.msi` / `.msixbundle` — instalador hecho a
-    //      mano (Aerosoft, FlyByWire, etc.). Persistimos el extracto
-    //      en un sidedir junto al archivo original.
-    //   2. Nada útil — error explícito.
+    //   1. `.exe` / `.msi` / `.msixbundle` — hand-made installer
+    //      (Aerosoft, FlyByWire, etc.). We persist the extract
+    //      in a side dir next to the original archive.
+    //   2. Nothing useful — explicit error.
     if packages.is_empty() {
         let installers = find_installers(extract_root);
         if installers.is_empty() {
@@ -181,13 +181,13 @@ pub fn install_archive(
     })
 }
 
-/// (04/11) Deja `src` en `Community/<name>` sin quedarse nunca sin addon. Lo
-/// nuevo se copia aparte; solo con la copia entera se aparta lo viejo y se pone
-/// lo nuevo, con dos renombrados. Si MSFS tiene algo abierto, el renombrado
-/// falla entero y no se ha tocado nada. Lo viejo se borra al final.
+/// (04/11) Leaves `src` in `Community/<name>` without ever leaving the addon missing. The
+/// new one is copied aside; only with the whole copy is the old one set aside and the
+/// new one put in place, with two renames. If MSFS has something open, the rename
+/// fails entirely and nothing has been touched. The old one is deleted at the end.
 ///
-/// Si en Community hay un enlace, lo nuevo va a su carpeta real y el enlace se
-/// queda. Lo que es de un instalador no se toca: se actualiza con ese programa.
+/// If there is a link in Community, the new one goes to its real folder and the link
+/// stays. What belongs to an installer is not touched: it is updated with that program.
 pub fn place_package(src: &Path, community: &Path, name: &str) -> anyhow::Result<u64> {
     let link = crate::folder_link::read(&community.join(name)).filter(|link| !link.broken);
     if let Some(link) = link.as_ref().filter(|link| link.managed) {
@@ -206,7 +206,7 @@ pub fn place_package(src: &Path, community: &Path, name: &str) -> anyhow::Result
     };
     let work = root.join(WORK_DIR);
     let result = swap_in(src, root, &work, name);
-    // Solo se van si quedaron vacías: puede haber otra instalación en curso.
+    // They are only removed if they ended up empty: another installation may be in progress.
     let _ = fs::remove_dir(work.join("new"));
     let _ = fs::remove_dir(work.join("old"));
     let _ = fs::remove_dir(&work);
@@ -225,7 +225,7 @@ fn swap_in(src: &Path, community: &Path, work: &Path, name: &str) -> anyhow::Res
         Ok(size) => size,
         Err(e) => {
             let _ = remove_path(&fresh);
-            // Con la causa en el mensaje: «no hay espacio en el disco».
+            // With the cause in the message: «no space left on disk».
             return Err(anyhow!("{}: {e:#}", copy_failed()));
         }
     };
@@ -251,7 +251,7 @@ fn swap_in(src: &Path, community: &Path, work: &Path, name: &str) -> anyhow::Res
         return Err(anyhow::Error::new(e).context(copy_failed()));
     }
     if had_previous {
-        // Ya está lo nuevo: si esto falla, el próximo arranque lo limpia.
+        // The new one is in place: if this fails, the next startup cleans it up.
         if let Err(e) = remove_path(&old) {
             tracing::warn!("install: queda {} por borrar: {e}", old.display());
         }
@@ -259,9 +259,9 @@ fn swap_in(src: &Path, community: &Path, work: &Path, name: &str) -> anyhow::Res
     Ok(size)
 }
 
-/// (04/11) Renombra con paciencia: el antivirus o el indexador revisan lo recién
-/// copiado y un archivo abierto dentro de una carpeta impide renombrarla. Si
-/// sigue fallando a los 3 segundos, es que alguien la tiene abierta de verdad.
+/// (04/11) Renames patiently: the antivirus or the indexer scan what was just
+/// copied and a file open inside a folder prevents renaming it. If it
+/// still fails after 3 seconds, someone really has it open.
 fn rename_patiently(from: &Path, to: &Path) -> io::Result<()> {
     let mut tries = 0;
     loop {
@@ -275,8 +275,8 @@ fn rename_patiently(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-/// Borra lo que haya en `path`, si hay algo. Un enlace se quita él solo, sin
-/// tocar aquello a lo que apunta.
+/// Deletes whatever is at `path`, if anything. A link removes itself, without
+/// touching what it points to.
 fn remove_path(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -289,9 +289,9 @@ fn remove_path(path: &Path) -> io::Result<()> {
     }
 }
 
-/// (04/11) Si SimFleet se cerró a mitad de un cambio de carpetas, lo viejo
-/// vuelve a su sitio cuando falta y lo que sobra se limpia. Solo al arrancar:
-/// con una instalación en curso borraría su copia.
+/// (04/11) If SimFleet closed in the middle of a folder swap, the old one
+/// goes back to its place when missing and the leftovers are cleaned up. Only at startup:
+/// with an installation in progress it would delete its copy.
 pub fn recover_interrupted(community: &Path) {
     let work = community.join(WORK_DIR);
     if !work.is_dir() {
@@ -316,8 +316,8 @@ pub fn recover_interrupted(community: &Path) {
     let _ = fs::remove_dir(&work);
 }
 
-/// (05/11) [`recover_interrupted`] en Community y junto a las carpetas reales de
-/// sus addons enlazados, que es donde se cambian.
+/// (05/11) [`recover_interrupted`] in Community and next to the real folders of
+/// its linked addons, which is where they are swapped.
 pub fn recover_everywhere(community: &Path) {
     recover_interrupted(community);
     let Ok(entries) = fs::read_dir(community) else {
@@ -335,10 +335,10 @@ pub fn recover_everywhere(community: &Path) {
     }
 }
 
-/// Busca ejecutables sueltos en el árbol extraído. Sólo extensiones
-/// que sean realmente instalables en Windows. No descendemos a
-/// profundidad infinita: 4 niveles cubren la mayoría de archivos
-/// de pago (release/<addon>/install.exe).
+/// Looks for loose executables in the extracted tree. Only extensions
+/// that are actually installable on Windows. We do not descend to
+/// infinite depth: 4 levels cover most paid archives
+/// (release/<addon>/install.exe).
 fn find_installers(root: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     walk_installers(root, 0, &mut out);
@@ -368,9 +368,9 @@ fn walk_installers(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Persiste el contenido extraído en `<archive_dir>/<archive_stem>_extracted/`
-/// para que el usuario pueda ejecutar el instalador después de que
-/// el temp dir desaparezca. Si el destino existe, lo reemplazamos.
+/// Persists the extracted content in `<archive_dir>/<archive_stem>_extracted/`
+/// so the user can run the installer after
+/// the temp dir disappears. If the destination exists, we replace it.
 fn persist_installer_payload(
     archive: &Path,
     extract_root: &Path,
@@ -392,7 +392,7 @@ fn persist_installer_payload(
     copy_dir_recursive(extract_root, &target)
         .with_context(|| crate::tr!("install.persistFailed", path = target.display()))?;
 
-    // Recalcular paths de los instaladores en el nuevo destino.
+    // Recompute the installers' paths at the new destination.
     let primary_in_temp = pick_primary_installer(installers);
     let primary_rel = primary_in_temp
         .strip_prefix(extract_root)
@@ -420,10 +420,10 @@ fn persist_installer_payload(
     })
 }
 
-/// Heurística para elegir el instalador "principal":
-///   1. Prefiere `setup.exe` / `install.exe` (nombres canónicos).
-///   2. Si no, el .exe con el path más corto (raíz vs subcarpetas).
-///   3. Como último recurso, el primero ordenado alfabéticamente.
+/// Heuristic to pick the "main" installer:
+///   1. Prefer `setup.exe` / `install.exe` (canonical names).
+///   2. Otherwise, the .exe with the shortest path (root vs subfolders).
+///   3. As a last resort, the first one in alphabetical order.
 fn pick_primary_installer(installers: &[PathBuf]) -> PathBuf {
     let canonical_names = ["setup.exe", "install.exe", "installer.exe"];
     for name in &canonical_names {
@@ -445,17 +445,17 @@ fn pick_primary_installer(installers: &[PathBuf]) -> PathBuf {
         .unwrap_or_else(|| installers[0].clone())
 }
 
-/// (v6.2.42) Contraseñas de archivo conocidas que probamos AUTOMÁTICAMENTE
-/// cuando un archivo viene cifrado. Skybound protege TODOS sus RAR con la
-/// misma clave ("https://skybound.cx"), indicada en la ficha del addon, así
-/// que la instalación no falla por pedir la contraseña. Si algún día
-/// aparecen otras, se añaden aquí.
+/// (v6.2.42) Known archive passwords that we try AUTOMATICALLY
+/// when an archive comes encrypted. Skybound protects ALL its RARs with the
+/// same key ("https://skybound.cx"), stated on the addon's page, so
+/// the installation does not fail by asking for the password. If others
+/// ever appear, they are added here.
 pub fn known_archive_passwords() -> &'static [&'static str] {
     &["https://skybound.cx"]
 }
 
-/// Borra el contenido de `dir` (dejándolo vacío) — para reintentar la
-/// extracción con otra contraseña sin arrastrar archivos a medias.
+/// Deletes the contents of `dir` (leaving it empty) — to retry
+/// the extraction with another password without carrying over half-extracted files.
 fn clear_dir(dir: &Path) -> anyhow::Result<()> {
     if dir.exists() {
         for entry in fs::read_dir(dir)?.flatten() {
@@ -479,10 +479,10 @@ fn extract_to(archive: &Path, dest: &Path) -> anyhow::Result<()> {
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
 
-    // (v6.2.42) Probamos SIN contraseña primero (el caso normal); si falla
-    // (archivo cifrado), reintentamos con cada contraseña conocida. La
-    // mayoría de archivos no están cifrados, así que el primer intento gana
-    // sin coste. Sólo hay reintentos cuando de verdad falla.
+    // (v6.2.42) We try WITHOUT a password first (the normal case); if it fails
+    // (encrypted archive), we retry with each known password. Most
+    // archives are not encrypted, so the first attempt wins
+    // at no cost. Retries only happen when it really fails.
     let mut candidates: Vec<Option<&str>> = vec![None];
     for p in known_archive_passwords() {
         candidates.push(Some(p));
@@ -491,7 +491,7 @@ fn extract_to(archive: &Path, dest: &Path) -> anyhow::Result<()> {
     let mut last_err: Option<anyhow::Error> = None;
     for (i, pw) in candidates.iter().enumerate() {
         if i > 0 {
-            // Limpia lo extraído a medias del intento anterior.
+            // Cleans up what was half-extracted by the previous attempt.
             let _ = clear_dir(dest);
         }
         let r = match ext.as_str() {
@@ -547,8 +547,8 @@ fn extract_zip_plain(archive: &Path, dest: &Path) -> anyhow::Result<()> {
 
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i)?;
-        // `enclosed_name` rechaza rutas absolutas y componentes `..` —
-        // la guardia anti-"zip-slip" que el código heredado no tenía.
+        // `enclosed_name` rejects absolute paths and `..` components —
+        // the anti-"zip-slip" guard that the legacy code did not have.
         let rel = match entry.enclosed_name() {
             Some(p) => p.to_path_buf(),
             None => {
@@ -571,18 +571,18 @@ fn extract_zip_plain(archive: &Path, dest: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Extrae un archivo RAR (incluyendo multi-volumen `.partN.rar` o
+/// Extracts a RAR archive (including multi-volume `.partN.rar` or
 /// `.rar + .r00 + .r01…`).
 ///
-/// `unrar` descubre automáticamente los volúmenes vecinos en el mismo
-/// directorio cuando se le apunta al primer volumen — el caller
-/// (`find_primary_archive` en `torrent.rs`) es quien se encarga de
-/// elegir ese primer volumen.
+/// `unrar` automatically discovers the neighboring volumes in the same
+/// directory when pointed at the first volume — the caller
+/// (`find_primary_archive` in `torrent.rs`) is the one in charge of
+/// choosing that first volume.
 ///
-/// La API del crate es una máquina de estados: cada llamada a
-/// `read_header` / `extract`/`skip` consume el header actual y devuelve
-/// el archivo posicionado en el siguiente. Por eso hay que reasignar
-/// `archive = …` en cada vuelta del bucle.
+/// The crate's API is a state machine: each call to
+/// `read_header` / `extract`/`skip` consumes the current header and returns
+/// the archive positioned at the next one. That is why `archive = …`
+/// must be reassigned on every loop iteration.
 fn extract_rar(archive: &Path, dest: &Path, password: Option<&str>) -> anyhow::Result<()> {
     let mut rar = match password {
         Some(pw) => unrar::Archive::with_password(archive, pw)
@@ -599,9 +599,9 @@ fn extract_rar(archive: &Path, dest: &Path, password: Option<&str>) -> anyhow::R
 
     while let Some(header) = rar.read_header().context(crate::tr!("install.rarHeaderInvalid"))? {
         let entry = header.entry();
-        // Defensa contra "rar-slip": rutas absolutas o con `..` se
-        // ignoran. `unrar` aplica el base dir internamente, pero este
-        // chequeo nos protege si una futura versión cambia ese default.
+        // Defense against "rar-slip": absolute paths or ones with `..` are
+        // ignored. `unrar` applies the base dir internally, but this
+        // check protects us if a future version changes that default.
         let filename = entry.filename.clone();
         let unsafe_path = filename.is_absolute()
             || filename
@@ -622,8 +622,8 @@ fn extract_rar(archive: &Path, dest: &Path, password: Option<&str>) -> anyhow::R
                 .extract_with_base(dest)
                 .context(crate::tr!("install.rarExtractFailed"))?
         } else {
-            // Crear el directorio explícitamente porque `unrar` a veces
-            // no emite headers separados para directorios intermedios.
+            // Create the directory explicitly because `unrar` sometimes
+            // does not emit separate headers for intermediate directories.
             let dir = dest.join(&filename);
             if let Err(e) = fs::create_dir_all(&dir) {
                 tracing::warn!(
@@ -638,12 +638,12 @@ fn extract_rar(archive: &Path, dest: &Path, password: Option<&str>) -> anyhow::R
     Ok(())
 }
 
-/// (v7) Guard anti **"7z-slip"**: `sevenz-rust2` NO valida los nombres de
-/// entrada (a diferencia de zip vía `enclosed_name` y rar vía chequeo de
-/// componentes), así que un `.7z` malicioso con rutas `..`/absolutas/con drive
-/// podría escribir FUERA del tempdir (p.ej. la carpeta Startup). Rechazamos esas
-/// entradas y dejamos pasar el resto al extractor por defecto del crate.
-/// Compartido con `drop_install::extract_7z`.
+/// (v7) Anti-**"7z-slip"** guard: `sevenz-rust2` does NOT validate entry
+/// names (unlike zip via `enclosed_name` and rar via the component
+/// check), so a malicious `.7z` with `..`/absolute/drive paths
+/// could write OUTSIDE the tempdir (e.g. the Startup folder). We reject those
+/// entries and let the rest through to the crate's default extractor.
+/// Shared with `drop_install::extract_7z`.
 pub(crate) fn safe_7z_entry(
     entry: &sevenz_rust2::SevenZArchiveEntry,
     reader: &mut dyn std::io::Read,
@@ -651,9 +651,9 @@ pub(crate) fn safe_7z_entry(
 ) -> Result<bool, sevenz_rust2::Error> {
     let name = entry.name();
     let rel = std::path::Path::new(name);
-    // `is_absolute()` en Windows es FALSE para rutas con raíz pero sin drive
-    // (`\foo`, `/foo`) — y `dest.join("\\foo")` salta a la raíz del volumen. Por
-    // eso chequeamos también `has_root()`. Y `:` cubre drive-relative/ADS.
+    // `is_absolute()` on Windows is FALSE for paths with a root but no drive
+    // (`\foo`, `/foo`) — and `dest.join("\\foo")` jumps to the volume root. That is
+    // why we also check `has_root()`. And `:` covers drive-relative/ADS.
     let unsafe_path = rel.is_absolute()
         || rel.has_root()
         || name.contains(':')
@@ -667,8 +667,8 @@ pub(crate) fn safe_7z_entry(
     sevenz_rust2::default_entry_extract_fn(entry, reader, path)
 }
 
-/// Extrae un archivo .7z (incluidos volúmenes `.7z.001`, `.7z.002`…) con el
-/// guard anti-traversal [`safe_7z_entry`].
+/// Extracts a .7z archive (including `.7z.001`, `.7z.002`… volumes) with the
+/// anti-traversal guard [`safe_7z_entry`].
 fn extract_7z(archive: &Path, dest: &Path, password: Option<&str>) -> anyhow::Result<()> {
     match password {
         Some(pw) => {
@@ -790,7 +790,7 @@ mod place_tests {
         assert!(!community.join(WORK_DIR).exists());
     }
 
-    /// Lo mismo que le pasa con MSFS abierto: un archivo en uso dentro.
+    /// Same thing that happens with MSFS open: a file in use inside.
     #[cfg(windows)]
     #[test]
     fn with_a_file_in_use_nothing_changes() {

@@ -14,17 +14,17 @@ import { DISPATCH_MODES, dispatchLine } from "./DispatchSelector";
 import { ActiveSetBadge } from "./ActiveSetBadge";
 
 interface Props {
-  /** Tipo ICAO del avión del OFP (elige la secuencia). */
+  /** ICAO type of the OFP's aircraft (it picks the sequence). */
   aircraftIcao: string | null | undefined;
-  /** Vuelo para los modos de lanzamiento; sin él, sólo los conjuntos. */
+  /** Flight for the launch modes; without it, only the sets. */
   flight?: DispatchFlight | null;
   size?: "md" | "sm";
   className?: string;
 }
 
 /**
- * (02/11) Etapa 6 — botón «Lanzar» (En vuelo y pre-vuelo): abre la secuencia
- * de arranque del avión del OFP; la flecha deja elegir otra o editarlas.
+ * (02/11) Stage 6: «Launch» button (In flight and pre-flight): it opens the
+ * startup sequence of the OFP's aircraft; the arrow lets you choose another or edit them.
  */
 export function LaunchButton({ aircraftIcao, flight = null, size = "md", className }: Props) {
   const sequences = useLaunchStore((s) => s.sequences);
@@ -37,15 +37,15 @@ export function LaunchButton({ aircraftIcao, flight = null, size = "md", classNa
   const useAlternate = useDispatchStore((s) => s.useAlternate);
   const trip = useDispatchStore((s) => s.trip);
   const plan = useDispatchPlan(flight);
-  // En portal: el panel de En vuelo y el modal del pre-vuelo recortan lo que
-  // sobresale. `null` = cerrado.
+  // In a portal: the In flight panel and the pre-flight modal clip what
+  // overflows. `null` = closed.
   const [menuPos, setMenuPos] = useState<CSSProperties | null>(null);
   const open = menuPos !== null;
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Con un viaje activo, la secuencia sigue al avión del viaje.
+  // With an active trip, the sequence follows the trip's aircraft.
   const type = (trip?.aircraft ?? aircraftIcao)?.trim().toUpperCase() ?? "";
   const auto = useMemo(() => pickSequence(sequences, type), [sequences, type]);
   const manual = chosen && chosen.aircraft === type ? sequences.find((s) => s.id === chosen.id) : undefined;
@@ -63,7 +63,7 @@ export function LaunchButton({ aircraftIcao, flight = null, size = "md", classNa
       const target = e.target as Node;
       if (!ref.current?.contains(target) && !menuRef.current?.contains(target)) setMenuPos(null);
     };
-    // En captura: que Escape cierre el menú y no el modal de debajo.
+    // In capture: so that Escape closes the menu and not the modal underneath.
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();

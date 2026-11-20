@@ -52,7 +52,7 @@ function Tip({ tip }: { tip: WindowsTip }) {
   );
 }
 
-/** (06/11) Revisa lo que afecta a MSFS y vacía solo las cachés que marques. */
+/** (06/11) Reviews what affects MSFS and empties only the caches you mark. */
 export function OptimizerPanel() {
   const [report, setReport] = useState<OptimizerReport | null>(null);
   const [error, setError] = useState<string | null>(null);

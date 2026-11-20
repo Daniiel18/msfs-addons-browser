@@ -1,8 +1,8 @@
-//! Comandos Tauri para `flight_log`.
+//! Tauri commands for `flight_log`.
 //!
-//! Expuestos al frontend para listar el historial, leer la traza
-//! de un vuelo, borrar entradas y poblar con datos demo para
-//! validación de UI sin necesidad de MSFS corriendo.
+//! Exposed to the frontend to list the history, read a flight's
+//! trace, delete entries and populate with demo data for
+//! UI validation without needing MSFS running.
 
 use crate::flight_log::{
     self, FlightLogEntry, FlightTrackPoint, UpdateEntryInput,
@@ -22,8 +22,8 @@ pub async fn list_flight_log(
         .map_err(|e| e.to_string())
 }
 
-/// (v6 #2a) Analítica del Hangar — top aviones por matrícula, aeropuertos
-/// más frecuentados, millas/tiempo acumulados y salud por desgaste (FPM).
+/// (v6 #2a) Hangar analytics — top aircraft by registration, most
+/// frequented airports, accumulated miles/time and wear health (FPM).
 #[tauri::command]
 pub async fn hangar_analytics(
     state: tauri::State<'_, AppState>,
@@ -33,8 +33,8 @@ pub async fn hangar_analytics(
         .map_err(|e| e.to_string())
 }
 
-/// (26/10) Ficha de un tipo de avión, una aerolínea o unos destinos de los
-/// paneles del Hangar.
+/// (26/10) Card of an aircraft type, an airline or some destinations of the
+/// Hangar panels.
 #[tauri::command]
 pub async fn hangar_insight(
     filter: flight_log::InsightFilter,
@@ -45,7 +45,7 @@ pub async fn hangar_insight(
         .map_err(|e| e.to_string())
 }
 
-/// (v6 #2a) Perfil del piloto + nivel/XP (identidad por correo, XP por puntos).
+/// (v6 #2a) Pilot profile + level/XP (identity by email, XP by points).
 #[tauri::command]
 pub async fn pilot_profile(
     state: tauri::State<'_, AppState>,
@@ -55,9 +55,9 @@ pub async fn pilot_profile(
         .map_err(|e| e.to_string())
 }
 
-/// (v4.23.0) Vuelos INTERRUMPIDOS (status='partial', sin revisar) — el
-/// frontend muestra un modal por cada uno al abrir la app preguntando
-/// si mantenerlo o eliminarlo.
+/// (v4.23.0) INTERRUPTED flights (status='partial', unreviewed) — the
+/// frontend shows a modal for each one on opening the app asking
+/// whether to keep or delete it.
 #[tauri::command]
 pub async fn list_incomplete_flights(
     state: tauri::State<'_, AppState>,
@@ -67,8 +67,8 @@ pub async fn list_incomplete_flights(
         .map_err(|e| e.to_string())
 }
 
-/// (v4.23.0) "Mantener" un vuelo incompleto: pasa a completed (visible
-/// en el FlightBook con su track parcial) y no vuelve a preguntar.
+/// (v4.23.0) "Keep" an incomplete flight: it becomes completed (visible
+/// in the FlightBook with its partial track) and isn't asked about again.
 #[tauri::command]
 pub async fn keep_partial_flight(
     id: i64,
@@ -83,10 +83,10 @@ pub async fn keep_partial_flight(
     Ok(())
 }
 
-/// Devuelve la polyline real (lista de track points cada ~10s)
-/// para el vuelo indicado. La UI lo invoca al clicar un vuelo en
-/// la lista de FlightBook para mostrar la ruta real en el mapa
-/// en lugar de la great-circle aproximada.
+/// Returns the real polyline (list of track points every ~10s)
+/// for the indicated flight. The UI invokes it on clicking a flight in
+/// the FlightBook list to show the real route on the map
+/// instead of the approximate great-circle.
 #[tauri::command]
 pub async fn get_flight_track(
     flight_id: i64,
@@ -97,15 +97,15 @@ pub async fn get_flight_track(
         .map_err(|e| e.to_string())
 }
 
-// (v6.2.18) `get_flight_weather` ELIMINADO: el botón/modal de Weather del
-// FlightBook se quitó en v6.2.7 y el frontend nunca volvió a llamarlo. Con él
-// se van `flight_log::WeatherSample`, `list_weather_for_flight` y el módulo
-// `openmeteo` (reconstrucción del clima histórico), que quedaron muertos.
+// (v6.2.18) `get_flight_weather` REMOVED: the Weather button/modal of the
+// FlightBook was removed in v6.2.7 and the frontend never called it again. With it
+// go `flight_log::WeatherSample`, `list_weather_for_flight` and the
+// `openmeteo` module (historical weather reconstruction), which were left dead.
 
-/// (v3.26.0 — P7.10) Analiza la traza del vuelo y devuelve el veredicto
-/// de daños (LIMPIO / FORZADO / DAÑADO) según sobrevelocidad, pérdida,
-/// presión de aceite y fuerza-G. "no_data" para vuelos viejos / VAS que
-/// no capturaron estos simvars.
+/// (v3.26.0 — P7.10) Analyzes the flight's trace and returns the damage
+/// verdict (CLEAN / STRESSED / DAMAGED) based on overspeed, stall, oil
+/// pressure and G-force. "no_data" for old / VAS flights that
+/// didn't capture these simvars.
 #[tauri::command]
 pub async fn analyze_flight_damage(
     flight_id: i64,
@@ -125,16 +125,16 @@ pub async fn delete_flight_log_entry(
     flight_log::delete_entry(&state.db, id)
         .await
         .map_err(|e| e.to_string())?;
-    // (v6.2.18) Notifica a las vistas (FlightBook, dashboard) — antes solo
-    // force_close emitía el evento y el resto quedaba desactualizado.
+    // (v6.2.18) Notifies the views (FlightBook, dashboard) — before only
+    // force_close emitted the event and the rest was left outdated.
     use tauri::Emitter;
     let _ = app.emit("flightlog://changed", ());
     Ok(())
 }
 
-/// Input para `update_flight_log_entry` desde el frontend. Cada
-/// campo es opcional — `None` significa "no tocar". El frontend
-/// envía sólo los campos que el usuario realmente editó.
+/// Input for `update_flight_log_entry` from the frontend. Each
+/// field is optional — `None` means "don't touch". The frontend
+/// only sends the fields the user actually edited.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateEntryDto {
@@ -145,21 +145,21 @@ pub struct UpdateEntryDto {
     pub departure_gate: Option<String>,
     pub arrival_gate: Option<String>,
     pub aircraft_registration: Option<String>,
-    /// (v4.0.0 — P6.2) Origen y destino editables — el watcher a
-    /// veces detecta mal el ICAO de spawn o el vuelo VAS importa
-    /// con ICAOs anómalos. El usuario los corrige aquí.
+    /// (v4.0.0 — P6.2) Editable origin and destination — the watcher
+    /// sometimes detects the spawn ICAO wrongly or the VAS flight imports
+    /// with anomalous ICAOs. The user corrects them here.
     pub origin_icao: Option<String>,
     pub destination_icao: Option<String>,
-    /// (19/10) Nº de vuelo y callsign editables (a veces se teclean mal en
-    /// SimBrief). Cadena vacía = borrar.
+    /// (19/10) Editable flight no. and callsign (sometimes mistyped in
+    /// SimBrief). Empty string = clear.
     pub flight_number: Option<String>,
     pub callsign: Option<String>,
 }
 
-/// Edita campos manualmente — usado por el botón "Editar" del panel
-/// de detalle del vuelo. Permite al usuario corregir lo que el
-/// watcher detectó mal (gate equivocado, block time inflado por
-/// pausa no detectada en versiones viejas, pasajeros sin GSX).
+/// Edits fields manually — used by the "Edit" button of the flight's
+/// detail panel. Lets the user correct what the
+/// watcher detected wrongly (wrong gate, block time inflated by
+/// an undetected pause in old versions, passengers without GSX).
 #[tauri::command]
 pub async fn update_flight_log_entry(
     app: tauri::AppHandle,
@@ -202,10 +202,10 @@ pub async fn update_flight_log_entry(
     Ok(())
 }
 
-/// Devuelve el estado actual del watcher: ¿MSFS corriendo? ¿qué
-/// vuelo cuadra como "activo"? El watcher emite eventos cuando
-/// cambia, pero el frontend también necesita un getter para el
-/// montaje inicial.
+/// Returns the watcher's current state: is MSFS running? which
+/// flight fits as "active"? The watcher emits events when it
+/// changes, but the frontend also needs a getter for the
+/// initial mount.
 #[tauri::command]
 pub async fn get_flight_status(app: tauri::AppHandle) -> Result<FlightStatus, String> {
     let state = app
@@ -219,14 +219,14 @@ pub async fn get_flight_status(app: tauri::AppHandle) -> Result<FlightStatus, St
 // (v3.5.0 + F2) VAS-ACARS import — fallback when user has no MSFS logbook
 // =============================================================================
 
-/// Borra TODOS los vuelos de una fuente específica (`source` field).
-/// Usado por el botón "Borrar todos los vuelos importados" en Settings
-/// para limpiar imports erróneos en fase de prueba y error sin tocar
-/// los SimConnect captures (source='simconnect').
+/// Deletes ALL flights of a specific source (`source` field).
+/// Used by the "Delete all imported flights" button in Settings
+/// to clean up erroneous imports during trial and error without touching
+/// the SimConnect captures (source='simconnect').
 ///
-/// Devuelve `(flights_deleted, tracks_deleted)` para feedback al UI.
-/// Tracks se borran por CASCADE en el esquema — los contamos antes
-/// para mostrar el total.
+/// Returns `(flights_deleted, tracks_deleted)` for UI feedback.
+/// Tracks are deleted by CASCADE in the schema — we count them before
+/// to show the total.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeleteBySourceReport {
@@ -261,16 +261,16 @@ pub async fn delete_flights_by_source(
     })
 }
 
-/// Importa todos los `.bin` de VAS-ACARS al `flight_log`. Deduplica por
-/// `external_id` (UUID = filename), así que re-pulsar no genera dupes.
+/// Imports all VAS-ACARS `.bin` files into `flight_log`. Deduplicates by
+/// `external_id` (UUID = filename), so pressing again doesn't generate dupes.
 ///
 /// V1 limitations:
-///   · Solo extraemos **origen** (resuelto via nearest-airport sobre
-///     la posición de spawn). El destino queda NULL — los ICAOs no
-///     viven en el `.bin` (ver doc del módulo `vas_acars`).
-///   · El aircraft se reconoce por patrones en el `aircraft.CFG` path
-///     (Fenix, PMDG, iniBuilds, FBW, Aerosoft, Headwind). Si no hay
-///     match, fallback al livery name.
+///   · We only extract **origin** (resolved via nearest-airport over
+///     the spawn position). The destination stays NULL — the ICAOs don't
+///     live in the `.bin` (see the `vas_acars` module doc).
+///   · The aircraft is recognized by patterns in the `aircraft.CFG` path
+///     (Fenix, PMDG, iniBuilds, FBW, Aerosoft, Headwind). If there is no
+///     match, fallback to the livery name.
 #[tauri::command]
 pub async fn vas_acars_import(
     app: tauri::AppHandle,
@@ -285,22 +285,22 @@ pub async fn vas_acars_import(
             e.to_string()
         })?;
 
-    // (v3.6.5 fix L1) Emit `flightlog://changed` para que el store del
-    // frontend refresque entries Y airlines. Sin esto, los chips de
-    // aerolínea no aparecían tras re-importar (el usuario lo reportó:
-    // "cuando vuelvo a importar no me vuelven a aparecer los tags").
-    // El watcher de SimConnect emite este evento al finish_flight, pero
-    // el path de import VAS lo omitía — la suscripción universal en
-    // useFlightLogStore.bootstrap llama tanto reload() como
-    // reloadAirlines() al recibirlo.
+    // (v3.6.5 fix L1) Emit `flightlog://changed` so the frontend store
+    // refreshes entries AND airlines. Without this, the airline chips
+    // didn't reappear after re-importing (the user reported it:
+    // "when I import again the tags don't show up again").
+    // The SimConnect watcher emits this event at finish_flight, but
+    // the VAS import path omitted it — the universal subscription in
+    // useFlightLogStore.bootstrap calls both reload() and
+    // reloadAirlines() on receiving it.
     let _ = app.emit("flightlog://changed", ());
 
-    // (v3.6.1 fix I5) Auto-upload al cloud después del batch — si el
-    // usuario está conectado a Google Drive. Esto es lo que pidió:
-    // "el score se sincroniza en la nube automáticamente". Lo hacemos
-    // UNA vez al final del batch (no por vuelo) para no spam-eat la
-    // API. Errores se loguean + emiten como evento `score:upload:error`
-    // pero NO abortan el import (los datos ya están persistidos local).
+    // (v3.6.1 fix I5) Auto-upload to the cloud after the batch — if the
+    // user is connected to Google Drive. That is what they asked for:
+    // "the score syncs to the cloud automatically". We do it
+    // ONCE at the end of the batch (not per flight) so as not to spam the
+    // API. Errors are logged + emitted as a `score:upload:error` event
+    // but do NOT abort the import (the data is already persisted locally).
     if report.imported_count > 0 || report.updated_count > 0 {
         let pool_c = state.db.clone();
         let http_c = state.http.clone();
@@ -324,8 +324,8 @@ pub async fn vas_acars_import(
                         "auto-upload after VAS import failed (probably not connected to cloud — ignoring): {:#}",
                         e
                     );
-                    // No emitimos error si el usuario no está conectado
-                    // — sería ruido. Sólo si está conectado y el upload falló.
+                    // We don't emit an error if the user isn't connected
+                    // — it would be noise. Only if connected and the upload failed.
                 }
             }
         });
@@ -334,7 +334,7 @@ pub async fn vas_acars_import(
     Ok(report)
 }
 
-/// (v7) Progreso de todos los logros, calculado del historial de vuelos.
+/// (v7) Progress of all achievements, computed from the flight history.
 #[tauri::command]
 pub async fn list_achievements(
     state: tauri::State<'_, AppState>,

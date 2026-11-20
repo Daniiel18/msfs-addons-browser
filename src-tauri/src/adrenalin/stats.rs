@@ -1,7 +1,7 @@
-//! Base de estadísticas de Adrenalin (`RGStats.db`): de aquí recupera el
-//! ejecutable del juego en cada arranque. Se abre con `winsqlite3.dll`, la
-//! copia de SQLite que trae Windows (igual que el script), sin tocar el modo
-//! de diario ni nada más de la base.
+//! Adrenalin's statistics database (`RGStats.db`): from here it recovers the
+//! game's executable on every launch. It is opened with `winsqlite3.dll`, the
+//! SQLite copy that Windows ships (same as the script), without touching the journal
+//! mode or anything else in the database.
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::Path;
@@ -12,7 +12,7 @@ use anyhow::{anyhow, bail, Context};
 use super::report::Report;
 use super::Sim;
 
-/// Sufijo para la ruta de un registro «fantasma» que ocupa la ruta real.
+/// Suffix for the path of a "ghost" record that occupies the real path.
 pub const GHOST_SUFFIX: &str = ".duplicado-sin-steamid";
 
 type Db = *mut c_void;
@@ -37,7 +37,7 @@ const SQLITE_OK: c_int = 0;
 const SQLITE_ROW: c_int = 100;
 const SQLITE_DONE: c_int = 101;
 const SQLITE_OPEN_READWRITE: c_int = 0x2;
-/// La cadena se copia al enlazarla.
+/// The string is copied when bound.
 const SQLITE_TRANSIENT: isize = -1;
 
 fn api() -> anyhow::Result<&'static Api> {
@@ -48,7 +48,7 @@ fn api() -> anyhow::Result<&'static Api> {
 fn load() -> anyhow::Result<Api> {
     let system = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\Windows".into());
     let path = system.join("System32").join("winsqlite3.dll");
-    // SAFETY: biblioteca del sistema; cada símbolo se declara con su firma de sqlite3.h.
+    // SAFETY: system library; each symbol is declared with its sqlite3.h signature.
     unsafe {
         let lib = libloading::Library::new(&path).with_context(|| format!("no se pudo cargar {}", path.display()))?;
         macro_rules! sym {
@@ -78,19 +78,19 @@ pub enum Arg<'a> {
     Text(&'a str),
 }
 
-/// Una base abierta (se cierra al soltarla).
+/// An open database (closed when dropped).
 pub struct Sqlite {
     api: &'static Api,
     db: Db,
 }
 
 impl Sqlite {
-    /// Abre una base que ya existe (nunca la crea).
+    /// Opens a database that already exists (never creates it).
     pub fn open(path: &Path) -> anyhow::Result<Self> {
         let api = api()?;
         let c = CString::new(path.to_string_lossy().as_bytes()).context("ruta con un carácter nulo")?;
         let mut db: Db = std::ptr::null_mut();
-        // SAFETY: `c` vive durante la llamada; `db` lo rellena SQLite.
+        // SAFETY: `c` lives for the duration of the call; `db` is filled in by SQLite.
         let rc = unsafe { (api.open_v2)(c.as_ptr(), &mut db, SQLITE_OPEN_READWRITE, std::ptr::null()) };
         let me = Sqlite { api, db };
         if rc != SQLITE_OK {
@@ -101,7 +101,7 @@ impl Sqlite {
     }
 
     fn error(&self) -> String {
-        // SAFETY: `db` es una conexión válida; el texto es de SQLite.
+        // SAFETY: `db` is a valid connection; the text is from SQLite.
         unsafe {
             let p = (self.api.errmsg)(self.db);
             if p.is_null() {
@@ -112,12 +112,12 @@ impl Sqlite {
         }
     }
 
-    /// Ejecuta `sql` y devuelve las filas como texto (`None` = NULL).
+    /// Runs `sql` and returns the rows as text (`None` = NULL).
     pub fn query(&self, sql: &str, args: &[Arg]) -> anyhow::Result<Vec<Vec<Option<String>>>> {
         let api = self.api;
         let c = CString::new(sql)?;
         let mut st: Stmt = std::ptr::null_mut();
-        // SAFETY: conexión válida; la sentencia se finaliza abajo pase lo que pase.
+        // SAFETY: valid connection; the statement is finalized below no matter what.
         if unsafe { (api.prepare_v2)(self.db, c.as_ptr(), -1, &mut st, std::ptr::null_mut()) } != SQLITE_OK {
             bail!(self.error());
         }
@@ -151,7 +151,7 @@ impl Sqlite {
         }
         let mut rows = Vec::new();
         loop {
-            // SAFETY: sentencia válida.
+            // SAFETY: valid statement.
             match unsafe { (api.step)(st) } {
                 SQLITE_ROW => {
                     let n = unsafe { (api.column_count)(st) };
@@ -179,13 +179,13 @@ impl Sqlite {
 
 impl Drop for Sqlite {
     fn drop(&mut self) {
-        // SAFETY: conexión abierta por `open`; todas sus sentencias ya se finalizaron.
+        // SAFETY: connection opened by `open`; all its statements were already finalized.
         unsafe { (self.api.close)(self.db) };
     }
 }
 
-/// Con Adrenalin abierto, sus archivos quedan bloqueados unos instantes cada
-/// vez que los escribe.
+/// With Adrenalin open, its files are locked for a few instants each
+/// time it writes them.
 pub fn copy_with_retries(from: &Path, to: &Path) -> bool {
     for i in 0..15 {
         if std::fs::copy(from, to).is_ok() {
@@ -202,9 +202,9 @@ fn cell(row: &[Option<String>], i: usize) -> String {
     row.get(i).cloned().flatten().unwrap_or_default()
 }
 
-/// Repair-Estadisticas: revisa (y con `apply`, corrige) la fila del juego. Un
-/// registro «fantasma» sin Steam ID puede ocupar la ruta real (índice único):
-/// se le cambia la ruta, no se borra.
+/// Repair-Estadisticas: checks (and with `apply`, fixes) the game's row. A
+/// "ghost" record without a Steam ID can occupy the real path (unique index):
+/// its path is changed, it is not deleted.
 pub fn review(path: &Path, sim: &Sim, apply: bool, rep: &mut Report) {
     if !path.is_file() {
         rep.info("adr.stats.none", &[]);
@@ -294,7 +294,7 @@ mod tests {
 
     const SCHEMA: &str = "CREATE TABLE InstalledGames('GameID' INTEGER PRIMARY KEY, 'ExePath' VARCHAR NOT NULL COLLATE NOCASE, 'Title' VARCHAR NOT NULL COLLATE NOCASE, 'SteamID' INTEGER NOT NULL, 'UplayID' INTEGER NOT NULL, 'OriginID' INTEGER NOT NULL, 'PlayTotal' INTEGER NOT NULL, UNIQUE ('ExePath', 'SteamID', 'UplayID', 'OriginID'))";
 
-    /// Base nueva: la crea con el `sqlite3_open_v2` de pruebas (CREATE).
+    /// New database: created with the test `sqlite3_open_v2` (CREATE).
     fn new_db(path: &Path, rows: &[(i64, &str, &str, i64)]) {
         let api = api().unwrap();
         let c = CString::new(path.to_string_lossy().as_bytes()).unwrap();
@@ -371,7 +371,7 @@ mod tests {
         assert_eq!(rep.keys(Kind::Ok), ["adr.stats.noRow"]);
     }
 
-    /// `ADR_COPIAS=<carpeta>`: la copia real se lee igual que con el script.
+    /// `ADR_COPIAS=<folder>`: the real copy is read the same as with the script.
     #[test]
     #[ignore]
     fn real_copy_is_read() {

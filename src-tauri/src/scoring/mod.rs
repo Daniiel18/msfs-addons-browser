@@ -1,22 +1,22 @@
-//! Sistema de puntuación de vuelo estilo Virtual Airline.
+//! Virtual Airline-style flight scoring system.
 //!
-//! Cada vuelo (SimConnect o VAS-ACARS importado) puede evaluarse contra
-//! un **rubric** de reglas agrupadas por phase. Cada regla:
-//!   · Tiene un `points_max` fijo (el peso de la regla).
-//!   · Lee la materia prima: la fila de `flight_log` + las muestras de
-//!     `flight_log_track` filtradas por la phase relevante + las
-//!     transiciones de `flight_log_phase`.
-//!   · Produce un `ScoreItem` con `points_earned` (0..=points_max),
-//!     `passed` (bool), `severity` (info/warn/fail) y `evidence`
-//!     (JSON con los números que dispararon el verdict).
+//! Each flight (SimConnect or imported VAS-ACARS) can be evaluated against
+//! a **rubric** of rules grouped by phase. Each rule:
+//!   · Has a fixed `points_max` (the rule's weight).
+//!   · Reads the raw material: the `flight_log` row + the samples of
+//!     `flight_log_track` filtered by the relevant phase + the
+//!     transitions of `flight_log_phase`.
+//!   · Produces a `ScoreItem` with `points_earned` (0..=points_max),
+//!     `passed` (bool), `severity` (info/warn/fail) and `evidence`
+//!     (JSON with the numbers that triggered the verdict).
 //!
-//! El total se persiste como columnas `score_total/score_max/score_grade`
-//! en `flight_log` (lectura barata para badges en la sidebar), y los
-//! breakdowns rule-by-rule van a `flight_log_score_item`.
+//! The total is persisted as columns `score_total/score_max/score_grade`
+//! in `flight_log` (cheap read for sidebar badges), and the
+//! rule-by-rule breakdowns go to `flight_log_score_item`.
 //!
-//! Auto-trigger: `finish_flight` llama a `score_flight(flight_id)` para
-//! todos los vuelos que terminan, y el resultado se sube al cloud
-//! automáticamente (decisión Q15 del kickoff Phase H).
+//! Auto-trigger: `finish_flight` calls `score_flight(flight_id)` for
+//! every flight that ends, and the result is uploaded to the cloud
+//! automatically (decision Q15 of the Phase H kickoff).
 
 use serde::Serialize;
 use sqlx::SqlitePool;
@@ -25,8 +25,8 @@ pub mod rubric;
 
 pub use rubric::{phase_order, rule_applies_to, rule_index, Category, Phase, Rule, RULES};
 
-/// Resultado del scoring para un vuelo — listo para devolverse al
-/// frontend como respuesta del comando `score_flight`.
+/// Scoring result for a flight — ready to be returned to the
+/// frontend as the response of the `score_flight` command.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScoreReport {
@@ -48,17 +48,17 @@ pub struct ScoreItem {
     pub points_max: i64,
     pub passed: bool,
     pub severity: String,
-    /// (v4.1.0) Estado del ítem en el modelo de checklist puro:
-    ///   · "done"   — cumplido (✓ verde)
-    ///   · "missed" — no cumplido / parcial (✗ rojo)
-    ///   · "na"     — no aplica / sin datos (— gris). NO penaliza el %.
-    /// Derivado de `passed` + `severity` (severity == "skipped" → na).
+    /// (v4.1.0) State of the item in the pure checklist model:
+    ///   · "done"   — fulfilled (green ✓)
+    ///   · "missed" — not fulfilled / partial (red ✗)
+    ///   · "na"     — not applicable / no data (gray —). Does NOT penalize the %.
+    /// Derived from `passed` + `severity` (severity == "skipped" → na).
     pub status: String,
     pub evidence: serde_json::Value,
 }
 
-/// Contexto del vuelo cargado de DB — todo lo que el rubric necesita
-/// en una sola estructura inmutable.
+/// Flight context loaded from the DB — everything the rubric needs
+/// in a single immutable structure.
 #[derive(Debug, Clone)]
 pub struct FlightContext {
     pub flight_id: i64,
@@ -81,12 +81,12 @@ pub struct FlightContext {
     pub airline_icao: Option<String>,
     pub status: String,
     pub arrival_gate: Option<String>,
-    /// (v4.1.0) Título/tipo de la aeronave — usado por
-    /// `aircraft_category()` para decidir qué ítems del checklist aplican.
+    /// (v4.1.0) Aircraft title/type — used by
+    /// `aircraft_category()` to decide which checklist items apply.
     pub aircraft_title: Option<String>,
     pub aircraft_atc_type: Option<String>,
-    /// (21/10) Matrícula, rebote en el toque y registro del Tech Log del
-    /// vuelo (Fenix/PMDG TechLog o el de SimFleet) para las reglas nuevas.
+    /// (21/10) Registration, touchdown bounce and the flight's Tech Log record
+    /// (Fenix/PMDG TechLog or SimFleet's own) for the new rules.
     pub aircraft_registration: Option<String>,
     pub bounced: Option<bool>,
     pub techlog: Option<crate::techlog::TechLogFlight>,
@@ -101,9 +101,9 @@ pub struct TrackSample {
     pub lon: f64,
     pub alt_ft: Option<i64>,
     pub gs_kt: Option<i64>,
-    // (v3.7.0 — Phase O) Simvars VAS-aligned. Vienen NULL para
-    // vuelos importados de VAS-ACARS; populados sólo para vuelos
-    // capturados por el watcher de SimConnect.
+    // (v3.7.0 — Phase O) VAS-aligned simvars. They come NULL for
+    // flights imported from VAS-ACARS; populated only for flights
+    // captured by the SimConnect watcher.
     pub ias_kt: Option<i64>,
     pub vs_fpm: Option<i64>,
     pub pitch_deg: Option<f64>,
@@ -119,17 +119,17 @@ pub struct TrackSample {
     pub light_strobe: Option<bool>,
     pub parking_brake: Option<bool>,
     pub transponder_code: Option<i64>,
-    /// (v4.0.0 P7.8c) Fase de scoring asignada a este sample por el
-    /// watcher (o el VAS importer). El evaluador filtra por ESTE campo
-    /// en vez de la ventana temporal de flight_log_phase. Es lo que
-    /// hace que las fases cortas (initial_climb, final_approach) no se
-    /// pierdan.
+    /// (v4.0.0 P7.8c) Scoring phase assigned to this sample by the
+    /// watcher (or the VAS importer). The evaluator filters by THIS field
+    /// instead of the flight_log_phase time window. This is what
+    /// keeps the short phases (initial_climb, final_approach) from
+    /// being lost.
     pub scoring_phase: Option<String>,
-    /// (v3.21.0) Máximo N1 entre los 4 motores en este sample (%). Lo
-    /// usan las reglas "engines off" (pre-departure / pushback): N1 < 5%
-    /// ≈ motores apagados. None para vuelos sin datos de motor.
+    /// (v3.21.0) Maximum N1 among the 4 engines in this sample (%). Used
+    /// by the "engines off" rules (pre-departure / pushback): N1 < 5%
+    /// ≈ engines off. None for flights without engine data.
     pub eng_n1_max: Option<f64>,
-    /// (v3.21.0) STALL WARNING del sim (bool). None si no se capturó.
+    /// (v3.21.0) The sim's STALL WARNING (bool). None if it was not captured.
     pub stall_warning: Option<bool>,
 }
 
@@ -141,25 +141,25 @@ pub struct PhaseRange {
 }
 
 impl FlightContext {
-    /// (v3.21.0) True si AL MENOS un sample tiene `scoring_phase`
-    /// poblado — i.e. es un vuelo capturado por el watcher (o un VAS
-    /// import que ya derivó fases por-sample). Los helpers del rubric lo
-    /// usan para decidir entre la vía canónica (filtrar por scoring_phase
-    /// con nombres `initial_climb` / `final_approach` / …) y la vía
-    /// legacy (labels viejos del badge + banda AGL) para vuelos antiguos.
+    /// (v3.21.0) True if AT LEAST one sample has `scoring_phase`
+    /// populated — i.e. it is a flight captured by the watcher (or a VAS
+    /// import that already derived per-sample phases). The rubric's helpers use it
+    /// to choose between the canonical path (filter by scoring_phase
+    /// with names `initial_climb` / `final_approach` / …) and the
+    /// legacy path (old badge labels + AGL band) for old flights.
     pub fn has_scoring_phase(&self) -> bool {
         self.track.iter().any(|s| s.scoring_phase.is_some())
     }
 
-    /// Devuelve las muestras del track que cayeron dentro de la
-    /// ventana temporal de la phase. Si la phase no está registrada,
-    /// devuelve un slice vacío — la regla decide cómo manejarlo (ej.
-    /// las reglas de `general` no necesitan phase).
+    /// Returns the track samples that fell within the phase's
+    /// time window. If the phase is not registered,
+    /// returns an empty slice — the rule decides how to handle it (e.g.
+    /// the `general` rules do not need a phase).
     pub fn samples_in_phase(&self, phase: &str) -> Vec<&TrackSample> {
-        // (v4.0.0 P7.8c) Estrategia primaria: filtrar por la columna
-        // `scoring_phase` de CADA sample. Esto es lo que hace el ACARS
-        // y elimina el "No data to evaluate" de fases cortas. Si AL
-        // MENOS un sample tiene scoring_phase poblado, usamos esta vía.
+        // (v4.0.0 P7.8c) Primary strategy: filter by the
+        // `scoring_phase` column of EACH sample. This is what ACARS does
+        // and it eliminates the "No data to evaluate" of short phases. If AT
+        // LEAST one sample has scoring_phase populated, we use this path.
         let any_tagged = self.track.iter().any(|s| s.scoring_phase.is_some());
         if any_tagged {
             return self
@@ -169,9 +169,9 @@ impl FlightContext {
                 .collect();
         }
 
-        // Fallback legacy (vuelos pre-P7.8c sin la columna poblada):
-        // ventana temporal de flight_log_phase. Frágil para fases
-        // cortas pero es lo único que tenemos para vuelos viejos.
+        // Legacy fallback (pre-P7.8c flights without the column populated):
+        // time window of flight_log_phase. Fragile for short
+        // phases but it is all we have for old flights.
         let Some(range) = self.phases.iter().find(|p| p.phase == phase) else {
             return Vec::new();
         };
@@ -184,9 +184,9 @@ impl FlightContext {
 
 }
 
-/// (v3.7.0 Phase O) Row helper para el track con todos los simvars
-/// VAS-aligned. Mismas razones que `FlightRow` para usar struct en
-/// vez de tupla (sqlx FromRow tope = 16 elementos).
+/// (v3.7.0 Phase O) Row helper for the track with all the
+/// VAS-aligned simvars. Same reasons as `FlightRow` for using a struct instead
+/// of a tuple (sqlx FromRow limit = 16 elements).
 #[derive(sqlx::FromRow)]
 struct TrackRow {
     ts: String,
@@ -217,8 +217,8 @@ struct TrackRow {
     stall_warning: Option<i64>,
 }
 
-/// Row helper para `sqlx::query_as` — sqlx no implementa FromRow para
-/// tuplas de >16 elementos, así que usamos un struct dedicado.
+/// Row helper for `sqlx::query_as` — sqlx does not implement FromRow for
+/// tuples of >16 elements, so we use a dedicated struct.
 #[derive(sqlx::FromRow)]
 struct FlightRow {
     started_at: String,
@@ -246,8 +246,8 @@ struct FlightRow {
     bounced: Option<i64>,
 }
 
-/// (21/10) Registro del Tech Log del vuelo: el de Fenix/PMDG TechLog si el
-/// avión lo tiene, si no el del Tech Log de SimFleet. `None` si no hay.
+/// (21/10) The flight's Tech Log record: that of Fenix/PMDG TechLog if the
+/// aircraft has it, otherwise that of SimFleet's Tech Log. `None` if there is none.
 async fn load_techlog_record(
     pool: &SqlitePool,
     flight_id: i64,
@@ -264,7 +264,7 @@ async fn load_techlog_record(
     crate::mx::store::flight_view(pool, flight_id).await.ok().flatten()
 }
 
-/// Cargar el FlightContext desde DB para un vuelo dado.
+/// Load the FlightContext from the DB for a given flight.
 pub async fn load_context(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<FlightContext> {
     let row: FlightRow = sqlx::query_as(
         r#"
@@ -284,10 +284,10 @@ pub async fn load_context(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<F
     .fetch_one(pool)
     .await?;
 
-    // (v3.7.0 Phase O) Carga todos los campos extendidos via struct
-    // dedicada — sqlx no implementa FromRow para tuplas >16 elementos.
-    // Los booleans vienen como Option<i64> (SQLite tiene INTEGER 0/1)
-    // y los normalizamos a bool al construir el TrackSample.
+    // (v3.7.0 Phase O) Loads all the extended fields via a dedicated
+    // struct — sqlx does not implement FromRow for tuples >16 elements.
+    // Booleans come as Option<i64> (SQLite has INTEGER 0/1)
+    // and we normalize them to bool when building the TrackSample.
     let track: Vec<TrackRow> = sqlx::query_as(
         r#"
         SELECT ts, lat, lon, alt_ft, gs_kt,
@@ -397,11 +397,11 @@ pub async fn load_context(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<F
     })
 }
 
-/// (v4.1.0) Clasifica la aeronave en una categoría amplia para decidir
-/// qué ítems del checklist aplican. Heurística por palabras clave del
-/// título + tipo ATC. Fallback = `Airliner` (la app es airliner-first).
-/// No pretende ser exhaustiva — solo separar el caso GA/turbohélice del
-/// airliner para no penalizar ítems que no corresponden.
+/// (v4.1.0) Classifies the aircraft into a broad category to decide
+/// which checklist items apply. Heuristic by keywords in the
+/// title + ATC type. Fallback = `Airliner` (the app is airliner-first).
+/// It does not aim to be exhaustive — only to separate the GA/turboprop case from the
+/// airliner so as not to penalize items that do not apply.
 pub fn aircraft_category(title: Option<&str>, atc_type: Option<&str>) -> Category {
     let hay = format!(
         "{} {}",
@@ -430,24 +430,24 @@ pub fn aircraft_category(title: Option<&str>, atc_type: Option<&str>) -> Categor
     Category::Airliner
 }
 
-/// Evalúa **todas** las reglas del rubric sobre el FlightContext y
-/// produce un `ScoreReport`. Persiste los items en
-/// `flight_log_score_item` (upsert por (flight_id, phase, rule_id))
-/// y actualiza las columnas resumen `score_total/score_max/score_grade`
-/// en `flight_log`.
+/// Evaluates **all** the rubric's rules on the FlightContext and
+/// produces a `ScoreReport`. Persists the items in
+/// `flight_log_score_item` (upsert by (flight_id, phase, rule_id))
+/// and updates the summary columns `score_total/score_max/score_grade`
+/// in `flight_log`.
 pub async fn score_flight(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<ScoreReport> {
     let ctx = load_context(pool, flight_id).await?;
 
-    // (v4.1.0) Categoría del avión — decide qué ítems del checklist aplican.
+    // (v4.1.0) Aircraft category — decides which checklist items apply.
     let category =
         aircraft_category(ctx.aircraft_title.as_deref(), ctx.aircraft_atc_type.as_deref());
 
     let mut items: Vec<ScoreItem> = Vec::new();
     for rule in RULES.iter() {
         let mut item = (rule.evaluator)(&ctx, rule);
-        // (v4.1.0) Filtro por categoría: si la regla no aplica a este
-        // avión (ej. transponder IFR en un Cessna), la marcamos "na" → no
-        // penaliza el % del checklist (se muestra como "—").
+        // (v4.1.0) Filter by category: if the rule does not apply to this
+        // aircraft (e.g. IFR transponder on a Cessna), we mark it "na" → it does not
+        // penalize the checklist % (shown as "—").
         if !rule_applies_to(rule.id, category) {
             item.passed = true;
             item.severity = "skipped".to_string();
@@ -459,8 +459,8 @@ pub async fn score_flight(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<S
         items.push(item);
     }
 
-    // (v4.1.0) Orden CRONOLÓGICO del checklist (fase real, luego orden de
-    // la regla dentro de la fase). Antes salía alfabético al persistir.
+    // (v4.1.0) CHRONOLOGICAL order of the checklist (real phase, then the rule's
+    // order within the phase). Before, it came out alphabetical when persisting.
     items.sort_by_key(|i| {
         (
             phase_order(&i.phase),
@@ -468,9 +468,9 @@ pub async fn score_flight(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<S
         )
     });
 
-    // (v4.1.0) Modelo de checklist puro: la nota = % de ítems CUMPLIDOS
-    // sobre los APLICABLES (los "na" no cuentan). Reusamos las columnas
-    // resumen: total = nº cumplidos, max = nº aplicables.
+    // (v4.1.0) Pure checklist model: the grade = % of items FULFILLED
+    // over the APPLICABLE ones ("na" ones do not count). We reuse the summary
+    // columns: total = number fulfilled, max = number applicable.
     let total = items.iter().filter(|i| i.status == "done").count() as i64;
     let max = items.iter().filter(|i| i.status != "na").count() as i64;
     let percentage = if max > 0 {
@@ -480,9 +480,9 @@ pub async fn score_flight(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<S
     };
     let grade = grade_for_percentage(percentage);
 
-    // Persistencia idempotente: UPSERT cada item, luego actualizar
-    // las columnas resumen. (21/10) Antes se borran los del vuelo: una regla
-    // retirada o que cambió de fase dejaba filas viejas al recalcular.
+    // Idempotent persistence: UPSERT each item, then update
+    // the summary columns. (21/10) First the flight's old ones are deleted: a rule
+    // that was retired or changed phase left stale rows on recalculation.
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM flight_log_score_item WHERE flight_id = ?1")
         .bind(flight_id)
@@ -545,8 +545,8 @@ pub async fn score_flight(pool: &SqlitePool, flight_id: i64) -> anyhow::Result<S
     })
 }
 
-/// (21/10) ¿Alguna regla del Tech Log quedó "sin registro"? (para recalcular
-/// cuando el registro del vuelo llega después del puntaje).
+/// (21/10) Did any Tech Log rule end up "without a record"? (to recalculate
+/// when the flight's record arrives after the score).
 pub fn techlog_record_pending(rep: &ScoreReport) -> bool {
     rep.items.iter().any(|i| {
         matches!(i.rule_id.as_str(), "general_techlog_exceedances" | "predep_dispatch_ok")
@@ -554,13 +554,13 @@ pub fn techlog_record_pending(rep: &ScoreReport) -> bool {
     })
 }
 
-/// (21/10) Versión de la rúbrica. Al cambiarla, los vuelos ya puntuados se
-/// recalculan una vez al arrancar (`rescore_all_if_needed`).
+/// (21/10) Rubric version. When it changes, the already-scored flights are
+/// recalculated once at startup (`rescore_all_if_needed`).
 pub const RUBRIC_VERSION: &str = "2026-10-21";
 const RUBRIC_VERSION_KEY: &str = "score_rubric_version";
 
-/// (21/10) Recalcula una sola vez, con la rúbrica actual, todos los vuelos que
-/// ya tenían puntaje. Devuelve cuántos se recalcularon.
+/// (21/10) Recalculates once, with the current rubric, all the flights that
+/// already had a score. Returns how many were recalculated.
 pub async fn rescore_all_if_needed(pool: &SqlitePool) -> anyhow::Result<usize> {
     let current: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?1")
         .bind(RUBRIC_VERSION_KEY)
@@ -586,10 +586,10 @@ pub async fn rescore_all_if_needed(pool: &SqlitePool) -> anyhow::Result<usize> {
     Ok(done)
 }
 
-/// Carga el ScoreReport **sin recomputar** (si ya hay items
-/// persistidos). Si la tabla está vacía para el flight, devuelve `None`
-/// — el caller decide si dispara `score_flight` o muestra "no
-/// puntuado todavía".
+/// Loads the ScoreReport **without recomputing** (if there are already
+/// persisted items). If the table is empty for the flight, returns `None`
+/// — the caller decides whether to fire `score_flight` or show "not
+/// scored yet".
 pub async fn load_persisted_report(
     pool: &SqlitePool,
     flight_id: i64,
@@ -600,9 +600,9 @@ pub async fn load_persisted_report(
     .bind(flight_id)
     .fetch_optional(pool)
     .await?;
-    // (v4.1.0) Solo nos sirve como guard de "¿ya está puntuado?" — los
-    // totales/grade se RECOMPUTAN abajo desde los estados de los ítems
-    // (modelo de checklist), así que no los vinculamos.
+    // (v4.1.0) We only need it as a guard for "is it already scored?" — the
+    // totals/grade are RECOMPUTED below from the item states
+    // (checklist model), so we do not bind them.
     let Some((Some(_), Some(_), _)) = summary else {
         return Ok(None);
     };
@@ -632,7 +632,7 @@ pub async fn load_persisted_report(
         .map(|(phase, rule_id, label, earned, max_p, passed, sev, ev)| {
             let passed = passed != 0;
             let severity = sev.unwrap_or_else(|| "info".to_string());
-            // (v4.1.0) Estado de checklist derivado de passed + severity.
+            // (v4.1.0) Checklist state derived from passed + severity.
             let status = if severity == "skipped" {
                 "na"
             } else if passed {
@@ -658,10 +658,10 @@ pub async fn load_persisted_report(
         })
         .collect();
 
-    // (v4.1.0) Orden cronológico + % de cumplimiento recomputado de los
-    // estados. Esto hace que incluso los vuelos viejos persistidos (con
-    // el modelo de puntos ponderados) muestren el orden correcto y el %
-    // de checklist correcto, sin necesidad de re-evaluar.
+    // (v4.1.0) Chronological order + compliance % recomputed from the
+    // states. This makes even old persisted flights (with
+    // the weighted-points model) show the correct order and the correct
+    // checklist %, with no need to re-evaluate.
     items.sort_by_key(|i| {
         (
             phase_order(&i.phase),
@@ -685,22 +685,22 @@ pub async fn load_persisted_report(
     }))
 }
 
-/// (v3.6.0 Phase H — H13) Hook llamado por el watcher post-`finish_flight`.
-/// Corre scoring + auto-upload al cloud, emitiendo eventos para que
-/// la UI muestre el progreso/resultado:
+/// (v3.6.0 Phase H — H13) Hook called by the watcher after `finish_flight`.
+/// Runs scoring + auto-upload to the cloud, emitting events so that
+/// the UI shows progress/result:
 ///
-///   · `score:done`           — Payload `ScoreReport`. Score listo.
-///   · `score:upload:started` — Payload `{ flightId }`. Sube empezó.
-///   · `score:upload:success` — Payload `UploadReport`. Sube OK.
-///   · `score:upload:error`   — Payload `{ flightId, error }`. Sube falló.
+///   · `score:done`           — Payload `ScoreReport`. Score ready.
+///   · `score:upload:started` — Payload `{ flightId }`. Upload started.
+///   · `score:upload:success` — Payload `UploadReport`. Upload OK.
+///   · `score:upload:error`   — Payload `{ flightId, error }`. Upload failed.
 ///
-/// La función NO devuelve error — todos los fallos se emiten como
-/// eventos. El watcher sigue su loop normal pase lo que pase.
-/// (v4.16.1 #5b) Captura y persiste el METAR real de salida/llegada del OFP
-/// de SimBrief para un vuelo finalizado, para consulta histórica en el
-/// FlightBook. Best-effort: si no hay OFP linkeado, ni Pilot ID, o el
-/// briefing no coincide con origen/destino, no hace nada. No re-captura si
-/// ya hay METAR guardado. NO toca el FPM/touchdown — solo lee/escribe texto.
+/// The function does NOT return an error — all failures are emitted as
+/// events. The watcher continues its normal loop no matter what.
+/// (v4.16.1 #5b) Captures and persists the real departure/arrival METAR from the SimBrief
+/// OFP for a finished flight, for historical lookup in the
+/// FlightBook. Best-effort: if there is no linked OFP, no Pilot ID, or the
+/// briefing does not match origin/destination, it does nothing. It does not re-capture if
+/// a METAR is already stored. It does NOT touch the FPM/touchdown — only reads/writes text.
 async fn capture_metar_for_flight(
     pool: &sqlx::SqlitePool,
     http: &reqwest::Client,
@@ -718,15 +718,15 @@ async fn capture_metar_for_flight(
         return Ok(());
     };
     if ofp_id.is_empty() || existing_metar.is_some() {
-        return Ok(()); // sin OFP, o ya capturado
+        return Ok(()); // no OFP, or already captured
     }
     let Some(pilot_id) = crate::simbrief::get_pilot_id(pool).await? else {
         return Ok(());
     };
     let briefing = crate::simbrief::fetch_briefing(http, &pilot_id).await?;
     let norm = |s: &str| s.trim().to_ascii_uppercase();
-    // El briefing es del OFP MÁS RECIENTE — solo lo usamos si coincide con
-    // el origen (y destino, si lo hay) de este vuelo.
+    // The briefing is from the MOST RECENT OFP — we only use it if it matches
+    // the origin (and destination, if any) of this flight.
     let b_orig = briefing.origin_icao.as_deref().map(norm).unwrap_or_default();
     if b_orig != norm(&origin) {
         return Ok(());
@@ -792,17 +792,17 @@ pub async fn finalize_after_finish(
         flight_id, report.total, report.max, report.percentage, report.grade
     );
     let _ = app.emit("score:done", &report);
-    // (v3.31.0 #9) El grade A/B/C acaba de persistirse en flight_log.
-    // Emitimos `flightlog://changed` para que el store del FlightBook
-    // recargue la lista y el grade aparezca AL INSTANTE en el sidebar,
-    // sin tener que cambiar de pantalla y volver (bug reportado).
+    // (v3.31.0 #9) The A/B/C grade has just been persisted in flight_log.
+    // We emit `flightlog://changed` so the FlightBook store
+    // reloads the list and the grade appears INSTANTLY in the sidebar,
+    // without having to switch screens and come back (reported bug).
     let _ = app.emit("flightlog://changed", ());
 
-    // (v4.19.0) Log POR VUELO: archivo `ORIG-DEST-CALLSIGN.log` en
-    // <data>/logs/flights con el track completo (luces, flaps, gear,
-    // velocidades, fases) + el resultado de la evaluación — para
-    // auditar si la Flight Evaluation hace bien su trabajo. Best-effort:
-    // jamás bloquea el cierre del vuelo.
+    // (v4.19.0) PER-FLIGHT log: an `ORIG-DEST-CALLSIGN.log` file in
+    // <data>/logs/flights with the complete track (lights, flaps, gear,
+    // speeds, phases) + the evaluation result — to
+    // audit whether the Flight Evaluation does its job well. Best-effort:
+    // it never blocks closing the flight.
     match crate::resolve_portable_data_dir() {
         Ok(data_dir) => {
             match crate::flight_report::write_flight_report(pool, flight_id, &report, &data_dir)
@@ -833,18 +833,18 @@ pub async fn finalize_after_finish(
     tokio::spawn(async move {
         use tauri::Manager;
         let state = app_c.state::<crate::AppState>();
-        // (v4.16.1 #5b) Captura best-effort del METAR real (OFP de SimBrief)
-        // ANTES del upload, para que se persista y sincronice a la nube.
+        // (v4.16.1 #5b) Best-effort capture of the real METAR (SimBrief OFP)
+        // BEFORE the upload, so that it is persisted and synced to the cloud.
         if let Err(e) = capture_metar_for_flight(&pool_c, &state.http, flight_id).await {
             tracing::debug!(
                 target: "scoring",
                 "capture_metar({}) omitido: {:#}", flight_id, e
             );
         }
-        // (v7.4.2) Sin sesión de Drive (nunca conectado, desconectado o sesión
-        // expirada) no hay nada que subir: antes se intentaba igual y CADA
-        // vuelo terminaba en un toast de error. La sesión expirada se avisa
-        // una sola vez (en el intento que la detecta) y en Ajustes → Nube.
+        // (v7.4.2) Without a Drive session (never connected, disconnected or expired
+        // session) there is nothing to upload: before, it was attempted anyway and EVERY
+        // flight ended in an error toast. The expired session is reported
+        // only once (on the attempt that detects it) and in Settings → Cloud.
         match crate::cloud_sync::get_config(&pool_c).await {
             Ok(cfg) if cfg.connected => {}
             _ => {
@@ -899,9 +899,9 @@ fn grade_for_percentage(p: f32) -> String {
 mod tests {
     use super::*;
 
-    /// Recalcula con la rúbrica actual una COPIA de una base real y resume el
-    /// resultado. Nunca la base de la app instalada:
-    /// `SCORE_DB=<copia.db> cargo test --lib rescore_db_copy -- --ignored --nocapture`
+    /// Recalculates with the current rubric a COPY of a real database and summarizes the
+    /// result. Never the installed app's database:
+    /// `SCORE_DB=<copy.db> cargo test --lib rescore_db_copy -- --ignored --nocapture`
     #[tokio::test]
     #[ignore]
     async fn rescore_db_copy() {

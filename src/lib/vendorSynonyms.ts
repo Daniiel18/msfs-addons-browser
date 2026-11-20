@@ -1,9 +1,9 @@
 /**
- * (v4.33.0) Sinónimos de vendor para la búsqueda de addons. El usuario
- * escribe "fenix" pero los folders/manifests usan "fnx"; "flybywire"
- * vs "fbw"; etc. Sin esto, buscar "fenix" sólo matchea el avión base
- * (title "Fenix Airbus A320") y NO sus liveries (folder
- * "fnx-aircraft-320-…"). Compartido por el grid (AddonsView) y el
+ * (v4.33.0) Vendor synonyms for addon search. The user
+ * types "fenix" but the folders/manifests use "fnx"; "flybywire"
+ * vs "fbw"; etc. Without this, searching "fenix" only matches the base aircraft
+ * (title "Fenix Airbus A320") and NOT its liveries (folder
+ * "fnx-aircraft-320-…"). Shared by the grid (AddonsView) and the
  * Link Map.
  */
 const VENDOR_SYNONYMS: Record<string, string[]> = {
@@ -19,7 +19,7 @@ const VENDOR_SYNONYMS: Record<string, string[]> = {
   maddog: ["fly-the-maddog", "leonardo"],
 };
 
-/** Devuelve la query original + sus equivalentes de vendor. */
+/** Returns the original query + its vendor equivalents. */
 export function expandVendorQuery(q: string): string[] {
   if (!q) return [q];
   const out = new Set([q]);

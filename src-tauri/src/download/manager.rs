@@ -16,17 +16,17 @@ use crate::install;
 use crate::package_ops::{self, PackageOpError};
 use crate::sources::{DownloadKind, DownloadMethod};
 
-/// Intervalo mínimo entre escrituras a DB para el mismo job cuando
-/// el cambio es **sólo de progreso** (bytes/speed/eta). Las
-/// transiciones de fase se persisten siempre, sin throttle.
+/// Minimum interval between DB writes for the same job when
+/// the change is **progress only** (bytes/speed/eta). Phase
+/// transitions are always persisted, with no throttle.
 ///
-/// 3 segundos es buen balance: granularidad suficiente para que el
-/// usuario vea "estaba a 4.2 GB" tras un crash, y barato (~120
-/// escrituras en una descarga de 6 minutos vs ~720 sin throttle).
+/// 3 seconds is a good balance: enough granularity for the
+/// user to see "it was at 4.2 GB" after a crash, and cheap (~120
+/// writes in a 6-minute download vs ~720 without throttle).
 const PERSIST_PROGRESS_THROTTLE_SECS: u64 = 3;
 
-/// (04/11) Cómo acabó quitar lo que una descarga sustituía: nota para el job o
-/// aviso de que quedaron los dos.
+/// (04/11) How removing what a download replaced ended: note for the job or
+/// notice that both were left.
 type ReplaceOutcome = Option<Result<String, String>>;
 
 fn note_replaced(job: &mut DownloadJob, outcome: ReplaceOutcome) {
@@ -42,8 +42,8 @@ fn note_replaced(job: &mut DownloadJob, outcome: ReplaceOutcome) {
     }
 }
 
-/// (25/10) Borra lo que hay en `dir` salvo los archivos de `keep` (y las
-/// carpetas que los contienen, de las que sólo se borra lo demás).
+/// (25/10) Deletes what is in `dir` except the files in `keep` (and the
+/// folders that contain them, of which only the rest is deleted).
 fn purge_except(dir: &std::path::Path, keep: &[PathBuf]) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for e in entries.flatten() {
@@ -59,30 +59,30 @@ fn purge_except(dir: &std::path::Path, keep: &[PathBuf]) {
     }
 }
 
-/// (25/10) Días que se queda el historial de descargas (terminadas,
-/// canceladas o con error).
+/// (25/10) Days the download history is kept (finished,
+/// cancelled or errored).
 const HISTORY_DAYS: i64 = 7;
 
 /// Tauri event name the manager emits on every job state change.
 pub const EVENT_JOB_UPDATE: &str = "download://update";
 
-/// (v8.3) Estado de una descarga de la ventana de hoster para el panel de
-/// Descargas: la ventana se OCULTA en cuanto empieza a bajar, así que el
-/// progreso y el resultado se ven aquí.
+/// (v8.3) State of a download from the hoster window for the Downloads
+/// panel: the window is HIDDEN as soon as it starts downloading, so the
+/// progress and the result are seen here.
 pub enum HosterStatus {
-    /// Esperando el clic del usuario en la ventana ("Parte 2 de 2" si aplica).
+    /// Waiting for the user's click in the window ("Part 2 of 2" if applicable).
     Waiting(Option<String>),
-    /// Bytes bajando (`total` 0 si el servidor no da tamaño).
+    /// Bytes downloading (`total` 0 if the server gives no size).
     Progress { done: u64, total: u64, bps: u64, part: Option<String> },
-    /// Bajado: el instalador de la ventana principal lo procesa.
+    /// Downloaded: the main window's installer processes it.
     Downloaded,
     Failed(String),
     Cancelled,
-    /// (v8.3) Lo cuenta el frontend al procesar lo bajado: extrayendo…
+    /// (v8.3) The frontend counts this when processing what was downloaded: extracting…
     Processing,
-    /// … listo, esperando al usuario (modal de instalación / elegir carpeta) …
+    /// … ready, waiting for the user (install modal / choose folder) …
     Ready,
-    /// … y el final: instalado en Community o guardado en una carpeta.
+    /// … and the end: installed in Community or saved in a folder.
     Installed,
     Saved,
 }
@@ -100,29 +100,29 @@ struct Inner {
     cancels: RwLock<HashMap<String, CancellationToken>>,
     app: AppHandle,
     torrent_engine: Arc<TorrentEngine>,
-    /// Pool compartido para persistir el historial de instalaciones.
-    /// Se inyecta desde `init_state` en lugar de buscarlo vía
-    /// `app.state::<AppState>()` para evitar el ciclo: el manager se
-    /// construye antes de que `AppState` exista.
+    /// Shared pool to persist the install history.
+    /// It is injected from `init_state` instead of looking it up via
+    /// `app.state::<AppState>()` to avoid the cycle: the manager is
+    /// built before `AppState` exists.
     db: SqlitePool,
-    /// Semáforo que serializa el trabajo *real* de torrent (resolve →
-    /// download → install). Concurrencia 1: sólo un torrent puede estar
-    /// trabajando a la vez. Las tareas en cola se quedan en
-    /// `DownloadPhase::Queued` mientras esperan su turno y entran a
-    /// `Resolving` cuando el permit se libera. Sin esta serialización
-    /// el ancho de banda y el disco se saturaban con varias descargas
-    /// concurrentes y la instalación posterior tropezaba con sí misma.
+    /// Semaphore that serializes the *real* torrent work (resolve →
+    /// download → install). Concurrency 1: only one torrent can be
+    /// working at a time. Queued tasks stay in
+    /// `DownloadPhase::Queued` while they wait their turn and enter
+    /// `Resolving` when the permit is released. Without this serialization
+    /// bandwidth and disk got saturated with several concurrent downloads
+    /// and the later installation tripped over itself.
     torrent_slot: Semaphore,
-    /// Última vez que persistimos cada job a la tabla `download_jobs`.
-    /// Lo usa el throttle para no escribir DB en cada tick de
-    /// progreso (sin él, una descarga de 5min hace ~600 inserts).
-    /// Cambios de fase ignoran este map y persisten siempre.
+    /// Last time we persisted each job to the `download_jobs` table.
+    /// Used by the throttle to avoid writing to the DB on every progress
+    /// tick (without it, a 5min download makes ~600 inserts).
+    /// Phase changes ignore this map and always persist.
     last_persisted: RwLock<HashMap<String, Instant>>,
-    /// (v6 #1 fix) Compatibilidad de simulador por job_id (ej.
-    /// "MSFS 2020/2024"). El `addon_title` del job es el nombre LIMPIO
-    /// (sin los años), así que no sirve para detectar doble-compat; el
-    /// frontend nos pasa el campo `simulator` autoritativo y lo
-    /// guardamos aquí para la oferta de cross-link tras instalar.
+    /// (v6 #1 fix) Simulator compatibility per job_id (e.g.
+    /// "MSFS 2020/2024"). The job's `addon_title` is the CLEAN name
+    /// (without the years), so it is no use for detecting dual compatibility; the
+    /// frontend passes us the authoritative `simulator` field and we
+    /// store it here for the cross-link offer after installing.
     sim_compat: RwLock<HashMap<String, String>>,
 }
 
@@ -162,8 +162,8 @@ impl DownloadManager {
         let id = uuid::Uuid::new_v4().to_string();
         let now = chrono::Utc::now().to_rfc3339();
 
-        // (v6 #1 fix) Recordamos la compatibilidad de simulador para la oferta
-        // de cross-link post-instalación (el addon_title viene sin los años).
+        // (v6 #1 fix) We remember the simulator compatibility for the post-install
+        // cross-link offer (the addon_title comes without the years).
         if !addon_simulator.trim().is_empty() {
             self.inner
                 .sim_compat
@@ -209,12 +209,12 @@ impl DownloadManager {
 
         match method.kind {
             DownloadKind::Mirror | DownloadKind::Direct => {
-                // (v7) En vez de abrir el navegador del sistema y que el
-                // usuario baje + instale a mano, abrimos un navegador
-                // EMBEBIDO (con ad blocker + bloqueo de popups) que captura la
-                // descarga y la auto-instala en la Community correcta. Si el
-                // método trae `parts` (Skybound multi-parte), baja todas en
-                // orden y las une antes de instalar.
+                // (v7) Instead of opening the system browser and having the
+                // user download + install by hand, we open an EMBEDDED
+                // browser (with ad blocker + popup blocking) that captures the
+                // download and auto-installs it in the right Community. If the method
+                // carries `parts` (multi-part Skybound), it downloads all of them in
+                // order and joins them before installing.
                 self.run_embedded_download(&id, method.url, method.parts, method.password)
                     .await;
             }
@@ -275,19 +275,19 @@ impl DownloadManager {
             }
         })
         .await;
-        // (v8.3) Descarga del navegador embebido: cerrar su ventana (oculta
-        // mientras baja) la corta, también la de reqwest, que vigila la ventana.
-        // DESPUÉS de marcar "cancelado": el corte llega como fallo y un job
-        // cancelado ya no cambia (no sale "falló la descarga").
+        // (v8.3) Embedded browser download: closing its window (hidden
+        // while downloading) cuts it, also the reqwest one, which watches the window.
+        // AFTER marking "cancelled": the cut arrives as a failure and a
+        // cancelled job no longer changes (no "download failed" shows up).
         let label = format!("hoster-dl-{id}");
         if let Some(w) = self.inner.app.get_webview_window(&label) {
             let _ = w.close();
             let _ = std::fs::remove_dir_all(crate::commands::livery::hoster_dl_dir(&label));
         }
-        // (v8.3) Descarga de la web de flightsim.to: la corta su manejador de
-        // progreso en cuanto ve la petición.
+        // (v8.3) Download from the flightsim.to site: its progress
+        // handler cuts it as soon as it sees the request.
         crate::commands::livery::request_external_cancel(id);
-        // (25/10) Directa en pausa (sin tarea viva): fuera lo bajado.
+        // (25/10) Direct download paused (no live task): out with what was downloaded.
         if let Some(spec) = self.inner.jobs.read().await.get(id).and_then(|j| j.resume.clone()) {
             crate::commands::livery::forget_direct(id, &spec);
         }
@@ -304,9 +304,9 @@ impl DownloadManager {
         if job.phase != DownloadPhase::Downloading {
             return Ok(());
         }
-        // (25/10) Torrent (librqbit), descarga directa de SimFleet (corta el
-        // bucle de bytes; lo bajado se queda) o la del navegador de la
-        // ventana de hoster (WebView2 la pausa de verdad).
+        // (25/10) Torrent (librqbit), direct SimFleet download (cuts the
+        // byte loop; what was downloaded stays) or the hoster
+        // window's browser one (WebView2 truly pauses it).
         let paused = if job.method_kind == "torrent" {
             // Engine errors are informative but not fatal — log and keep
             // the UI state honest.
@@ -346,8 +346,8 @@ impl DownloadManager {
                 return Ok(());
             }
             if let Err(e) = self.inner.torrent_engine.unpause(id).await {
-                // Sin torrent vivo (pausado antes de reiniciar SimFleet): se
-                // relanza; librqbit sigue desde los archivos parciales.
+                // No live torrent (paused before restarting SimFleet): it is
+                // relaunched; librqbit continues from the partial files.
                 tracing::info!("resume({id}): sin torrent vivo ({e:#}) → lo relanzo");
                 self.spawn_torrent(&job);
             }
@@ -372,9 +372,9 @@ impl DownloadManager {
         Ok(())
     }
 
-    /// (25/10) Purga de arranque de las carpetas temporales de descargas
-    /// (`simfleet-mirror-dl`, `simfleet-livery-dl`) sin tocar los archivos
-    /// parciales de las que siguen pendientes.
+    /// (25/10) Startup purge of the downloads' temporary folders
+    /// (`simfleet-mirror-dl`, `simfleet-livery-dl`) without touching the partial
+    /// files of those still pending.
     pub async fn purge_temp(&self, temp_dir: &std::path::Path) {
         let keep: Vec<PathBuf> = self
             .inner
@@ -391,13 +391,13 @@ impl DownloadManager {
         }
     }
 
-    /// (25/10) Guarda cómo retomar la descarga directa `id` (JSON de
-    /// `livery::ResumeSpec`): pausable, reanudable y sigue tras reiniciar.
+    /// (25/10) Saves how to resume direct download `id` (JSON of
+    /// `livery::ResumeSpec`): pausable, resumable and it continues after a restart.
     pub async fn set_resume(&self, id: &str, spec: Option<String>) {
         self.update_with(id, true, |j| j.resume = spec).await;
     }
 
-    /// (25/10) La descarga del navegador de `id` se puede (o ya no) pausar.
+    /// (25/10) The browser download of `id` can (or can no longer) be paused.
     pub async fn set_pausable(&self, id: &str, pausable: bool) {
         self.update(id, |j| j.pausable = pausable).await;
     }
@@ -420,7 +420,7 @@ impl DownloadManager {
             map.remove(id)
         };
         if let Some(mut job) = removed {
-            // (25/10) Una directa que no terminó: fuera lo bajado.
+            // (25/10) A direct download that did not finish: out with what was downloaded.
             if let Some(spec) = job.resume.as_deref().filter(|_| job.phase != DownloadPhase::Completed) {
                 crate::commands::livery::forget_direct(id, spec);
             }
@@ -432,43 +432,43 @@ impl DownloadManager {
         }
         // Also drop any lingering cancel token (defensive).
         self.inner.cancels.write().await.remove(id);
-        // Best-effort: borra la fila persistida. Si falla, sólo logueamos
-        // — el usuario verá la fila reaparecer al próximo restart, que es
-        // mejor que crashear el clear.
+        // Best-effort: deletes the persisted row. If it fails, we only log;
+        // the user will see the row reappear on the next restart, which is
+        // better than crashing the clear.
         if let Err(e) = repo::delete_download_job(&self.inner.db, id).await {
             tracing::warn!("clear: no se pudo borrar download_job {id} de DB: {e:#}");
         }
         self.inner.last_persisted.write().await.remove(id);
     }
 
-    /// Restaura los jobs persistidos al arrancar la app — los carga
-    /// en memoria, emite el evento de update para que la UI los
-    /// pinte y re-lanza `run_torrent` para los que estaban activos.
+    /// Restores the persisted jobs when the app starts: it loads them
+    /// into memory, emits the update event so the UI
+    /// draws them and re-launches `run_torrent` for those that were active.
     ///
-    /// Llamado UNA vez desde `init_state` después de construir el
-    /// manager. Idempotente sólo en el sentido de que ejecutarlo dos
-    /// veces persiste cada job dos veces — no spawnea downloads
-    /// duplicados porque la segunda llamada vería los jobs ya en el
-    /// HashMap, pero la lógica de re-spawn no chequea eso. Por eso
-    /// llamarlo dos veces es bug, no idempotente. **No lo llames
-    /// dos veces.**
+    /// Called ONCE from `init_state` after building the
+    /// manager. Idempotent only in the sense that running it twice
+    /// persists each job twice; it does not spawn duplicate downloads
+    /// because the second call would see the jobs already in the
+    /// HashMap, but the re-spawn logic does not check that. That is why
+    /// calling it twice is a bug, not idempotent. **Don't call it
+    /// twice.**
     ///
-    /// Política de restauración por fase:
+    /// Restoration policy by phase:
     /// - `Queued | Resolving | Downloading | Paused | Installing`:
-    ///   torrent → re-spawn `run_torrent`. librqbit detecta los
-    ///   ficheros parciales en `job-{id}/` y resume (gracias a
+    ///   torrent → re-spawn `run_torrent`. librqbit detects the
+    ///   partial files in `job-{id}/` and resumes (thanks to
     ///   `overwrite: true`).
-    /// - Mirror/Direct no-terminales: pasaron por `run_open_url` que
-    ///   completa al instante. Si los vemos no-terminales es porque
-    ///   la app crasheó *durante* el opener — los marcamos como
-    ///   `Error` con mensaje explicativo y dejamos que el usuario
-    ///   re-clique si quiere.
-    /// - Terminales (`Completed | Cancelled | Error`): se quedan en
-    ///   memoria como historial visible; no se acciona nada.
+    /// - Non-terminal Mirror/Direct: they went through `run_open_url`, which
+    ///   completes instantly. If we see them non-terminal it is because
+    ///   the app crashed *during* the opener; we mark them as
+    ///   `Error` with an explanatory message and let the user
+    ///   click again if they want.
+    /// - Terminal (`Completed | Cancelled | Error`): they stay in
+    ///   memory as visible history; nothing is acted on.
     pub async fn restore_persisted(&self) -> anyhow::Result<usize> {
         let jobs = repo::list_download_jobs(&self.inner.db).await?;
-        // (25/10) El historial (terminadas, canceladas, con error) se queda una
-        // semana; lo más viejo se borra.
+        // (25/10) The history (finished, cancelled, errored) is kept for one
+        // week; the oldest is deleted.
         let cutoff = chrono::Utc::now() - chrono::Duration::days(HISTORY_DAYS);
         let (jobs, old): (Vec<_>, Vec<_>) = jobs.into_iter().partition(|j| {
             let terminal = matches!(
@@ -489,12 +489,12 @@ impl DownloadManager {
         );
 
         for mut job in jobs {
-            // (25/10) Jobs de antes de guardar la imagen: la del catálogo.
+            // (25/10) Jobs from before the image was saved: the catalog's.
             if job.image_url.is_none() && !job.addon_id.is_empty() {
                 job.image_url = repo::addon_image(&self.inner.db, &job.addon_id).await;
             }
-            // Cargar en memoria + emitir para que el frontend
-            // muestre la entrada inmediatamente al abrir el panel.
+            // Load into memory + emit so the frontend
+            // shows the entry immediately when the panel opens.
             {
                 let mut map = self.inner.jobs.write().await;
                 map.insert(job.id.clone(), job.clone());
@@ -509,12 +509,12 @@ impl DownloadManager {
                 continue;
             }
 
-            // (25/10) Pausada antes de cerrar: sigue en pausa (Reanudar la relanza).
+            // (25/10) Paused before closing: it stays paused (Resume relaunches it).
             if job.phase == DownloadPhase::Paused && job.resumable {
                 tracing::info!("downloads: {} sigue en pausa ({})", job.id, job.method_kind);
                 continue;
             }
-            // (25/10) Descarga directa de SimFleet: sigue desde lo ya bajado.
+            // (25/10) Direct SimFleet download: continues from what was already downloaded.
             if let Some(spec) = job.resume.clone() {
                 tracing::info!("downloads: reanudo la descarga directa {} (bytes_done={})", job.id, job.bytes_done);
                 self.update(&job.id, |j| {
@@ -554,16 +554,16 @@ impl DownloadManager {
                     });
                 }
                 _ => {
-                    // Mirror/Direct: no hay nada que reanudar — un
-                    // open_url no tiene estado intermedio. Marcamos
-                    // como Error para no dejar al usuario mirando un
-                    // spinner eterno.
+                    // Mirror/Direct: there is nothing to resume, an
+                    // open_url has no intermediate state. We mark it
+                    // as Error so as not to leave the user staring at an
+                    // eternal spinner.
                     tracing::warn!(
                         "downloads: job {} ({}) estaba en phase={:?} pero no es resumible — marcado Error",
                         job.id, job.method_kind, job.phase
                     );
-                    // (25/10) La del navegador de la ventana no se puede seguir
-                    // (su enlace era de un solo uso): "Reintentar".
+                    // (25/10) The hoster window's browser one cannot be continued
+                    // (its link was single-use): "Retry".
                     self.update(&job.id, |j| {
                         j.phase = DownloadPhase::Error;
                         j.error = Some(crate::tr!("manager.interruptedRestart"));
@@ -582,14 +582,14 @@ impl DownloadManager {
             let mut map = self.inner.jobs.write().await;
             map.insert(job.id.clone(), job.clone());
         }
-        // Persistir siempre en la creación — el throttle no aplica
-        // porque es la primera vez que vemos el job.
+        // Always persist on creation: the throttle does not apply
+        // because it is the first time we see the job.
         self.persist(&job, true).await;
         let _ = self.inner.app.emit(EVENT_JOB_UPDATE, &job);
     }
 
-    /// (v8.3) Refleja en el job el estado de su ventana de hoster (ver
-    /// `HosterStatus`). Un job cancelado ya no cambia.
+    /// (v8.3) Reflects in the job the state of its hoster window (see
+    /// `HosterStatus`). A cancelled job no longer changes.
     pub async fn hoster_status(&self, id: &str, status: HosterStatus) {
         self.update(id, |j| {
             if j.phase == DownloadPhase::Cancelled {
@@ -608,8 +608,8 @@ impl DownloadManager {
                         None => crate::tr!("manager.waitingInWindow"),
                     });
                 }
-                // (25/10) Un aviso de bytes que llega justo tras pausar no la
-                // despausa.
+                // (25/10) A bytes notice that arrives right after pausing does not
+                // unpause it.
                 HosterStatus::Progress { done, total, .. } if j.phase == DownloadPhase::Paused => {
                     j.bytes_done = done;
                     j.bytes_total = total;
@@ -664,8 +664,8 @@ impl DownloadManager {
         .await;
     }
 
-    /// (04/11) Lo nuevo ya está instalado en `installed`: quita lo que esta
-    /// descarga sustituía. Antes de avisar al frontend, que relee Community.
+    /// (04/11) The new thing is already installed in `installed`: removes what this
+    /// download replaced. Before notifying the frontend, which rereads Community.
     async fn remove_replaced(&self, id: &str, installed: &[String]) -> ReplaceOutcome {
         let job = self.snapshot(id).await?;
         let old = package_ops::folder_to_remove(job.replaces.as_deref(), installed)?;
@@ -673,7 +673,7 @@ impl DownloadManager {
             tracing::warn!(target: "install", "sustituir '{old}': {reason}");
             Err(crate::tr!("manager.replaceFailed", folder = old, reason = reason))
         };
-        // Lo sustituido se va del todo: si era un enlace, también su carpeta real.
+        // What was replaced goes away entirely: if it was a link, its real folder too.
         Some(match package_ops::uninstall_by_folder(&self.inner.db, old, true).await {
             Ok(report) if report.failed_paths.is_empty() => {
                 tracing::info!(target: "install", "'{old}' sustituido por {installed:?}");
@@ -688,9 +688,9 @@ impl DownloadManager {
         })
     }
 
-    /// (04/11) Lo mismo para las descargas que instala la ventana principal.
-    /// `install_error`: algo no se pudo instalar; podría ser justo lo que se
-    /// sustituye, así que se queda donde está.
+    /// (04/11) The same for the downloads the main window installs.
+    /// `install_error`: something could not be installed; it could be exactly what
+    /// is being replaced, so it stays where it is.
     pub async fn finish_replace(&self, id: &str, installed: &[String], install_error: Option<String>) {
         let outcome = match install_error {
             Some(failure) => Some(Err(failure)),
@@ -701,9 +701,9 @@ impl DownloadManager {
         }
     }
 
-    /// (v8.3) Job para una descarga que NO arrancó este gestor (la web de
-    /// flightsim.to embebida / la ventana de liveries): así también se ve en
-    /// el panel de Descargas, con su progreso, y se puede cancelar.
+    /// (v8.3) Job for a download that this manager did NOT start (the embedded
+    /// flightsim.to site / the liveries window): this way it also shows in
+    /// the Downloads panel, with its progress, and can be cancelled.
     pub async fn register_external(
         &self,
         id: String,
@@ -745,13 +745,13 @@ impl DownloadManager {
         self.update_with(id, false, mutate).await;
     }
 
-    /// `update` que además persiste sin throttle si `force`.
+    /// `update` that also persists without throttle if `force`.
     async fn update_with<F>(&self, id: &str, force: bool, mutate: F)
     where
         F: FnOnce(&mut DownloadJob),
     {
-        // Capturamos la fase previa para decidir si la persistencia
-        // a DB es "cambio de fase" (siempre) o "sólo progreso"
+        // We capture the previous phase to decide whether persisting
+        // to the DB is a "phase change" (always) or "progress only"
         // (throttled).
         let (snapshot, phase_changed) = {
             let mut map = self.inner.jobs.write().await;
@@ -772,9 +772,9 @@ impl DownloadManager {
         }
     }
 
-    /// Persiste el job a DB respetando el throttle de progreso.
-    /// `force=true` salta el throttle — usado en transiciones de
-    /// fase (Queued→Resolving→Downloading→Completed/Error/etc.).
+    /// Persists the job to the DB respecting the progress throttle.
+    /// `force=true` skips the throttle, used on phase
+    /// transitions (Queued→Resolving→Downloading→Completed/Error/etc.).
     async fn persist(&self, job: &DownloadJob, force: bool) {
         if !force {
             let mut map = self.inner.last_persisted.write().await;
@@ -797,17 +797,17 @@ impl DownloadManager {
         }
     }
 
-    /// (v7) Mirror & Direct handler: abre la descarga en un navegador
-    /// EMBEBIDO de SimFleet (no el del sistema). Ese navegador tiene ad
-    /// blocker + bloqueo de popups, captura la descarga y emite
-    /// `embedded-download://finished` → el instalador de drop la instala sola
-    /// en la Community correcta y borra el temporal.
+    /// (v7) Mirror & Direct handler: opens the download in an EMBEDDED
+    /// SimFleet browser (not the system one). That browser has an ad
+    /// blocker + popup blocking, captures the download and emits
+    /// `embedded-download://finished` → the drop installer installs it on its own
+    /// in the right Community and deletes the temp file.
     ///
-    /// El `DownloadJob` sólo refleja "abierta": no podemos seguir el progreso
-    /// dentro del WebView (WebView2 no expone bytes), y la instalación la
-    /// reporta el propio instalador de drop en la ventana principal. Por eso
-    /// marcamos `Completed` con un mensaje claro en cuanto la ventana abre —
-    /// igual que el viejo flujo, pero ahora todo ocurre dentro de la app.
+    /// The `DownloadJob` only reflects "opened": we cannot follow the progress
+    /// inside the WebView (WebView2 does not expose bytes), and the installation is
+    /// reported by the drop installer itself in the main window. That is why
+    /// we mark `Completed` with a clear message as soon as the window opens,
+    /// just like the old flow, but now everything happens inside the app.
     async fn run_embedded_download(
         &self,
         id: &str,
@@ -827,7 +827,7 @@ impl DownloadManager {
 
         let win_label = format!("hoster-dl-{id}");
         let title = crate::tr!("manager.hosterWindowTitle");
-        // Idioma de la app para los textos del overlay.
+        // App language for the overlay texts.
         let lang: String = sqlx::query_as::<_, (String,)>(
             "SELECT value FROM settings WHERE key='pref_language'",
         )
@@ -848,8 +848,8 @@ impl DownloadManager {
         );
 
         match result {
-            // (v8.3) La ventana está abierta esperando al usuario; el progreso
-            // y el final los va contando la ventana (`hoster_status`).
+            // (v8.3) The window is open waiting for the user; the progress
+            // and the end are reported by the window (`hoster_status`).
             Ok(()) => self.hoster_status(id, HosterStatus::Waiting(None)).await,
             Err(e) => {
                 self.update(id, |j| {
@@ -871,10 +871,10 @@ impl DownloadManager {
     ///    doesn't grow forever — fixes the legacy "dangling %TEMP%" bug
     ///    for this code path too.
     async fn run_torrent(&self, id: &str, url: String, cancel: CancellationToken) {
-        // Espera el slot global de torrents — concurrencia 1.
-        // Mientras esperamos, mostramos al usuario que el job está
-        // en cola con un mensaje explícito. Si el job se cancela
-        // mientras espera el permit, salimos sin tocar nada.
+        // Waits for the global torrent slot: concurrency 1.
+        // While we wait, we show the user that the job is
+        // queued with an explicit message. If the job is cancelled
+        // while waiting for the permit, we exit without touching anything.
         self.update(id, |j| {
             j.phase = DownloadPhase::Queued;
             j.message = Some(crate::tr!("manager.queuedWaiting"));
@@ -893,9 +893,9 @@ impl DownloadManager {
             }
             permit = self.inner.torrent_slot.acquire() => permit,
         };
-        // El permit se mantiene vivo mientras `_permit` esté en
-        // scope. Al salir de la función (return o panic) se libera y
-        // el siguiente job en cola arranca automáticamente.
+        // The permit is kept alive while `_permit` is in
+        // scope. On leaving the function (return or panic) it is released and
+        // the next queued job starts automatically.
         let _permit = match permit {
             Ok(p) => p,
             Err(e) => {
@@ -1091,15 +1091,15 @@ impl DownloadManager {
             Ok(Ok(res)) => {
                 let primary = res.packages.first().cloned();
 
-                // **Persistir ANTES de emitir `Completed`**.
+                // **Persist BEFORE emitting `Completed`**.
                 //
-                // El frontend escucha el evento `download://update`. Cuando ve
-                // phase=Completed, refresca `installed_addons` y `community_packages`
-                // para mostrar el nuevo paquete inmediatamente. Si emitiéramos el
-                // evento antes del INSERT, el refresh del frontend leería la tabla
-                // antes de que la fila exista — y el usuario tendría que pulsar F5
-                // para verla. Persistir primero garantiza que la query del
-                // frontend encuentre lo que busca.
+                // The frontend listens to the `download://update` event. When it sees
+                // phase=Completed, it refreshes `installed_addons` and `community_packages`
+                // to show the new package immediately. If we emitted the
+                // event before the INSERT, the frontend's refresh would read the table
+                // before the row exists, and the user would have to press F5
+                // to see it. Persisting first guarantees that the frontend's
+                // query finds what it is looking for.
                 if let Some(snapshot) = self.snapshot(id).await {
                     for pkg in &res.packages {
                         let rec = repo::InstallRecord {
@@ -1107,12 +1107,12 @@ impl DownloadManager {
                             addon_id: Some(snapshot.addon_id.clone()),
                             source: Some(snapshot.source.clone()),
                             title: snapshot.addon_title.clone(),
-                            // Campos finos: en el flujo torrent no
-                            // tenemos developer/version aquí; el row
-                            // de `addons` con ese `addon_id` los tiene
-                            // y se puede unir si hace falta. `name`
-                            // sí lo conocemos — es el directorio del
-                            // paquete dentro de Community.
+                            // Fine fields: in the torrent flow we
+                            // do not have developer/version here; the `addons`
+                            // row with that `addon_id` has them
+                            // and can be joined if needed. We do
+                            // know `name`: it is the package's directory
+                            // inside Community.
                             name: Some(pkg.name.clone()),
                             developer: None,
                             version: None,
@@ -1126,7 +1126,7 @@ impl DownloadManager {
                             );
                         }
                     }
-                    // (02/11) Qué versión del catálogo quedó en cada carpeta.
+                    // (02/11) Which catalog version ended up in each folder.
                     let paths: Vec<String> = res.packages.iter().map(|p| p.install_path.clone()).collect();
                     crate::updates::record_installed_packages(
                         &self.inner.db,
@@ -1137,21 +1137,21 @@ impl DownloadManager {
                     .await;
                 }
 
-                // (04/11) Lo sustituido se va ahora que lo nuevo ya está.
+                // (04/11) What was replaced goes away now that the new one is in place.
                 let folders: Vec<String> = res.packages.iter().map(|p| p.name.clone()).collect();
                 let replaced = self.remove_replaced(id, &folders).await;
 
-                // Ahora sí — emitimos el evento Completed con la cadena ya
-                // visible en DB.
+                // Now we emit the Completed event with the row already
+                // visible in the DB.
                 self.update(id, |j| {
                     j.phase = DownloadPhase::Completed;
                     if res.packages.is_empty() && res.installer_payload.is_some() {
-                        // (fix) El torrent traía un INSTALADOR (.exe/.msi), no un
-                        // paquete auto-instalable. Antes reportaba "Se instalaron
-                        // 0 paquetes" (parecía éxito) y el instalador se borraba
-                        // con la limpieza. Ahora se avisa claro y se redirige al
-                        // método Mirror/Direct, que SÍ maneja instaladores (los
-                        // abre en SimFleet y te deja guardarlos/ejecutarlos).
+                        // (fix) The torrent brought an INSTALLER (.exe/.msi), not a
+                        // self-installable package. Before it reported "0 packages
+                        // were installed" (it looked like success) and the installer was deleted
+                        // by the cleanup. Now it is clearly reported and redirected to the
+                        // Mirror/Direct method, which DOES handle installers (it
+                        // opens them in SimFleet and lets you save/run them).
                         j.message = Some(crate::tr!("manager.torrentIsInstaller"));
                     } else {
                         j.message = Some(crate::tr!(
@@ -1165,14 +1165,14 @@ impl DownloadManager {
                 })
                 .await;
 
-                // (v6 #1) Cross-link 2020/2024: si el addon es doble-compat
-                // ("MSFS 2020/2024") y el usuario tiene AMBAS versiones, emite
-                // una oferta para enlazar el paquete a la otra Community vía
-                // junction NTFS. El frontend muestra un modal post-instalación.
+                // (v6 #1) 2020/2024 cross-link: if the addon is dual-compat
+                // ("MSFS 2020/2024") and the user has BOTH versions, it emits
+                // an offer to link the package to the other Community via
+                // NTFS junction. The frontend shows a post-install modal.
                 if let Some(snapshot) = self.snapshot(id).await {
-                    // La etiqueta de compatibilidad autoritativa es el campo
-                    // `simulator` ("MSFS 2020/2024"); el addon_title es el
-                    // nombre limpio. Caemos al título sólo si no se guardó.
+                    // The authoritative compatibility label is the `simulator`
+                    // field ("MSFS 2020/2024"); the addon_title is the clean
+                    // name. We fall back to the title only if it was not saved.
                     let compat = self
                         .inner
                         .sim_compat
@@ -1186,15 +1186,15 @@ impl DownloadManager {
                         let _ = self.inner.app.emit("cross-link://offer", &offer);
                     }
                 }
-                // Liberamos el registro de compat de este job (ya consumido).
+                // We release this job's compat record (already consumed).
                 self.inner.sim_compat.write().await.remove(id);
 
-                // (v5.0.0) Motor de rendimiento: al DESCARGAR un aeropuerto
-                // bajamos la nota "Optional Configuration" de su página en
-                // SceneryAddons y escribimos `config/simfleet_perf.json`
-                // (sólo si la nota existe). NUNCA renombra archivos: el
-                // addon queda en su estado por defecto del creador. Flujo
-                // invisible; registra SIEMPRE en logs el resultado.
+                // (v5.0.0) Performance engine: when DOWNLOADING an airport
+                // we fetch the "Optional Configuration" note from its SceneryAddons
+                // page and write `config/simfleet_perf.json`
+                // (only if the note exists). It NEVER renames files: the
+                // addon stays in its creator's default state. Invisible flow;
+                // it ALWAYS logs the result.
                 if let Some(snapshot) = self.snapshot(id).await {
                     let db = self.inner.db.clone();
                     let addon_id = snapshot.addon_id.clone();
@@ -1204,7 +1204,7 @@ impl DownloadManager {
                         .map(|p| (p.install_path.clone(), p.name.clone()))
                         .collect();
                     tokio::task::spawn(async move {
-                        // Resolver la página + ICAO del addon de catálogo.
+                        // Resolve the catalog addon's page + ICAO.
                         let page = repo::get_addon_page(&db, &addon_id)
                             .await
                             .ok()
@@ -1217,7 +1217,7 @@ impl DownloadManager {
                             }
                             return;
                         };
-                        // Bajar el HTML de la página (best-effort).
+                        // Download the page's HTML (best-effort).
                         let http = reqwest::Client::builder()
                             .user_agent("SimFleet")
                             .build()
@@ -1275,15 +1275,15 @@ impl DownloadManager {
         }
     }
 
-    /// Devuelve una copia del job actual sin tomar prestada la
-    /// estructura — útil cuando necesitamos leer varios campos para
-    /// construir un registro de DB.
+    /// Returns a copy of the current job without borrowing the
+    /// structure; useful when we need to read several fields to
+    /// build a DB record.
     async fn snapshot(&self, id: &str) -> Option<DownloadJob> {
         let map = self.inner.jobs.read().await;
         map.get(id).cloned()
     }
 
-    /// (02/11) Un job por su id (qué ficha del catálogo instaló).
+    /// (02/11) A job by its id (which catalog entry it installed).
     pub async fn job(&self, id: &str) -> Option<DownloadJob> {
         self.snapshot(id).await
     }
@@ -1319,8 +1319,8 @@ mod tests {
         }
     }
 
-    /// (04/11) Una descarga reanudada tras cerrar SimFleet sigue sabiendo qué
-    /// sustituye: si no, quedarían los dos addons instalados.
+    /// (04/11) A download resumed after closing SimFleet still knows what
+    /// it replaces: otherwise both addons would stay installed.
     #[tokio::test]
     async fn a_resumed_download_remembers_what_it_replaces() {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
@@ -1355,8 +1355,8 @@ mod tests {
         assert_eq!(same.message, None);
     }
 
-    /// (25/10) La purga de arranque respeta lo ya bajado de una descarga
-    /// pendiente y su carpeta, y borra todo lo demás.
+    /// (25/10) The startup purge respects what was already downloaded of a
+    /// pending download and its folder, and deletes everything else.
     #[test]
     fn the_startup_purge_keeps_pending_partial_files() {
         let base = std::env::temp_dir().join(format!("simfleet-purge-test-{}", std::process::id()));

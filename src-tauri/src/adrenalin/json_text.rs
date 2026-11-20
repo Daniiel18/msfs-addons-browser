@@ -1,8 +1,8 @@
-//! JSON como texto: Adrenalin (Qt) escribe sus archivos con sangría de 4
-//! espacios y las claves en orden; aquí se leen y se reescriben trozos sin
-//! pasar por un mapa (que perdería el orden y el formato exacto de los números).
+//! JSON as text: Adrenalin (Qt) writes its files with 4-space indentation
+//! and keys in order; here pieces are read and rewritten without
+//! going through a map (which would lose the order and the exact format of numbers).
 
-/// Primer byte que no es espacio a partir de `i`.
+/// First non-space byte from `i` on.
 pub fn skip_ws(s: &[u8], mut i: usize) -> usize {
     while i < s.len() && matches!(s[i], b' ' | b'\t' | b'\n' | b'\r') {
         i += 1;
@@ -10,7 +10,7 @@ pub fn skip_ws(s: &[u8], mut i: usize) -> usize {
     i
 }
 
-/// Fin (exclusivo) de la cadena que empieza en `i` (en sus comillas).
+/// End (exclusive) of the string that starts at `i` (at its quotes).
 fn string_end(s: &[u8], i: usize) -> Option<usize> {
     if s.get(i) != Some(&b'"') {
         return None;
@@ -26,7 +26,7 @@ fn string_end(s: &[u8], i: usize) -> Option<usize> {
     None
 }
 
-/// Fin (exclusivo) del valor JSON que empieza en `i`.
+/// End (exclusive) of the JSON value that starts at `i`.
 pub fn value_end(s: &[u8], i: usize) -> Option<usize> {
     match *s.get(i)? {
         b'"' => string_end(s, i),
@@ -62,18 +62,18 @@ pub fn value_end(s: &[u8], i: usize) -> Option<usize> {
     }
 }
 
-/// Un miembro del objeto de primer nivel.
+/// A member of the top-level object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Member {
-    /// Donde empieza su clave (las comillas).
+    /// Where its key starts (the quotes).
     pub key_start: usize,
-    /// Donde empieza su valor.
+    /// Where its value starts.
     pub value_start: usize,
-    /// Fin (exclusivo) de su valor.
+    /// End (exclusive) of its value.
     pub value_end: usize,
 }
 
-/// Miembros del objeto de primer nivel de `s`, con su clave ya leída.
+/// Members of `s`'s top-level object, with their key already read.
 pub fn members(s: &[u8]) -> Option<Vec<(String, Member)>> {
     let mut i = skip_ws(s, 0);
     if s.get(i) != Some(&b'{') {
@@ -104,17 +104,17 @@ pub fn members(s: &[u8]) -> Option<Vec<(String, Member)>> {
     }
 }
 
-/// El miembro `key` del objeto de primer nivel.
+/// The `key` member of the top-level object.
 pub fn member(s: &[u8], key: &str) -> Option<Member> {
     members(s)?.into_iter().find(|(k, _)| k == key).map(|(_, m)| m)
 }
 
-/// Fin (exclusivo) del objeto de primer nivel.
+/// End (exclusive) of the top-level object.
 pub fn root_end(s: &[u8]) -> Option<usize> {
     value_end(s, skip_ws(s, 0))
 }
 
-/// El mismo JSON sin espacios fuera de las cadenas.
+/// The same JSON with no spaces outside strings.
 pub fn minify(raw: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(raw.len());
     let mut i = 0;
@@ -135,9 +135,9 @@ pub fn minify(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-/// El JSON (sin espacios) con la sangría de Qt: 4 espacios por nivel y los
-/// vacíos como `[` + salto + `]`. `level` es el nivel de la línea donde va la
-/// apertura (que no lleva sangría: sigue a `"clave": `).
+/// The JSON (no spaces) with Qt's indentation: 4 spaces per level and empty
+/// ones as `[` + newline + `]`. `level` is the level of the line where the
+/// opening goes (which carries no indentation: it follows `"key": `).
 pub fn indent_qt(min: &[u8], level: usize) -> Vec<u8> {
     fn pad(out: &mut Vec<u8>, level: usize) {
         out.push(b'\n');
@@ -207,7 +207,7 @@ mod tests {
             let raw = &QT.as_bytes()[m.value_start..m.value_end];
             let min = minify(raw);
             assert!(!min.contains(&b'\n'));
-            // Los espacios de dentro de las cadenas se quedan.
+            // Spaces inside strings are kept.
             if key == "{g}" {
                 assert!(String::from_utf8_lossy(&min).contains("a \\\"b\\\" {c}, [d]: e"));
             }

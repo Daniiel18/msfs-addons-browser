@@ -1,25 +1,25 @@
-//! (05/11) Condición de un enlace del Link Map: el enlace solo vale en ciertos
-//! vuelos. Dentro de un tipo basta con uno; entre tipos, hay que cumplirlos
-//! todos. La evalúa el plan del vuelo (`src/lib/dispatch.ts`).
+//! (05/11) Condition of a Link Map link: the link only applies on certain
+//! flights. Within a type one is enough; across types, all must
+//! be met. It is evaluated by the flight plan (`src/lib/dispatch.ts`).
 
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LinkConditions {
-    /// Código ISO del país: `BR`.
+    /// ISO country code: `BR`.
     pub country: Vec<String>,
     /// Aeropuerto de salida, parada o llegada: `SBGR`.
     pub airport: Vec<String>,
     /// Tipo ICAO del plan: `B738`.
     pub aircraft: Vec<String>,
-    /// Aerolínea ICAO del indicativo: `WJA`.
+    /// ICAO airline of the callsign: `WJA`.
     pub airline: Vec<String>,
 }
 
 impl LinkConditions {
-    /// En mayúsculas y sin repetidos. `Ok(None)` si no queda nada que exigir;
-    /// `Err` con el primer valor que no sirve.
+    /// Uppercase and without repeats. `Ok(None)` if nothing is left to require;
+    /// `Err` with the first value that is not valid.
     pub fn normalized(self) -> Result<Option<Self>, String> {
         let clean = Self {
             country: clean(self.country, |v| v.len() == 2 && letters(v))?,

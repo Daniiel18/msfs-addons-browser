@@ -1,23 +1,23 @@
-//! (24/10) Libro de mantenimiento y finanzas en la nube, y borrados.
+//! (24/10) Maintenance and finance ledger in the cloud, and deletions.
 //!
-//! Hasta ahora la nube guardaba sólo los vuelos: cambiar de PC (o perder la
-//! base local) perdía el Tech Log de SimFleet, los cobros de mantenimiento, las
-//! líneas de GSX, las políticas, traslados, reservas y la operación autónoma.
-//! Y un vuelo borrado volvía a bajar (la subida era una unión).
+//! Until now the cloud only stored flights: changing PC (or losing the
+//! local database) lost SimFleet's Tech Log, maintenance charges,
+//! GSX lines, policies, transfers, reservations and autonomous operation.
+//! And a deleted flight came back down (the upload was a union).
 //!
-//! El libro (`Ledger`) viaja dentro del snapshot de la nube:
-//! - Cada AVIÓN del Tech Log (piezas, defectos, checks, servicios) es un
-//!   documento: entre dos PCs gana su versión más reciente (`updated_at`, que
-//!   pasa a "ahora" cuando su contenido cambia en una PC). Un avión recién
-//!   creado y sin uso nunca pisa a uno con historial.
-//! - Lo que sólo crece (registros por vuelo, cobros, eventos de TechLog
-//!   vistos, líneas de GSX, traslados, días autónomos) se une sin duplicar.
-//! - Los vuelos se referencian por su clave ESTABLE (el id es de cada PC).
-//! - Los borrados (`sync_tombstone`) se unen en la nube y se aplican en todas
-//!   las PCs: lo que se borró a propósito no vuelve. Si el vuelo se vuelve a
-//!   añadir después (reimportado), el borrado queda sin efecto.
+//! The ledger (`Ledger`) travels inside the cloud snapshot:
+//! - Each Tech Log AIRCRAFT (parts, defects, checks, services) is a
+//!   document: between two PCs its most recent version wins (`updated_at`, which
+//!   becomes "now" when its content changes on a PC). A newly
+//!   created, unused aircraft never overwrites one with a history.
+//! - What only grows (per-flight records, charges, seen TechLog events,
+//!   GSX lines, transfers, autonomous days) is merged without duplicating.
+//! - Flights are referenced by their STABLE key (the id is per PC).
+//! - Deletions (`sync_tombstone`) are merged in the cloud and applied on all
+//!   PCs: what was deleted on purpose does not come back. If the flight is added again
+//!   later (reimported), the deletion has no effect.
 //!
-//! Lo derivado (P&L, economía) no viaja: se recalcula.
+//! Derived data (P&L, economy) does not travel: it is recalculated.
 
 use std::collections::{HashMap, HashSet};
 
@@ -36,19 +36,19 @@ pub struct Tombstone {
     pub kind: String,
     pub key: String,
     pub deleted_at: String,
-    /// Se volvió a añadir después de borrarlo.
+    /// It was added again after being deleted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub revived_at: Option<String>,
 }
 
 impl Tombstone {
-    /// ¿El borrado sigue valiendo?
+    /// Does the deletion still hold?
     pub fn active(&self) -> bool {
         self.revived_at.as_deref().map_or(true, |r| self.deleted_at.as_str() > r)
     }
 }
 
-/// Un avión del Tech Log de SimFleet con todo lo suyo.
+/// A SimFleet Tech Log aircraft with everything that belongs to it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AirframeDoc {
@@ -56,7 +56,7 @@ pub struct AirframeDoc {
     pub updated_at: String,
     pub airframe: Value,
     pub components: Vec<Value>,
-    /// Con su `id` de origen (las piezas lo referencian) y `raisedFlightKey`.
+    /// With its source `id` (parts reference it) and `raisedFlightKey`.
     pub defects: Vec<Value>,
     pub checks: Vec<Value>,
     pub servicing: Vec<Value>,
@@ -68,7 +68,7 @@ impl AirframeDoc {
         s(&self.airframe, "lastSeenAt").is_empty() && self.defects.is_empty() && self.checks.is_empty() && self.servicing.is_empty()
     }
 
-    /// ¿`self` debe reemplazar a `cur`?
+    /// Should `self` replace `cur`?
     fn wins_over(&self, cur: &AirframeDoc) -> bool {
         match (self.blank(), cur.blank()) {
             (false, true) => true,
@@ -82,20 +82,20 @@ impl AirframeDoc {
 #[serde(rename_all = "camelCase", default)]
 pub struct Ledger {
     pub airframes: Vec<AirframeDoc>,
-    /// Registro del Tech Log por vuelo, con `flightKey`.
+    /// Tech Log record per flight, with `flightKey`.
     pub mx_flights: Vec<Value>,
     pub maintenance_log: Vec<Value>,
     pub techlog_seen: Vec<Value>,
     pub gsx_lines: Vec<Value>,
     pub policies: Vec<Value>,
-    /// Traslados pedidos a mano (los automáticos se recalculan).
+    /// Transfers requested by hand (the automatic ones are recalculated).
     pub ferries: Vec<Value>,
     pub reservations: Vec<Value>,
     pub auto_daily: Vec<Value>,
     pub settings: Vec<Value>,
 }
 
-/// Ajustes que viajan con el libro (el resto son de cada PC o secretos).
+/// Settings that travel with the ledger (the rest are per PC or secrets).
 fn synced_setting(key: &str) -> bool {
     matches!(
         key,
@@ -127,7 +127,7 @@ fn obj(v: &mut Value) -> &mut Map<String, Value> {
 // Claves estables de vuelos y borrados
 // ---------------------------------------------------------------------------
 
-/// Claves de un vuelo, iguales a las del snapshot de la nube:
+/// Keys of a flight, identical to those of the cloud snapshot:
 /// (import = "source|externalId", sim = "startedAt|lat|lon").
 pub fn flight_keys_of(source: Option<&str>, external_id: Option<&str>, started_at: &str, lat: f64, lon: f64) -> (Option<String>, String) {
     let source = source.unwrap_or("simconnect");
@@ -147,7 +147,7 @@ fn db_flight_keys(r: &SqliteRow) -> (Option<String>, String) {
     )
 }
 
-/// Claves de una fila de vuelo del snapshot (JSON camelCase).
+/// Keys of a flight row of the snapshot (camelCase JSON).
 pub fn json_flight_keys(row: &Value) -> (Option<String>, String) {
     let f = |k: &str| row.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
     let src = row.get("source").and_then(|v| v.as_str());
@@ -157,7 +157,7 @@ pub fn json_flight_keys(row: &Value) -> (Option<String>, String) {
 
 const FLIGHT_KEY_COLS: &str = "id, source, external_id, started_at, origin_lat, origin_lon";
 
-/// (id local → clave sim, clave (sim o import) → id local) de todos los vuelos.
+/// (local id → sim key, key (sim or import) → local id) of all flights.
 async fn local_flight_keys(pool: &SqlitePool) -> Result<(HashMap<i64, String>, HashMap<String, i64>)> {
     let rows = sqlx::query(&format!("SELECT {FLIGHT_KEY_COLS} FROM flight_log"))
         .fetch_all(pool)
@@ -192,7 +192,7 @@ async fn upsert_tombstone(pool: &SqlitePool, t: &Tombstone) -> Result<()> {
     Ok(())
 }
 
-/// Anota un borrado (vuelve a valer aunque se hubiera revivido antes).
+/// Records a deletion (it holds again even if it had been revived before).
 pub async fn record(pool: &SqlitePool, kind: &str, key: &str) -> Result<()> {
     upsert_tombstone(
         pool,
@@ -206,8 +206,8 @@ pub async fn record(pool: &SqlitePool, kind: &str, key: &str) -> Result<()> {
     .await
 }
 
-/// (8.4.x) Revive un borrado anotado: la fila se volvió a crear a propósito
-/// (p. ej. un reembolso que vuelve a valer). Sin borrado anotado no hace nada.
+/// (8.4.x) Revives a recorded deletion: the row was deliberately created again
+/// (e.g. a refund that holds again). Without a recorded deletion it does nothing.
 pub async fn revive(pool: &SqlitePool, kind: &str, key: &str) -> Result<()> {
     sqlx::query(
         "UPDATE sync_tombstone SET revived_at = ?3
@@ -221,8 +221,8 @@ pub async fn revive(pool: &SqlitePool, kind: &str, key: &str) -> Result<()> {
     Ok(())
 }
 
-/// Anota el borrado de los vuelos `ids` por sus claves estables. Llamar ANTES
-/// de borrarlos (después ya no hay de dónde sacar la clave).
+/// Records the deletion of the flights `ids` by their stable keys. Call BEFORE
+/// deleting them (afterwards there is nowhere to get the key from).
 pub async fn record_flights_deleted(pool: &SqlitePool, ids: &[i64]) -> Result<()> {
     for id in ids {
         let row = sqlx::query(&format!("SELECT {FLIGHT_KEY_COLS} FROM flight_log WHERE id = ?1"))
@@ -250,7 +250,7 @@ pub async fn load_tombstones(pool: &SqlitePool) -> Result<Vec<Tombstone>> {
         .collect())
 }
 
-/// Unión de borrados: por clave, el borrado y la reaparición más recientes.
+/// Union of deletions: per key, the most recent deletion and reappearance.
 pub fn union_tombstones(a: &[Tombstone], b: &[Tombstone]) -> Vec<Tombstone> {
     let mut map: HashMap<(String, String), Tombstone> = HashMap::new();
     for t in a.iter().chain(b) {
@@ -273,26 +273,26 @@ pub fn union_tombstones(a: &[Tombstone], b: &[Tombstone]) -> Vec<Tombstone> {
     out
 }
 
-/// Claves con el borrado vigente.
+/// Keys with the deletion in force.
 pub fn active_keys(ts: &[Tombstone], kind: &str) -> HashSet<String> {
     ts.iter().filter(|t| t.kind == kind && t.active()).map(|t| t.key.clone()).collect()
 }
 
-/// ¿Esta fila de vuelo del snapshot está borrada?
+/// Is this snapshot flight row deleted?
 pub fn flight_row_dead(row: &Value, dead: &HashSet<String>) -> bool {
     let (ik, sk) = json_flight_keys(row);
     dead.contains(&sk) || ik.is_some_and(|k| dead.contains(&k))
 }
 
-/// Clave de un cobro de mantenimiento (no tiene id estable).
+/// Key of a maintenance charge (it has no stable id).
 pub fn maint_key(registration: &str, component: &str, serviced_at: &str) -> String {
     format!("{registration}|{component}|{serviced_at}")
 }
 
-/// Clave extendida que incluye el coste para distinguir cobros duplicados.
-/// Aplica en esta PC los borrados que llegan de la nube y que aún no se
-/// habían aplicado aquí: borra esos vuelos (revirtiendo su Tech Log) y esos
-/// cobros, y guarda los borrados. Devuelve cuántos vuelos borró.
+/// Extended key that includes the cost to tell duplicate charges apart.
+/// Applies on this PC the deletions that arrive from the cloud and had not yet
+/// been applied here: it deletes those flights (reverting their Tech Log) and those
+/// charges, and stores the deletions. Returns how many flights it deleted.
 pub async fn apply_remote_tombstones(pool: &SqlitePool, remote: &[Tombstone]) -> Result<usize> {
     if remote.is_empty() {
         return Ok(0);
@@ -338,9 +338,9 @@ pub async fn apply_remote_tombstones(pool: &SqlitePool, remote: &[Tombstone]) ->
         upsert_tombstone(pool, t).await?;
     }
     if !ids.is_empty() {
-        // Revertir YA el Tech Log de esos vuelos (antes de traer aviones de la
-        // nube, que pueden venir ya revertidos) sin contarlo como un cambio de
-        // esta PC: si el avión de la nube es más reciente, debe ganar.
+        // Revert the Tech Log of those flights NOW (before bringing aircraft from the
+        // cloud, which may arrive already reverted) without counting it as a change
+        // on this PC: if the cloud's aircraft is more recent, it must win.
         crate::mx::store::revert_orphans(pool).await?;
         crate::flight_log::purge_orphan_pnl(pool).await?;
         let mut docs = local_airframes(pool).await?;
@@ -352,8 +352,8 @@ pub async fn apply_remote_tombstones(pool: &SqlitePool, remote: &[Tombstone]) ->
     Ok(ids.len())
 }
 
-/// Vuelos que se volvieron a añadir aquí después de borrarlos (reimportados):
-/// su borrado queda sin efecto. Llamar antes de subir.
+/// Flights that were added again here after being deleted (reimported):
+/// their deletion has no effect. Call before uploading.
 pub async fn revive_readded(pool: &SqlitePool) -> Result<usize> {
     let dead = active_keys(&load_tombstones(pool).await?, KIND_FLIGHT);
     if dead.is_empty() {
@@ -386,7 +386,7 @@ async fn rows(pool: &SqlitePool, sql: &str, reg: Option<&str>) -> Result<Vec<Val
     Ok(q.fetch_all(pool).await?.iter().map(crate::cloud_sync::row_to_json).collect())
 }
 
-/// Aviones de esta PC (sin `updated_at`; lo pone `stamp`).
+/// Aircraft of this PC (without `updated_at`; `stamp` sets it).
 async fn local_airframes(pool: &SqlitePool) -> Result<Vec<AirframeDoc>> {
     let (id_key, _) = local_flight_keys(pool).await?;
     let mut out = Vec::new();
@@ -411,15 +411,15 @@ async fn local_airframes(pool: &SqlitePool) -> Result<Vec<AirframeDoc>> {
     Ok(out)
 }
 
-/// Huella del contenido (estable entre versiones, a diferencia del hash de
-/// la std).
+/// Fingerprint of the content (stable across versions, unlike the std
+/// hash).
 fn content_hash(d: &AirframeDoc) -> String {
     use sha2::{Digest, Sha256};
     let body = serde_json::json!([d.airframe, d.components, d.defects, d.checks, d.servicing]);
     Sha256::digest(body.to_string().as_bytes()).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Fecha más reciente que aparece en el avión (primera vez que se versiona).
+/// Most recent date that appears in the aircraft (first time it is versioned).
 fn latest_date(d: &AirframeDoc) -> String {
     let mut best = String::new();
     let mut see = |v: &Value, k: &str| {
@@ -440,9 +440,9 @@ fn latest_date(d: &AirframeDoc) -> String {
     best
 }
 
-/// Pone la versión (`updated_at`) de cada avión: igual que la última vez si
-/// su contenido no cambió; ahora si cambió (salvo `quiet`: cambio que viene
-/// de otra PC); la de `forced` si se acaba de traer de la nube.
+/// Sets the version (`updated_at`) of each aircraft: same as last time if
+/// its content did not change; now if it changed (except `quiet`: a change that comes
+/// from another PC); that of `forced` if it was just brought from the cloud.
 async fn stamp(pool: &SqlitePool, docs: &mut [AirframeDoc], forced: &HashMap<String, String>, quiet: bool) -> Result<()> {
     let now = chrono::Utc::now().to_rfc3339();
     for d in docs {
@@ -473,7 +473,7 @@ async fn stamp(pool: &SqlitePool, docs: &mut [AirframeDoc], forced: &HashMap<Str
     Ok(())
 }
 
-/// El libro de esta PC.
+/// This PC's ledger.
 pub async fn export(pool: &SqlitePool) -> Result<Ledger> {
     let (id_key, _) = local_flight_keys(pool).await?;
     let fkey = |v: &Value| v.get("flightId").and_then(|x| x.as_i64()).and_then(|id| id_key.get(&id).cloned());
@@ -554,7 +554,7 @@ fn k_setting(v: &Value) -> String {
     s(v, "key").to_string()
 }
 
-/// Orden estable (para comparar libros y subir sólo si cambió algo).
+/// Stable order (to compare ledgers and upload only if something changed).
 fn normalize(l: &mut Ledger) {
     l.airframes.sort_by(|a, b| a.registration.cmp(&b.registration));
     l.mx_flights.sort_by_key(k_mxf);
@@ -568,24 +568,24 @@ fn normalize(l: &mut Ledger) {
     l.settings.sort_by_key(k_setting);
 }
 
-/// Una reserva terminada manda sobre la activa.
+/// A finished reservation takes precedence over the active one.
 fn resv_newer(cur: &Value, new: &Value) -> bool {
     s(cur, "endedAt").is_empty() && !s(new, "endedAt").is_empty()
 }
-/// Un traslado cancelado manda sobre el activo.
+/// A cancelled transfer takes precedence over the active one.
 fn ferry_newer(cur: &Value, new: &Value) -> bool {
     s(cur, "status") == "active" && s(new, "status") != "active"
 }
 fn policy_newer(cur: &Value, new: &Value) -> bool {
     s(new, "updatedAt") > s(cur, "updatedAt")
 }
-/// Un ajuste sólo cambia si cambió su valor (la fecha de un ajuste por
-/// defecto es la de instalación de cada PC).
+/// A setting only changes if its value changed (the date of a default
+/// setting is each PC's installation date).
 fn setting_newer(cur: &Value, new: &Value) -> bool {
     if s(new, "value") == s(cur, "value") {
         return false;
     }
-    // Desde cuándo se cobran traslados automáticos: vale el de la primera PC.
+    // Since when automatic transfers are charged: the first PC's value holds.
     if s(cur, "key") == "ferry_auto_since" {
         return s(new, "value") < s(cur, "value");
     }
@@ -598,7 +598,7 @@ fn keep(_: &Value, _: &Value) -> bool {
     false
 }
 
-/// Une por clave; con la misma clave queda la de `a` salvo que `newer(a, b)`.
+/// Merges by key; with the same key `a`'s stays unless `newer(a, b)`.
 fn union_by(a: &[Value], b: &[Value], key: fn(&Value) -> String, newer: fn(&Value, &Value) -> bool) -> Vec<Value> {
     let mut map: HashMap<String, Value> = HashMap::new();
     for v in a {
@@ -613,8 +613,8 @@ fn union_by(a: &[Value], b: &[Value], key: fn(&Value) -> String, newer: fn(&Valu
     map.into_values().collect()
 }
 
-/// Une dos libros (nube y local) sin perder nada ni duplicar, y quita lo
-/// borrado. Con empates exactos queda `a`.
+/// Merges two ledgers (cloud and local) without losing anything or duplicating, and removes
+/// what was deleted. With exact ties `a` stays.
 pub fn merge(a: &Ledger, b: &Ledger, tombs: &[Tombstone]) -> Ledger {
     let dead_flights = active_keys(tombs, KIND_FLIGHT);
     let dead_maint = active_keys(tombs, KIND_MAINT);
@@ -679,8 +679,8 @@ async fn columns(tx: &mut Transaction<'_, Sqlite>, table: &str, cache: &mut ColC
     Ok(cols)
 }
 
-/// INSERT de una fila JSON (camelCase) en `table`: sólo las columnas que
-/// existen aquí, sin las de `skip`, con `extra` (snake_case) encima.
+/// INSERT of a JSON row (camelCase) into `table`: only the columns that
+/// exist here, without those in `skip`, with `extra` (snake_case) on top.
 async fn insert_json(
     tx: &mut Transaction<'_, Sqlite>,
     cache: &mut ColCache,
@@ -747,9 +747,9 @@ impl ApplyReport {
     }
 }
 
-/// Trae a esta PC lo que el libro `remote` tiene y ella no. No borra nada
-/// propio salvo los aviones cuya versión remota es más reciente (se
-/// reemplazan enteros). Lo borrado (`tombs`) no entra.
+/// Brings to this PC what the `remote` ledger has and it does not. It deletes nothing
+/// of its own except aircraft whose remote version is more recent (they are
+/// replaced whole). What was deleted (`tombs`) does not come in.
 pub async fn apply(pool: &SqlitePool, remote: &Ledger, tombs: &[Tombstone]) -> Result<ApplyReport> {
     let local = export(pool).await?;
     let (_, key_id) = local_flight_keys(pool).await?;
@@ -767,7 +767,7 @@ pub async fn apply(pool: &SqlitePool, remote: &Ledger, tombs: &[Tombstone]) -> R
     let mut cache = ColCache::new();
     let mut tx = pool.begin().await?;
 
-    // Aviones: el más reciente, entero.
+    // Aircraft: the most recent, whole.
     for doc in &remote.airframes {
         let mine = local.airframes.iter().find(|d| d.registration == doc.registration);
         if mine.is_some_and(|m| !doc.wins_over(m)) || doc.airframe.is_null() {
@@ -807,7 +807,7 @@ pub async fn apply(pool: &SqlitePool, remote: &Ledger, tombs: &[Tombstone]) -> R
         rep.airframes += 1;
     }
 
-    // Registro del Tech Log por vuelo (si el vuelo está en esta PC).
+    // Tech Log record per flight (if the flight is on this PC).
     let have: HashSet<String> = local.mx_flights.iter().map(k_mxf).collect();
     for f in &remote.mx_flights {
         let k = k_mxf(f);
@@ -900,8 +900,8 @@ pub async fn apply(pool: &SqlitePool, remote: &Ledger, tombs: &[Tombstone]) -> R
     }
     tx.commit().await?;
 
-    // Los aviones traídos quedan con la versión de la nube (no cuentan como
-    // un cambio de esta PC).
+    // The brought aircraft keep the cloud's version (they do not count as
+    // a change on this PC).
     if !forced.is_empty() {
         let mut docs = local_airframes(pool).await?;
         stamp(pool, &mut docs, &forced, false).await?;

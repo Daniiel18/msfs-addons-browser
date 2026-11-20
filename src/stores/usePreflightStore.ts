@@ -1,14 +1,14 @@
 import { create } from "zustand";
 
 /**
- * (v6.2.34) Estado del pre-vuelo "¿Listo para volar?".
+ * (v6.2.34) State of the "Ready to fly?" pre-flight.
  *
- * · `open` — el modal se muestra a nivel App (para poder auto-abrirlo al
- *   detectar el OFP del día desde cualquier pantalla).
- * · `bypass` — ICAOs marcados como "usaré el escenario por defecto";
- *   persistido, para que ese punto no vuelva a marcarse como pendiente.
- * · `lastAlertedOfp` — id del último OFP para el que sonó la alerta +
- *   foco, persistido para no repetir el aviso del mismo plan.
+ * · `open`: the modal is shown at App level (so it can be auto-opened when
+ *   detecting the day's OFP from any screen).
+ * · `bypass`: ICAOs marked as "I'll use the default scenery";
+ *   persisted, so that item is not flagged as pending again.
+ * · `lastAlertedOfp`: id of the last OFP for which the alert + focus
+ *   fired, persisted so the same plan's notice is not repeated.
  */
 
 const BYPASS_KEY = "simfleet.preflight.bypass.v1";

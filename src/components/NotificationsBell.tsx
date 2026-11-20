@@ -56,20 +56,20 @@ import { cn } from "../lib/cn";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 const APP_UPDATE_DISMISSED_KEY = "msfs-addons-browser:updater:dismissed-version";
-/** Cuántas actualizaciones de addons se ven en la campanita (el resto, en el modal). */
+/** How many addon updates show in the bell (the rest, in the modal). */
 const ADDON_PREVIEW = 3;
 
 /**
- * Campana de **Notificaciones** del header.
+ * **Notifications** bell in the header.
  *
- * (26/10) Etapa 7 — rediseño: panel lateral como Descargas, tarjetas neutras
- * con su icono de color (o la imagen del addon) y grupos con cabecera:
- * Pendiente · Actualizaciones · Flota y vuelos · Sugerencias. De los addons
- * con versión nueva salen las 3 primeras y el resto en el modal de tarjetas.
- * Al arrancar ya no se abre el panel: un globo junto a la campanita avisa.
+ * (26/10) Stage 7 — redesign: side panel like Downloads, neutral cards
+ * with their colored icon (or the addon's image) and groups with headers:
+ * Pending · Updates · Fleet and flights · Suggestions. Of the addons
+ * with a new version, the first 3 show and the rest go in the cards modal.
+ * On startup the panel no longer opens: a balloon next to the bell warns.
  *
- * El refresh es automático — el bootstrap del splash ya ejecutó la pasada
- * activa, y al ganar foco la ventana se refresca de nuevo.
+ * The refresh is automatic — the splash bootstrap already ran the active
+ * pass, and when the window gains focus it refreshes again.
  */
 export function NotificationsBell() {
   const updates = useCommunityStore((s) => s.updates);
@@ -87,13 +87,13 @@ export function NotificationsBell() {
   const [open, setOpen] = useState(false);
   const [peek, setPeek] = useState(false);
 
-  // (Rediseño F2) Otras pantallas (Inicio › Avisos) pueden abrir la campana.
+  // (Redesign F2) Other screens (Home › Notices) can open the bell.
   useEffect(() => {
     const onOpen = () => setOpen(true);
     window.addEventListener("simfleet:notifications", onOpen);
     return () => window.removeEventListener("simfleet:notifications", onOpen);
   }, []);
-  // (26/10) Un solo panel lateral a la vez: Descargas cierra éste y viceversa.
+  // (26/10) Only one side panel at a time: Downloads closes this one and vice versa.
   const downloadsOpen = useDownloadsStore((s) => s.isPanelOpen);
   useEffect(() => {
     if (downloadsOpen) setOpen(false);
@@ -108,21 +108,21 @@ export function NotificationsBell() {
   const [appUpdate, setAppUpdate] = useState<UpdateInfo | null>(null);
   const [appUpdateDismissed, setAppUpdateDismissed] = useState(false);
 
-  // (v6.2.4) Update de GSX (FSDreamTeam) — el chequeo horario vive en App.tsx;
-  // aquí sólo leemos el resultado compartido. Persiste hasta actualizar.
+  // (v6.2.4) GSX (FSDreamTeam) update — the hourly check lives in App.tsx;
+  // here we only read the shared result. It persists until updated.
   const gsxInfo = useGsxUpdateStore((s) => s.info);
   const gsxRequestInstall = useGsxUpdateStore((s) => s.requestInstall);
   const showGsx = gsxUpdateVisible(gsxInfo);
 
-  // (v6.2.8) Update de AIRAC (datos de navegación). Persiste hasta actualizar.
+  // (v6.2.8) AIRAC update (navigation data). It persists until updated.
   const airacInfo = useAiracUpdateStore((s) => s.info);
   const airacOpenUpdater = useAiracUpdateStore((s) => s.openUpdater);
   const showAirac = airacUpdateVisible(airacInfo);
 
-  // (v6.2.60) Updates de addons descargados de flightsim.to.
+  // (v6.2.60) Updates for addons downloaded from flightsim.to.
   const ackFlightsimUpdate = useFlightsimUpdateStore((s) => s.ackUpdate);
 
-  // (v6.2.69) Ofertas de perfiles GSX cerradas sin elegir.
+  // (v6.2.69) GSX profile offers closed without choosing.
   const gsxPendingOffers = useGsxOfferStore((s) => s.pending);
   const reopenGsxOffer = useGsxOfferStore((s) => s.reopen);
   const clearGsxOffer = useGsxOfferStore((s) => s.clearPending);
@@ -131,8 +131,8 @@ export function NotificationsBell() {
   const duelNotices = useLiveVsStore((s) => s.duelNotices);
   const dismissDuelNotice = useLiveVsStore((s) => s.dismissDuelNotice);
 
-  // (v6.2.19) Aviones con mantenimiento pendiente. La X descarta (reaparece
-  // si el desgaste sigue subiendo).
+  // (v6.2.19) Aircraft with pending maintenance. The X dismisses (it reappears
+  // if the wear keeps rising).
   const maintStart = useMaintAlertsStore((s) => s.start);
   const maintAlertsAll = useMaintAlertsStore((s) => s.alerts);
   const maintDismissed = useMaintAlertsStore((s) => s.dismissed);
@@ -147,13 +147,13 @@ export function NotificationsBell() {
     return at == null || a.wearPct >= at + 5;
   });
 
-  // (v6.2.20) Escenario recién instalado con "FPS Optimization" disponible.
+  // (v6.2.20) Newly installed scenery with "FPS Optimization" available.
   const fpsStart = useFpsNoticesStore((s) => s.start);
   const fpsNotices = useFpsNoticesStore((s) => s.notices);
   const fpsDismiss = useFpsNoticesStore((s) => s.dismiss);
   const communityPackages = useCommunityStore((s) => s.packages);
   const flightsimUpdates = useInstalledFlightsimUpdates();
-  // (26/10) Perfiles GSX instalados con versión nueva (cuenta de flightsim.to).
+  // (26/10) Installed GSX profiles with a new version (flightsim.to account).
   const gsxProfileUpdatesMap = useGsxLocalStore((s) => s.updates);
   const gsxProfileUpdates = Array.from(gsxProfileUpdatesMap.values());
   const ackGsxProfile = useGsxLocalStore((s) => s.ackUpdate);
@@ -186,7 +186,7 @@ export function NotificationsBell() {
   }, [autoUpdateChecks]);
 
   const showAppUpdate = appUpdate !== null && !appUpdateDismissed;
-  // (v6.2.34) Pre-vuelo pendiente — persiste hasta resolver cada punto.
+  // (v6.2.34) Pending pre-flight — it persists until each item is resolved.
   const preflightIssues = usePreflight().result.issues;
   const openPreflight = usePreflightStore((s) => s.setOpen);
   const showPreflight = preflightIssues > 0;
@@ -198,8 +198,8 @@ export function NotificationsBell() {
   const packageCount = updates.length;
   const close = () => setOpen(false);
 
-  // Actualizaciones de addons (catálogos, flightsim.to y perfiles GSX), en una
-  // sola lista: aquí las primeras, todas en el modal de tarjetas.
+  // Addon updates (catalogs, flightsim.to and GSX profiles), in a
+  // single list: the first ones here, all of them in the cards modal.
   const addonItems: AddonItem[] = [
     ...updates.map((u) => ({
       key: `cat:${u.folderName}`,
@@ -231,7 +231,7 @@ export function NotificationsBell() {
       to: u.latestVersion ?? "?",
       tooltip: t("updates.modal.go_fsto_tooltip"),
       onOpen: () => {
-        // (25/10) En la pestaña flightsim.to de Explorar, como los demás catálogos.
+        // (25/10) In the flightsim.to tab of Explore, like the other catalogs.
         ackFlightsimUpdate(u.folderName);
         useFstoEmbedStore.getState().openUrl(u.link);
         openFlightsimTab();
@@ -262,10 +262,10 @@ export function NotificationsBell() {
   const suggestCount = fpsNotices.length + gsxPendingOffers.length;
   const totalCount = pendingCount + updatesCount + fleetCount + suggestCount;
 
-  // Al arrancar, si hay avisos, un globo junto a la campanita (antes se abría
-  // el panel 4 s y tapaba lo que hubiera debajo). El pre-vuelo no cuenta: es
-  // un recordatorio persistente (ya se ve en el badge y en Inicio).
-  // (25/10) El cierre no se cancela: cerrar tras desmontar no hace nada.
+  // On startup, if there are notices, a balloon next to the bell (before, the
+  // panel opened for 4 s and covered whatever was underneath). Pre-flight does not count: it is
+  // a persistent reminder (already visible in the badge and on Home).
+  // (25/10) The close is not cancelled: closing after unmount does nothing.
   const peekCount = totalCount - (showPreflight ? 1 : 0);
   useEffect(() => {
     if (peekCount === 0) return;
@@ -285,8 +285,8 @@ export function NotificationsBell() {
 
   const panel = (
     <>
-      {/* Igual que Descargas: el velo y el panel como hermanos directos de
-          AnimatePresence (dentro de un Fragment no se desmontan bien). */}
+      {/* Same as Downloads: the backdrop and the panel as direct siblings of
+          AnimatePresence (inside a Fragment they do not unmount properly). */}
       <AnimatePresence>
         {open && (
           <motion.div
@@ -581,7 +581,7 @@ export function NotificationsBell() {
                           }`,
                         ]}
                         onOpen={() => {
-                          // (19/10) Avisos del Tech Log → su mantenimiento en el Hangar.
+                          // (19/10) Tech Log notices → its maintenance in the Hangar.
                           if (a.component === "techlog") useAppStore.getState().requestHangarFocus(a.registration);
                           else openEconomy(a.airlineKey, a.registration);
                           close();
@@ -603,7 +603,7 @@ export function NotificationsBell() {
                         `${t("vs.you")} ${Math.round(d.selfFpm)} · ${d.rivalName} ${Math.round(d.rivalFpm)} fpm`,
                       ]}
                       onOpen={() => {
-                        // (v6.2.35) Abre DIRECTO el Crew VS de ese vuelo.
+                        // (v6.2.35) Opens that flight's Crew VS DIRECTLY.
                         requestCrewVs(d.origin, d.dest, d.at);
                         dismissDuelNotice(d.channel);
                         close();
@@ -633,7 +633,7 @@ export function NotificationsBell() {
                           setPerfPkg(pkg);
                           close();
                         } else {
-                          // Ya no está instalado — el aviso sobra.
+                          // It is no longer installed — the notice is redundant.
                           fpsDismiss(n.folderName);
                         }
                       }}
@@ -687,7 +687,7 @@ export function NotificationsBell() {
         )}
       </button>
 
-      {/* (26/10) Globo al arrancar: cuántos avisos hay, sin abrir el panel. */}
+      {/* (26/10) Startup balloon: how many notices there are, without opening the panel. */}
       <AnimatePresence>
         {peek && !open && (
           <motion.button
@@ -711,8 +711,8 @@ export function NotificationsBell() {
         )}
       </AnimatePresence>
 
-      {/* El header tiene backdrop-blur/transform y atrapaba el `fixed`: el
-          panel (y el modal de rendimiento) van por portal a <body>. */}
+      {/* The header has backdrop-blur/transform and trapped the `fixed`: the
+          panel (and the performance modal) go through a portal to <body>. */}
       {createPortal(panel, document.body)}
       {perfPkg &&
         createPortal(
@@ -759,7 +759,7 @@ function Group({
 }: {
   title: string;
   count: number;
-  /** (8.4.x) Botón a la derecha de la cabecera (p. ej. «Limpiar»). */
+  /** (8.4.x) Button on the right of the header (e.g. «Clear»). */
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -776,8 +776,8 @@ function Group({
 }
 
 /**
- * Un aviso: icono en su cuadrito de color (o la imagen del addon), título,
- * detalle, chip de versión y botones. Clic en el cuerpo = su acción principal.
+ * A notice: icon in its colored square (or the addon's image), title,
+ * detail, version chip and buttons. Click on the body = its main action.
  */
 function NoticeCard({
   tone,
@@ -871,7 +871,7 @@ function NoticeCard({
 }
 
 function VersionChip({ from, to, plain }: { from?: string | null; to?: string | null; plain?: boolean }) {
-  // `plain`: números que no son versiones (ciclo AIRAC).
+  // `plain`: numbers that are not versions (AIRAC cycle).
   const v = (s: string) => (!plain && /^\d/.test(s) ? `v${s}` : s);
   if (!from && !to) return null;
   return (

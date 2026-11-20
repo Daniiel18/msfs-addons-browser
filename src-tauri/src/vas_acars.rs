@@ -1,52 +1,52 @@
-//! Importador de logbook de **VAS-ACARS** (Virtual Airlines System / vasystem.org).
+//! Logbook importer for **VAS-ACARS** (Virtual Airlines System / vasystem.org).
 //!
-//! VAS-ACARS guarda cada vuelo como un archivo `.bin` independiente en
-//! `%LOCALAPPDATA%\VASystem\VAS-ACARS\flights\<uuid>.bin`. El formato
-//! es **Protocol Buffers concatenado**: un prefijo de 2 bytes
-//! (magic `0xC1 0x06`) seguido de **N mensajes protobuf consecutivos**,
-//! uno por cada muestra del vuelo (sampling ~5s).
+//! VAS-ACARS stores each flight as a separate `.bin` file in
+//! `%LOCALAPPDATA%\VASystem\VAS-ACARS\flights\<uuid>.bin`. The format
+//! is **concatenated Protocol Buffers**: a 2-byte prefix
+//! (magic `0xC1 0x06`) followed by **N consecutive protobuf messages**,
+//! one per flight sample (sampling ~5s).
 //!
-//! Schema por muestra (decodificado vía reverse engineering sobre los
-//! 138 archivos del usuario — campos top-level a nivel de cada mensaje):
+//! Schema per sample (decoded via reverse engineering on the user's
+//! 138 files — top-level fields of each message):
 //!
-//! | Campo | Tipo wire | Significado |
-//! |-------|-----------|-------------|
-//! | f3    | nested msg `{f1: u64 epoch}` | Timestamp de la muestra (UNIX seconds) |
-//! | f4    | length-delim str | Livery del avión (ej. `"FenixA320_LANCCBAA"`) — redundante en cada muestra |
-//! | f5    | length-delim str | Path `aircraft.CFG` — redundante en cada muestra |
-//! | f12   | nested msg con dos f64 | Posición `{f1: lat, f2: lon}` en grados |
+//! | Field | Wire type | Meaning |
+//! |-------|-----------|---------|
+//! | f3    | nested msg `{f1: u64 epoch}` | Sample timestamp (UNIX seconds) |
+//! | f4    | length-delim str | Aircraft livery (e.g. `"FenixA320_LANCCBAA"`) — redundant in every sample |
+//! | f5    | length-delim str | `aircraft.CFG` path — redundant in every sample |
+//! | f12   | nested msg with two f64 | Position `{f1: lat, f2: lon}` in degrees |
 //! | f13   | f32 | True heading (degrees) |
-//! | f16   | f32 | Altitud **en metros** MSL |
+//! | f16   | f32 | Altitude **in meters** MSL |
 //! | f17   | f32 | Bank angle (deg) |
 //! | f18   | f32 | Pitch angle (deg) |
 //! | f21   | varint | On-ground flag (0/1) |
-//! | f23   | f32 | TAS (True Airspeed) en knots |
-//! | f25   | f32 | IAS (Indicated Airspeed) en knots |
+//! | f23   | f32 | TAS (True Airspeed) in knots |
+//! | f25   | f32 | IAS (Indicated Airspeed) in knots |
 //! | f49   | f32 | OAT (Outside Air Temp) °C |
-//! | f53   | f32 | Ground Speed en knots |
-//! | f55   | f32 | Static pressure (Pa) — útil para validar altitud |
+//! | f53   | f32 | Ground Speed in knots |
+//! | f55   | f32 | Static pressure (Pa) — useful to validate altitude |
 //!
-//! Los **ICAOs origen/destino** NO viven en el `.bin` — vienen del
-//! `data.db` (formato bbolt + protobuf) parseado en `vas_summary.rs`.
-//! Si el vuelo no está en `data.db`, resolvemos origen/destino por
-//! **nearest-airport** sobre la primera/última posición del track.
+//! The **origin/destination ICAOs** do NOT live in the `.bin` — they come
+//! from `data.db` (bbolt + protobuf format) parsed in `vas_summary.rs`.
+//! If the flight is not in `data.db`, we resolve origin/destination by
+//! **nearest-airport** on the first/last position of the track.
 //!
-//! Estrategia de import (v3.5.0 F2 v4):
-//!   1. Detecta candidatos `.bin` en `flights/` (excluye `.bin.zip`).
-//!   2. Para cada uno, parsea el track completo (todas las muestras).
-//!   3. **Validación por track**: ≥50 muestras + origen ≠ destino (>5 nm).
-//!      Esto reemplaza el filtro estricto que dependía del `data.db`
-//!      summary — ahora capturamos vuelos completos sin entry en
-//!      data.db (que se perdían en el filtro anterior).
-//!   4. Resuelve metadata extra del `data.db` summary si existe
+//! Import strategy (v3.5.0 F2 v4):
+//!   1. Detect `.bin` candidates in `flights/` (excludes `.bin.zip`).
+//!   2. For each one, parse the full track (all samples).
+//!   3. **Track validation**: ≥50 samples + origin ≠ destination (>5 nm).
+//!      This replaces the strict filter that depended on the `data.db`
+//!      summary — now we capture complete flights with no entry in
+//!      data.db (which were lost by the previous filter).
+//!   4. Resolve extra metadata from the `data.db` summary if present
 //!      (airline, registration, gates, callsign).
-//!   5. Persiste muestras del track en `flight_log_track` (downsampleo
-//!      cada 10s para coincidir con el sampling de SimConnect).
-//!   6. Computa y guarda **métricas pico**: `max_altitude_ft`,
+//!   5. Persist the track samples in `flight_log_track` (downsampled
+//!      every 10s to match SimConnect's sampling).
+//!   6. Compute and store **peak metrics**: `max_altitude_ft`,
 //!      `max_ground_speed_kt`, `max_true_airspeed_kt`, `landing_fpm`.
 //!
-//! El parsing está hecho a mano (sin `prost` ni `protobuf` crate) —
-//! el schema es estable suficiente para evitar la dep.
+//! Parsing is hand-written (no `prost` or `protobuf` crate) —
+//! the schema is stable enough to avoid the dependency.
 
 use std::path::{Path, PathBuf};
 
@@ -57,15 +57,15 @@ use crate::flight_log::nearest_airport_with_coords;
 
 const SOURCE_LABEL: &str = "vas-acars";
 
-/// Una muestra individual del track extraída de un `.bin` de VAS-ACARS.
-/// Cada `.bin` contiene cientos o miles de estas (sampling ~5s).
+/// A single track sample extracted from a VAS-ACARS `.bin`.
+/// Each `.bin` contains hundreds or thousands of these (sampling ~5s).
 #[derive(Debug, Clone)]
 pub struct VasTrackSample {
     /// Timestamp UNIX en segundos (campo f3 del protobuf).
     pub ts_epoch: i64,
     pub lat: f64,
     pub lon: f64,
-    /// Altitud en metros MSL (campo f16). None si no se extrajo.
+    /// Altitude in meters MSL (field f16). None if it was not extracted.
     pub altitude_m: Option<f32>,
     /// Ground Speed en kt (campo f53).
     pub ground_speed_kt: Option<f32>,
@@ -83,7 +83,7 @@ impl VasTrackSample {
     }
 }
 
-/// Track completo parseado de un `.bin`: metadata + todas las muestras.
+/// Full track parsed from a `.bin`: metadata + all samples.
 #[derive(Debug, Clone)]
 pub struct VasFlightTrack {
     pub livery: Option<String>,
@@ -115,8 +115,8 @@ impl VasFlightTrack {
         }
     }
 
-    /// Altitud máxima (ft) durante el vuelo. None si no hubo samples
-    /// con altitud válida.
+    /// Maximum altitude (ft) during the flight. None if there were no samples
+    /// with valid altitude.
     pub fn max_altitude_ft(&self) -> Option<i64> {
         let mut max = f32::MIN;
         for s in &self.samples {
@@ -133,7 +133,7 @@ impl VasFlightTrack {
         }
     }
 
-    /// Ground speed máximo (kt) durante el vuelo.
+    /// Maximum ground speed (kt) during the flight.
     pub fn max_ground_speed_kt(&self) -> Option<i64> {
         let mut max: f32 = 0.0;
         for s in &self.samples {
@@ -150,7 +150,7 @@ impl VasFlightTrack {
         }
     }
 
-    /// True airspeed máximo (kt) durante el vuelo.
+    /// Maximum true airspeed (kt) during the flight.
     pub fn max_true_airspeed_kt(&self) -> Option<i64> {
         let mut max: f32 = 0.0;
         for s in &self.samples {
@@ -167,47 +167,47 @@ impl VasFlightTrack {
         }
     }
 
-    /// Landing FPM = vertical speed (ft/min) en el momento del touchdown.
+    /// Landing FPM = vertical speed (ft/min) at the moment of touchdown.
     ///
-    /// (v3.6.6 fix M1) **Algoritmo verificado contra .bin real del usuario**
-    /// (vuelo LAN1423 cuya VA platform skyteamvirtual reporta -188 fpm).
+    /// (v3.6.6 fix M1) **Algorithm verified against a real .bin of the user**
+    /// (flight LAN1423, whose VA platform skyteamvirtual reports -188 fpm).
     ///
-    /// Hallazgos del diagnóstico:
-    ///   · El campo `f21` que yo doc'aba como `on_ground` SIEMPRE vale
-    ///     1 — no es flag de aterrizaje.
-    ///   · VAS-ACARS samplea altitud cada ~10s (no 5s como creía —
-    ///     samples alternan "con alt" y "sin alt").
-    ///   · VAS NO almacena VS computado en el .bin. La VA platform
-    ///     debe calcularlo igual que nosotros (de altitudes + tiempo).
+    /// Diagnostic findings:
+    ///   · The `f21` field that I documented as `on_ground` ALWAYS equals
+    ///     1 — it is not a landing flag.
+    ///   · VAS-ACARS samples altitude every ~10s (not 5s as I believed —
+    ///     samples alternate "with alt" and "without alt").
+    ///   · VAS does NOT store computed VS in the .bin. The VA platform
+    ///     must compute it the same way we do (from altitudes + time).
     ///
-    /// **Nuevo algoritmo** (más fiel a skyteamvirtual):
-    ///   1. `runway_alt` = altitud del último sample (taxi/parking).
-    ///   2. Construir lista de samples CON altitud (omite los nulls).
-    ///   3. Walk FORWARD hasta encontrar la transición:
+    /// **New algorithm** (closer to skyteamvirtual):
+    ///   1. `runway_alt` = altitude of the last sample (taxi/parking).
+    ///   2. Build a list of samples WITH altitude (skip the nulls).
+    ///   3. Walk FORWARD until the transition is found:
     ///      `alt_prev > runway + 5m` → `alt_curr ≤ runway + 5m`.
-    ///      Eso es el **touchdown sample**.
-    ///   4. `last_airborne` = sample inmediatamente anterior con alt.
+    ///      That is the **touchdown sample**.
+    ///   4. `last_airborne` = the immediately preceding sample with alt.
     ///   5. VS = (alt_td - alt_la) / (ts_td - ts_la) × 60.
     ///
-    /// Sobre el ejemplo LAN1423:
+    /// On the LAN1423 example:
     ///   · sample[2316] alt=27.61m  → last airborne
-    ///   · sample[2318] alt=16.47m  ← runway+5m=19.22, transición aquí
-    ///   · sample[2320] alt=14.21m  (en pista)
+    ///   · sample[2318] alt=16.47m  ← runway+5m=19.22, transition here
+    ///   · sample[2320] alt=14.21m  (on the runway)
     ///   · VS = (16.47 - 27.61) × 3.28 / (10s/60) ≈ -219 fpm
-    ///   · skyteamvirtual reporta -188 fpm — diferencia 31 fpm, dentro
-    ///     del margen del sampling discreto de 10s. Para precisión
-    ///     mayor habría que parsear VS del addon (Fenix/PMDG internal
-    ///     ACARS) que VAS no expone en .bin.
+    ///   · skyteamvirtual reports -188 fpm — a 31 fpm difference, within
+    ///     the margin of the discrete 10s sampling. For better precision
+    ///     we would have to parse VS from the addon (Fenix/PMDG internal
+    ///     ACARS), which VAS does not expose in the .bin.
     pub fn landing_fpm(&self) -> Option<i64> {
         if self.samples.len() < 4 {
             return None;
         }
 
-        // 1. Runway elevation = alt del último sample (taxi/parking).
+        // 1. Runway elevation = alt of the last sample (taxi/parking).
         let runway_alt = self.samples.last().and_then(|s| s.altitude_m)?;
 
-        // 2. Lista de (index, altitude_m, ts_epoch) sólo de samples con
-        //    altitud — VAS deja `f16` null en ~50% de los samples.
+        // 2. List of (index, altitude_m, ts_epoch) only for samples with
+        //    altitude — VAS leaves `f16` null in ~50% of the samples.
         let with_alt: Vec<(usize, f32, i64)> = self
             .samples
             .iter()
@@ -218,9 +218,9 @@ impl VasFlightTrack {
             return None;
         }
 
-        // 3. Walk FORWARD buscando transición prev > threshold → curr ≤ threshold.
-        //    Threshold = runway + 5m. Capturamos la ÚLTIMA transición de ese tipo
-        //    (en caso de bounce o ground effect oscillation, queremos la final).
+        // 3. Walk FORWARD looking for the transition prev > threshold → curr ≤ threshold.
+        //    Threshold = runway + 5m. We capture the LAST transition of that kind
+        //    (in case of a bounce or ground effect oscillation, we want the final one).
         let threshold = runway_alt + 5.0;
         let mut touchdown_in_alt: Option<usize> = None;
         for i in 1..with_alt.len() {
@@ -241,8 +241,8 @@ impl VasFlightTrack {
             return None;
         }
         let fpm = (alt_td - alt_la) * 3.28084 / (dt / 60.0);
-        // Clamp ±2000 fpm — touchdowns reales raramente pasan -1500;
-        // valores extremos son artefactos del sampling o go-arounds.
+        // Clamp ±2000 fpm — real touchdowns rarely go past -1500;
+        // extreme values are sampling artifacts or go-arounds.
         let clamped = fpm.clamp(-2000.0, 2000.0);
         Some(clamped as i64)
     }
@@ -253,7 +253,7 @@ fn epoch_to_iso(secs: i64) -> Option<String> {
         .map(|dt| dt.format("%Y-%m-%dT%H:%M:%SZ").to_string())
 }
 
-/// Información de un único archivo `.bin` de VAS-ACARS encontrado en disco.
+/// Information about a single VAS-ACARS `.bin` file found on disk.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VasFlightCandidate {
@@ -262,23 +262,23 @@ pub struct VasFlightCandidate {
     pub size_bytes: u64,
 }
 
-/// Metadata extraída de un archivo `.bin` de VAS-ACARS tras el parse.
+/// Metadata extracted from a VAS-ACARS `.bin` file after parsing.
 #[derive(Debug, Clone, Default)]
 pub struct VasFlightMeta {
     pub livery: Option<String>,
     pub aircraft_cfg_path: Option<String>,
-    /// ISO8601 timestamps construidos desde `f6+f7` y `f8+f9` (UTC, sin tz).
+    /// ISO8601 timestamps built from `f6+f7` and `f8+f9` (UTC, no tz).
     pub time_a_iso: Option<String>,
     pub time_b_iso: Option<String>,
-    /// Posición de spawn (start) — campo f12 en grados.
+    /// Spawn (start) position — field f12 in degrees.
     pub start_lat: Option<f64>,
     pub start_lon: Option<f64>,
 }
 
 impl VasFlightMeta {
-    /// Devuelve `(started, ended)` ordenados — VAS guarda dep/arr en
-    /// f6-f9 pero el orden no es estable entre versiones. Tomamos
-    /// el menor como started_at.
+    /// Returns `(started, ended)` sorted — VAS stores dep/arr in
+    /// f6-f9 but the order is not stable across versions. We take
+    /// the smaller one as started_at.
     pub fn ordered_times(&self) -> (Option<&str>, Option<&str>) {
         match (self.time_a_iso.as_deref(), self.time_b_iso.as_deref()) {
             (Some(a), Some(b)) => {
@@ -292,42 +292,42 @@ impl VasFlightMeta {
         }
     }
 
-    /// Extrae la **matrícula** (registration) del nombre del livery —
-    /// el suffix está casi siempre presente para liveries comerciales
-    /// con tail number real. Reconoce los formatos más comunes:
-    /// `N1234AB` (US sin guión), `D-ABCD` / `G-ABCD` / `EC-ABC`
-    /// (Europa con guión), `PK-GHG` (Indonesia), `JA1234` (Japón).
+    /// Extracts the **registration** (tail number) from the livery name —
+    /// the suffix is almost always present for commercial liveries
+    /// with a real tail number. Recognizes the most common formats:
+    /// `N1234AB` (US, no hyphen), `D-ABCD` / `G-ABCD` / `EC-ABC`
+    /// (Europe, with hyphen), `PK-GHG` (Indonesia), `JA1234` (Japan).
     ///
-    /// Ignora suffixes de calidad de textura como `(4K)`, `(8K)`,
-    /// `(HD)`. Devuelve `None` si el livery no es un tail real (ej.
-    /// `FenixA320_LANCCBAA` es un código interno, no una matrícula).
+    /// Ignores texture-quality suffixes such as `(4K)`, `(8K)`,
+    /// `(HD)`. Returns `None` if the livery is not a real tail (e.g.
+    /// `FenixA320_LANCCBAA` is an internal code, not a registration).
     pub fn registration(&self) -> Option<String> {
         let livery = self.livery.as_deref()?;
         extract_registration(livery)
     }
 
-    /// Extrae el nombre del operador (airline) del livery. Estrategia:
-    /// strip el modelo de avión del inicio, strip la registration
-    /// del final, lo que queda en el medio es el airline.
+    /// Extracts the operator (airline) name from the livery. Strategy:
+    /// strip the aircraft model from the start, strip the registration
+    /// from the end; what is left in the middle is the airline.
     ///
-    /// Ejemplos:
+    /// Examples:
     /// - "Airbus A330-900neo Delta N404DX" → "Delta"
     /// - "Airbus A330-900neo Garuda Indonesia PK-GHG" → "Garuda Indonesia"
     /// - "FenixA321 CFM SL Delta Air Lines N367DN" → "Delta Air Lines"
-    ///   (los tokens del medio como `CFM SL` se cuelan — engine code +
-    ///   sharklets; aceptable para v1, el usuario puede editar)
+    ///   (middle tokens such as `CFM SL` slip through — engine code +
+    ///   sharklets; acceptable for v1, the user can edit)
     pub fn airline(&self) -> Option<String> {
         let livery = self.livery.as_deref()?;
         extract_airline(livery)
     }
 
-    /// Resume el aircraft type para el flight_log:
-    /// - "Fenix A320" si el path matchea `FNX_320`
-    /// - "PMDG 737" si matchea `pmdg-aircraft-738/9`
-    /// - "iniBuilds A350" si `inibuilds-aircraft-a350`
-    /// - "FlyByWire A320" si `flybywire-aircraft-a320`
-    /// - "Aerosoft CRJ" si `aerosoft-crj`
-    /// - Fallback: el livery name truncado
+    /// Summarizes the aircraft type for the flight_log:
+    /// - "Fenix A320" if the path matches `FNX_320`
+    /// - "PMDG 737" if it matches `pmdg-aircraft-738/9`
+    /// - "iniBuilds A350" if `inibuilds-aircraft-a350`
+    /// - "FlyByWire A320" if `flybywire-aircraft-a320`
+    /// - "Aerosoft CRJ" if `aerosoft-crj`
+    /// - Fallback: the truncated livery name
     pub fn aircraft_label(&self) -> Option<String> {
         let path = self.aircraft_cfg_path.as_deref()?.to_lowercase();
         if path.contains("fnx_320") || path.contains("fenix") {
@@ -359,34 +359,34 @@ impl VasFlightMeta {
     }
 }
 
-/// Reporte de la operación de import.
+/// Report of the import operation.
 #[derive(Debug, Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VasImportReport {
     pub source_dir: Option<String>,
     pub candidates_found: usize,
     pub imported_count: usize,
-    /// Vuelos preexistentes (por external_id) cuya metadata fue
-    /// ACTUALIZADA con los nuevos campos parseados — útil para
-    /// rellenar registration/airline/gate en imports antiguos.
+    /// Pre-existing flights (by external_id) whose metadata was
+    /// UPDATED with the newly parsed fields — useful to
+    /// backfill registration/airline/gate on old imports.
     pub updated_count: usize,
     pub skipped_duplicates: usize,
-    /// Archivos que se intentaron parsear pero fallaron (corruptos,
-    /// versión no soportada, etc.). El nombre del archivo sirve como
-    /// pista de qué mirar a mano.
+    /// Files that were attempted to be parsed but failed (corrupt,
+    /// unsupported version, etc.). The file name serves as a
+    /// hint of what to look at by hand.
     pub skipped_invalid: usize,
 }
 
 // =============================================================================
-// Extracción de campos derivados del livery name. Hecho a mano (sin regex
-// crate) — el parsing es lo suficientemente simple que un linear scan +
-// validación es más barato que pull-in el ~200KB de la `regex` crate.
+// Extraction of fields derived from the livery name. Hand-written (no regex
+// crate) — the parsing is simple enough that a linear scan +
+// validation is cheaper than pulling in the ~200KB `regex` crate.
 // =============================================================================
 
-/// Strip de suffixes comunes de calidad de textura: `(4K)`, `(8K)`,
-/// `(HD)`, `[4K]`, etc. — VAS los conserva en el nombre del livery
-/// porque viene del nombre de la carpeta, pero no son parte del
-/// nombre real del operador o la matrícula.
+/// Strips common texture-quality suffixes: `(4K)`, `(8K)`,
+/// `(HD)`, `[4K]`, etc. — VAS keeps them in the livery name
+/// because it comes from the folder name, but they are not part of the
+/// real operator name or the registration.
 fn strip_quality_suffix(s: &str) -> &str {
     let trimmed = s.trim();
     // Detecta `(4K)`, `(8K)`, `(HD)`, `[4K]` al final.
@@ -398,11 +398,11 @@ fn strip_quality_suffix(s: &str) -> &str {
     trimmed
 }
 
-/// True si el string parece una matrícula de avión real:
-/// - 4 a 8 chars
-/// - Todo ASCII uppercase, dígitos o `-`
-/// - Contiene al menos un dígito O un `-` (descarta palabras tipo "DELTA")
-/// - No es 100% dígitos (descarta "12345")
+/// True if the string looks like a real aircraft registration:
+/// - 4 to 8 chars
+/// - All ASCII uppercase, digits or `-`
+/// - Contains at least one digit OR a `-` (rules out words like "DELTA")
+/// - Is not 100% digits (rules out "12345")
 fn is_registration_like(s: &str) -> bool {
     let s = s.trim_end_matches([',', '.']);
     let len = s.len();
@@ -418,28 +418,28 @@ fn is_registration_like(s: &str) -> bool {
     let has_digit = s.chars().any(|c| c.is_ascii_digit());
     let has_dash = s.contains('-');
     let has_letter = s.chars().any(|c| c.is_ascii_uppercase());
-    // Necesita al menos un dígito o un guión para no confundirse con
-    // una palabra del nombre del airline.
+    // Needs at least one digit or hyphen so it is not confused with
+    // a word from the airline name.
     (has_digit || has_dash) && has_letter
 }
 
-/// Extrae la matrícula de un livery name. Casos soportados:
-/// - `"Airbus A330-900neo Delta N404DX"` → `N404DX` (sin paréntesis al final)
-/// - `"PMDG 737-800 Transavia (PH-HXB)"` → `PH-HXB` (envuelta en paréntesis)
-/// - `"Boeing 737-832(WL)"` → ignora `(WL)` (winglets), busca más atrás
-/// - `"FenixA320_LANCCBAA"` → None (LANCCBAA es código interno, no tail)
+/// Extracts the registration from a livery name. Supported cases:
+/// - `"Airbus A330-900neo Delta N404DX"` → `N404DX` (no trailing parentheses)
+/// - `"PMDG 737-800 Transavia (PH-HXB)"` → `PH-HXB` (wrapped in parentheses)
+/// - `"Boeing 737-832(WL)"` → ignores `(WL)` (winglets), looks further back
+/// - `"FenixA320_LANCCBAA"` → None (LANCCBAA is an internal code, not a tail)
 ///
-/// Estrategia: primero busca el **último** sustring entre paréntesis;
-/// si pasa `is_registration_like` lo devuelve. Luego cae al fallback
-/// de tokens del final.
+/// Strategy: first look for the **last** substring in parentheses;
+/// if it passes `is_registration_like` return it. Otherwise fall back
+/// to the trailing tokens.
 fn extract_registration(livery: &str) -> Option<String> {
     let cleaned = strip_quality_suffix(livery);
 
-    // Step 1: busca pares de paréntesis del final hacia el inicio.
-    // Recolecta TODOS los contenidos entre `(...)` y prueba cada uno.
-    // Ej. "Boeing 737-832(WL) Delta (N827DN)" → ["WL", "N827DN"];
-    //     "WL" falla is_reg_like (sin dígito ni dash → wait WL is just letters
-    //     so it fails because no digit or dash), "N827DN" pasa → devuelve N827DN.
+    // Step 1: look for parenthesis pairs from the end towards the start.
+    // Collect ALL contents between `(...)` and try each one.
+    // E.g. "Boeing 737-832(WL) Delta (N827DN)" → ["WL", "N827DN"];
+    //     "WL" fails is_reg_like (no digit or dash → wait WL is just letters
+    //     so it fails because no digit or dash), "N827DN" passes → returns N827DN.
     let mut paren_contents: Vec<String> = Vec::new();
     let bytes = cleaned.as_bytes();
     let mut i = 0;
@@ -454,20 +454,20 @@ fn extract_registration(livery: &str) -> Option<String> {
         }
         i += 1;
     }
-    // Probamos del final al principio — preferimos el último paréntesis
-    // (suele ser la reg cuando hay varios).
+    // We try from the end to the start — we prefer the last parenthesis
+    // (usually the reg when there are several).
     for content in paren_contents.iter().rev() {
         if is_registration_like(content) {
             return Some(content.to_string());
         }
     }
 
-    // Step 2: fallback — split por whitespace y '_', mira los últimos
+    // Step 2: fallback — split on whitespace and '_', look at the last
     // 3 tokens.
     let normalized = cleaned.replace('_', " ");
     let tokens: Vec<&str> = normalized.split_whitespace().collect();
     for tok in tokens.iter().rev().take(3) {
-        // Strip paréntesis residuales y puntuación de cada token.
+        // Strip residual parentheses and punctuation from each token.
         let clean = tok
             .trim_matches(|c: char| c == '(' || c == ')')
             .trim_end_matches([',', '.', ':', ';']);
@@ -478,13 +478,13 @@ fn extract_registration(livery: &str) -> Option<String> {
     None
 }
 
-/// Strip el prefijo de modelo (Airbus, Boeing, Fenix, etc.) del livery.
-/// Permite recuperar la parte "airline + reg" para procesamiento posterior.
+/// Strip the model prefix (Airbus, Boeing, Fenix, etc.) from the livery.
+/// Lets us recover the "airline + reg" part for later processing.
 fn strip_model_prefix(livery: &str) -> &str {
-    // Estos prefijos son lo que VAS captura del aircraft TITLE simvar.
-    // Lista empírica del survey de 138 archivos del usuario:
+    // These prefixes are what VAS captures from the aircraft TITLE simvar.
+    // Empirical list from a survey of the user's 138 files:
     const PREFIXES: &[&str] = &[
-        // Liveries que arrancan con vendor + modelo
+        // Liveries that start with vendor + model
         "Airbus A380-800",
         "Airbus A330-900neo",
         "Airbus A330-300",
@@ -521,23 +521,23 @@ fn strip_model_prefix(livery: &str) -> &str {
     livery
 }
 
-/// Tokens que aparecen entre el modelo y el airline en algunos liveries
-/// y NO son parte del nombre del operador. Survey de 138 archivos del
-/// usuario: `CFM SL` (CFM engines + sharklets), `IAE` (engines IAE),
+/// Tokens that appear between the model and the airline in some liveries
+/// and are NOT part of the operator name. Survey of the user's 138
+/// files: `CFM SL` (CFM engines + sharklets), `IAE` (IAE engines),
 /// `LEAP` (LEAP engines), `GE` (GE engines), `RR` (Rolls-Royce).
 const ENGINE_VARIANT_TOKENS: &[&str] =
     &["CFM", "SL", "IAE", "LEAP", "GE", "RR", "PW", "WL"];
 
-/// Estimaciones razonables de payload (pax, cargo, fuel) según
-/// aircraft type. Basadas en specs publicadas de típica operación
-/// comercial (load factor ~80%, cargo medio típico, fuel para
-/// vuelo medio-largo, no MTOW). NO son números MTOW — son
-/// valores PROMEDIO de un vuelo comercial real.
+/// Reasonable payload estimates (pax, cargo, fuel) per
+/// aircraft type. Based on published specs of typical
+/// commercial operation (load factor ~80%, typical average cargo, fuel for
+/// a medium-long flight, not MTOW). They are NOT MTOW numbers — they are
+/// AVERAGE values of a real commercial flight.
 ///
-/// Si el aircraft no matchea ningún pattern, devuelve `None` y el
-/// importer deja los campos NULL (mejor que adivinar al azar).
+/// If the aircraft matches no pattern, returns `None` and the
+/// importer leaves the fields NULL (better than guessing at random).
 ///
-/// Formato: `(pax, cargo_kg, fuel_used_kg)`.
+/// Format: `(pax, cargo_kg, fuel_used_kg)`.
 fn estimate_payload(aircraft_path: &str) -> Option<(i64, i64, i64)> {
     let p = aircraft_path.to_lowercase();
     // Wide-body trijet/quadjet → vuelos largos, mucho fuel + carga
@@ -619,19 +619,19 @@ fn estimate_payload(aircraft_path: &str) -> Option<(i64, i64, i64)> {
     None
 }
 
-/// Estimaciones de **métricas pico** del vuelo según aircraft type.
-/// Valores típicos en cruise para una aeronave de ese tipo. Útiles
-/// como placeholder cuando el VAS .bin no embebe estos como campos
-/// extraíbles (están en el track time-series, pero parsearlo es
-/// out of scope para v1 — ver doc del módulo).
+/// Estimates of the flight's **peak metrics** per aircraft type.
+/// Typical cruise values for an aircraft of that type. Useful
+/// as a placeholder when the VAS .bin does not embed these as extractable
+/// fields (they are in the track time series, but parsing it is
+/// out of scope for v1 — see the module doc).
 ///
-/// Formato: `(landing_fpm, max_ground_speed_kt, max_true_airspeed_kt)`.
-/// El landing_fpm es un "promedio aceptable" (-200 fpm = aterrizaje
-/// suave estándar). El GS y TAS son cruise reales del tipo.
-/// (v3.6.1 fix I9) Marcada dead_code — el caller fue eliminado porque
-/// los valores hardcoded daban "todos los vuelos -220 fpm". Conservada
-/// como referencia histórica en caso de que se rescaten heurísticas
-/// más sofisticadas (por altitud máxima del track, por ejemplo).
+/// Format: `(landing_fpm, max_ground_speed_kt, max_true_airspeed_kt)`.
+/// landing_fpm is an "acceptable average" (-200 fpm = standard
+/// soft landing). GS and TAS are the type's real cruise values.
+/// (v3.6.1 fix I9) Marked dead_code — the caller was removed because
+/// the hardcoded values gave "all flights -220 fpm". Kept
+/// as a historical reference in case more sophisticated heuristics
+/// are rescued (by max altitude of the track, for example).
 #[allow(dead_code)]
 fn estimate_peak_metrics(aircraft_path: &str) -> Option<(i64, i64, i64)> {
     let p = aircraft_path.to_lowercase();
@@ -668,9 +668,9 @@ fn estimate_peak_metrics(aircraft_path: &str) -> Option<(i64, i64, i64)> {
     None
 }
 
-/// Extrae el airline del livery. Asume el formato `<model> <airline> <reg>`.
-/// Strip model + strip reg al final + strip engine/variant tokens del inicio
-/// = lo que queda.
+/// Extracts the airline from the livery. Assumes the format `<model> <airline> <reg>`.
+/// Strip model + strip reg at the end + strip engine/variant tokens at the start
+/// = what is left.
 fn extract_airline(livery: &str) -> Option<String> {
     let cleaned = strip_quality_suffix(livery);
     // Normaliza `_` a espacio para liveries `FenixA320_LANCCBAA`.
@@ -681,7 +681,7 @@ fn extract_airline(livery: &str) -> Option<String> {
         return None;
     }
 
-    // Drop el último token si es reg-like.
+    // Drop the last token if it is reg-like.
     let end_idx = if is_registration_like(tokens[tokens.len() - 1]) {
         tokens.len() - 1
     } else {
@@ -699,13 +699,13 @@ fn extract_airline(livery: &str) -> Option<String> {
     }
     let middle = tokens[start_idx..end_idx].join(" ");
     let trimmed = middle.trim();
-    // Mínimo 2 chars para evitar "garbage" residual de liveries raros.
+    // Minimum 2 chars to avoid residual garbage from odd liveries.
     if trimmed.len() < 2 {
         return None;
     }
-    // Si lo que queda es un único token todo uppercase sin espacios y
-    // sin dígitos (ej. "LANCCBAA"), es probablemente código interno
-    // del livery, no nombre de airline. Descartamos.
+    // If what is left is a single all-uppercase token with no spaces and
+    // no digits (e.g. "LANCCBAA"), it is probably an internal livery
+    // code, not an airline name. We discard it.
     if !trimmed.contains(' ')
         && trimmed.chars().all(|c| c.is_ascii_uppercase())
         && trimmed.len() >= 6
@@ -715,10 +715,10 @@ fn extract_airline(livery: &str) -> Option<String> {
     Some(trimmed.to_string())
 }
 
-/// Resuelve `(lat, lon)` para un ICAO desde la tabla `airports`. Si
-/// el ICAO no existe en nuestra DB, devuelve (0.0, 0.0). Usado al
-/// importar vuelos con summary que tiene origen/destino ICAO pero
-/// no coords explícitas.
+/// Resolves `(lat, lon)` for an ICAO from the `airports` table. If
+/// the ICAO does not exist in our DB, returns (0.0, 0.0). Used when
+/// importing flights whose summary has origin/destination ICAO but
+/// no explicit coords.
 async fn lookup_airport_coords(pool: &SqlitePool, icao: &str) -> (f64, f64) {
     let row: Option<(f64, f64)> = sqlx::query_as(
         "SELECT latitude, longitude FROM airports WHERE icao = ?1 LIMIT 1",
@@ -732,7 +732,7 @@ async fn lookup_airport_coords(pool: &SqlitePool, icao: &str) -> (f64, f64) {
 }
 
 
-/// Path raíz donde VAS-ACARS guarda sus flights.
+/// Root path where VAS-ACARS stores its flights.
 pub fn flights_dir() -> Option<PathBuf> {
     let local = std::env::var_os("LOCALAPPDATA")?;
     Some(
@@ -743,9 +743,9 @@ pub fn flights_dir() -> Option<PathBuf> {
     )
 }
 
-/// Lista los `*.bin` en `flights/` excluyendo `.bin.zip` (backups).
-/// Si la carpeta no existe (usuario sin VAS-ACARS instalado),
-/// devuelve `Vec::new()` — no es un error.
+/// Lists the `*.bin` in `flights/` excluding `.bin.zip` (backups).
+/// If the folder does not exist (user without VAS-ACARS installed),
+/// returns `Vec::new()` — it is not an error.
 pub fn detect_flights() -> Vec<VasFlightCandidate> {
     let Some(dir) = flights_dir() else {
         return Vec::new();
@@ -767,7 +767,7 @@ pub fn detect_flights() -> Vec<VasFlightCandidate> {
         if !meta.is_file() || meta.len() == 0 {
             continue;
         }
-        // UUID = filename sin extensión.
+        // UUID = filename without extension.
         let uuid = name.trim_end_matches(".bin").to_string();
         out.push(VasFlightCandidate {
             uuid,
@@ -779,14 +779,14 @@ pub fn detect_flights() -> Vec<VasFlightCandidate> {
 }
 
 // =============================================================================
-// Protobuf minimal decoder — solo lo necesario para los campos top-level
-// que nos importan. NO maneja groups (wire 3/4, deprecated en proto3) ni
-// repeated packed fields (que están en VAS-ACARS pero no los necesitamos
-// para origin/timestamps).
+// Minimal protobuf decoder — only what is needed for the top-level fields
+// we care about. Does NOT handle groups (wire 3/4, deprecated in proto3) or
+// repeated packed fields (which exist in VAS-ACARS but we don't need them
+// for origin/timestamps).
 // =============================================================================
 
-/// Lee un varint desde `pos` y devuelve `(valor, nueva_pos)`. Falla
-/// silenciosamente devolviendo None si se sale del buffer.
+/// Reads a varint from `pos` and returns `(value, new_pos)`. Fails
+/// silently by returning None if it runs off the buffer.
 fn read_varint(data: &[u8], pos: usize) -> Option<(u64, usize)> {
     let mut val: u64 = 0;
     let mut shift: u32 = 0;
@@ -806,9 +806,9 @@ fn read_varint(data: &[u8], pos: usize) -> Option<(u64, usize)> {
     None
 }
 
-/// Estructura intermedia con las piezas que extraemos del `.bin`.
-/// `arr/dep` se llaman a/b porque su orden no es estable — luego se
-/// ordenan por timestamp con `ordered_times()`.
+/// Intermediate structure with the pieces we extract from the `.bin`.
+/// `arr/dep` are called a/b because their order is not stable — they are later
+/// sorted by timestamp with `ordered_times()`.
 #[derive(Debug, Default)]
 struct ParsedFields {
     livery: Option<String>,           // f4
@@ -821,10 +821,10 @@ struct ParsedFields {
     start_lon: Option<f64>,            // f12.f2
 }
 
-/// Parsea el payload protobuf de un `.bin` de VAS-ACARS (sin el prefijo
-/// de 2 bytes). Recorre solo top-level + el nested `f12`, ignora todo
-/// lo demás (track de 19k samples, eventos, etc.). Devuelve None si
-/// el header no parece protobuf válido — caller puede tratar como
+/// Parses the protobuf payload of a VAS-ACARS `.bin` (without the 2-byte
+/// prefix). Walks only the top level + the nested `f12`, ignores everything
+/// else (19k-sample track, events, etc.). Returns None if
+/// the header does not look like valid protobuf — the caller can treat it as
 /// "skip invalid".
 fn parse_payload(payload: &[u8]) -> Option<ParsedFields> {
     let mut out = ParsedFields::default();
@@ -853,8 +853,8 @@ fn parse_payload(payload: &[u8]) -> Option<ParsedFields> {
                 let (ln, np) = read_varint(payload, pos)?;
                 pos = np;
                 let ln = ln as usize;
-                // (fix) Comparación a prueba de overflow: `pos + ln` podía
-                // wrapear con una longitud ~u64::MAX y pasar el guard → slice OOB.
+                // (fix) Overflow-proof comparison: `pos + ln` could
+                // wrap with a length ~u64::MAX and pass the guard → OOB slice.
                 if ln > payload.len().saturating_sub(pos) {
                     return if fields_seen > 0 { Some(out) } else { None };
                 }
@@ -904,8 +904,8 @@ fn parse_payload(payload: &[u8]) -> Option<ParsedFields> {
     }
 }
 
-/// Decodifica un nested message con 3 varints como `(f1, f2, f3)`.
-/// Usado para `time` (`{h, m, s}`) y `date` (`{Y, M, D}`).
+/// Decodes a nested message with 3 varints as `(f1, f2, f3)`.
+/// Used for `time` (`{h, m, s}`) and `date` (`{Y, M, D}`).
 fn parse_triple_varint(payload: &[u8]) -> Option<(u32, u32, u32)> {
     let mut values: [Option<u32>; 3] = [None; 3];
     let mut pos = 0;
@@ -915,8 +915,8 @@ fn parse_triple_varint(payload: &[u8]) -> Option<(u32, u32, u32)> {
         let field = (key >> 3) as usize;
         let wire = key & 0x7;
         if wire != 0 {
-            // Si hay otros wire types los saltamos respetando la regla
-            // (length-delimited consume length+bytes, fixed consume 8/4).
+            // If there are other wire types we skip them following the rule
+            // (length-delimited consumes length+bytes, fixed consumes 8/4).
             match wire {
                 1 => pos += 8,
                 2 => {
@@ -940,7 +940,7 @@ fn parse_triple_varint(payload: &[u8]) -> Option<(u32, u32, u32)> {
     }
 }
 
-/// Decodifica el nested `f12` que contiene `f1 f64 = lat` y `f2 f64 = lon`.
+/// Decodes the nested `f12` that contains `f1 f64 = lat` and `f2 f64 = lon`.
 fn parse_geo_pair(payload: &[u8]) -> (Option<f64>, Option<f64>) {
     let mut lat = None;
     let mut lon = None;
@@ -986,9 +986,9 @@ fn parse_geo_pair(payload: &[u8]) -> (Option<f64>, Option<f64>) {
     (lat, lon)
 }
 
-/// Lee un `.bin` de VAS-ACARS, salta el prefijo de 2 bytes y devuelve
-/// la metadata parseada. None si el archivo no decodifica
-/// (corrupto, otra versión, etc.).
+/// Reads a VAS-ACARS `.bin`, skips the 2-byte prefix and returns
+/// the parsed metadata. None if the file does not decode
+/// (corrupt, other version, etc.).
 pub fn parse_flight_file(path: &Path) -> Option<VasFlightMeta> {
     let bytes = std::fs::read(path).ok()?;
     if bytes.len() < 4 {
@@ -996,8 +996,8 @@ pub fn parse_flight_file(path: &Path) -> Option<VasFlightMeta> {
     }
     let fields = parse_payload(&bytes[2..])?;
 
-    // Construye los timestamps ISO 8601 desde las dos parejas (date, time).
-    // VAS guarda (f6=time, f7=date) y (f8=time, f9=date) — los emparejamos.
+    // Builds the ISO 8601 timestamps from the two pairs (date, time).
+    // VAS stores (f6=time, f7=date) and (f8=time, f9=date) — we pair them up.
     let iso_a = match (fields.date_a_ymd, fields.time_a_hms) {
         (Some((y, mo, d)), Some((h, mi, s))) => Some(format!(
             "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
@@ -1024,12 +1024,12 @@ pub fn parse_flight_file(path: &Path) -> Option<VasFlightMeta> {
 }
 
 // =============================================================================
-// (v3.5.0 F2 v4) Track parser — extrae LAS MILES de muestras de posición
-// que VAS guarda concatenadas en el .bin. Esto sustituye al parser
-// "single-message" anterior (que solo veía la primera muestra como header).
+// (v3.5.0 F2 v4) Track parser — extracts ALL the position samples
+// that VAS stores concatenated in the .bin. This replaces the previous
+// "single-message" parser (which only saw the first sample as a header).
 // =============================================================================
 
-/// Estructura intermedia mientras acumulamos una muestra durante el parse.
+/// Intermediate structure while we accumulate a sample during the parse.
 #[derive(Default)]
 struct PartialSample {
     ts_epoch: Option<i64>,
@@ -1043,7 +1043,7 @@ struct PartialSample {
 }
 
 impl PartialSample {
-    /// True si tenemos la triple mínima viable: timestamp + lat + lon.
+    /// True if we have the minimum viable triple: timestamp + lat + lon.
     fn is_viable(&self) -> bool {
         self.ts_epoch.is_some() && self.lat.is_some() && self.lon.is_some()
     }
@@ -1062,14 +1062,14 @@ impl PartialSample {
     }
 }
 
-/// Lee un `.bin` de VAS-ACARS y devuelve el track COMPLETO con todas las
-/// muestras (sampling cada ~5s). None si el archivo no decodifica o no
-/// hay muestras viables.
+/// Reads a VAS-ACARS `.bin` and returns the COMPLETE track with all the
+/// samples (sampling every ~5s). None if the file does not decode or there
+/// are no viable samples.
 ///
-/// Estrategia: cada muestra es un mensaje protobuf completo. El archivo
-/// es una CONCATENACIÓN de N mensajes. Detectamos boundaries de mensaje
-/// cuando el número de field DECRECE (típicamente al pasar de f208 →
-/// f3 de la siguiente muestra).
+/// Strategy: each sample is a complete protobuf message. The file
+/// is a CONCATENATION of N messages. We detect message boundaries
+/// when the field number DECREASES (typically when going from f208 →
+/// f3 of the next sample).
 pub fn parse_full_track(path: &Path) -> Option<VasFlightTrack> {
     let bytes = std::fs::read(path).ok()?;
     if bytes.len() < 4 {
@@ -1078,14 +1078,14 @@ pub fn parse_full_track(path: &Path) -> Option<VasFlightTrack> {
     parse_track_payload(&bytes[2..])
 }
 
-/// Marcador del inicio de un sample: f3 wire 2 (tag `0x1A`) + length 12
-/// (`0x0C`) + inner Timestamp f1 wire 0 (tag `0x08`). Cada sample del
-/// `.bin` empieza con este patrón → lo usamos para resincronizar el
-/// parser cuando atraviesa trailer junk entre samples.
+/// Marker for the start of a sample: f3 wire 2 (tag `0x1A`) + length 12
+/// (`0x0C`) + inner Timestamp f1 wire 0 (tag `0x08`). Every sample in the
+/// `.bin` starts with this pattern → we use it to resynchronize the
+/// parser when it crosses trailer junk between samples.
 const SAMPLE_MARKER: &[u8] = &[0x1A, 0x0C, 0x08];
 
-/// Busca la siguiente ocurrencia de `SAMPLE_MARKER` a partir de `start`.
-/// Devuelve `None` si no hay más marcadores.
+/// Looks for the next occurrence of `SAMPLE_MARKER` starting at `start`.
+/// Returns `None` if there are no more markers.
 fn find_next_sample_marker(data: &[u8], start: usize) -> Option<usize> {
     if start + SAMPLE_MARKER.len() > data.len() {
         return None;
@@ -1111,8 +1111,8 @@ fn parse_track_payload(data: &[u8]) -> Option<VasFlightTrack> {
     let mut last_field: u32 = 0;
     let mut pos = 0;
 
-    // Flusha la sample actual y resetea el accumulator. Devuelve si se
-    // pusheó (útil para tracking).
+    // Flushes the current sample and resets the accumulator. Returns whether
+    // it pushed (useful for tracking).
     macro_rules! flush_sample {
         ($cur:expr, $track:expr, $last_field:expr) => {{
             if $cur.is_viable() {
@@ -1121,8 +1121,8 @@ fn parse_track_payload(data: &[u8]) -> Option<VasFlightTrack> {
                 }
             }
             $cur = PartialSample::default();
-            // El último flush del loop deja esta asignación sin leer —
-            // es inherente al patrón del accumulator, no un bug.
+            // The last flush of the loop leaves this assignment unread —
+            // it is inherent to the accumulator pattern, not a bug.
             #[allow(unused_assignments)]
             {
                 $last_field = 0;
@@ -1145,10 +1145,10 @@ fn parse_track_payload(data: &[u8]) -> Option<VasFlightTrack> {
         let field = (key >> 3) as u32;
         let wire = (key & 0x7) as u8;
 
-        // Boundary: campo decreció — termina la muestra actual y empieza
-        // una nueva. SIEMPRE resetea cur (aunque la sample anterior no
-        // fuera viable) para evitar que datos de samples diferentes se
-        // mezclen en el mismo accumulator.
+        // Boundary: field decreased — ends the current sample and starts
+        // a new one. ALWAYS resets cur (even if the previous sample was not
+        // viable) to avoid data from different samples
+        // getting mixed in the same accumulator.
         if field < last_field && pos > 0 {
             flush_sample!(cur, track, last_field);
         }
@@ -1190,10 +1190,10 @@ fn parse_track_payload(data: &[u8]) -> Option<VasFlightTrack> {
                     }
                 };
                 let ln = ln as usize;
-                // (fix) `np2 + ln` podía wrapear con longitud ~u64::MAX y pasar
-                // el guard → slice OOB que panica y abortaba TODO el import.
+                // (fix) `np2 + ln` could wrap with length ~u64::MAX and pass
+                // the guard → OOB slice that panics and aborted the WHOLE import.
                 if ln > data.len().saturating_sub(np2) {
-                    // Length-delim sale del buffer — corrupción.
+                    // Length-delim runs off the buffer — corruption.
                     // Resync.
                     flush_sample!(cur, track, last_field);
                     match find_next_sample_marker(data, np2 + 1) {
@@ -1252,8 +1252,8 @@ fn parse_track_payload(data: &[u8]) -> Option<VasFlightTrack> {
                     16 => cur.altitude_m = Some(val),
                     23 => cur.true_airspeed_kt = Some(val),
                     25 => {
-                        // f25 es IAS — la guardamos en un campo aparte
-                        // si quisiéramos; ahora mismo no se usa.
+                        // f25 is IAS — we would store it in a separate field
+                        // if we wanted to; right now it is not used.
                     }
                     53 => cur.ground_speed_kt = Some(val),
                     _ => {}
@@ -1261,11 +1261,11 @@ fn parse_track_payload(data: &[u8]) -> Option<VasFlightTrack> {
                 pos = np + 4;
                 last_field = field;
             }
-            // Wire types 3 (group start), 4 (group end), 6, 7 — el .bin
-            // de VAS tiene "trailer junk" entre samples con bytes que
-            // no son protobuf válido. NO podemos seguir parseando byte
-            // a byte; resincronizamos buscando el próximo marcador de
-            // sample (f3 wire 2 len 12 + inner f1 wire 0).
+            // Wire types 3 (group start), 4 (group end), 6, 7 — the VAS .bin
+            // has "trailer junk" between samples with bytes that
+            // are not valid protobuf. We CANNOT keep parsing byte
+            // by byte; we resynchronize by looking for the next sample
+            // marker (f3 wire 2 len 12 + inner f1 wire 0).
             _ => {
                 flush_sample!(cur, track, last_field);
                 match find_next_sample_marker(data, np) {
@@ -1279,7 +1279,7 @@ fn parse_track_payload(data: &[u8]) -> Option<VasFlightTrack> {
         }
     }
 
-    // Push del último sample pendiente.
+    // Push the last pending sample.
     if cur.is_viable() {
         if let Some(s) = cur.finalize() {
             track.samples.push(s);
@@ -1293,9 +1293,9 @@ fn parse_track_payload(data: &[u8]) -> Option<VasFlightTrack> {
     }
 }
 
-/// Decodifica un sub-message Timestamp `{f1: u64 epoch_seconds, f2: u64 nanos}`
-/// y devuelve los segundos. None si la estructura no matchea o el valor
-/// está fuera de rango razonable (años 2001-2096).
+/// Decodes a Timestamp sub-message `{f1: u64 epoch_seconds, f2: u64 nanos}`
+/// and returns the seconds. None if the structure does not match or the value
+/// is out of a reasonable range (years 2001-2096).
 fn parse_inner_timestamp(chunk: &[u8]) -> Option<i64> {
     let (key, np) = read_varint(chunk, 0)?;
     // f1 wire 0 (varint) = tag 0x08
@@ -1310,52 +1310,52 @@ fn parse_inner_timestamp(chunk: &[u8]) -> Option<i64> {
     }
 }
 
-/// Mínimo de muestras de track para considerar un .bin como vuelo válido.
-/// 50 muestras × 5s ≈ 4 min. Por debajo de eso son vuelos de prueba,
-/// crashes inmediatos al spawn, o tests de cabina sin movimiento.
+/// Minimum track samples to consider a .bin a valid flight.
+/// 50 samples × 5s ≈ 4 min. Below that they are test flights,
+/// immediate crashes at spawn, or cockpit tests with no movement.
 const MIN_TRACK_SAMPLES: usize = 50;
 
-/// Distancia mínima (nm) entre primer y último sample para considerar
-/// "vuelo real". Si origen == destino dentro de este radio, asumimos
-/// que el usuario nunca llegó a despegar o aterrizó en el mismo aeropuerto
-/// de salida (no es un vuelo completo).
+/// Minimum distance (nm) between first and last sample to consider
+/// a "real flight". If origin == destination within this radius, we assume
+/// the user never took off or landed at the same departure
+/// airport (it is not a complete flight).
 const MIN_FLIGHT_DISTANCE_NM: f64 = 5.0;
 
-/// Cada cuántas muestras del .bin guardamos un punto en flight_log_track.
-/// (v3.5.0 F3) Antes era 2 (10s efectivo) — el usuario reportó que las
-/// rutas "fallan en ciertos puntos" porque el downsampling perdía las
-/// micro-correcciones del autopilot. Bajamos a 1 (sin downsample, 5s
-/// efectivo) para preservar TODA la fidelidad del .bin de VAS. Cuesta
-/// 2× el almacenamiento (~10 MB extra para 138 vuelos) pero el track
-/// se ve significativamente más preciso.
+/// How many .bin samples apart we store a point in flight_log_track.
+/// (v3.5.0 F3) It used to be 2 (10s effective) — the user reported that routes
+/// "fail at certain points" because the downsampling lost the
+/// autopilot's micro-corrections. We lowered it to 1 (no downsampling, 5s
+/// effective) to preserve ALL the fidelity of the VAS .bin. It costs
+/// 2× the storage (~10 MB extra for 138 flights) but the track
+/// looks significantly more precise.
 const TRACK_DOWNSAMPLE_STRIDE: usize = 1;
 
-/// Importa **todos** los `.bin` válidos de VAS-ACARS al `flight_log`.
+/// Imports **all** valid VAS-ACARS `.bin` files into `flight_log`.
 ///
-/// (v3.5.0 F2 v4) Estrategia track-based:
+/// (v3.5.0 F2 v4) Track-based strategy:
 ///
-/// Cada `.bin` se parsea como un track completo de muestras (lat/lon/alt/
-/// speed/heading). El vuelo se valida usando el TRACK MISMO en lugar de
-/// los timestamps OOOI del data.db (estrategia anterior). Esto captura
-/// vuelos completos que no aparecen en data.db por cualquier razón.
+/// Each `.bin` is parsed as a complete track of samples (lat/lon/alt/
+/// speed/heading). The flight is validated using the TRACK ITSELF instead of
+/// the OOOI timestamps from data.db (previous strategy). This captures
+/// complete flights that do not appear in data.db for any reason.
 ///
-/// Validación:
-///   1. Track tiene ≥`MIN_TRACK_SAMPLES` muestras (descarta tests sin vuelo)
-///   2. Origen ≠ Destino por al menos `MIN_FLIGHT_DISTANCE_NM` (descarta
-///      vuelos abortados en gate o aterrizajes inmediatos en el mismo apt)
+/// Validation:
+///   1. Track has ≥`MIN_TRACK_SAMPLES` samples (discards tests without flight)
+///   2. Origin ≠ Destination by at least `MIN_FLIGHT_DISTANCE_NM` (discards
+///      flights aborted at the gate or immediate landings at the same apt)
 ///
-/// Enriquecimiento desde data.db summary (best-effort):
-///   - origin_icao, destination_icao (override sobre nearest-airport)
+/// Enrichment from data.db summary (best-effort):
+///   - origin_icao, destination_icao (override over nearest-airport)
 ///   - airline_name, registration, gates, callsign
 ///
-/// Métricas pico desde el track:
-///   - max_altitude_ft (de f16 en metros)
-///   - max_ground_speed_kt (de f53)
-///   - max_true_airspeed_kt (de f23)
-///   - landing_fpm (calculada de VS en touchdown)
+/// Peak metrics from the track:
+///   - max_altitude_ft (from f16 in meters)
+///   - max_ground_speed_kt (from f53)
+///   - max_true_airspeed_kt (from f23)
+///   - landing_fpm (computed from VS at touchdown)
 ///
-/// Persistencia del track: 1 de cada 2 muestras (≈10s) a `flight_log_track`,
-/// para coincidir con el sampling rate del watcher SimConnect.
+/// Track persistence: 1 of every 2 samples (≈10s) to `flight_log_track`,
+/// to match the SimConnect watcher's sampling rate.
 pub async fn import_all(
     pool: &SqlitePool,
     app: Option<&tauri::AppHandle>,
@@ -1370,7 +1370,7 @@ pub async fn import_all(
         ..Default::default()
     };
 
-    // Carga el índice del data.db UNA vez al inicio (best-effort).
+    // Loads the data.db index ONCE at the start (best-effort).
     let summary_index = crate::vas_summary::load_index();
     tracing::info!(
         target: "vas_acars",
@@ -1379,8 +1379,8 @@ pub async fn import_all(
         total
     );
 
-    // (v3.6.3 fix J2) Emit "started" event para que la UI muestre
-    // la barra de progreso desde 0%.
+    // (v3.6.3 fix J2) Emit "started" event so the UI shows
+    // the progress bar from 0%.
     if let Some(app) = app {
         let _ = app.emit(
             "vas:import:progress",
@@ -1392,15 +1392,15 @@ pub async fn import_all(
         );
     }
 
-    // (v3.5.0 F2 v5) Reporte agregado de razones de skip — para que el
-    // usuario vea por qué se rechazó cada candidate sin tener que
-    // pasar por 138 líneas de debug.
+    // (v3.5.0 F2 v5) Aggregated report of skip reasons — so the
+    // user can see why each candidate was rejected without having to
+    // go through 138 debug lines.
     let mut skip_reasons: std::collections::HashMap<String, usize> =
         std::collections::HashMap::new();
 
     for (idx, cand) in candidates.into_iter().enumerate() {
-        // (v3.6.3 fix J2) Emit progress por archivo antes de procesarlo.
-        // El frontend dibuja: "Importando 23/138 (16%)".
+        // (v3.6.3 fix J2) Emit progress per file before processing it.
+        // The frontend draws: "Importing 23/138 (16%)".
         if let Some(app) = app {
             let _ = app.emit(
                 "vas:import:progress",
@@ -1416,8 +1416,8 @@ pub async fn import_all(
             Ok(ImportOutcome::Inserted) => report.imported_count += 1,
             Ok(ImportOutcome::Updated) => report.updated_count += 1,
             Ok(ImportOutcome::SkippedInvalid(reason)) => {
-                // Categoriza la razón para el agregado (toma el prefijo
-                // antes del primer paréntesis / dos puntos).
+                // Categorizes the reason for the aggregate (takes the prefix
+                // before the first parenthesis / colon).
                 let category = reason
                     .split(|c: char| c == '(' || c == ':')
                     .next()
@@ -1444,8 +1444,8 @@ pub async fn import_all(
         }
     }
 
-    // (v3.6.3 fix J2) Emit "done" para que la UI marque 100% +
-    // resetee la barra a estado idle tras ~1s.
+    // (v3.6.3 fix J2) Emit "done" so the UI marks 100% +
+    // resets the bar to idle after ~1s.
     if let Some(app) = app {
         let _ = app.emit(
             "vas:import:progress",
@@ -1460,8 +1460,8 @@ pub async fn import_all(
         );
     }
 
-    // Log el agregado de razones de skip para que el usuario entienda
-    // de un vistazo qué pasó (sin necesidad de RUST_LOG=debug).
+    // Log the aggregate of skip reasons so the user understands
+    // at a glance what happened (without needing RUST_LOG=debug).
     if !skip_reasons.is_empty() {
         let mut rows: Vec<(String, usize)> = skip_reasons.into_iter().collect();
         rows.sort_by(|a, b| b.1.cmp(&a.1));
@@ -1513,7 +1513,7 @@ async fn import_one(
         track.livery.as_deref().unwrap_or("?"),
     );
 
-    // 2. Validación: ≥MIN_TRACK_SAMPLES y origen ≠ destino > MIN_FLIGHT_DISTANCE_NM.
+    // 2. Validation: ≥MIN_TRACK_SAMPLES and origin ≠ destination > MIN_FLIGHT_DISTANCE_NM.
     if track.samples.len() < MIN_TRACK_SAMPLES {
         return Ok(ImportOutcome::SkippedInvalid(format!(
             "only {} track samples (<{})",
@@ -1535,8 +1535,8 @@ async fn import_one(
         )));
     }
 
-    // 3. Resolve ICAOs: prefer data.db summary, fallback a nearest-airport
-    //    sobre primer/último sample del track.
+    // 3. Resolve ICAOs: prefer data.db summary, fall back to nearest-airport
+    //    on the first/last sample of the track.
     let summary = summary_index.get(&cand.uuid);
 
     let (origin_icao, origin_lat_use, origin_lon_use) = match summary
@@ -1544,7 +1544,7 @@ async fn import_one(
     {
         Some(icao) => {
             let (lat, lon) = lookup_airport_coords(pool, icao).await;
-            // Si el lookup encontró coords válidas, las usamos; si no, las del track.
+            // If the lookup found valid coords, we use them; if not, those of the track.
             if (lat - 0.0).abs() < f64::EPSILON && (lon - 0.0).abs() < f64::EPSILON {
                 (Some(icao.to_string()), o_lat, o_lon)
             } else {
@@ -1600,8 +1600,8 @@ async fn import_one(
             _ => None,
         });
 
-    // 5. Timestamps: prefer summary OOOI block-out/block-in; fallback a
-    //    primer/último timestamp del track.
+    // 5. Timestamps: prefer summary OOOI block-out/block-in; fall back to
+    //    first/last timestamp of the track.
     let started_at: String = summary
         .and_then(|s| s.block_out_iso())
         .or_else(|| track.started_at_iso())
@@ -1613,16 +1613,16 @@ async fn import_one(
 
     // 6. Aircraft metadata.
     // (v3.6.0 Phase H — Epic B):
-    //   · `aircraft_title`       = nombre largo del summary (sub-variant)
-    //                              o livery del track como fallback.
+    //   · `aircraft_title`       = long name from the summary (sub-variant)
+    //                              or the track's livery as a fallback.
     //   · `aircraft_atc_type`    = **ICAO type code** ("A339", "B738").
-    //                              Lo que la UI etiqueta como "Tipo". Antes
-    //                              quedaba NULL en imports VAS; Q5 del kickoff
-    //                              confirma mapear `aircraft_icao_type` → aquí.
-    //   · `aircraft_model`       = **nombre comercial** ("Airbus A330-900neo").
-    //                              Lo que la UI etiqueta como "Modelo". Q6:
-    //                              en lugar del antiguo ATC MODEL feo,
-    //                              tomamos `aircraft_short_name` del summary.
+    //                              What the UI labels as "Type". It used to
+    //                              stay NULL in VAS imports; kickoff Q5
+    //                              confirms mapping `aircraft_icao_type` → here.
+    //   · `aircraft_model`       = **commercial name** ("Airbus A330-900neo").
+    //                              What the UI labels as "Model". Q6:
+    //                              instead of the old ugly ATC MODEL,
+    //                              we take `aircraft_short_name` from the summary.
     let aircraft_title = summary
         .and_then(|s| s.aircraft_long_name.clone())
         .or_else(|| track.livery.clone());
@@ -1655,22 +1655,22 @@ async fn import_one(
         .and_then(|s| s.airline_icao.clone())
         .or_else(|| crate::flight_log::derive_airline_icao(callsign.as_deref()));
 
-    // (v3.6.0 Phase H — Epic A) Status del vuelo. `completed` si el
-    // summary tiene OOOI completo (block-out/touchdown/block-in con
-    // diff ≥10 min). Si NO hay summary en data.db pero el track es
-    // suficiente (ya pasamos MIN_TRACK_SAMPLES + MIN_FLIGHT_DISTANCE),
-    // tratamos como completed — el track sólo es la evidencia más
-    // fuerte de un vuelo "que ocurrió". El usuario reportó vuelos sin
-    // summary que querían capturar (F2.3 anterior aflojó el gate).
+    // (v3.6.0 Phase H — Epic A) Flight status. `completed` if the
+    // summary has a complete OOOI (block-out/touchdown/block-in with
+    // diff ≥10 min). If there is NO summary in data.db but the track is
+    // sufficient (we already passed MIN_TRACK_SAMPLES + MIN_FLIGHT_DISTANCE),
+    // we treat it as completed — the track alone is the strongest evidence
+    // of a flight that "happened". The user reported flights without a
+    // summary that they wanted to capture (the earlier F2.3 loosened the gate).
     //
-    // Si el summary EXISTE y NO está completo → 'partial'. Lo ocultamos
-    // en la UI (Q1=b) pero queda en DB para audit/diagnóstico.
+    // If the summary EXISTS and is NOT complete → 'partial'. We hide it in
+    // the UI (Q1=b) but it stays in the DB for audit/diagnostics.
     let summary_present = summary.is_some();
     let summary_completed = summary.map(|s| s.is_completed()).unwrap_or(false);
     let initial_status: &str = if summary_completed {
         "completed"
     } else if !summary_present {
-        // Fallback heurístico: track-only, sin summary.
+        // Heuristic fallback: track-only, no summary.
         let dur = track.duration_seconds().unwrap_or(0);
         let last_on_ground = track
             .samples
@@ -1686,11 +1686,11 @@ async fn import_one(
         "partial"
     };
 
-    // (v3.6.0 Phase H — Epic A) Pre-check de dedup VA. Cuando hay
-    // un completed pre-existente con la misma triple (airline+fn+día)
-    // y el external_id es distinto (otro archivo, no re-import), el
-    // nuevo entra como 'partial' para no chocar con el UNIQUE index
-    // y para preservar la regla "Solo prevalece el completado".
+    // (v3.6.0 Phase H — Epic A) VA dedup pre-check. When there is
+    // a pre-existing completed with the same triple (airline+fn+day)
+    // and the external_id is different (another file, not a re-import), the
+    // new one enters as 'partial' so it does not collide with the UNIQUE index
+    // and to preserve the rule "Only the completed one prevails".
     let started_day = if started_at.len() >= 10 {
         &started_at[..10]
     } else {
@@ -1719,8 +1719,8 @@ async fn import_one(
         match conflict {
             Some((existing_id, existing_ext)) => {
                 if existing_ext.as_deref() == Some(cand.uuid.as_str()) {
-                    // Mismo archivo, re-import. El UPDATE de abajo
-                    // mantiene status='completed' — no degradamos.
+                    // Same file, re-import. The UPDATE below
+                    // keeps status='completed' — we do not downgrade.
                     initial_status
                 } else {
                     tracing::info!(
@@ -1741,8 +1741,8 @@ async fn import_one(
         initial_status
     };
 
-    // 7. Payload estimates por aircraft type — el .bin no embebe pax/cargo
-    //    como campos extractables, así que aproximamos.
+    // 7. Payload estimates per aircraft type — the .bin does not embed pax/cargo
+    //    as extractable fields, so we approximate.
     let path_or_livery = track
         .aircraft_cfg_path
         .as_deref()
@@ -1754,45 +1754,45 @@ async fn import_one(
         None => (None, None, None),
     };
 
-    // 8. **Peak metrics: NO se computan para imports VAS** (v3.6.7 N1).
+    // 8. **Peak metrics: NOT computed for VAS imports** (v3.6.7 N1).
     //
-    // El sampling de VAS-ACARS (~10s entre altitudes, sin VS field)
-    // no permite calcular landing_fpm con la precisión que reporta
-    // la VA platform (ej. skyteamvirtual da -188 fpm, nosotros -219
-    // — 31 fpm de error siendo el mejor algoritmo posible).
+    // VAS-ACARS sampling (~10s between altitudes, no VS field)
+    // does not allow computing landing_fpm with the precision that the
+    // VA platform reports (e.g. skyteamvirtual gives -188 fpm, we get -219
+    // — 31 fpm of error even with the best possible algorithm).
     //
-    // Decisión del usuario: para vuelos importados, NO mostrar peak
-    // metrics ni landing fpm — preferible "—" honesto que un número
-    // engañoso. La UI muestra un badge "Vuelo importado" en su lugar.
+    // User decision: for imported flights, do NOT show peak
+    // metrics or landing fpm — an honest "—" is preferable to a
+    // misleading number. The UI shows an "Imported flight" badge instead.
     //
-    // Para vuelos volados en vivo con SimConnect, la captura es
-    // precisa (simvar `PLANE TOUCHDOWN NORMAL VELOCITY` × 60).
+    // For flights flown live with SimConnect, the capture is
+    // precise (simvar `PLANE TOUCHDOWN NORMAL VELOCITY` × 60).
     let max_altitude_ft: Option<i64> = None;
     let max_ground_speed_kt: Option<i64> = None;
     let max_true_airspeed_kt: Option<i64> = None;
     let landing_fpm: Option<i64> = None;
 
-    // (v3.6.1 fix I9) Fallback eliminado para landing_fpm.
-    // ANTES caía a `estimate_peak_metrics` que devolvía valores
-    // hardcoded por tipo de avión — eso hacía que TODOS los vuelos
-    // de A320 mostraran -220 fpm, todos los 737 -220, etc., como si
-    // hubieran aterrizado idéntico. El usuario reportó "todos los
-    // aterrizajes son iguales -200/-220 fpm" — esa era la causa.
+    // (v3.6.1 fix I9) Fallback removed for landing_fpm.
+    // BEFORE it fell back to `estimate_peak_metrics`, which returned
+    // values hardcoded per aircraft type — that made ALL A320 flights
+    // show -220 fpm, all 737s -220, etc., as if they had
+    // landed identically. The user reported "all landings
+    // are the same -200/-220 fpm" — that was the cause.
     //
-    // Para GS/TAS también descartamos el fallback de aircraft type
-    // por la misma razón. Si el track no aporta datos, mejor mostrar
-    // "—" en UI que un número falso.
+    // For GS/TAS we also dropped the aircraft-type fallback
+    // for the same reason. If the track provides no data, it is better to show
+    // "—" in the UI than a false number.
     //
-    // Quedamos sólo con un fallback razonable: si max_ground_speed
-    // del track es null PERO el track tiene altitud > 30000 ft, sabemos
-    // que voló high-altitude → al menos podemos estimar GS típica de
-    // crucero a esa altitud. Pero NO landing_fpm — ese es evento
-    // puntual del touchdown, no puede estimarse.
-    // path_or_livery sigue siendo usado arriba por estimate_payload
+    // We keep only one reasonable fallback: if the track's max_ground_speed
+    // is null BUT the track has altitude > 30000 ft, we know
+    // it flew at high altitude → at least we can estimate a typical cruise
+    // GS at that altitude. But NOT landing_fpm — that is a
+    // point event of the touchdown, it cannot be estimated.
+    // path_or_livery is still used above by estimate_payload
 
-    // 9. Distancia — preferimos GREAT-CIRCLE origen→destino vs distancia
-    //    del track. La distancia gran-circular es la métrica estándar para
-    //    "distancia voladada" en logbooks.
+    // 9. Distance — we prefer GREAT-CIRCLE origin→destination over the
+    //    track distance. Great-circle distance is the standard metric for
+    //    "distance flown" in logbooks.
     let distance_nm: Option<f64> = match (
         destination_lat_use,
         destination_lon_use,
@@ -1805,7 +1805,7 @@ async fn import_one(
         _ => None,
     };
 
-    // 10. flight_time_s: del summary si está, sino del track.
+    // 10. flight_time_s: from the summary if present, otherwise from the track.
     let flight_time_s: Option<i64> = summary
         .and_then(|s| s.block_to_block_seconds())
         .or_else(|| track.duration_seconds());
@@ -1820,11 +1820,11 @@ async fn import_one(
     .await?;
 
     let flight_id: i64 = if let Some(id) = exists {
-        // (v3.6.0 Phase H) UPDATE extendido con aircraft_atc_type,
-        // flight_number, callsign, airline_icao, status. Usamos
-        // COALESCE para no pisar edits manuales del usuario, EXCEPTO
-        // `status` que se actualiza always — porque un re-import puede
-        // promover partial → completed si el data.db ahora trae OOOI.
+        // (v3.6.0 Phase H) Extended UPDATE with aircraft_atc_type,
+        // flight_number, callsign, airline_icao, status. We use
+        // COALESCE so as not to overwrite the user's manual edits, EXCEPT
+        // `status`, which is always updated — because a re-import can
+        // promote partial → completed if data.db now carries OOOI.
         sqlx::query(
             "UPDATE flight_log SET
                 origin_lat = COALESCE(?2, origin_lat),
@@ -1885,7 +1885,7 @@ async fn import_one(
         .execute(pool)
         .await?;
 
-        // Si vamos a re-importar el track, borramos los puntos viejos.
+        // If we are going to re-import the track, we delete the old points.
         sqlx::query("DELETE FROM flight_log_track WHERE flight_id = ?1")
             .bind(id)
             .execute(pool)
@@ -1952,26 +1952,26 @@ async fn import_one(
         row.last_insert_rowid()
     };
 
-    // 12. Persiste el track downsampleado (1 de cada N samples → ~10s).
+    // 12. Persist the downsampled track (1 of every N samples → ~10s).
     insert_track_points(pool, flight_id, &track).await?;
 
-    // 13. (v3.6.0 Phase H — H12) Deriva phases del track y persiste a
-    //     `flight_log_phase`. Esto permite que el scoring engine corra
-    //     sobre imports VAS, no sólo sobre vuelos volados en vivo con
-    //     SimConnect (Q13=a del kickoff).
+    // 13. (v3.6.0 Phase H — H12) Derive phases from the track and persist to
+    //     `flight_log_phase`. This lets the scoring engine run
+    //     on VAS imports, not only on flights flown live with
+    //     SimConnect (kickoff Q13=a).
     derive_and_persist_phases(pool, flight_id, &track).await?;
 
-    // 14. (v3.6.1 fix I5) Auto-score del vuelo recién importado.
-    //     ANTES sólo se puntuaban los vuelos volados en vivo (via
-    //     finalize_after_finish del watcher). El usuario reportó que
-    //     "algunos vuelos muestran calificación y otros no" — porque
-    //     los imports nunca recibían score. Ahora lo computamos al
-    //     vuelo y persistimos en flight_log.score_total/max/grade +
+    // 14. (v3.6.1 fix I5) Auto-score the newly imported flight.
+    //     BEFORE, only flights flown live were scored (via
+    //     the watcher's finalize_after_finish). The user reported that
+    //     "some flights show a rating and others don't" — because
+    //     imports never got a score. Now we compute it on the
+    //     fly and persist it in flight_log.score_total/max/grade +
     //     flight_log_score_item.
     //
-    //     Sólo aplicable a status='completed' — los partial no tienen
-    //     sentido puntuarlos (incompletos). Errores aquí no abortan
-    //     el import; logueamos y seguimos.
+    //     Only applicable to status='completed' — scoring partial
+    //     ones makes no sense (incomplete). Errors here do not abort
+    //     the import; we log and move on.
     if final_status == "completed" {
         if let Err(e) = crate::scoring::score_flight(pool, flight_id).await {
             tracing::warn!(
@@ -1989,13 +1989,13 @@ async fn import_one(
     }
 }
 
-/// (v3.6.0 Phase H) Recorre el track muestra-a-muestra aplicando una
-/// heurística simplificada de `derive_phase_label` y persiste las
-/// transiciones a `flight_log_phase`.
+/// (v3.6.0 Phase H) Walks the track sample by sample applying a
+/// simplified heuristic of `derive_phase_label` and persists the
+/// transitions to `flight_log_phase`.
 ///
-/// La heurística usa: `on_ground` (campo f21 del .bin), `gs_kt` (f53)
-/// y `alt_ft` derivado de f16. No tenemos parking_brake ni
-/// engine_running en el .bin — el match se hace por dinámica.
+/// The heuristic uses: `on_ground` (field f21 of the .bin), `gs_kt` (f53)
+/// and `alt_ft` derived from f16. We have no parking_brake or
+/// engine_running in the .bin — the match is done by dynamics.
 async fn derive_and_persist_phases(
     pool: &SqlitePool,
     flight_id: i64,
@@ -2040,7 +2040,7 @@ async fn derive_and_persist_phases(
         }
     }
 
-    // Persistir cada transition con su exited_at = entered_at de la siguiente.
+    // Persist each transition with its exited_at = the next one's entered_at.
     let mut tx = pool.begin().await?;
     for i in 0..transitions.len() {
         let (phase, entered_at) = &transitions[i];
@@ -2061,9 +2061,9 @@ async fn derive_and_persist_phases(
     Ok(())
 }
 
-/// Mapea (on_ground, gs, alt, max_alt, passed_taxi_threshold) a una
-/// phase. Simplificación de `derive_phase_label` del watcher — sin
-/// parking_brake / engine_running (no están en el .bin).
+/// Maps (on_ground, gs, alt, max_alt, passed_taxi_threshold) to a
+/// phase. Simplification of the watcher's `derive_phase_label` — without
+/// parking_brake / engine_running (they are not in the .bin).
 fn classify_phase(
     on_ground: bool,
     gs_kt: f64,
@@ -2073,7 +2073,7 @@ fn classify_phase(
 ) -> &'static str {
     if on_ground {
         if gs_kt < 1.0 {
-            return "preflight"; // o "arrived" — el primer/último ramo lo decidirá el orden
+            return "preflight"; // or "arrived" — the first/last branch will be decided by the order
         }
         if gs_kt < 8.0 {
             return "pushback";
@@ -2082,7 +2082,7 @@ fn classify_phase(
             return "pushback";
         }
         if gs_kt < 60.0 {
-            return "taxi_out"; // se renombrará a taxi_in en el segmento post-touchdown
+            return "taxi_out"; // will be renamed to taxi_in in the post-touchdown segment
         }
         return "takeoff";
     }
@@ -2090,25 +2090,25 @@ fn classify_phase(
     if alt_ft < 500 {
         return "takeoff";
     }
-    // Definimos cruise como la ventana cerca del max_alt (±1500 ft).
+    // We define cruise as the window near max_alt (±1500 ft).
     if max_alt_ft > 0 && (max_alt_ft - alt_ft).abs() <= 1500 {
         return "cruise";
     }
-    // Si la altitud todavía está aumentando con respecto al inicio,
-    // climb. Si está bajando, descent/approach.
+    // If the altitude is still increasing relative to the start,
+    // climb. If it is decreasing, descent/approach.
     if alt_ft < max_alt_ft {
         if alt_ft < 3000 {
             "approach"
         } else if alt_ft < 10000 {
             "descent"
         } else {
-            // Sin VS firmado en estas muestras, la heurística decide
-            // por posición relativa al max. Lo tratamos como climb si
-            // el sample es de la primera mitad temporal, descent si de
-            // la segunda — pero acá no tenemos el índice del sample.
-            // Simplemente: si alt está más cerca del 0 que del max,
-            // probablemente climb (subiendo desde abajo); si está más
-            // cerca del max, descent. Ambivalente — preferir climb.
+            // Without a signed VS in these samples, the heuristic decides
+            // by position relative to the max. We treat it as climb if
+            // the sample is in the first temporal half, descent if in the
+            // second — but here we do not have the sample index.
+            // Simply: if alt is closer to 0 than to the max,
+            // probably climb (rising from below); if it is closer
+            // to the max, descent. Ambivalent — prefer climb.
             "climb"
         }
     } else {
@@ -2117,11 +2117,11 @@ fn classify_phase(
     }
 }
 
-/// Inserta los puntos del track en `flight_log_track`. Downsamplea
-/// cada `TRACK_DOWNSAMPLE_STRIDE` muestras para mantener ~10s entre
-/// puntos (similar al sampling de SimConnect).
-// `TRACK_DOWNSAMPLE_STRIDE` vale 1 HOY (sin downsample) pero es un ajuste:
-// el `% 1` es intencional, no un bug (clippy::modulo_one es deny por defecto).
+/// Inserts the track points into `flight_log_track`. Downsamples
+/// every `TRACK_DOWNSAMPLE_STRIDE` samples to keep ~10s between
+/// points (similar to SimConnect's sampling).
+// `TRACK_DOWNSAMPLE_STRIDE` is 1 TODAY (no downsampling) but it is a tunable:
+// the `% 1` is intentional, not a bug (clippy::modulo_one is deny by default).
 #[allow(clippy::modulo_one)]
 async fn insert_track_points(
     pool: &SqlitePool,
@@ -2230,21 +2230,21 @@ mod tests {
 
     #[test]
     fn detect_returns_empty_when_no_dir() {
-        // No podemos asegurar el path real en tests, pero la función
-        // no debería panicear ni si LOCALAPPDATA no existe.
+        // We cannot assert the real path in tests, but the function
+        // should not panic even if LOCALAPPDATA does not exist.
         let _ = detect_flights();
     }
 
     #[test]
     fn parse_payload_rejects_garbage() {
-        // Bytes que no parsean como protobuf en absoluto.
+        // Bytes that do not parse as protobuf at all.
         assert!(parse_payload(&[0xFF, 0xFF, 0xFF]).is_none());
     }
 
     #[test]
     fn parse_payload_extracts_livery() {
-        // Construye un mini-payload con solo f4 (livery).
-        // tag=(4<<3)|2 = 0x22, length=4, "TEST"
+        // Builds a mini-payload with only f4 (livery).
+        // tag=(4<<3)|2 = 0x22, length=4, "TEST\"
         let payload = [0x22, 0x04, b'T', b'E', b'S', b'T'];
         let parsed = parse_payload(&payload).unwrap();
         assert_eq!(parsed.livery.as_deref(), Some("TEST"));
@@ -2276,7 +2276,7 @@ mod tests {
 
     #[test]
     fn strips_quality_suffix_before_reg_extraction() {
-        // Liveries con "(4K)" después de la reg.
+        // Liveries with "(4K)" after the reg.
         assert_eq!(
             extract_registration("Airbus A321 Delta N367DN (4K)"),
             Some("N367DN".into())
@@ -2285,12 +2285,12 @@ mod tests {
 
     #[test]
     fn rejects_non_registration_tokens() {
-        // "DELTA" no es una reg — no contiene dígito ni dash.
+        // "DELTA" is not a reg — it contains no digit or dash.
         assert!(!is_registration_like("DELTA"));
         // "LUFTHANSA" tampoco.
         assert!(!is_registration_like("LUFTHANSA"));
-        // FenixA320_LANCCBAA — "LANCCBAA" es 8 chars todas letras, no
-        // tiene dash ni dígitos → no es reg-like (correctamente).
+        // FenixA320_LANCCBAA — "LANCCBAA" is 8 chars, all letters, with
+        // no dash or digits → it is not reg-like (correctly).
         assert!(!is_registration_like("LANCCBAA"));
     }
 
@@ -2313,17 +2313,17 @@ mod tests {
     #[test]
     fn airline_none_when_no_recognizable_pattern() {
         // FenixA320_LANCCBAA → strip "FenixA320" prefix → " LANCCBAA"
-        // → último token "LANCCBAA" no es reg → vuelve todo "LANCCBAA"
-        // como airline. Aceptable — el usuario puede editar después.
-        // Test simplemente que no panique y devuelva algo.
+        // → last token "LANCCBAA" is not a reg → returns all of "LANCCBAA"
+        // as the airline. Acceptable — the user can edit it later.
+        // Test simply that it does not panic and returns something.
         let result = extract_airline("FenixA320_LANCCBAA");
-        // No assertion fuerte — el behavior aquí es best-effort.
-        // Solo verificamos que no panique.
+        // No strong assertion — the behavior here is best-effort.
+        // We only verify that it does not panic.
         let _ = result;
     }
 
-    /// Smoke específico del NUEVO parser track-based. Solo corre con
-    /// `--ignored` cuando hay VAS-ACARS instalado.
+    /// Specific smoke test of the NEW track-based parser. Only runs with
+    /// `--ignored` when VAS-ACARS is installed.
     /// Cmd: `cargo test --lib -- --ignored parse_full_track_real`
     #[test]
     #[ignore = "needs VAS-ACARS install — manual integration check"]
@@ -2403,9 +2403,9 @@ mod tests {
         );
     }
 
-    /// Smoke test contra los archivos reales del usuario. Solo corre
-    /// si `%LOCALAPPDATA%\VASystem\VAS-ACARS\flights\` existe.
-    /// Marcado `#[ignore]` para no romper CI en máquinas sin VAS.
+    /// Smoke test against the user's real files. Only runs
+    /// if `%LOCALAPPDATA%\VASystem\VAS-ACARS\flights\` exists.
+    /// Marked `#[ignore]` so as not to break CI on machines without VAS.
     /// Cmd: `cargo test --lib -- --ignored vas_real`
     #[test]
     #[ignore = "needs VAS-ACARS install — manual integration check"]
@@ -2458,15 +2458,15 @@ mod tests {
             with_reg,
             with_airline
         );
-        // Sanity: al menos 80% deben parsear OK.
+        // Sanity: at least 80% must parse OK.
         let success_rate = ok as f64 / cands.len() as f64;
         assert!(
             success_rate >= 0.80,
             "expected ≥80% parse success, got {:.1}%",
             success_rate * 100.0
         );
-        // Y al menos 50% deben tener geo (algunos vuelos pueden no
-        // tener spawn position si el sim crasheó al inicio).
+        // And at least 50% must have geo (some flights may have no
+        // spawn position if the sim crashed at the start).
         let geo_rate = with_geo as f64 / cands.len() as f64;
         assert!(
             geo_rate >= 0.50,

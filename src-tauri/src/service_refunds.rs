@@ -1,25 +1,25 @@
-//! (8.4.x) Servicios de escala que cobran dos sistemas a la vez.
+//! (8.4.x) Turnaround services charged by two systems at once.
 //!
-//! El agua potable, los baños y el catering se pueden pedir en el Tech Log
-//! (el de SimFleet o Fenix/PMDG TechLog) Y en GSX: el avión queda servido una
-//! vez, pero Finanzas los cobraba dos veces (el Tech Log al pedirlo y el
-//! recibo de GSX al repartirse por vuelo). Decisión del usuario: cobra GSX.
+//! Potable water, lavatories and catering can be ordered in the Tech Log
+//! (SimFleet's or Fenix/PMDG TechLog) AND in GSX: the aircraft is serviced
+//! once, but Finanzas charged them twice (the Tech Log when ordered and
+//! GSX's receipt when split per flight). User's decision: GSX charges.
 //!
-//! Cómo: el cobro del Tech Log se queda en el historial y, si en la MISMA
-//! escala GSX cobra ese servicio, se añade justo con él una línea de
-//! reembolso (`refund:gsx:<componente original>`, importe negativo, misma
-//! fecha). Contabilidad trazable: nada se borra y el neto es un solo cobro.
+//! How: the Tech Log charge stays in the history and, if in the SAME
+//! turnaround GSX charges that service, a refund line is added right next to it
+//! (`refund:gsx:<original component>`, negative amount, same
+//! date). Traceable accounting: nothing is deleted and the net is a single charge.
 //!
-//! Escala = entre la llegada del avión (último vuelo terminado antes del
-//! cobro) y su siguiente salida. Una línea de GSX es de esa escala si GSX la
-//! repartió a ese vuelo de llegada (lado "arr") o al de salida (lado "dep"):
-//! el mismo reparto que usa la economía, así que sólo cuenta lo que GSX
-//! REALMENTE cobra (no los intentos abortados ni lo que aún no tiene vuelo).
+//! Turnaround = between the aircraft's arrival (last flight finished before the
+//! charge) and its next departure. A GSX line belongs to that turnaround if GSX
+//! assigned it to that arrival flight ("arr" side) or to the departure one ("dep" side):
+//! the same split the economy uses, so only what GSX
+//! ACTUALLY charges counts (not aborted attempts nor what has no flight yet).
 //!
-//! Es idempotente y va en las dos direcciones: añade los reembolsos que
-//! faltan, ajusta su importe si el cobro original cambió y quita (anotándolo
-//! para la nube) los que ya no valen — p. ej. si se borró el vuelo con el
-//! recibo de GSX, el cobro del Tech Log vuelve a contar.
+//! It is idempotent and goes both ways: it adds the missing refunds,
+//! adjusts their amount if the original charge changed and removes (noting it
+//! for the cloud) those that no longer apply — e.g. if the flight with the
+//! GSX receipt was deleted, the Tech Log charge counts again.
 
 use std::collections::{HashMap, HashSet};
 
@@ -27,10 +27,10 @@ use anyhow::Result;
 use chrono::{DateTime, Utc};
 use sqlx::{Row, SqlitePool};
 
-/// Prefijo del componente de un reembolso en `maintenance_log`.
+/// Prefix of a refund's component in `maintenance_log`.
 pub const REFUND_PREFIX: &str = "refund:gsx:";
 
-/// Servicio de escala que pueden cobrar el Tech Log y GSX.
+/// Turnaround service that the Tech Log and GSX can both charge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Svc {
     Water,
@@ -39,7 +39,7 @@ pub enum Svc {
 }
 
 impl Svc {
-    /// Clave para los textos (`economy.svc*`).
+    /// Key for the texts (`economy.svc*`).
     pub fn label_key(self) -> &'static str {
         match self {
             Svc::Water => "economy.svcWater",
@@ -49,8 +49,8 @@ impl Svc {
     }
 }
 
-/// Servicio de un cobro del Tech Log (`mx:service:WATER`,
-/// `techlog:service:CATERING`…). `None` si no es uno de estos.
+/// Service of a Tech Log charge (`mx:service:WATER`,
+/// `techlog:service:CATERING`…). `None` if it is not one of these.
 pub fn svc_of_charge(component: &str) -> Option<Svc> {
     let rest = component
         .strip_prefix("mx:service:")
@@ -63,9 +63,9 @@ pub fn svc_of_charge(component: &str) -> Option<Svc> {
     }
 }
 
-/// Servicio de una línea de un recibo de GSX ("Potable water (medium
-/// aircraft)", "Lavatory service…", catering). Las tasas de cancelación no
-/// son el servicio.
+/// Service of a line on a GSX receipt ("Potable water (medium
+/// aircraft)", "Lavatory service…", catering). Cancellation fees are
+/// not the service.
 pub fn svc_of_gsx(kind: &str, service: &str) -> Option<Svc> {
     if kind == "catering" {
         return Some(Svc::Catering);
@@ -83,28 +83,28 @@ pub fn svc_of_gsx(kind: &str, service: &str) -> Option<Svc> {
     s.contains("water").then_some(Svc::Water)
 }
 
-/// Un vuelo terminado, para situar las escalas.
+/// A finished flight, to place the turnarounds.
 #[derive(Debug, Clone)]
 pub struct Span {
     pub id: i64,
-    /// Matrícula normalizada (`airline_economy::normalize_reg`).
+    /// Normalized registration (`airline_economy::normalize_reg`).
     pub reg: String,
     pub start: DateTime<Utc>,
     pub end: DateTime<Utc>,
 }
 
-/// Una línea de GSX que GSX cobra a un vuelo.
+/// A GSX line that GSX charges to a flight.
 #[derive(Debug, Clone)]
 pub struct Cover {
     pub reg: String,
     pub svc: Svc,
     pub flight_id: i64,
-    /// Lado de llegada (si no, de salida).
+    /// Arrival side (otherwise, departure).
     pub arr: bool,
 }
 
-/// (vuelo de llegada, vuelo de salida) de la escala en la que estaba `reg`
-/// en `at`: el último vuelo terminado antes y el primero que termina después.
+/// (arrival flight, departure flight) of the turnaround in which `reg` was
+/// at `at`: the last flight finished before and the first that finishes after.
 fn turnaround(reg: &str, at: DateTime<Utc>, spans: &[Span]) -> (Option<i64>, Option<i64>) {
     let mine = spans.iter().filter(|s| s.reg == reg);
     let arrival = mine.clone().filter(|s| s.end <= at).max_by_key(|s| s.end).map(|s| s.id);
@@ -112,7 +112,7 @@ fn turnaround(reg: &str, at: DateTime<Utc>, spans: &[Span]) -> (Option<i64>, Opt
     (arrival, departure)
 }
 
-/// ¿GSX cobra `svc` en la escala en la que estaba `reg` en `at`?
+/// Does GSX charge `svc` in the turnaround in which `reg` was at `at`?
 pub fn covered(reg: &str, svc: Svc, at: DateTime<Utc>, spans: &[Span], covers: &[Cover]) -> bool {
     let (arrival, departure) = turnaround(reg, at, spans);
     covers.iter().any(|c| {
@@ -133,17 +133,17 @@ fn parse_at(s: &str) -> Option<DateTime<Utc>> {
         })
 }
 
-/// Qué cambió en una pasada.
+/// What changed in one pass.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Outcome {
-    /// Cobros (matrícula, componente, fecha) que quedaron reembolsados ahora.
+    /// Charges (registration, component, date) that are now refunded.
     pub refunded: Vec<(String, String, String)>,
     pub updated: usize,
     pub removed: usize,
 }
 
-/// Pone al día los reembolsos de `maintenance_log` con las escalas
-/// (`spans`) y lo que GSX cobra (`covers`).
+/// Brings the `maintenance_log` refunds up to date with the turnarounds
+/// (`spans`) and what GSX charges (`covers`).
 pub async fn reconcile(pool: &SqlitePool, spans: &[Span], covers: &[Cover]) -> Result<Outcome> {
     let rows = sqlx::query(
         "SELECT id, registration, component, cost, serviced_at FROM maintenance_log
@@ -151,7 +151,7 @@ pub async fn reconcile(pool: &SqlitePool, spans: &[Span], covers: &[Cover]) -> R
     )
     .fetch_all(pool)
     .await?;
-    // Reembolsos que deberían existir: (matrícula, componente original, fecha) → importe.
+    // Refunds that should exist: (registration, original component, date) → amount.
     let mut wanted: HashMap<(String, String, String), f64> = HashMap::new();
     // Reembolsos que existen: misma clave → (id, importe).
     let mut existing: HashMap<(String, String, String), (i64, f64)> = HashMap::new();
@@ -213,8 +213,8 @@ pub async fn reconcile(pool: &SqlitePool, spans: &[Span], covers: &[Cover]) -> R
     Ok(out)
 }
 
-/// `reconcile` con lo guardado: los vuelos del FlightBook y las líneas de GSX
-/// con el vuelo al que las repartió la última pasada de la economía.
+/// `reconcile` with what is stored: the FlightBook flights and the GSX lines
+/// with the flight the economy's last pass split them to.
 pub async fn reconcile_from_db(pool: &SqlitePool) -> Result<Outcome> {
     let spans: Vec<Span> = crate::flight_log::list_entries(pool)
         .await?
@@ -255,7 +255,7 @@ mod tests {
         parse_at(s).unwrap()
     }
 
-    /// Los vuelos reales de C-GORP del 26–28/10.
+    /// The real C-GORP flights from 26–28/10.
     fn cgorp() -> Vec<Span> {
         let f = |id, a, b| Span { id, reg: "CGORP".into(), start: t(a), end: t(b) };
         vec![
@@ -280,10 +280,10 @@ mod tests {
         assert_eq!(svc_of_gsx("fuel", "Jet-A1 fuel"), None);
     }
 
-    /// Los casos reales: agua pedida en el Tech Log en MMPR (19:51, tras
-    /// llegar el 282) y el agua de GSX cobrada a la salida del 283; los baños
-    /// en CYYC (06:37, tras llegar el 281) y el "Lavatory" de GSX a la llegada
-    /// del 281.
+    /// The real cases: water ordered in the Tech Log at MMPR (19:51, after
+    /// flight 282 arrived) and the GSX water charged at the departure of 283; the lavatories
+    /// at CYYC (06:37, after 281 arrived) and GSX's "Lavatory" at the arrival
+    /// of 281.
     #[test]
     fn the_same_turnaround_is_found_from_the_gsx_split() {
         let spans = cgorp();
@@ -293,15 +293,15 @@ mod tests {
         ];
         assert!(covered("CGORP", Svc::Water, t("2026-10-27T19:51:19Z"), &spans, &covers));
         assert!(covered("CGORP", Svc::Waste, t("2026-10-27T06:37:16Z"), &spans, &covers));
-        // Otro servicio, otra escala u otro avión: no.
+        // Another service, another turnaround or another aircraft: no.
         assert!(!covered("CGORP", Svc::Catering, t("2026-10-27T19:51:19Z"), &spans, &covers));
         assert!(!covered("CGORP", Svc::Water, t("2026-10-27T07:00:00Z"), &spans, &covers));
         assert!(!covered("CGORP", Svc::Waste, t("2026-10-27T19:51:19Z"), &spans, &covers));
         assert!(!covered("CFAKE", Svc::Water, t("2026-10-27T19:51:19Z"), &spans, &covers));
     }
 
-    /// Un servicio pedido con el vuelo de salida ya abierto (antes de
-    /// despegar) sigue siendo de esa escala.
+    /// A service ordered with the departure flight already open (before
+    /// takeoff) still belongs to that turnaround.
     #[test]
     fn a_service_before_takeoff_belongs_to_the_departing_flight() {
         let spans = cgorp();
@@ -309,8 +309,8 @@ mod tests {
         assert!(covered("CGORP", Svc::Water, t("2026-10-27T20:35:00Z"), &spans, &covers));
     }
 
-    /// Con una COPIA de la base real (no corre por defecto):
-    /// `REFUND_DB=<copia .db> cargo test --lib refunds_real_copy -- --ignored --nocapture`
+    /// With a COPY of the real database (does not run by default):
+    /// `REFUND_DB=<copy .db> cargo test --lib refunds_real_copy -- --ignored --nocapture`
     #[tokio::test]
     #[ignore]
     async fn refunds_real_copy() {
@@ -366,7 +366,7 @@ mod tests {
         // Idempotente.
         assert_eq!(reconcile(&pool, &spans, &covers).await.unwrap(), Outcome::default());
 
-        // Se borra el vuelo del recibo del agua: el cobro del Tech Log vuelve a contar.
+        // The water receipt's flight is deleted: the Tech Log charge counts again.
         let o = reconcile(&pool, &spans, &covers[1..]).await.unwrap();
         assert_eq!(o.removed, 1);
         let total: f64 = ledger(&pool).await.iter().map(|(_, c)| c).sum();
@@ -377,7 +377,7 @@ mod tests {
             .unwrap();
         assert_eq!(dead, 1, "la nube no debe devolver el reembolso quitado");
 
-        // Y si vuelve a estar cubierto, el reembolso vuelve (y el borrado se revive).
+        // And if it is covered again, the refund comes back (and the deletion is revived).
         reconcile(&pool, &spans, &covers).await.unwrap();
         let total: f64 = ledger(&pool).await.iter().map(|(_, c)| c).sum();
         assert_eq!(total, 188.0);
@@ -389,7 +389,7 @@ mod tests {
         .unwrap();
         assert_eq!(dead, 0);
 
-        // Si el cobro original cambia de importe, el reembolso lo sigue.
+        // If the original charge changes amount, the refund follows it.
         sqlx::query("UPDATE maintenance_log SET cost = 50 WHERE component = 'mx:service:WATER'")
             .execute(&pool)
             .await

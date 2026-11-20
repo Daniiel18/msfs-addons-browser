@@ -6,26 +6,26 @@ import { api, isTauri } from "../lib/tauri";
 import { t } from "../lib/i18n";
 
 /**
- * (19/10) flightsim.to DENTRO de Explore.
+ * (19/10) flightsim.to INSIDE Explore.
  *
- * Este componente sólo reserva el hueco: la web la pinta un webview nativo
- * hijo de la ventana principal (`commands/flightsim_embed.rs`) que colocamos
- * exactamente encima. Como un webview nativo queda SIEMPRE por encima del
- * HTML de SimFleet, lo ocultamos mientras haya abierto un modal (los modales
- * usan `fixed inset-0`) o un panel marcado con `data-sf-overlay`
- * (notificaciones, descargas, menú lateral superpuesto).
+ * This component only reserves the space: the website is painted by a native webview
+ * child of the main window (`commands/flightsim_embed.rs`) that we place
+ * exactly on top. Since a native webview is ALWAYS above
+ * SimFleet's HTML, we hide it while a modal is open (modals
+ * use `fixed inset-0`) or a panel marked with `data-sf-overlay`
+ * (notifications, downloads, overlaid side menu).
  */
 const OVERLAY_SELECTOR = ".fixed.inset-0, [data-sf-overlay]";
 const HOME = "https://flightsim.to/";
 
-/** (v8.3) ¿El webview de flightsim.to está a la vista? Mientras lo está, tapa
- *  cualquier HTML que caiga encima (p.ej. los tooltips del menú lateral, que
- *  entonces usan el tooltip nativo de Windows). */
+/** (v8.3) Is the flightsim.to webview in view? While it is, it covers
+ *  any HTML that falls on top of it (e.g. the side menu's tooltips, which
+ *  then use Windows' native tooltip). */
 export const useFstoEmbedStore = create<{
   visible: boolean;
   setVisible: (v: boolean) => void;
-  /** (25/10) Página a la que ir la próxima vez que se muestre (update de
-   *  flightsim.to abierta desde el modal o la campanita). */
+  /** (25/10) Page to go to the next time it is shown (a
+   *  flightsim.to update opened from the modal or the bell). */
   pendingUrl: string | null;
   openUrl: (url: string) => void;
 }>((set) => ({
@@ -35,7 +35,7 @@ export const useFstoEmbedStore = create<{
   openUrl: (pendingUrl) => set({ pendingUrl }),
 }));
 
-/** La página pendiente, una sola vez. */
+/** The pending page, only once. */
 function takePendingUrl(): string | undefined {
   const url = useFstoEmbedStore.getState().pendingUrl;
   if (url) useFstoEmbedStore.setState({ pendingUrl: null });
@@ -45,11 +45,11 @@ function takePendingUrl(): string | undefined {
 export function FlightsimEmbed() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [ready, setReady] = useState(false);
-  // (25/10) Foto de la página mientras un panel/modal tapa el hueco (el
-  // webview nativo se oculta, si no quedaría por encima): no "desaparece".
+  // (25/10) Snapshot of the page while a panel/modal covers the space (the
+  // native webview is hidden, otherwise it would stay on top): it does not "disappear".
   const [frozen, setFrozen] = useState<string | null>(null);
-  // Se incrementa cuando el webview se cierra (botón "Cancelar" del overlay
-  // de descarga) para volver a crearlo.
+  // Incremented when the webview closes ("Cancel" button of the download
+  // overlay) to create it again.
   const [epoch, setEpoch] = useState(0);
 
   useEffect(() => {
@@ -70,7 +70,7 @@ export function FlightsimEmbed() {
     let visible = false;
     let last = "";
     let raf = 0;
-    // Invalida las fotos que lleguen tarde (el hueco ya volvió a verse).
+    // Invalidates photos that arrive late (the space is already visible again).
     let freezeSeq = 0;
     const sync = () => {
       cancelAnimationFrame(raf);
@@ -82,8 +82,8 @@ export function FlightsimEmbed() {
           if (visible) {
             visible = false;
             useFstoEmbedStore.getState().setVisible(false);
-            // (25/10) Con un panel/modal encima: foto primero, luego se
-            // oculta (como mucho 0,4 s después aunque la foto tarde).
+            // (25/10) With a panel/modal on top: photo first, then it
+            // hides (at most 0.4 s later even if the photo is slow).
             const seq = ++freezeSeq;
             let hidden = false;
             const hideNow = () => {
@@ -127,7 +127,7 @@ export function FlightsimEmbed() {
             .then(() => {
               if (!alive) return;
               setReady(true);
-              // La página real ya está encima: fuera la foto.
+              // The real page is already on top: remove the photo.
               setFrozen(null);
             })
             .catch(() => {
@@ -151,7 +151,7 @@ export function FlightsimEmbed() {
       attributes: true,
       attributeFilter: ["class", "data-sf-overlay"],
     });
-    // Ya a la vista y llega una página pendiente: se vuelve a mostrar con ella.
+    // Already in view and a pending page arrives: it is shown again with it.
     const offUrl = useFstoEmbedStore.subscribe((s, prev) => {
       if (s.pendingUrl && s.pendingUrl !== prev.pendingUrl && visible) {
         visible = false;
@@ -202,9 +202,9 @@ export function FlightsimEmbed() {
   );
 }
 
-/** (v8.3) Único control de flightsim.to: recargar. Va en la esquina de la
- *  cabecera de Explorar porque un botón HTML encima del hueco quedaría tapado
- *  por el webview nativo. */
+/** (v8.3) flightsim.to's only control: reload. It goes in the corner of the
+ *  Explore header because an HTML button above the space would be covered
+ *  by the native webview. */
 export function FlightsimReloadButton() {
   return (
     <button

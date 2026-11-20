@@ -4,12 +4,12 @@ import { api } from "../lib/tauri";
 import { t, intlLocale } from "../lib/i18n";
 import type { AirlineFleet } from "../lib/types";
 
-/** Filas que se pintan antes de "Mostrar todos". */
+/** Rows drawn before "Show all". */
 const PAGE = 120;
 
-/** (v8.3 · Etapa 6.2b) Flota real de una aerolínea: los aviones que OpenSky
- *  la vio volar en 30 días (matrícula y tipo de la base de aviones) más los
- *  aviones del usuario con esa aerolínea, marcados como suyos. */
+/** (v8.3 · Stage 6.2b) Real fleet of an airline: the aircraft OpenSky saw
+ *  it fly in 30 days (registration and type from the aircraft database) plus the
+ *  user's aircraft with that airline, marked as theirs. */
 export function FleetPanel({ icao }: { icao: string | null }) {
   const [fleet, setFleet] = useState<AirlineFleet | null>(null);
   const [error, setError] = useState<string | null>(null);

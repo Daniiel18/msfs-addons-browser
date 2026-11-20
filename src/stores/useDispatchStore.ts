@@ -27,9 +27,9 @@ import type {
 import { useCommunityStore } from "./useCommunityStore";
 import { useToastStore } from "./useToastStore";
 
-/** Qué se está revisando antes de confirmar. */
+/** What is being checked before confirming. */
 export type DispatchReview =
-  /** `seqId`: la secuencia a lanzar al confirmar; `null` = sólo mirar. */
+  /** `seqId`: the sequence to launch on confirming; `null` = just look. */
   | { kind: "flight"; flight: DispatchFlight | null; seqId: number | null }
   | { kind: "set"; setId: number };
 
@@ -37,21 +37,21 @@ export type SetsTab = "sets" | "restore" | "keep";
 
 interface Store extends DispatchState {
   links: AddonLink[];
-  /** (05/11) ICAO → país; vacío si no se conoce. */
+  /** (05/11) ICAO → country; empty if unknown. */
   countries: Record<string, string>;
   ensureCountries: (codes: string[]) => Promise<void>;
   liveries: LiveryEntry[];
   loaded: boolean;
-  /** Avión elegido por vuelo (sólo esta sesión: se pregunta en cada vuelo). */
+  /** Aircraft chosen per flight (this session only: it is asked on every flight). */
   picks: Record<string, string>;
   review: DispatchReview | null;
   setsOpen: boolean;
   setsTab: SetsTab;
-  /** MSFS se cerró con addons apagados: ofrecer restaurar. */
+  /** MSFS closed with addons off: offer to restore. */
   restorePrompt: boolean;
-  /** MSFS abierto al abrir la revisión. */
+  /** MSFS open when opening the review. */
   simRunning: boolean;
-  /** Ventana del viaje abierta, con el tipo del OFP para rellenarla. */
+  /** Trip window open, with the OFP's type to fill it in. */
   tripEditor: { aircraft: string | null } | null;
   load: () => Promise<void>;
   setMode: (mode: DispatchMode, setId?: number | null) => Promise<void>;
@@ -79,7 +79,7 @@ interface Store extends DispatchState {
 const toastError = (title: string, e: unknown) =>
   useToastStore.getState().push({ kind: "error", title, message: String(e).replace(/^Error:\s*/, "") });
 
-/** Refleja lo que cambió sin esperar a un escaneo. */
+/** Reflects what changed without waiting for a scan. */
 function markPackages(report: DispatchApplyReport) {
   const on = new Set(report.enabled);
   const off = new Set(report.disabled);
@@ -138,7 +138,7 @@ export const useDispatchStore = create<Store>((set, get) => ({
       set({ loaded: true });
       console.warn("[dispatch] load", e);
     }
-    // Aparte: la primera vez lee las liveries del disco y no debe frenar el resto.
+    // Separate: the first time it reads the liveries from disk and must not hold back the rest.
     void api.dispatchLiveries().then((liveries) => set({ liveries })).catch(() => undefined);
   },
 
@@ -175,7 +175,7 @@ export const useDispatchStore = create<Store>((set, get) => ({
     try {
       const trip = await api.dispatchSetTrip({ stops, aircraft });
       set({ trip, tripEditor: null });
-      // Un viaje existe para encender addons: «Solo lanzar» no haría nada.
+      // A trip exists to turn addons on: «Launch only» would do nothing.
       const { mode } = get();
       if (mode === "just" || mode === "set") await get().setMode("add");
       return true;
@@ -294,22 +294,22 @@ export const useDispatchStore = create<Store>((set, get) => ({
 }));
 
 export interface LaunchPlan extends DispatchPlan {
-  /** Modo que se aplica de verdad. */
+  /** Mode that is actually applied. */
   mode: DispatchMode;
   set: ContentSet | null;
-  /** Lo que se prepara: el viaje activo o, si no hay, el vuelo. */
+  /** What is prepared: the active trip or, if there is none, the flight. */
   flight: DispatchFlight | null;
   trip: DispatchTrip | null;
-  /** Modo de vuelo sin plan de vuelo: no hay nada que preparar. */
+  /** Flight mode without a flight plan: there is nothing to prepare. */
   noFlight: boolean;
-  /** Hace falta pasar por la revisión antes de lanzar. */
+  /** It is necessary to go through the review before launching. */
   needsReview: boolean;
-  /** La livery de la matrícula del OFP, sea cual sea el modo. */
+  /** The livery for the OFP's registration, whatever the mode. */
   livery: NeedRow | null;
   changes: DispatchChanges | null;
 }
 
-/** (05/11) Países de los aeropuertos del vuelo, si algún enlace los pide. */
+/** (05/11) Countries of the flight's airports, if any link asks for them. */
 export function useFlightCountries(flight: DispatchFlight | null): Record<string, string> {
   const wanted = useDispatchStore((s) => s.links.some((l) => !!l.conditions?.country.length));
   const codes = flight ? flightAirports(flight).join(",") : "";
@@ -319,8 +319,8 @@ export function useFlightCountries(flight: DispatchFlight | null): Record<string
   return useDispatchStore((s) => s.countries);
 }
 
-/** (06/11) Conjunto activo y si lo encendido ya no coincide con él. Tras Enfocar
- *  no cuenta como cambio: es a propósito y hay una restauración pendiente. */
+/** (06/11) Active set and whether what is switched on no longer matches it. After Focus
+ *  it does not count as a change: it is on purpose and a restore is pending. */
 export function useActiveSet(): { set: ContentSet; changed: boolean } | null {
   const mode = useDispatchStore((s) => s.mode);
   const setId = useDispatchStore((s) => s.setId);
@@ -338,7 +338,7 @@ export function useActiveSet(): { set: ContentSet; changed: boolean } | null {
   }, [mode, setId, activeSet, sets, keep, pending, packages]);
 }
 
-/** Lo que hará «Lanzar» con el modo elegido. */
+/** What «Launch» will do with the chosen mode. */
 export function useDispatchPlan(ofpFlight: DispatchFlight | null): LaunchPlan {
   const packages = useCommunityStore((s) => s.packages);
   const mode = useDispatchStore((s) => s.mode);
@@ -401,7 +401,7 @@ export function useDispatchPlan(ofpFlight: DispatchFlight | null): LaunchPlan {
 }
 
 let wired = false;
-/** Carga inicial + avisos de lo aplicado y del cierre del simulador. */
+/** Initial load + notices of what was applied and of the simulator closing. */
 export function initDispatchSync() {
   if (wired) return;
   wired = true;

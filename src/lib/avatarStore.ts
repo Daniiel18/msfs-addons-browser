@@ -8,11 +8,11 @@ import {
 import { supabaseTable } from "./testEnv";
 
 /**
- * (v6.1 #30) Persistencia del avatar del piloto: LOCAL (localStorage) + NUBE
- * (Supabase, SOLO la foto). Por orden del usuario activamos la nube únicamente
- * para el avatar — NO se suben puntos ni vuelos (el sync general sigue inactivo).
+ * (v6.1 #30) Persistence of the pilot's avatar: LOCAL (localStorage) + CLOUD
+ * (Supabase, ONLY the photo). By the user's order we enable the cloud only
+ * for the avatar — NO points or flights are uploaded (the general sync remains inactive).
  *
- * Tabla esperada en Supabase (créala una vez en el SQL editor):
+ * Expected table in Supabase (create it once in the SQL editor):
  *
  *   create table if not exists pilot_avatars (
  *     identity text primary key,
@@ -22,14 +22,14 @@ import { supabaseTable } from "./testEnv";
  *   alter table pilot_avatars enable row level security;
  *   create policy "anon all" on pilot_avatars for all using (true) with check (true);
  *
- * Si la tabla no existe, todo degrada a SOLO local sin romper nada.
+ * If the table does not exist, everything degrades to LOCAL only without breaking anything.
  */
 
 const localKey = (identity: string) => `simfleet:pilot-avatar:${identity}`;
-const LEGACY_KEY = "simfleet:pilot-avatar"; // clave única antigua (sin identidad)
+const LEGACY_KEY = "simfleet:pilot-avatar"; // old single key (no identity)
 
-// Listeners por identidad para que el header (y cualquier vista) refresquen
-// cuando el avatar cambia (subida local o llegada desde la nube).
+// Per-identity listeners so the header (and any view) refresh
+// when the avatar changes (local upload or arrival from the cloud).
 const listeners = new Map<string, Set<(url: string | null) => void>>();
 
 function emit(identity: string, url: string | null) {
@@ -66,12 +66,12 @@ function writeLocal(identity: string, url: string) {
   try {
     localStorage.setItem(localKey(identity), url);
   } catch {
-    /* localStorage lleno/deshabilitado — la nube sigue como respaldo */
+    /* localStorage full/disabled — the cloud remains as a backup */
   }
 }
 
-// Cliente Supabase compartido (solo para el avatar). Credenciales de Ajustes
-// si las hay, si no las embebidas (mismas que Live VS).
+// Shared Supabase client (only for the avatar). Credentials from Settings
+// if any, otherwise the embedded ones (the same as Live VS).
 let client: SupabaseClient | null = null;
 function getClient(): SupabaseClient | null {
   if (client) return client;
@@ -93,8 +93,8 @@ function getClient(): SupabaseClient | null {
 const isCrew = (identity: string) => identity === "daniel" || identity === "hector";
 
 /**
- * Carga el avatar: devuelve YA el valor local (sin parpadeo) y, en paralelo,
- * consulta la nube; si la nube trae algo distinto, actualiza local + notifica.
+ * Loads the avatar: returns the local value RIGHT AWAY (no flicker) and, in parallel,
+ * queries the cloud; if the cloud brings something different, it updates local + notifies.
  */
 export async function loadAvatar(identity: string): Promise<string | null> {
   const local = readLocal(identity);
@@ -121,7 +121,7 @@ export async function loadAvatar(identity: string): Promise<string | null> {
   return local;
 }
 
-/** Guarda el avatar local + sube a la nube (solo la foto). */
+/** Saves the avatar locally + uploads to the cloud (only the photo). */
 export async function saveAvatar(identity: string, dataUrl: string): Promise<void> {
   writeLocal(identity, dataUrl);
   emit(identity, dataUrl);
@@ -132,6 +132,6 @@ export async function saveAvatar(identity: string, dataUrl: string): Promise<voi
       .from(supabaseTable("pilot_avatars"))
       .upsert({ identity, data_url: dataUrl, updated_at: new Date().toISOString() });
   } catch {
-    /* sin tabla/conexión → queda solo local, se reintenta en el próximo guardado */
+    /* no table/connection → stays local only, retried on the next save */
   }
 }

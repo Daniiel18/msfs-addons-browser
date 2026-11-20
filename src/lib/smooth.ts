@@ -1,88 +1,88 @@
 /**
- * (v2.2.0) Suavizado de polylines con Catmull-Rom spline.
+ * (v2.2.0) Polyline smoothing with a Catmull-Rom spline.
  *
- * El watcher de SimConnect samplea posición cada 10 s. A 250 kt eso
- * son ~1.3 km entre cada punto, lo cual al renderizar como
- * LineString muestra giros muy poligonales (especialmente en
- * approaches y patrones cerrados). Aplicar una spline que pase por
- * los puntos crudos da un trazo fluido sin alterar la trayectoria
- * real.
+ * The SimConnect watcher samples position every 10 s. At 250 kt that
+ * is ~1.3 km between each point, which when rendered as a
+ * LineString shows very polygonal turns (especially on
+ * approaches and tight patterns). Applying a spline that passes through
+ * the raw points gives a fluid trace without altering the real
+ * trajectory.
  *
- * Catmull-Rom es ideal aquí porque:
- *   · Pasa EXACTAMENTE por cada punto de entrada (a diferencia de
- *     Bézier), así que no falseamos la ruta.
- *   · La tensión es continua → curvas naturales.
- *   · Coste lineal O(n) con `n` puntos, despreciable.
+ * Catmull-Rom is ideal here because:
+ *   · It passes EXACTLY through each input point (unlike
+ *     Bézier), so we don't falsify the route.
+ *   · Tension is continuous → natural curves.
+ *   · Linear cost O(n) in `n` points, negligible.
  *
- * Implementación: para cada segmento entre P[i] y P[i+1] interpolamos
- * `segments` subdivisiones usando los puntos vecinos P[i-1] y P[i+2]
- * como control points. En los extremos duplicamos el primer/último
- * punto para que la spline arranque/termine donde toca.
+ * Implementation: for each segment between P[i] and P[i+1] we interpolate
+ * `segments` subdivisions using the neighboring points P[i-1] and P[i+2]
+ * as control points. At the ends we duplicate the first/last
+ * point so the spline starts/ends where it should.
  *
- * Trabajamos en coordenadas lat/lon DIRECTAMENTE — es una aproximación
- * (no proyectamos a 3D para hacer slerp) pero a distancias de muestreo
- * cortas (<2 km) el error es invisible en el mapa. Para vuelos
- * trans-oceánicos donde los segmentos son largos, las great-circles
- * de `flightLogGeojson` siguen usando `greatCircleLine` que sí
- * proyecta a 3D.
+ * We work DIRECTLY in lat/lon coordinates — it is an approximation
+ * (we don't project to 3D to do slerp) but at short sampling
+ * distances (<2 km) the error is invisible on the map. For
+ * transoceanic flights where the segments are long, the great circles
+ * of `flightLogGeojson` still use `greatCircleLine`, which does
+ * project to 3D.
  */
 
 export type LngLat = [number, number];
 
-/** (v3.4.0) Punto con timestamp opcional — permite a sanitize()
- *  detectar gaps temporales (sim pausado, reconexión SimConnect) que
- *  visualmente generan líneas rectas largas aún cuando el delta
- *  lat/lon es chico. */
+/** (v3.4.0) Point with an optional timestamp — lets sanitize()
+ *  detect time gaps (paused sim, SimConnect reconnection) that
+ *  visually generate long straight lines even when the lat/lon
+ *  delta is small. */
 export interface LngLatTs {
   lon: number;
   lat: number;
-  /** ISO timestamp del muestreo. Si no está, sólo se validan
-   *  thresholds geométricos. */
+  /** ISO timestamp of the sample. If absent, only geometric
+   *  thresholds are validated. */
   ts?: string;
 }
 
-/** Threshold de salto geométrico permitido entre samples consecutivos
- *  (en grados, máximo de |dlat| y |dlon-normalized-para-dateline|).
+/** Threshold of the allowed geometric jump between consecutive samples
+ *  (in degrees, max of |dlat| and |dlon-normalized-for-dateline|).
  *
- *  (v3.5.0 F3) Bumpeado a 3.0° — el threshold anterior de 1.5° era
- *  demasiado estricto para imports VAS-ACARS con tailwind fuerte en
- *  cruise (GS 600+ kt × 5s = 50 nm = 0.83°, pero gaps de sampling
- *  pueden hacer que un par de samples consecutivos vayan a 15-20s →
- *  150 nm = 2.5°). El usuario reportaba "la ruta falla en ciertos
- *  puntos" — eran samples legítimos siendo dropped por el sanitizer.
+ *  (v3.5.0 F3) Bumped to 3.0° — the previous 1.5° threshold was
+ *  too strict for VAS-ACARS imports with a strong tailwind in
+ *  cruise (GS 600+ kt × 5s = 50 nm = 0.83°, but sampling gaps
+ *  can make a pair of consecutive samples go to 15-20s →
+ *  150 nm = 2.5°). The user reported "the route fails at certain
+ *  points" — they were legitimate samples being dropped by the sanitizer.
  *
- *  3.0° = ~180 nm. Cubre cualquier jet civil + tailwind + gaps cortos
- *  de sampling, pero descarta teleports/slew (que típicamente saltan
- *  >500 nm en un solo sample).
+ *  3.0° = ~180 nm. Covers any civil jet + tailwind + short sampling
+ *  gaps, but discards teleports/slew (which typically jump
+ *  >500 nm in a single sample).
  *
- *  Antes (v3.4.0–v3.5.0 F2): 1.5° → caía bajo cruise con tailwind. */
+ *  Before (v3.4.0–v3.5.0 F2): 1.5° → fell short in cruise with a tailwind. */
 const MAX_DEG_PER_SAMPLE = 3.0;
 
-/** Threshold temporal entre samples (segundos). Si dos puntos están
- *  separados >`MAX_TS_GAP_SECONDS`, asumimos pausa/reconexión y
- *  cortamos la traza (no dibujamos línea uniendo los segmentos).
- *  El sampling normal es cada 10s — un gap >120s significa que el
- *  usuario pausó MSFS o SimConnect se desconectó. */
+/** Time threshold between samples (seconds). If two points are
+ *  separated by >`MAX_TS_GAP_SECONDS`, we assume a pause/reconnection and
+ *  cut the trace (we don't draw a line joining the segments).
+ *  Normal sampling is every 10s — a gap >120s means the
+ *  user paused MSFS or SimConnect disconnected. */
 const MAX_TS_GAP_SECONDS = 120;
 
-// (v4.22.0) `sanitizeTrackCoords` y `sanitizeTrackCoordsWithTs`
-// eliminados — `segmentTrackCoords` (que sanea Y corta en segmentos)
-// los reemplazó en todos los renders y nadie los importaba ya.
+// (v4.22.0) `sanitizeTrackCoords` and `sanitizeTrackCoordsWithTs`
+// removed — `segmentTrackCoords` (which sanitizes AND cuts into segments)
+// replaced them in all renders and nobody imported them anymore.
 
 /**
- * (v3.23.0) Segmenta el track en sub-trazas, CORTANDO donde hay un
- * salto geométrico imposible (>`MAX_DEG_PER_SAMPLE`) o un gap temporal
- * (>`MAX_TS_GAP_SECONDS`). Devuelve un array de segmentos (cada uno una
- * lista de `[lon,lat]`). El render emite un **MultiLineString** para que
- * las "costuras" entre tramos NO se dibujen como rectas cruzando el mapa.
+ * (v3.23.0) Segments the track into sub-traces, CUTTING where there is an
+ * impossible geometric jump (>`MAX_DEG_PER_SAMPLE`) or a time gap
+ * (>`MAX_TS_GAP_SECONDS`). Returns an array of segments (each one a
+ * list of `[lon,lat]`). The render emits a **MultiLineString** so
+ * the "seams" between stretches are NOT drawn as straight lines crossing the map.
  *
- * Por qué: algunos tracks viejos/importados (o vuelos re-restaurados)
- * vienen con los puntos de varias sesiones concatenados, o con un punto
- * teleportado. El saneador secuencial sólo descartaba 1 punto por
- * costura, pero el bloque siguiente quedaba unido al anterior por una
- * recta larga. Cortando en cada salto, cada bloque se dibuja por
- * separado (se superponen visualmente = una ruta limpia) y los outliers
- * aislados quedan en segmentos de 1 punto que no se renderizan.
+ * Why: some old/imported tracks (or re-restored flights)
+ * come with the points of several sessions concatenated, or with a teleported
+ * point. The sequential sanitizer only discarded 1 point per
+ * seam, but the next block stayed joined to the previous one by a
+ * long straight line. By cutting at each jump, each block is drawn
+ * separately (they overlap visually = a clean route) and isolated
+ * outliers end up in 1-point segments that are not rendered.
  */
 export function segmentTrackCoords(points: LngLatTs[]): LngLat[][] {
   const segments: LngLat[][] = [];
@@ -122,32 +122,32 @@ export function segmentTrackCoords(points: LngLatTs[]): LngLat[][] {
 }
 
 /**
- * Suaviza una lista de `points` lat/lon con una spline Catmull-Rom
- * **centrípeta** (α = 0.5).
+ * Smooths a list of lat/lon `points` with a **centripetal**
+ * Catmull-Rom spline (α = 0.5).
  *
- * (v4.0.1) Antes usábamos Catmull-Rom UNIFORME, que tiene un defecto
- * conocido: en cambios de dirección bruscos hace *overshoot* y forma
- * lazos/cúspides que se auto-intersectan. Eso producía el "doble
- * trazado" que el usuario reportó al hacer **pushback**: el avión va
- * hacia atrás y luego taxía hacia adelante (≈180° de reversa), y el
- * spline uniforme dibujaba un bucle saliente que parecía una segunda
- * línea.
+ * (v4.0.1) Before we used UNIFORM Catmull-Rom, which has a known
+ * flaw: on sharp direction changes it *overshoots* and forms
+ * self-intersecting loops/cusps. That produced the "double
+ * trace" the user reported on **pushback**: the aircraft goes
+ * backwards and then taxies forward (≈180° reversal), and the
+ * uniform spline drew a protruding loop that looked like a second
+ * line.
  *
- * La variante CENTRÍPETA (Catmull-Rom, α = 0.5) está matemáticamente
- * garantizada SIN lazos, cúspides ni auto-intersecciones — sigue
- * pasando exactamente por cada punto de entrada. Implementación por la
- * fórmula piramidal de Barry–Goldman.
+ * The CENTRIPETAL variant (Catmull-Rom, α = 0.5) is mathematically
+ * guaranteed to have NO loops, cusps or self-intersections — it still
+ * passes exactly through each input point. Implemented with the
+ * Barry–Goldman pyramidal formula.
  *
- * `segmentsPerStep` controla cuántos puntos intermedios se generan
- * entre cada par de puntos de entrada. Default 8.
+ * `segmentsPerStep` controls how many intermediate points are generated
+ * between each pair of input points. Default 8.
  */
 export function smoothCatmullRom(
   points: LngLat[],
   segmentsPerStep = 8,
 ): LngLat[] {
-  // Dedupe de puntos consecutivos (casi) idénticos. El avión parado
-  // (pushback en pausa, esperando en plataforma) genera puntos
-  // repetidos que harían el espaciado de knots degenerado (t_i==t_{i+1}).
+  // Dedupe of consecutive (nearly) identical points. A stopped aircraft
+  // (paused pushback, waiting on the apron) generates repeated
+  // points that would make the knot spacing degenerate (t_i==t_{i+1}).
   const pts: LngLat[] = [];
   for (const p of points) {
     const last = pts[pts.length - 1];
@@ -161,8 +161,8 @@ export function smoothCatmullRom(
   }
   if (pts.length < 3) return pts.slice();
 
-  // Extremos REFLEJADOS (en vez de duplicados) para que la curva pase
-  // por start/end SIN crear un intervalo de knot de longitud cero.
+  // REFLECTED ends (instead of duplicated) so the curve passes
+  // through start/end WITHOUT creating a zero-length knot interval.
   const first: LngLat = [
     2 * pts[0][0] - pts[1][0],
     2 * pts[0][1] - pts[1][1],
@@ -174,7 +174,7 @@ export function smoothCatmullRom(
   ];
   const ext: LngLat[] = [first, ...pts, last];
 
-  const ALPHA = 0.5; // centrípeta
+  const ALPHA = 0.5; // centripetal
   const knot = (ti: number, a: LngLat, b: LngLat): number => {
     const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
     return ti + Math.pow(Math.max(d, 1e-9), ALPHA);
@@ -186,17 +186,17 @@ export function smoothCatmullRom(
     const p1 = ext[i];
     const p2 = ext[i + 1];
     const p3 = ext[i + 2];
-    // (v4.16.3) Suavizado ADAPTATIVO por BLEND. Aunque la Catmull-Rom
-    // centrípeta no hace lazos, su tangente C1 "anticipa" los giros y
-    // abomba la curva fuera del tramo recto. En el AIRE (giros suaves) se
-    // ve perfecto; en TIERRA (esquinas de 90° de taxiway) parecía que el
-    // avión se salía de la calle de rodaje.
+    // (v4.16.3) ADAPTIVE smoothing by BLEND. Although the centripetal
+    // Catmull-Rom makes no loops, its C1 tangent "anticipates" turns and
+    // bulges the curve out of the straight stretch. In the AIR (gentle turns) it
+    // looks perfect; on the GROUND (90° taxiway corners) it looked as if the
+    // aircraft left the taxiway.
     //
-    // Solución: en tramos CORTOS (rodaje, puntos muy juntos) mezclamos la
-    // spline con la RECTA real entre puntos al `GROUND_SMOOTH_BLEND` → las
-    // esquinas se redondean a la mitad (ni se sale como el spline puro, ni
-    // queda angular como la recta pura). En tramos LARGOS (vuelo) usamos la
-    // spline completa, idéntica a antes.
+    // Solution: on SHORT stretches (taxi, points very close together) we mix the
+    // spline with the real STRAIGHT line between points at `GROUND_SMOOTH_BLEND` → the
+    // corners are rounded halfway (neither leaving like the pure spline, nor
+    // angular like the pure straight line). On LONG stretches (flight) we use the
+    // full spline, identical to before.
     const chord = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
     const blend = chord < GROUND_CHORD_DEG ? GROUND_SMOOTH_BLEND : 1;
     const t0 = 0;
@@ -211,35 +211,35 @@ export function smoothCatmullRom(
       if (blend >= 1) {
         result.push([sx, sy]);
       } else {
-        // Posición lineal a lo largo de la recta p1→p2, mezclada con la
-        // spline. blend=0 → recta exacta; blend=1 → spline pura.
+        // Linear position along the straight line p1→p2, mixed with the
+        // spline. blend=0 → exact straight line; blend=1 → pure spline.
         const lx = p1[0] + (p2[0] - p1[0]) * f;
         const ly = p1[1] + (p2[1] - p1[1]) * f;
         result.push([lx + (sx - lx) * blend, ly + (sy - ly) * blend]);
       }
     }
   }
-  result.push(pts[n - 1]); // último punto exacto
+  result.push(pts[n - 1]); // exact last point
   return result;
 }
 
-/** (v4.16.2) Umbral de longitud de cuerda (en grados) por debajo del cual
- *  un tramo se considera "en tierra / baja velocidad". ~0.003° ≈ 330 m: el
- *  rodaje (≈15 kt × 10 s ≈ 77 m ≈ 0.0007°) queda muy por debajo, mientras
- *  que ascenso/crucero/descenso (≥130 kt × 10 s ≈ 670 m ≈ 0.006°) quedan
- *  por encima → spline completa. */
+/** (v4.16.2) Chord length threshold (in degrees) below which
+ *  a stretch is considered "on the ground / low speed". ~0.003° ≈ 330 m: taxi
+ *  (≈15 kt × 10 s ≈ 77 m ≈ 0.0007°) is well below, while
+ *  climb/cruise/descent (≥130 kt × 10 s ≈ 670 m ≈ 0.006°) are
+ *  above → full spline. */
 const GROUND_CHORD_DEG = 0.003;
 
-/** (v4.16.3) Mezcla spline↔recta para tramos de tierra. 0 = recta pura
- *  (angular pero exacta), 1 = spline pura (suave pero se "sale" en esquinas
- *  cerradas). 0.5 = punto medio: redondea las esquinas a la mitad sin salir
- *  de la taxiway. */
+/** (v4.16.3) Spline↔straight-line blend for ground stretches. 0 = pure straight line
+ *  (angular but exact), 1 = pure spline (smooth but it "leaves" on sharp
+ *  corners). 0.5 = midpoint: rounds corners halfway without leaving
+ *  the taxiway. */
 const GROUND_SMOOTH_BLEND = 0.5;
 
 /**
- * Componente escalar de la spline Catmull-Rom centrípeta vía la fórmula
- * piramidal de Barry–Goldman, evaluada en el parámetro `t ∈ [t1, t2]`
- * con knots no uniformes `t0 < t1 < t2 < t3`.
+ * Scalar component of the centripetal Catmull-Rom spline via the
+ * Barry–Goldman pyramidal formula, evaluated at parameter `t ∈ [t1, t2]`
+ * with non-uniform knots `t0 < t1 < t2 < t3`.
  */
 function centripetalComponent(
   p0: number,

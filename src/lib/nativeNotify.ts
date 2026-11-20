@@ -2,30 +2,30 @@ import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "./tauri";
 
 /**
- * (v7.4.0) Avisos de ESCRITORIO, separados del `<Toaster/>` in-app. Se
- * disparan sobre todo cuando la ventana está en SEGUNDO PLANO: SimFleet suele
- * correr minimizado a la bandeja mientras el usuario vuela, así que un aviso
- * de "descarga terminada" tiene que llegar aunque la app no esté al frente.
- * Cuando la ventana TIENE foco dejamos que el toast in-app haga el trabajo y
- * NO duplicamos (salvo `force`, p. ej. errores).
+ * (v7.4.0) DESKTOP notices, separate from the in-app `<Toaster/>`. They are
+ * fired mainly when the window is in the BACKGROUND: SimFleet usually
+ * runs minimized to the tray while the user flies, so a "download finished"
+ * notice has to arrive even if the app is not in front.
+ * When the window HAS focus we let the in-app toast do the work and do
+ * NOT duplicate (except `force`, e.g. errors).
  *
- * (23/10) Ya no son notificaciones de Windows (diseño de Windows y, en el
- * entorno de pruebas, firmadas por "PowerShell"): son una ventana propia con
- * el diseño de SimFleet en la esquina de la pantalla, encima del sim y sin
- * robarle el foco (`desktop_notice` en el backend).
+ * (23/10) They are no longer Windows notifications (Windows design and, in the
+ * test environment, signed by "PowerShell"): they are a window of their own with
+ * SimFleet's design in the screen corner, above the sim and without
+ * stealing its focus (`desktop_notice` in the backend).
  *
  * The "Desktop notices" setting (`pref_desktop_notices`) is applied by the
  * backend, which also raises notices of its own. In a browser (demo build)
  * all of this is a no-op.
  */
 
-/** ¿La ventana principal está enfocada ahora mismo? */
+/** Is the main window focused right now? */
 async function windowFocused(): Promise<boolean> {
   try {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     return await getCurrentWindow().isFocused();
   } catch {
-    // Si no lo podemos saber, asumimos NO enfocada para no tragarnos el aviso.
+    // If we cannot know, we assume NOT focused so as not to swallow the notice.
     return false;
   }
 }
@@ -33,9 +33,9 @@ async function windowFocused(): Promise<boolean> {
 export interface NativeNotifyOptions {
   title: string;
   body?: string;
-  /** Color del aviso (por defecto "info"). */
+  /** Notice color (default "info"). */
   kind?: "info" | "success" | "error";
-  /** Notificar aunque la ventana esté enfocada (p. ej. errores). */
+  /** Notify even if the window is focused (e.g. errors). */
   force?: boolean;
 }
 

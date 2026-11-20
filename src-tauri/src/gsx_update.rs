@@ -1,14 +1,14 @@
-//! (v6.2.4) Chequeo de actualizaciones de **GSX / couatl** (FSDreamTeam).
+//! (v6.2.4) **GSX / couatl** (FSDreamTeam) update check.
 //!
-//! FSDT no tiene API: publican las notas de cada release en
-//! `couatl_liveupdate_notes.html`, con la versión MÁS NUEVA arriba en el formato
-//! `Version X.Y.Z – fecha`. Parseamos la primera coincidencia = última versión y
-//! la comparamos con la versión que el usuario tiene instalada (persistida en
-//! `settings` bajo `gsx_installed_version`). El frontend consulta esto cada hora
-//! y lo muestra en Notificaciones + Dashboard. Al actualizar (clic en la
-//! notificación → abre el "FSDT Installer"), el frontend llama a
-//! `gsx_set_installed_version` con la última, de modo que no vuelve a avisar
-//! hasta la siguiente.
+//! FSDT has no API: they publish each release's notes in
+//! `couatl_liveupdate_notes.html`, with the NEWEST version on top in the format
+//! `Version X.Y.Z – date`. We parse the first match = latest version and
+//! compare it with the version the user has installed (persisted in
+//! `settings` under `gsx_installed_version`). The frontend queries this every hour
+//! and shows it in Notifications + Dashboard. On updating (click on the
+//! notification → opens the "FSDT Installer"), the frontend calls
+//! `gsx_set_installed_version` with the latest, so it does not warn again
+//! until the next one.
 
 use serde::Serialize;
 use sqlx::SqlitePool;
@@ -17,9 +17,9 @@ use crate::AppState;
 
 const GSX_NOTES_URL: &str = "https://www.fsdreamteam.com/couatl_liveupdate_notes.html";
 const GSX_INSTALLED_KEY: &str = "gsx_installed_version";
-/// Semilla por defecto DELIBERADAMENTE por debajo de la última publicada para
-/// que la primera corrida muestre la notificación (sirve también de prueba). En
-/// cuanto el usuario actualice, se reemplaza por la versión real.
+/// Default seed DELIBERATELY below the latest published so
+/// the first run shows the notification (it also serves as a test). As
+/// soon as the user updates, it is replaced by the real version.
 const GSX_DEFAULT_INSTALLED: &str = "4.0.4";
 
 #[derive(Serialize)]
@@ -32,7 +32,7 @@ pub struct GsxUpdateInfo {
     pub notes_url: String,
 }
 
-/// Primera (= más nueva) "Version X.Y.Z – fecha" de la página.
+/// First (= newest) "Version X.Y.Z – date" on the page.
 fn parse_latest(html: &str) -> Option<(String, Option<String>)> {
     let re = regex::Regex::new(
         r"(?i)Version\s+(\d+\.\d+\.\d+)\s*[\x{2013}\x{2014}\-]?\s*([^<\r\n]{0,40})",
@@ -47,7 +47,7 @@ fn parse_latest(html: &str) -> Option<(String, Option<String>)> {
     Some((ver, date))
 }
 
-/// `a > b` por semver; si alguno no parsea, comparación numérica por partes.
+/// `a > b` by semver; if either fails to parse, numeric comparison by parts.
 fn version_gt(a: &str, b: &str) -> bool {
     match (semver::Version::parse(a), semver::Version::parse(b)) {
         (Ok(va), Ok(vb)) => va > vb,
@@ -120,8 +120,8 @@ pub async fn gsx_check_update(
     })
 }
 
-/// Marca una versión como instalada (la llama el frontend cuando el usuario
-/// actualiza GSX desde la notificación). Así no vuelve a avisar por esa versión.
+/// Marks a version as installed (called by the frontend when the user
+/// updates GSX from the notification). This way it does not warn again for that version.
 #[tauri::command]
 pub async fn gsx_set_installed_version(
     version: String,

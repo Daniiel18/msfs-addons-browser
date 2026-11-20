@@ -6,30 +6,30 @@ import { t } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 interface Props {
-  /** URL de la página de detalle del addon (Simplaza/SceneryAddons).
-   *  El backend scrapea el HTML buscando un heading "Changelog" /
-   *  "What's new" / "Release notes" y devuelve las líneas. */
+  /** URL of the addon's detail page (Simplaza/SceneryAddons).
+   *  The backend scrapes the HTML looking for a "Changelog" /
+   *  "What's new" / "Release notes" heading and returns the lines. */
   pageUrl: string;
-  /** Título a mostrar en el header — normalmente `addon.name`. */
+  /** Title to show in the header — normally `addon.name`. */
   title: string;
-  /** Etiqueta de la fuente para mostrar al lado del título.
-   *  Opcional — útil para diferenciar Simplaza de SceneryAddons. */
+  /** Source label to show next to the title.
+   *  Optional — useful to tell Simplaza and SceneryAddons apart. */
   sourceLabel?: string;
-  /** Versión del addon a mostrar al lado del título. Opcional. */
+  /** Addon version to show next to the title. Optional. */
   version?: string | null;
   onClose: () => void;
 }
 
 /**
- * Modal flotante con el changelog scrapeado de la página de detalle
- * del addon. Se carga lazy al abrir: el efecto dispara `fetchChangelog`
- * y reflexiona el estado en spinner / error / lista.
+ * Floating modal with the changelog scraped from the addon's
+ * detail page. Loaded lazily on opening: the effect fires `fetchChangelog`
+ * and reflects the state in spinner / error / list.
  *
- * Lo invoca el botón "Changelog" en `ResultCard.tsx` (sólo para
- * resultados de Simplaza — SceneryAddons no expone changelog útil).
- * Antes vivía como sección desplegable dentro de `PackageDetailModal`,
- * pero el usuario pidió moverlo a los cards de búsqueda y dejarlo
- * fuera del detalle de paquete instalado.
+ * Invoked by the "Changelog" button in `ResultCard.tsx` (only for
+ * Simplaza results — SceneryAddons exposes no useful changelog).
+ * Before it lived as a collapsible section inside `PackageDetailModal`,
+ * but the user asked to move it to the search cards and leave it
+ * out of the installed package detail.
  */
 export function ChangelogModal({
   pageUrl,

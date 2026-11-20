@@ -2,13 +2,13 @@ import type { FlightLogEntry } from "./types";
 import { t } from "./i18n";
 
 /**
- * (v6.1) Telemetría SINTÉTICA por vuelo para el detalle desplegable del Hangar.
+ * (v6.1) SYNTHETIC telemetry per flight for the Hangar's expandable detail.
  *
- * El flight_log guarda agregados reales (altitud máx, velocidad máx, distancia,
- * combustible, FPM) pero NO series de tiempo de motores. Aquí derivamos una
- * curva de EGT/N1 CREÍBLE y zonas de calor a partir de esos agregados, de forma
- * DETERMINISTA por vuelo (mismo vuelo → misma curva). Entrelaza con la salud
- * del motor del mantenimiento: peor salud = más calor.
+ * The flight_log stores real aggregates (max altitude, max speed, distance,
+ * fuel, FPM) but NOT engine time series. Here we derive a BELIEVABLE
+ * EGT/N1 curve and heat zones from those aggregates, in a
+ * DETERMINISTIC way per flight (same flight → same curve). It ties in with the engine
+ * health from maintenance: worse health = more heat.
  */
 
 function seed(s: string): number {
@@ -29,7 +29,7 @@ function rng(s: number): () => number {
   };
 }
 
-/** Nº de motores por modelo (4 en quad clásicos, si no 2). */
+/** Number of engines per model (4 on classic quads, otherwise 2). */
 export function engineCount(model: string | null): number {
   const m = (model ?? "").toUpperCase();
   if (/747|A340|A380|MD11|DC10|DC-10|IL96|B52|C5|C-5|A124/.test(m)) return 4;
@@ -37,7 +37,7 @@ export function engineCount(model: string | null): number {
   return 2;
 }
 
-/** Motor real por tipo (nombre comercial + factor de tamaño del fan). */
+/** Real engine per type (commercial name + fan size factor). */
 export function engineModel(model: string | null): { name: string; fan: number; turboprop: boolean } {
   const m = (model ?? "").toUpperCase();
   const mk = (name: string, fan: number, turboprop = false) => ({ name, fan, turboprop });
@@ -75,7 +75,7 @@ export interface TelemetryPoint {
 export interface FlightTelemetry {
   engines: number;
   engineName: string;
-  /** Factor de tamaño del fan (perspectiva del dibujo). */
+  /** Fan size factor (drawing perspective). */
   fan: number;
   turboprop: boolean;
   cruiseAltFt: number;
@@ -84,13 +84,13 @@ export interface FlightTelemetry {
   avgN1: number;
   maxEgtC: number;
   fuelKg: number | null;
-  /** Intensidad de la zona caliente 0..100 (más alto = más caliente). */
+  /** Hot-zone intensity 0..100 (higher = hotter). */
   heat: number;
   series: TelemetryPoint[];
 }
 
-// `phaseKey` como clave i18n — se traduce al construir la serie (render-time),
-// no aquí a nivel de módulo (que corre antes de fijar el locale).
+// `phaseKey` as an i18n key — it is translated when the series is built (render-time),
+// not here at module level (which runs before the locale is set).
 const PHASES: Array<{ at: number; phaseKey: string; n1: number; alt: number; egt: number }> = [
   { at: 0, phaseKey: "flightTelemetry.phaseTaxi", n1: 0.25, alt: 0.0, egt: 0.4 },
   { at: 8, phaseKey: "flightTelemetry.phaseTakeoff", n1: 0.98, alt: 0.02, egt: 1.0 },
@@ -103,8 +103,8 @@ const PHASES: Array<{ at: number; phaseKey: string; n1: number; alt: number; egt
 ];
 
 /**
- * @param engineHealth salud del motor (0..100) del mantenimiento — modula el
- * calor (peor salud = EGT y zona caliente más altos).
+ * @param engineHealth engine health (0..100) from maintenance — it modulates the
+ * heat (worse health = higher EGT and hot zone).
  */
 export function deriveTelemetry(
   f: FlightLogEntry,
@@ -117,7 +117,7 @@ export function deriveTelemetry(
   const cruiseAltFt = Math.round((f.maxAltitudeFt ?? 34000 + r() * 6000) * 0.97);
   const maxSpeedKt = Math.round(f.maxTrueAirspeedKt ?? f.maxGroundSpeedKt ?? 440 + r() * 60);
   const cruiseSpeedKt = Math.round(maxSpeedKt * (0.92 + r() * 0.05));
-  // Más calor si el motor está desgastado o si fue un vuelo exigente.
+  // More heat if the engine is worn or if it was a demanding flight.
   const wear = Math.max(0, 100 - engineHealth);
   const heat = Math.min(100, Math.round(45 + wear * 0.5 + r() * 12));
   const maxEgtC = Math.round(620 + wear * 1.6 + r() * 40); // °C pico (despegue)

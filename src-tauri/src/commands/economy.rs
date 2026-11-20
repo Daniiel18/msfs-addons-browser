@@ -1,14 +1,14 @@
-//! (v6.1) Comando Tauri para la economía de aerolíneas.
+//! (v6.1) Tauri command for the airline economy.
 //!
-//! El módulo es backend-only por ahora (no hay pantalla). Este comando ya
-//! deja el contrato listo para cuando se construya la UI: recalcula el ledger
-//! consumiendo la data actual de `flight_log` (+ recibos GSX) y lo devuelve.
+//! The module is backend-only for now (there is no screen). This command already
+//! leaves the contract ready for when the UI is built: it recalculates the ledger
+//! consuming the current `flight_log` data (+ GSX receipts) and returns it.
 
 use crate::airline_economy::{self, AirlineLedger, AirlinePolicy, BalancePoint};
 use crate::AppState;
 
-/// Devuelve el ledger económico por aerolínea (valor base, ingresos, costes,
-/// neto y saldo). Recalcula desde los vuelos actuales en cada llamada.
+/// Returns the economic ledger per airline (base value, income, costs,
+/// net and balance). It recalculates from the current flights on every call.
 #[tauri::command]
 pub async fn airline_economy(
     state: tauri::State<'_, AppState>,
@@ -18,8 +18,8 @@ pub async fn airline_economy(
         .map_err(|e| e.to_string())
 }
 
-/// (v6.1) Serie temporal del saldo ("banco") de una aerolínea para la gráfica
-/// del detalle. Reconstruye la curva vuelo a vuelo desde el caché de P&L.
+/// (v6.1) Time series of an airline's balance ("bank") for the detail
+/// chart. Rebuilds the curve flight by flight from the P&L cache.
 #[tauri::command]
 pub async fn airline_balance_history(
     state: tauri::State<'_, AppState>,
@@ -30,7 +30,7 @@ pub async fn airline_balance_history(
         .map_err(|e| e.to_string())
 }
 
-/// (v6.1) Política de gestión de una aerolínea (mantenimiento + servicios).
+/// (v6.1) An airline's management policy (maintenance + services).
 #[tauri::command]
 pub async fn airline_policy(
     state: tauri::State<'_, AppState>,
@@ -41,7 +41,7 @@ pub async fn airline_policy(
         .map_err(|e| e.to_string())
 }
 
-/// (v6.1) Guarda la política de una aerolínea y recalcula el ledger.
+/// (v6.1) Saves an airline's policy and recalculates the ledger.
 #[tauri::command]
 pub async fn set_airline_policy(
     state: tauri::State<'_, AppState>,
@@ -53,7 +53,7 @@ pub async fn set_airline_policy(
         .map_err(|e| e.to_string())
 }
 
-/// (v6.1) Mantenimiento de la flota de una aerolínea (desgaste por componente).
+/// (v6.1) Maintenance of an airline's fleet (wear per component).
 #[tauri::command]
 pub async fn airline_fleet_maintenance(
     state: tauri::State<'_, AppState>,
@@ -64,7 +64,7 @@ pub async fn airline_fleet_maintenance(
         .map_err(|e| e.to_string())
 }
 
-/// (v6.1) Historial de mantenimiento real de una matrícula (servicios hechos).
+/// (v6.1) Real maintenance history of a registration (services done).
 #[tauri::command]
 pub async fn aircraft_maintenance_history(
     state: tauri::State<'_, AppState>,
@@ -75,8 +75,8 @@ pub async fn aircraft_maintenance_history(
         .map_err(|e| e.to_string())
 }
 
-/// (v6.2.19) Aviones próximos a mantenimiento (>=75% de desgaste en algún
-/// componente) — alimenta la campanita de notificaciones.
+/// (v6.2.19) Aircraft approaching maintenance (>=75% wear in some
+/// component) — feeds the notification bell.
 #[tauri::command]
 pub async fn maintenance_alerts(
     state: tauri::State<'_, AppState>,

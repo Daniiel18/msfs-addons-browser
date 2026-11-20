@@ -31,7 +31,7 @@ import { useEscapeLayer } from "../lib/escapeLayers";
 
 const SCRIPT_EXTENSIONS = ["bat", "cmd", "ps1"];
 
-/** Monta el editor cuando está abierto, y el permiso de los scripts. */
+/** Mounts the editor when it is open, and the scripts' permission. */
 export function LaunchEditorHost() {
   const open = useLaunchStore((s) => s.editorOpen);
   const ask = useLaunchStore((s) => s.scriptAsk);
@@ -43,7 +43,7 @@ export function LaunchEditorHost() {
   );
 }
 
-/** (07/11) Etapa F: un script corre lo que diga su archivo, así que se pregunta. */
+/** (07/11) Stage F: a script runs whatever its file says, so we ask first. */
 function ScriptPermissionModal({ scripts }: { scripts: LaunchScriptPermission[] }) {
   const { allowScripts, denyScripts } = useLaunchStore.getState();
   return (
@@ -90,7 +90,7 @@ function ScriptPermissionModal({ scripts }: { scripts: LaunchScriptPermission[] 
   );
 }
 
-/** Texto que se guarda al salir del campo (o con Enter), no a cada tecla. */
+/** Text that is saved on leaving the field (or with Enter), not on every keystroke. */
 function CommitInput({
   value,
   onCommit,
@@ -126,7 +126,7 @@ const SELECT = "w-full rounded-lg border border-sf-border bg-sf-bg px-2 py-1 tex
 const PILL = "block w-full truncate rounded-lg bg-sf-raised px-2 py-1 text-center text-[11px] text-sf-muted";
 const FIELD = "w-full rounded-lg border border-sf-border bg-sf-bg px-2.5 py-1.5 text-xs text-sf-text outline-none placeholder:text-sf-muted/60 focus:border-brand-500/60";
 
-/** Cómo se abre un paso, en palabras. */
+/** How a step is opened, in words. */
 function openLabel(s: LaunchStep): string {
   if (s.kind === "web") return t("launch.open.browser");
   if (s.kind === "folder") return t("launch.open.explorer");
@@ -136,9 +136,9 @@ function openLabel(s: LaunchStep): string {
 }
 
 /**
- * (02/11) Etapa 6 — editor de las secuencias de arranque: a la izquierda la
- * lista; a la derecha sus aviones y sus pasos, en orden. Los cambios se
- * guardan solos.
+ * (02/11) Stage 6 — startup sequence editor: on the left the
+ * list; on the right its aircraft and its steps, in order. Changes are
+ * saved automatically.
  */
 function LaunchEditorModal() {
   const sequences = useLaunchStore((s) => s.sequences);
@@ -153,7 +153,7 @@ function LaunchEditorModal() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // Guardado automático: `pending` es lo que falta por guardar.
+  // Autosave: `pending` is what remains to be saved.
   const draftRef = useRef<LaunchSequence | null>(null);
   draftRef.current = draft;
   const pending = useRef<LaunchSequence | null>(null);
@@ -170,7 +170,7 @@ function LaunchEditorModal() {
     if (!seq || !seq.name.trim()) return;
     const at = edits.current;
     await useLaunchStore.getState().save(seq);
-    // Sin cambios nuevos: toma lo que normalizó el back.
+    // No new changes: take what the back end normalized.
     if (edits.current === at && draftRef.current?.id === seq.id) {
       const fresh = useLaunchStore.getState().sequences.find((s) => s.id === seq.id);
       if (fresh) setDraft(fresh);
@@ -193,7 +193,7 @@ function LaunchEditorModal() {
     change((d) => ({ ...d, steps: d.steps.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
   const addStep = (step: LaunchStep) => change((d) => ({ ...d, steps: [...d.steps, step] }));
 
-  // La secuencia elegida (o la primera) pasa a ser el borrador.
+  // The chosen sequence (or the first) becomes the draft.
   useEffect(() => {
     if (draft && draft.id === selectedId) return;
     const seq = sequences.find((s) => s.id === selectedId) ?? sequences[0] ?? null;
@@ -543,7 +543,7 @@ function SequenceHeader({
           value={typed}
           onChange={(e) => {
             const v = e.target.value;
-            // Elegido de la lista o separado por coma: se añade.
+            // Chosen from the list or comma-separated: it is added.
             if (/[,;\s]$/.test(v) || suggestions.includes(v.trim().toUpperCase())) addTypes(v);
             else setTyped(v);
           }}
@@ -694,7 +694,7 @@ function StepRow({
   );
 }
 
-/** La espera antes del paso: un chip que despliega las opciones debajo. */
+/** The wait before the step: a chip that expands the options below. */
 function WaitChip({
   step,
   first,
@@ -970,7 +970,7 @@ function AddBar({
   );
 }
 
-/** «Vista previa»: el orden y los tiempos, sin abrir nada. */
+/** «Preview»: the order and the timings, without opening anything. */
 function Preview({ draft, simLabel }: { draft: LaunchSequence; simLabel: string }) {
   const closes = draft.steps.filter((s) => s.close === "exit").map((s) => s.name);
   return (

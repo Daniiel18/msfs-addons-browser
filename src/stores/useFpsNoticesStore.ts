@@ -4,24 +4,24 @@ import { useCommunityStore } from "./useCommunityStore";
 import { useSettingsStore } from "./useSettingsStore";
 
 /**
- * (v6.2.20 · v6.2.23) Avisos de "FPS Optimization" para la campanita:
- *  · escenario NUEVO instalado con objetos opcionales → aviso;
- *  · escenario ACTUALIZADO (el update lo reinstala y BORRA las
- *    optimizaciones aplicadas) → aviso de re-optimizar.
- * El clic abre el modal de rendimiento (igual que la tuerca del Link Map).
+ * (v6.2.20 · v6.2.23) "FPS Optimization" notices for the bell:
+ *  · NEW scenery installed with optional objects → notice;
+ *  · UPDATED scenery (the update reinstalls it and DELETES the applied
+ *    optimizations) → re-optimize notice.
+ * The click opens the performance modal (same as the Link Map's gear).
  *
- * Mecánica: mapa carpeta→versión persistido. Carpeta desconocida = instalado
- * nuevo; versión distinta = update (las .bgl volvieron a default). En ambos
- * casos se escanea con `perf_list_optimizable` y si trae opciones se avisa.
- * La primera vez se SIEMBRA sin avisar (lo ya instalado no es "nuevo").
+ * Mechanics: persisted folder→version map. Unknown folder = newly installed;
+ * different version = update (the .bgl files went back to default). In both
+ * cases it scans with `perf_list_optimizable` and if it has options it notifies.
+ * The first time it is SEEDED without notifying (what is already installed is not "new").
  */
 
 const KNOWN_V1_KEY = "simfleet.fps.known.v1"; // legado: array de folders
 const KNOWN_V2_KEY = "simfleet.fps.known.v2"; // legado: folder → version (sin sim)
-// (v7.2.4) mapa "sim::folder" → packageVersion. La clave lleva el SIM porque el
-// MISMO aeropuerto tiene versiones distintas en 2020 vs 2024; sin separarlo,
-// cambiar de simulador se leía como "update" y disparaba avisos de re-optimizar
-// en CADA cambio de sim / arranque (bug reportado).
+// (v7.2.4) "sim::folder" → packageVersion map. The key carries the SIM because the
+// SAME airport has different versions in 2020 vs 2024; without separating it,
+// switching simulators was read as an "update" and triggered re-optimize notices
+// on EVERY sim switch / startup (reported bug).
 const KNOWN_KEY = "simfleet.fps.known.v3";
 const NOTICES_KEY = "simfleet.fps.notices.v1";
 
@@ -29,7 +29,7 @@ export interface FpsNotice {
   folderName: string;
   title: string;
   at: number;
-  /** "installed" = escenario nuevo · "updated" = update lo reinstaló. */
+  /** "installed" = new scenery · "updated" = an update reinstalled it. */
   reason: "installed" | "updated";
 }
 
@@ -53,7 +53,7 @@ function saveJson(key: string, value: unknown) {
 interface FpsNoticesState {
   notices: FpsNotice[];
   dismiss: (folderName: string) => void;
-  /** Suscribe el diff al listado de Community. Idempotente. */
+  /** Subscribes the diff to the Community listing. Idempotent. */
   start: () => void;
 }
 
@@ -61,7 +61,7 @@ let started = false;
 let checking = false;
 
 export const useFpsNoticesStore = create<FpsNoticesState>((set, get) => ({
-  // Avisos legado (pre-v6.2.23) sin `reason` → se tratan como "installed".
+  // Legacy notices (pre-v6.2.23) without `reason` → treated as "installed".
   notices: loadJson<FpsNotice[]>(NOTICES_KEY, []).map((n) => ({
     ...n,
     reason: n.reason ?? ("installed" as const),
@@ -81,8 +81,8 @@ export const useFpsNoticesStore = create<FpsNoticesState>((set, get) => ({
       if (checking) return;
       const pkgs = useCommunityStore.getState().packages;
       if (pkgs.length === 0) return;
-      // (v7.2.4) Baseline POR SIM: el mismo aeropuerto tiene distinta
-      // packageVersion en 2020 vs 2024, así que la clave lleva el sim activo.
+      // (v7.2.4) Baseline PER SIM: the same airport has a different
+      // packageVersion in 2020 vs 2024, so the key carries the active sim.
       const sim = useSettingsStore.getState().settings.simVersion || "unknown";
       checking = true;
       try {
@@ -92,9 +92,9 @@ export const useFpsNoticesStore = create<FpsNoticesState>((set, get) => ({
         const simPrefix = `${sim}::`;
         const simSeen = Object.keys(known).some((k) => k.startsWith(simPrefix));
 
-        // Primera vez que vemos ESTE sim (arranque inicial o el PRIMER cambio a
-        // él) → sembramos su baseline SIN avisar. Lo ya instalado no es "nuevo",
-        // y las versiones distintas entre sims NO son un update real.
+        // First time we see THIS sim (initial startup or the FIRST switch to
+        // it) → we seed its baseline WITHOUT notifying. What is already installed is not "new",
+        // and different versions between sims are NOT a real update.
         if (!simSeen) {
           const seeded = { ...known };
           for (const p of pkgs) {
@@ -110,8 +110,8 @@ export const useFpsNoticesStore = create<FpsNoticesState>((set, get) => ({
           return;
         }
 
-        // Diff dentro de ESTE sim: carpetas nuevas (instalado) o con versión
-        // distinta (update — la reinstalación borró las optimizaciones).
+        // Diff within THIS sim: new folders (installed) or with a
+        // different version (update: the reinstall wiped the optimizations).
         const fresh: { pkg: (typeof pkgs)[number]; reason: FpsNotice["reason"] }[] =
           [];
         for (const p of pkgs) {
@@ -124,8 +124,8 @@ export const useFpsNoticesStore = create<FpsNoticesState>((set, get) => ({
           }
         }
         if (fresh.length > 0) {
-          // Registra el estado nuevo ANTES de escanear (aunque no sean
-          // optimizables, no queremos re-procesarlos).
+          // Records the new state BEFORE scanning (even if they are not
+          // optimizable, we don't want to reprocess them).
           const nextKnown = { ...known };
           for (const f of fresh) {
             nextKnown[keyFor(f.pkg.folderName)] = verOf(f.pkg.packageVersion);
@@ -152,7 +152,7 @@ export const useFpsNoticesStore = create<FpsNoticesState>((set, get) => ({
               });
             }
             if (added.length > 0) {
-              // Un update reemplaza el aviso previo de esa carpeta (si lo había).
+              // An update replaces that folder's previous notice (if there was one).
               const addedSet = new Set(added.map((n) => n.folderName));
               const next = [
                 ...added,
@@ -170,7 +170,7 @@ export const useFpsNoticesStore = create<FpsNoticesState>((set, get) => ({
       }
     };
 
-    // Chequeo inicial + en cada cambio del listado de paquetes.
+    // Initial check + on every change of the package listing.
     void check();
     let lastPkgs = useCommunityStore.getState().packages;
     useCommunityStore.subscribe((s) => {

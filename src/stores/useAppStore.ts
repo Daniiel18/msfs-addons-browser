@@ -3,39 +3,39 @@ import type { Addon, AvailableUpdate, SourceDescriptor } from "../lib/types";
 import { api } from "../lib/tauri";
 import { useCommunityStore } from "./useCommunityStore";
 
-/** (25/10) Explorar o buscar guarda versiones en el catálogo local: la
- *  campanita y el modal de updates las releen al momento. */
+/** (25/10) Browsing or searching saves versions in the local catalog: the
+ *  bell and the updates modal re-read them immediately. */
 const catalogSeen = () => void useCommunityStore.getState().reloadUpdates();
 
-/** (26/10) El filtro por tipo sólo existe en AeroHub. */
+/** (26/10) The type filter only exists in AeroHub. */
 export const kindFor = (source: string, kind: string | null) =>
   source === "aerohub" && kind ? kind : null;
 
 type Status = "idle" | "loading" | "success" | "error";
 
-/** Vista activa en `App`. Dashboard (default home, totales) /
- *  Buscar / Mapa (sólo escenarios) / Addons (resto: aircraft,
- *  livery, sound, etc) / FlightBook (historial de vuelos reales
- *  con métricas de SimConnect). */
+/** Active view in `App`. Dashboard (default home, totals) /
+ *  Search / Map (scenery only) / Addons (the rest: aircraft,
+ *  livery, sound, etc) / FlightBook (history of real flights
+ *  with SimConnect metrics). */
 export type View =
   | "dashboard"
   | "search"
   | "map"
   | "addons"
   | "flightbook"
-  // (8.4.x) Pantalla «En vuelo» (vuelo en vivo, plan y el otro piloto).
+  // (8.4.x) «In flight» screen (live flight, plan and the other pilot).
   | "inflight"
   | "hangar"
   | "economy"
-  // (Ajustes 19/10) Ajustes es una pantalla más (antes un modal).
+  // (Settings 19/10) Settings is just another screen (it used to be a modal).
   | "settings";
 
-/** (01/11) Etapa 5a: sub-pestañas de Mantenimiento (como el riel de TechLog). */
+/** (01/11) Stage 5a: Maintenance sub-tabs (like TechLog's rail). */
 export type TechLogSubTab = "status" | "cockpit" | "cabin" | "flights";
 
 export interface HangarFocusTarget {
   sub: TechLogSubTab;
-  /** Vuelo de TechLog a abrir en «Vuelos». */
+  /** TechLog flight to open in «Flights». */
   techlogFlightId?: number;
 }
 
@@ -48,108 +48,108 @@ interface AppState {
   error: string | null;
   view: View;
 
-  /** (v6.1) Aerolínea enfocada en la pantalla de Finanzas. `null` = mostrar
-   *  todas. La fija `openEconomy` cuando se clica una aerolínea en el Hangar. */
+  /** (v6.1) Airline focused on the Finances screen. `null` = show
+   *  all. Set by `openEconomy` when an airline is clicked in the Hangar. */
   economyFocus: string | null;
-  /** (v6.1) Matrícula para abrir DIRECTO el mantenimiento (clic en el Hangar).
-   *  La consume EconomyView una vez y se limpia. */
+  /** (v6.1) Registration to open maintenance DIRECTLY (click in the Hangar).
+   *  Consumed once by EconomyView and then cleared. */
   economyMaintReg: string | null;
 
-  /** Página del browse-mode (cuando el query está vacío). */
+  /** Browse-mode page (when the query is empty). */
   browsePage: number;
-  /** ¿Hay más páginas? Lo devuelve la última respuesta de browse. */
+  /** Are there more pages? Returned by the last browse response. */
   browseHasMore: boolean;
-  /** "browse" cuando los `results` son del catálogo paginado;
-   *  "search" cuando vienen de un query del usuario. La UI usa esto
-   *  para decidir si pintar paginador o mensaje "Sin resultados". */
+  /** "browse" when the `results` come from the paginated catalog;
+   *  "search" when they come from a user query. The UI uses this
+   *  to decide whether to draw the paginator or a "No results" message. */
   browseMode: "search" | "browse";
 
-  /** Cache de la página 1 del catálogo de cada fuente — la
-   *  precargamos en el splash para que cambiar de
-   *  SceneryAddons↔Simplaza sea instantáneo y no dispare otra
-   *  request HTTP. Clave = sourceId. */
+  /** Cache of page 1 of each source's catalog — we
+   *  preload it in the splash so that switching between
+   *  SceneryAddons↔Simplaza is instant and does not fire another
+   *  HTTP request. Key = sourceId. */
   catalogCache: Record<string, { addons: Addon[]; hasMore: boolean }>;
 
   setSources: (s: SourceDescriptor[]) => void;
   setActiveSource: (id: string) => void;
-  /** (26/10) Filtro por tipo del catálogo de AeroHub (`plane`,
-   *  `helicopter`, `scenery`, `utility`); `null` = todo. */
+  /** (26/10) AeroHub catalog type filter (`plane`,
+   *  `helicopter`, `scenery`, `utility`); `null` = everything. */
   browseKind: string | null;
-  /** Cambia el filtro y recarga la página 1 (o repite la búsqueda). */
+  /** Changes the filter and reloads page 1 (or repeats the search). */
   setBrowseKind: (kind: string | null) => Promise<void>;
   setQuery: (q: string) => void;
   setResults: (r: Addon[]) => void;
   setStatus: (s: Status) => void;
   setError: (e: string | null) => void;
   setView: (v: View) => void;
-  /** (v6.1) Abre la pantalla de Finanzas. Con `airlineKey` la enfoca en esa
-   *  aerolínea (ICAO o clave); sin argumento muestra todas. Con `maintReg`
-   *  abre directo el mantenimiento de esa matrícula. */
+  /** (v6.1) Opens the Finances screen. With `airlineKey` it focuses it on that
+   *  airline (ICAO or key); with no argument it shows all. With `maintReg`
+   *  it opens that registration's maintenance directly. */
   openEconomy: (airlineKey?: string | null, maintReg?: string | null) => void;
-  /** (v6.1) Limpia la matrícula de mantenimiento tras consumirla. */
+  /** (v6.1) Clears the maintenance registration after consuming it. */
   clearEconomyMaintReg: () => void;
-  /** Pre-carga la página 1 del catálogo de una fuente. Idempotente:
-   *  si ya está cacheado, no toca la red. */
+  /** Preloads page 1 of a source's catalog. Idempotent:
+   *  if already cached, it does not touch the network. */
   preloadCatalog: (sourceId: string) => Promise<void>;
 
-  /** Cambia a la vista de búsqueda, fija el query, y dispara la
-   *  búsqueda. Usada desde el panel de notificaciones cuando el
-   *  usuario clica una update — queremos llevarlo al resultado
-   *  con sus métodos de descarga ya cargados. */
+  /** Switches to the search view, sets the query, and fires the
+   *  search. Used from the notifications panel when the
+   *  user clicks an update — we want to take them to the result
+   *  with its download methods already loaded. */
   triggerSearch: (query: string, sourceId?: string) => Promise<void>;
-  /** (25/10) Lleva a la tarjeta de un addon con update pendiente, sea del
-   *  catálogo que sea (modal de updates y campanita). */
+  /** (25/10) Takes you to the card of an addon with a pending update, whatever
+   *  catalog it belongs to (updates modal and bell). */
   openCatalogAddon: (u: AvailableUpdate) => Promise<void>;
-  /** (26/10) Enseña en Explorar la tarjeta de un addon que ya tenemos
-   *  entero (novedades del radar), sin volver a buscarlo. */
+  /** (26/10) Shows in Browse the card of an addon we already have
+   *  in full (radar novelties), without searching for it again. */
   showAddon: (addon: Addon) => void;
-  /** (25/10) Sube con cada búsqueda pedida desde fuera de Explorar
-   *  (campanita, modal de updates, paleta): Explorar sale de la pestaña
-   *  flightsim.to, cuya web embebida taparía el resultado. */
+  /** (25/10) Increments with each search requested from outside Browse
+   *  (bell, updates modal, palette): Browse leaves the flightsim.to
+   *  tab, whose embedded web would cover the result. */
   searchRequest: number;
-  /** (25/10) Sube al pedir la pestaña flightsim.to de Explorar desde fuera
-   *  (update de flightsim.to en el modal o la campanita). */
+  /** (25/10) Increments when the flightsim.to tab of Browse is requested from
+   *  outside (flightsim.to update in the modal or the bell). */
   fstoTabRequest: number;
   openFlightsimTab: () => void;
-  /** Carga la página `n` (1-based) del catálogo de la fuente activa. */
+  /** Loads page `n` (1-based) of the active source's catalog. */
   loadBrowsePage: (page: number) => Promise<void>;
 
-  /** (v6.2.27 / R4) Semilla de filtro para la pestaña Addons — la fija
-   *  la paleta Ctrl+K al saltar a un paquete instalado. AddonsView la
-   *  consume una vez (setFilter) y la limpia. `null` = sin semilla. */
+  /** (v6.2.27 / R4) Filter seed for the Addons tab — set
+   *  by the Ctrl+K palette when jumping to an installed package. AddonsView
+   *  consumes it once (setFilter) and clears it. `null` = no seed. */
   addonsSeedFilter: string | null;
-  /** Salta a la pestaña Addons con un filtro pre-cargado. */
+  /** Jumps to the Addons tab with a preloaded filter. */
   jumpToAddon: (filter: string) => void;
   /** Limpia la semilla tras consumirla. */
   clearAddonsSeed: () => void;
 
-  /** (v6.2.35) Petición de abrir el Crew VS de un vuelo concreto — la fija
-   *  la campanita al clicar el aviso "Crew VS listo". FlightBookView la
-   *  consume: selecciona el vuelo que casa origen/destino/fecha y abre el
-   *  modal de combate. `null` = sin petición. */
+  /** (v6.2.35) Request to open the Crew VS of a specific flight — set
+   *  by the bell when clicking the "Crew VS ready" notice. FlightBookView
+   *  consumes it: selects the flight that matches origin/destination/date and opens
+   *  the combat modal. `null` = no request. */
   crewVsRequest: { origin: string; dest: string; at: number } | null;
-  /** Salta al FlightBook y pide abrir el Crew VS del vuelo que casa. */
+  /** Jumps to the FlightBook and asks to open the Crew VS of the matching flight. */
   requestCrewVs: (origin: string, dest: string, at: number) => void;
-  /** Limpia la petición tras consumirla. */
+  /** Clears the request after consuming it. */
   clearCrewVsRequest: () => void;
-  /** (19/10) Petición de enfocar un vuelo concreto en el FlightBook (p. ej.
-   *  al clicar un vuelo reciente en Inicio). FlightBookView la consume:
-   *  selecciona el vuelo, quita filtros que lo oculten y lo trae a la vista.
-   *  `null` = sin petición. */
+  /** (19/10) Request to focus a specific flight in the FlightBook (e.g.
+   *  when clicking a recent flight on Home). FlightBookView consumes it:
+   *  selects the flight, removes filters that hide it and brings it into view.
+   *  `null` = no request. */
   flightFocusRequest: number | null;
-  /** Salta al FlightBook y pide enfocar ese vuelo. */
+  /** Jumps to the FlightBook and asks to focus that flight. */
   requestFlightFocus: (flightId: number) => void;
-  /** Limpia la petición tras consumirla. */
+  /** Clears the request after consuming it. */
   clearFlightFocusRequest: () => void;
-  /** (19/10) Petición de abrir el mantenimiento de una matrícula en el Hangar
-   *  (preflight / avisos). HangarView la consume. */
+  /** (19/10) Request to open a registration's maintenance in the Hangar
+   *  (preflight / notices). HangarView consumes it. */
   hangarFocusRequest: string | null;
-  /** (01/11) Etapa 5a: sub-pestaña de Mantenimiento (y vuelo de TechLog) a abrir. */
+  /** (01/11) Stage 5a: Maintenance sub-tab (and TechLog flight) to open. */
   hangarFocusTarget: HangarFocusTarget | null;
   requestHangarFocus: (registration: string, target?: HangarFocusTarget) => void;
   clearHangarFocusRequest: () => void;
-  /** (26/10) Petición de abrir la tarjeta de un aeropuerto en el mapa del
-   *  FlightBook (fichas del Hangar). RoutesMapView la consume. */
+  /** (26/10) Request to open an airport's card on the FlightBook
+   *  map (Hangar cards). RoutesMapView consumes it. */
   airportCardRequest: { icao: string; name: string | null } | null;
   requestAirportCard: (icao: string, name: string | null) => void;
   clearAirportCardRequest: () => void;
@@ -195,12 +195,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     const cached = get().catalogCache[activeSourceId];
     set({
       activeSourceId,
-      // (26/10) El filtro por tipo es de cada visita al catálogo.
+      // (26/10) The type filter is per visit to the catalog.
       browseKind: null,
       query: "",
-      // Si tenemos pre-cargado el catálogo de esta fuente, lo
-      // mostramos al instante sin HTTP. Si no, queda vacío y
-      // disparamos browse abajo.
+      // If we have this source's catalog preloaded, we
+      // show it instantly without HTTP. If not, it stays empty and
+      // we fire browse below.
       results: cached ? cached.addons : [],
       status: cached ? "success" : "idle",
       error: null,
@@ -208,8 +208,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       browseHasMore: cached ? cached.hasMore : false,
       browseMode: "browse",
     });
-    // Sólo si no había cache disparamos browse — evita el doble
-    // request al alternar entre fuentes.
+    // Only if there was no cache do we fire browse — avoids the double
+    // request when switching between sources.
     if (!cached) {
       void get().loadBrowsePage(1);
     }
@@ -230,14 +230,14 @@ export const useAppStore = create<AppState>((set, get) => ({
             ...s.catalogCache,
             [sourceId]: { addons: res.addons, hasMore: res.hasMore },
           },
-          // Bug fix v0.1.9: el bootstrap llama `preloadCatalog` por
-          // cada fuente, pero el `setActiveSource` no se dispara si
-          // el `activeSourceId` ya coincide con el default
-          // ("sceneryaddons"). Resultado: `status` queda en "idle"
-          // y la pestaña "Buscar" muestra el spinner "Cargando
-          // catálogo…" eternamente hasta que el usuario clica otra
-          // pestaña/source. Ahora si esta source es la activa y
-          // todavía estamos idle, seedeamos los resultados visibles.
+          // Bug fix v0.1.9: the bootstrap calls `preloadCatalog` for
+          // each source, but `setActiveSource` is not fired if
+          // `activeSourceId` already matches the default
+          // ("sceneryaddons"). Result: `status` stays "idle"
+          // and the "Search" tab shows the "Loading
+          // catalog…" spinner forever until the user clicks another
+          // tab/source. Now if this source is the active one and
+          // we are still idle, we seed the visible results.
           ...(isActiveAndIdle
             ? {
                 results: res.addons,
@@ -339,7 +339,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
     try {
       const r = await api.catalogAddon(u.addonId);
-      // El usuario pudo irse a otra cosa mientras cargaba.
+      // The user may have gone off to something else while it loaded.
       if (get().query !== u.title || get().activeSourceId !== u.source) return;
       set({ results: r, status: "success" });
       catalogSeen();
@@ -350,12 +350,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   async loadBrowsePage(page) {
     const targetSource = get().activeSourceId;
-    // (26/10) Con filtro por tipo (AeroHub) siempre se pide: la caché es
-    // la del catálogo entero.
+    // (26/10) With a type filter (AeroHub) it is always requested: the cache is
+    // for the whole catalog.
     const kind = kindFor(targetSource, get().browseKind);
-    // Si pedimos la página 1 y la tenemos pre-cargada, sirvela del
-    // cache — no hagamos HTTP. Esto evita el "se quedó cargando"
-    // al cambiar de SA→Simplaza→SA.
+    // If we request page 1 and have it preloaded, serve it from the
+    // cache — no HTTP. This avoids the "stuck loading"
+    // when switching SA→Simplaza→SA.
     if (page === 1 && !kind) {
       const cached = get().catalogCache[targetSource];
       if (cached) {
@@ -378,7 +378,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
     try {
       const res = await api.browseSource(targetSource, page, kind);
-      // El usuario cambió de filtro o de catálogo mientras cargaba.
+      // The user changed the filter or the catalog while it loaded.
       if (get().activeSourceId !== targetSource || kindFor(targetSource, get().browseKind) !== kind) return;
       set({
         results: res.addons,
@@ -387,8 +387,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         browseMode: "browse",
       });
       catalogSeen();
-      // Actualizamos cache en página 1 — los resultados pueden haber
-      // cambiado entre el preload y ahora.
+      // We update the cache on page 1 — the results may have
+      // changed between the preload and now.
       if (page === 1 && !kind) {
         set((s) => ({
           catalogCache: {

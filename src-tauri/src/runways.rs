@@ -1,10 +1,10 @@
-//! (26/10) Pistas de cada aeropuerto para la tarjeta del FlightBook.
+//! (26/10) Runways of each airport for the FlightBook card.
 //!
-//! Origen: OurAirports (CC0), la misma fuente que `airports.rs`:
-//! `https://davidmegginson.github.io/ourairports-data/runways.csv` (~3,5 MB,
-//! ~45k pistas). Se baja una vez, en segundo plano (o al abrir la primera
-//! tarjeta si aún no estaba), y se renueva cada 30 días. Las cerradas se
-//! descartan; los helipuertos vienen como pistas `H1`, `H2`…
+//! Source: OurAirports (CC0), the same source as `airports.rs`:
+//! `https://davidmegginson.github.io/ourairports-data/runways.csv` (~3.5 MB,
+//! ~45k runways). Downloaded once, in the background (or on opening the first
+//! card if it wasn't there yet), and renewed every 30 days. Closed ones are
+//! discarded; heliports come as `H1`, `H2`… runways.
 
 use std::time::Duration;
 
@@ -15,7 +15,7 @@ const SOURCE_URL: &str = "https://davidmegginson.github.io/ourairports-data/runw
 const SETTING_KEY: &str = "runways_dataset_fetched_at";
 const TTL_DAYS: i64 = 30;
 
-/// Una pista (o helipuerto) de un aeropuerto.
+/// A runway (or heliport) of an airport.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Runway {
@@ -27,7 +27,7 @@ pub struct Runway {
     pub surface: Option<String>,
     pub lighted: bool,
     pub helipad: bool,
-    /// Cabeceras `[lat, lon]` (no todas las pistas las tienen).
+    /// Thresholds `[lat, lon]` (not all runways have them).
     pub le: Option<[f64; 2]>,
     pub he: Option<[f64; 2]>,
 }
@@ -48,7 +48,7 @@ struct Raw {
     he_longitude_deg: String,
 }
 
-/// Fila ya limpia para la tabla.
+/// Already clean row for the table.
 #[derive(Debug, Clone, PartialEq)]
 struct Row {
     airport: String,
@@ -145,10 +145,10 @@ async fn persist(pool: &SqlitePool, rows: &[Row]) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Una descarga a la vez (arranque y primera tarjeta pueden coincidir).
+/// One download at a time (startup and the first card may coincide).
 static LOADING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Baja el listado si falta o caducó. Si la red falla, se queda lo que haya.
+/// Downloads the listing if missing or expired. If the network fails, whatever there is stays.
 pub async fn ensure_dataset(pool: &SqlitePool, http: &reqwest::Client) -> anyhow::Result<()> {
     let _one = LOADING.lock().await;
     if !needs_refresh(pool).await {
@@ -173,7 +173,7 @@ fn ft_to_m(ft: Option<i64>) -> Option<i64> {
     ft.filter(|f| *f > 0).map(|f| (f as f64 * 0.3048).round() as i64)
 }
 
-/// Las pistas de `icao` (de más larga a más corta; helipuertos al final).
+/// The runways of `icao` (from longest to shortest; heliports last).
 pub async fn of_airport(pool: &SqlitePool, icao: &str) -> anyhow::Result<Vec<Runway>> {
     type R = (Option<String>, Option<String>, Option<i64>, Option<i64>, Option<String>, i64, Option<f64>, Option<f64>, Option<f64>, Option<f64>);
     let rows: Vec<R> = sqlx::query_as(

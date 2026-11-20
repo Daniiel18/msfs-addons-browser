@@ -3,32 +3,32 @@ use std::path::PathBuf;
 use crate::updater::{self, UpdateInfo};
 use crate::AppState;
 
-/// (v3.4.0) Resuelve un directorio cache para el instalador, garantizado
-/// FUERA de la carpeta de instalación.
+/// (v3.4.0) Resolves a cache directory for the installer, guaranteed
+/// OUTSIDE the install folder.
 ///
-/// **Por qué importa**: en `lib.rs:init_state` redirigimos `TEMP`/`TMP` al
-/// data dir portable (`<exe_dir>/data/temp/`) para que los archivos
-/// temporales de drag-drop / extracciones no contaminen `%TEMP%` del SO.
-/// PERO eso significa que `std::env::temp_dir()` ahora apunta DENTRO del
-/// install dir. NSIS al ejecutar el setup suele limpiar/sobrescribir
-/// archivos en el install dir → puede clobear al propio instalador
-/// mid-execution. Resultado observado por el usuario: "se queda
-/// congelado, nunca finaliza la instalación real" (log v3.3.0).
+/// **Why it matters**: in `lib.rs:init_state` we redirect `TEMP`/`TMP` to the
+/// portable data dir (`<exe_dir>/data/temp/`) so that drag-drop /
+/// extraction temp files do not pollute the OS `%TEMP%`.
+/// BUT that means `std::env::temp_dir()` now points INSIDE the
+/// install dir. When running the setup, NSIS usually cleans/overwrites
+/// files in the install dir → it can clobber the installer itself
+/// mid-execution. Result observed by the user: "it freezes,
+/// the real installation never finishes" (v3.3.0 log).
 ///
-/// (v3.25.0) Este dir además aloja el **orquestador de update** (.ps1)
-/// y su log: tiene que vivir en un disco/dir que el instalador NO toque,
-/// porque el usuario instala SimFleet en `D:\...\AppData\Local\SimFleet`
-/// (¡disco D:!) y el TEMP heredado por el helper apuntaba dentro de esa
-/// carpeta — NSIS la borra/reemplaza mid-install y el log/script
-/// desaparecían (por eso los relaunch fallaban silenciosamente).
+/// (v3.25.0) This dir also hosts the **update orchestrator** (.ps1)
+/// and its log: it has to live on a disk/dir that the installer does NOT touch,
+/// because the user installs SimFleet in `D:\...\AppData\Local\SimFleet`
+/// (D: drive!) and the TEMP inherited by the helper pointed inside that
+/// folder; NSIS deletes/replaces it mid-install and the log/script
+/// disappeared (that is why the relaunches failed silently).
 ///
-/// Estrategia (en orden de preferencia):
-///   1. `%LOCALAPPDATA%\SimFleet\updater-cache\` — user-scoped, fuera
-///      del install dir, escritible sin admin.
-///   2. `%USERPROFILE%\AppData\Local\SimFleet\updater-cache\` — fallback
-///      cuando `LOCALAPPDATA` no está expuesta (raro en Windows
-///      moderno pero defensivo).
-///   3. `%TEMP%` (la sobrescrita) — último recurso.
+/// Strategy (in order of preference):
+///   1. `%LOCALAPPDATA%\SimFleet\updater-cache\`: user-scoped, outside
+///      the install dir, writable without admin.
+///   2. `%USERPROFILE%\AppData\Local\SimFleet\updater-cache\`: fallback
+///      when `LOCALAPPDATA` is not exposed (rare on modern
+///      Windows but defensive).
+///   3. `%TEMP%` (the overridden one): last resort.
 fn updater_cache_dir() -> PathBuf {
     let candidates = [
         std::env::var_os("LOCALAPPDATA")
@@ -43,8 +43,8 @@ fn updater_cache_dir() -> PathBuf {
     ];
     for opt in candidates.into_iter().flatten() {
         if std::fs::create_dir_all(&opt).is_ok() {
-            // Test de escritura — si el dir existe pero no podemos
-            // escribir (perms raros), probamos el siguiente.
+            // Write test: if the dir exists but we cannot
+            // write (odd perms), we try the next one.
             let probe = opt.join(".write-probe");
             if std::fs::write(&probe, b"").is_ok() {
                 let _ = std::fs::remove_file(&probe);
@@ -52,25 +52,25 @@ fn updater_cache_dir() -> PathBuf {
             }
         }
     }
-    // Último recurso — la TEMP overrideada. Aunque tenga el bug del
-    // install dir, el sistema arranca el setup y muchas veces NSIS
-    // sí completa la instalación. Mejor que crashear.
+    // Last resort: the overridden TEMP. Even with the install
+    // dir bug, the system starts the setup and NSIS often
+    // does complete the installation. Better than crashing.
     std::env::temp_dir()
 }
 
-/// Llama al chequeo de GitHub Releases y devuelve `None` si no hay
-/// nada nuevo (o si la consulta falló en silencio). Diseñado para
-/// invocarse al arrancar la app — la UI muestra el banner sólo si
-/// devolvemos `Some`.
-/// ¿Estamos en un build LOCAL de desarrollo (no una instalación real)?
-/// En ese caso NO ofrecemos updates: el instalador NSIS reemplaza el exe
-/// en la ruta de instalación REGISTRADA, nunca un binario que corre desde
-/// `target\debug` o `target\release`. Así que "Instalar" jamás actualiza
-/// ese binario y el banner reaparece en cada arranque — el loop infinito
-/// que reportó el usuario ("por más que le doy a install vuelve a salir").
-/// Sólo las instalaciones reales pueden auto-actualizarse.
+/// Calls the GitHub Releases check and returns `None` if there is
+/// nothing new (or if the query failed silently). Designed to be
+/// invoked at app startup; the UI shows the banner only if
+/// we return `Some`.
+/// Are we in a LOCAL development build (not a real installation)?
+/// In that case we do NOT offer updates: the NSIS installer replaces the exe
+/// in the REGISTERED install path, never a binary running from
+/// `target\debug` or `target\release`. So "Install" never updates
+/// that binary and the banner reappears on every startup: the infinite loop
+/// the user reported ("no matter how many times I hit install it shows up again").
+/// Only real installations can self-update.
 ///
-/// Para probar el flujo de update desde un build local: exportá
+/// To test the update flow from a local build: export
 /// `SIMFLEET_FORCE_UPDATE_CHECK=1`.
 fn is_local_dev_build() -> bool {
     if std::env::var_os("SIMFLEET_FORCE_UPDATE_CHECK").is_some() {
@@ -102,16 +102,16 @@ pub async fn check_for_update(
     match updater::check_latest(&state.http).await {
         Ok(info) => Ok(info),
         Err(e) => {
-            // Errores de red no deben pintar rojo en la UI — ya logeamos.
+            // Network errors must not turn red in the UI; we already log.
             tracing::warn!("updater: check failed: {e:#}");
             Ok(None)
         }
     }
 }
 
-/// Reporte de progreso emitido por el comando `install_update`. El
-/// frontend lo escucha en el evento `updater://progress` para mostrar
-/// una barra mientras baja el setup.
+/// Progress report emitted by the `install_update` command. The
+/// frontend listens to it on the `updater://progress` event to show
+/// a bar while the setup downloads.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateProgress {
@@ -119,31 +119,31 @@ pub struct UpdateProgress {
     pub total_bytes: Option<u64>,
 }
 
-/// Descarga el instalador del release y delega TODO el resto a un
-/// **único proceso orquestador** (PowerShell detached). Después cierra
-/// la app para que el instalador pueda reemplazar el `.exe` en disco.
+/// Downloads the release installer and delegates EVERYTHING else to a
+/// **single orchestrator process** (detached PowerShell). Then it closes
+/// the app so the installer can replace the `.exe` on disk.
 ///
-/// (v3.25.0) **Reescritura del relaunch** — antes lanzábamos el
-/// instalador NSIS y, en paralelo, un helper que adivinaba con
-/// timestamps cuándo había terminado. Eso fallaba por 3 causas raíz
-/// confirmadas con los logs del usuario:
-///   1. La app está instalada en `D:\...\AppData\Local\SimFleet`, pero
-///      el helper buscaba el exe en rutas hardcodeadas de `C:`
-///      (`%LOCALAPPDATA%\Programs\...`) que no existen.
-///   2. El helper heredaba el `TEMP` redirigido al data dir portable
-///      (DENTRO del install dir en D:) y escribía su log/temporales ahí
-///      — NSIS borra esa carpeta mid-install, así que el log nunca
-///      llegaba a disco (aparecía "no existe") y no había forma de
-///      diagnosticar.
-///   3. Lanzar instalador + helper en paralelo = race: el helper podía
-///      abrir el exe VIEJO justo cuando NSIS lo mataba.
+/// (v3.25.0) **Relaunch rewrite**: before, we launched the
+/// NSIS installer and, in parallel, a helper that guessed with
+/// timestamps when it had finished. That failed for 3 root causes
+/// confirmed with the user's logs:
+///   1. The app is installed in `D:\...\AppData\Local\SimFleet`, but
+///      the helper looked for the exe in hardcoded `C:` paths
+///      (`%LOCALAPPDATA%\Programs\...`) that do not exist.
+///   2. The helper inherited the `TEMP` redirected to the portable data dir
+///      (INSIDE the install dir on D:) and wrote its log/temp files there;
+///      NSIS deletes that folder mid-install, so the log never
+///      reached disk (it appeared "nonexistent") and there was no way to
+///      diagnose.
+///   3. Launching installer + helper in parallel = race: the helper could
+///      open the OLD exe right when NSIS killed it.
 ///
-/// El orquestador nuevo resuelve las 3:
-///   · Vive y loguea en `updater-cache` (C:, fuera del install dir).
-///   · Recibe el `current_exe()` real (autoridad, sea C: o D:) + el PID.
-///   · Es SECUENCIAL con esperas reales: espera a que la app cierre →
-///     corre el instalador con `-Wait` → confirma que el exe quedó en la
-///     versión nueva → lo relanza y lo trae al frente.
+/// The new orchestrator solves all 3:
+///   · It lives and logs in `updater-cache` (C:, outside the install dir).
+///   · It receives the real `current_exe()` (authority, whether C: or D:) + the PID.
+///   · It is SEQUENTIAL with real waits: it waits for the app to close →
+///     runs the installer with `-Wait` → confirms the exe ended up at the
+///     new version → relaunches it and brings it to the front.
 #[tauri::command]
 pub async fn install_update(
     asset_url: String,
@@ -158,12 +158,12 @@ pub async fn install_update(
         asset_url, auto_restart
     );
 
-    // (v7 fix, security) Defensa en profundidad: sólo descargamos/ejecutamos
-    // assets alojados en GitHub. `asset_url` llega desde el frontend; sin esta
-    // validación de host, una URL a otro dominio (release/asset comprometido o
-    // redirigido) terminaría en ejecución SILENCIOSA (/S) de un binario
-    // arbitrario tras cerrar la app. (El ideal — verificar SHA-256/firma —
-    // requiere publicar el hash en el release; esto es el mínimo self-contained.)
+    // (v7 fix, security) Defense in depth: we only download/execute
+    // assets hosted on GitHub. `asset_url` comes from the frontend; without this
+    // host validation, a URL to another domain (compromised or
+    // redirected release/asset) would end in SILENT (/S) execution of an
+    // arbitrary binary after closing the app. (The ideal, verifying SHA-256/signature,
+    // requires publishing the hash in the release; this is the self-contained minimum.)
     let host_ok = tauri::Url::parse(&asset_url)
         .ok()
         .and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase()))
@@ -192,7 +192,7 @@ pub async fn install_update(
     let ext = pick_installer_extension(&asset_url);
     let cache_dir = updater_cache_dir();
     let installer_path = cache_dir.join(format!("SimFleet-update.{ext}"));
-    // Borrar versión previa si quedó de un intento anterior.
+    // Delete the previous version if left over from an earlier attempt.
     let _ = std::fs::remove_file(&installer_path);
     tracing::debug!(
         target: "updater",
@@ -220,7 +220,7 @@ pub async fn install_update(
         })?;
         downloaded += chunk.len() as u64;
 
-        // Emitir progreso. Si falla, no es fatal — sólo perdemos un tick.
+        // Emit progress. If it fails, it is not fatal: we only lose a tick.
         let _ = tauri::Emitter::emit(
             &app,
             "updater://progress",
@@ -239,9 +239,9 @@ pub async fn install_update(
         installer_path.display()
     );
 
-    // Path AUTORITATIVO del exe a relanzar: el que está corriendo AHORA.
-    // Resuelve correctamente sin importar el disco (C: o D:) porque viene
-    // de `std::env::current_exe()`, no de rutas adivinadas.
+    // AUTHORITATIVE path of the exe to relaunch: the one running RIGHT NOW.
+    // It resolves correctly regardless of the drive (C: or D:) because it comes
+    // from `std::env::current_exe()`, not from guessed paths.
     let current_exe = std::env::current_exe().map_err(|e| {
         tracing::error!(target: "updater", "current_exe falló: {e}");
         crate::tr!("updater.currentExeFailed", e = e)
@@ -252,8 +252,8 @@ pub async fn install_update(
         .unwrap_or(&exe_str)
         .to_string();
 
-    // Lanzar el orquestador (instalar + esperar + relanzar) en un único
-    // proceso detached. Loguea en `cache_dir\relaunch.log`.
+    // Launch the orchestrator (install + wait + relaunch) in a single
+    // detached process. It logs to `cache_dir\relaunch.log`.
     launch_update_orchestrator(
         &cache_dir,
         &installer_path,
@@ -275,29 +275,29 @@ pub async fn install_update(
         auto_restart
     );
 
-    // Breve margen para que el orquestador arranque y registre el PID
-    // antes de que cerremos. Luego cerramos para liberar el lock del .exe.
+    // Short margin for the orchestrator to start and register the PID
+    // before we close. Then we close to release the .exe lock.
     tokio::time::sleep(std::time::Duration::from_millis(600)).await;
     tracing::info!(target: "updater", "exit(0) — el orquestador instala y relanza");
     app.exit(0);
     Ok(())
 }
 
-/// Escribe un script `.ps1` orquestador en `cache_dir` y lo lanza
-/// detached. El script:
-///   1. Espera a que el proceso de la app (`$AppPid`) termine.
-///   2. Corre el instalador y **espera** a que finalice (`-Wait`).
-///   3. Verifica (poll) que el exe quedó en la versión nueva / reescrito.
-///   4. Lanza el exe nuevo y lo trae al frente.
+/// Writes an orchestrator `.ps1` script in `cache_dir` and launches it
+/// detached. The script:
+///   1. Waits for the app's process (`$AppPid`) to end.
+///   2. Runs the installer and **waits** for it to finish (`-Wait`).
+///   3. Verifies (poll) that the exe ended up at the new version / rewritten.
+///   4. Launches the new exe and brings it to the front.
 ///
-/// Loguea cada paso en `cache_dir\relaunch.log` (C:, estable). Se lanza con
-/// `-EncodedCommand` (inmune a ExecutionPolicy restrictiva por GPO) y con
-/// stdin/stdout/stderr a **null** — sin esto PowerShell hereda los handles
-/// inválidos de la app GUI (sin consola) y MUERE al inicializar sus streams
-/// (el proceso se creaba pero moría antes de ejecutar; era la causa de que
-/// el relaunch fallara en cualquier equipo). Sobrevive al `exit(0)` con
+/// It logs each step to `cache_dir\relaunch.log` (C:, stable). It is launched with
+/// `-EncodedCommand` (immune to a restrictive ExecutionPolicy via GPO) and with
+/// stdin/stdout/stderr to **null**; without this PowerShell inherits the invalid
+/// handles of the GUI app (no console) and DIES when initializing its streams
+/// (the process was created but died before executing; that was the cause of
+/// the relaunch failing on any machine). It survives `exit(0)` with
 /// `CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW`. `TEMP`/`TMP` → `cache_dir`
-/// (el heredado apuntaba al install dir en D:, que NSIS borra).
+/// (the inherited one pointed to the install dir on D:, which NSIS deletes).
 #[cfg(target_os = "windows")]
 fn launch_update_orchestrator(
     cache_dir: &PathBuf,
@@ -309,10 +309,10 @@ fn launch_update_orchestrator(
     auto_restart: bool,
 ) -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
-    // (v3.27.0) SIN DETACHED_PROCESS: combinado con CREATE_NO_WINDOW rompía
-    // el arranque de powershell.exe (el proceso se creaba pero moría antes
-    // de ejecutar — ni dejaba log). CREATE_NO_WINDOW ya lo oculta; el hijo
-    // sobrevive al exit(0) porque Windows no mata hijos al cerrar el padre.
+    // (v3.27.0) WITHOUT DETACHED_PROCESS: combined with CREATE_NO_WINDOW it broke
+    // the startup of powershell.exe (the process was created but died before
+    // executing, not even leaving a log). CREATE_NO_WINDOW already hides it; the child
+    // survives exit(0) because Windows does not kill children when the parent closes.
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -327,8 +327,8 @@ fn launch_update_orchestrator(
     let old_s = esc(old_version);
     let relaunch_lit = if auto_restart { "$true" } else { "$false" };
 
-    // Valores horneados como variables PowerShell al inicio del script —
-    // evita el quoting frágil de pasar args a `-File`.
+    // Values baked in as PowerShell variables at the start of the script;
+    // avoids the fragile quoting of passing args to `-File`.
     let script = format!(
         r#"$ErrorActionPreference = 'Continue'
 $AppPid = {pid}
@@ -469,12 +469,12 @@ Log '=== orchestrator fin'
         log = log_s,
     );
 
-    // Escribir el script a disco (respaldo + diagnóstico manual).
+    // Write the script to disk (backup + manual diagnosis).
     std::fs::write(&script_path, &script)?;
 
-    // (v3.27.0) Lanzar vía -EncodedCommand (base64 de UTF-16LE) en vez de
-    // -File: inmune a ExecutionPolicy restrictiva por GPO (equipos de otros
-    // usuarios) y a cualquier problema de encoding/BOM del .ps1.
+    // (v3.27.0) Launch via -EncodedCommand (base64 of UTF-16LE) instead of
+    // -File: immune to a restrictive ExecutionPolicy via GPO (other
+    // users' machines) and to any encoding/BOM problem of the .ps1.
     let encoded = {
         use base64::Engine;
         let utf16: Vec<u8> = script
@@ -493,12 +493,12 @@ Log '=== orchestrator fin'
         "-EncodedCommand",
     ])
     .arg(&encoded)
-    // Override del TEMP heredado (apuntaba al install dir en D:, que NSIS
-    // borra). El cache_dir vive en C:\…\SimFleet\updater-cache, estable.
+    // Override of the inherited TEMP (it pointed to the install dir on D:, which NSIS
+    // deletes). cache_dir lives in C:\…\SimFleet\updater-cache, stable.
     .env("TEMP", cache_dir)
     .env("TMP", cache_dir)
-    // CRÍTICO: null en los 3 streams. SimFleet es una app GUI sin consola;
-    // sin esto PowerShell hereda handles inválidos y muere al inicializar.
+    // CRITICAL: null on all 3 streams. SimFleet is a GUI app with no console;
+    // without this PowerShell inherits invalid handles and dies when initializing.
     .stdin(std::process::Stdio::null())
     .stdout(std::process::Stdio::null())
     .stderr(std::process::Stdio::null())
@@ -522,7 +522,7 @@ fn launch_update_orchestrator(
     ))
 }
 
-/// Versión a la que el usuario puede volver si v9 tiene problemas.
+/// Version the user can go back to if v9 has problems.
 const ROLLBACK_TAG: &str = "v8.4.1";
 
 #[derive(Debug, Clone, serde::Serialize)]

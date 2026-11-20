@@ -1,5 +1,5 @@
-//! (06/11) METAR de un aeropuerto para el globo del mapa: el clima real, de
-//! aviationweather.gov. Solo se pide el del pin señalado y dura 10 minutos.
+//! (06/11) METAR of an airport for the map's globe: the real weather, from
+//! aviationweather.gov. Only the one of the pinned marker is requested and it lasts 10 minutes.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -25,11 +25,11 @@ pub struct AirportMetar {
     pub wind_dir: Option<String>,
     pub wind_kt: Option<f64>,
     pub gust_kt: Option<f64>,
-    /// Hora de la observación, en segundos.
+    /// Observation time, in seconds.
     pub observed_at: Option<i64>,
 }
 
-/// Sin datos la API responde vacío, no con un error.
+/// With no data the API responds empty, not with an error.
 fn parse(body: &str) -> Option<AirportMetar> {
     let list: Vec<Value> = serde_json::from_str(body).ok()?;
     let report = list.first()?;
@@ -67,8 +67,8 @@ fn cache() -> &'static Cache {
     CACHE.get_or_init(Cache::default)
 }
 
-/// `Ok(None)`: ese aeropuerto no publica METAR. `Err`: no hay red o la API falló,
-/// y eso no se guarda: el siguiente intento vuelve a preguntar.
+/// `Ok(None)`: that airport doesn't publish METAR. `Err`: there is no network or the API failed,
+/// and that isn't saved: the next attempt asks again.
 pub async fn fetch(http: &reqwest::Client, icao: &str) -> Result<Option<AirportMetar>> {
     let code = icao.trim().to_ascii_uppercase();
     if !valid_code(&code) {

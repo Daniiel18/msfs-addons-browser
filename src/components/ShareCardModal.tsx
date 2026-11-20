@@ -18,9 +18,9 @@ interface Props {
 }
 
 /**
- * (v6.2.30 / R7) Shell reutilizable para mostrar una tarjeta SVG
- * compartible (vuelo o Wrapped) con acciones de copiar al portapapeles
- * y guardar como PNG. La rasterización vive en lib/shareImage.
+ * (v6.2.30 / R7) Reusable shell to show a shareable SVG card
+ * (flight or Wrapped) with actions to copy to the clipboard
+ * and save as PNG. Rasterization lives in lib/shareImage.
  */
 export function ShareCardModal({ title, card, onClose }: Props) {
   const pushToast = useToastStore((s) => s.push);

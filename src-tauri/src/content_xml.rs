@@ -1,18 +1,18 @@
-//! (07/11) Etapa F — editor de `Content.xml`: apagar contenido de fábrica de MSFS 2024.
+//! (07/11) Stage F: `Content.xml` editor: turn off factory content of MSFS 2024.
 //!
-//! `%APPDATA%\Microsoft Flight Simulator 2024\<usuario>\Content.xml` dice qué
-//! paquetes carga el simulador: `<Package name="…" active="Activated"/>`.
+//! `%APPDATA%\Microsoft Flight Simulator 2024\<user>\Content.xml` says which
+//! packages the simulator loads: `<Package name="…" active="Activated"/>`.
 //!
-//! Es delicado, así que:
-//!   · Sólo se cambia entre `Activated` y `UserDisabled`. Lo que puso el sistema
-//!     (`SystemDisabled`), los paquetes base y las entradas de Community no se tocan.
-//!   · Se escribe únicamente el valor de `active` de lo que cambió: el resto del
-//!     archivo queda byte a byte como estaba.
-//!   · Con MSFS abierto no se escribe, porque puede reescribirlo al salir.
-//!   · Antes de escribir se guarda una copia con fecha (las últimas 10) y se
-//!     comprueba que el archivo sigue siendo el que viste en pantalla.
-//!   · MSFS puede regenerar el archivo: SimFleet recuerda lo que ajustaste, avisa
-//!     si cambió y ofrece volver a aplicarlo. Nunca lo hace solo.
+//! It is delicate, so:
+//!   · It only switches between `Activated` and `UserDisabled`. What the system set
+//!     (`SystemDisabled`), the base packages and the Community entries are not touched.
+//!   · Only the `active` value of what changed is written: the rest of the
+//!     file stays byte for byte as it was.
+//!   · It is not written while MSFS is open, because it may rewrite it on exit.
+//!   · Before writing, a dated copy is saved (the last 10) and it is
+//!     checked that the file is still the one you saw on screen.
+//!   · MSFS may regenerate the file: SimFleet remembers what you adjusted, warns
+//!     if it changed and offers to apply it again. It never does it by itself.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -34,7 +34,7 @@ const MAX_BACKUPS: usize = 10;
 static PACKAGE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"<Package\s+name="([^"]*)"\s+active="([^"]*)"\s*/>"#).expect("regex"));
 
-/// Una entrada del archivo y dónde está su valor de `active`.
+/// An entry of the file and where its `active` value is.
 #[derive(Debug, Clone, PartialEq)]
 struct Entry {
     name: String,
@@ -42,8 +42,8 @@ struct Entry {
     value: std::ops::Range<usize>,
 }
 
-/// Las entradas, o error si el archivo tiene algo que no reconocemos: mejor no
-/// tocar un formato nuevo que reescribirlo mal.
+/// The entries, or an error if the file has something we don't recognize: better not to
+/// touch a new format than to rewrite it wrongly.
 fn parse(xml: &str) -> Result<Vec<Entry>> {
     let entries: Vec<Entry> = PACKAGE
         .captures_iter(xml)
@@ -60,7 +60,7 @@ fn parse(xml: &str) -> Result<Vec<Entry>> {
     Ok(entries)
 }
 
-/// Por qué no se puede cambiar un paquete. `None`: se puede.
+/// Why a package cannot be changed. `None`: it can.
 fn lock_of(name: &str, state: &str) -> Option<&'static str> {
     if name.starts_with("community") {
         return Some("community");
@@ -75,8 +75,8 @@ fn lock_of(name: &str, state: &str) -> Option<&'static str> {
     None
 }
 
-/// Tipo de un paquete de fábrica, por el tercer tramo de su nombre
-/// (`fs24-asobo-aircraft-…`). Sólo sirve para filtrar la lista.
+/// Type of a factory package, from the third segment of its name
+/// (`fs24-asobo-aircraft-…`). It is only used to filter the list.
 fn kind_of(name: &str) -> &'static str {
     if name.contains("character") {
         return "character";
@@ -119,7 +119,7 @@ pub struct ContentChange {
     pub active: bool,
 }
 
-/// Qué hay que escribir: comprueba cada cambio y quita los que no cambian nada.
+/// What has to be written: checks each change and drops those that change nothing.
 fn plan(entries: &[Entry], changes: &[ContentChange]) -> Result<HashMap<String, &'static str>> {
     let by_name: HashMap<&str, &Entry> = entries.iter().map(|e| (e.name.as_str(), e)).collect();
     let mut out = HashMap::new();
@@ -136,7 +136,7 @@ fn plan(entries: &[Entry], changes: &[ContentChange]) -> Result<HashMap<String, 
     Ok(out)
 }
 
-/// El archivo con esos cambios. Todo lo demás queda tal cual.
+/// The file with those changes. Everything else stays as is.
 fn edited(xml: &str, entries: &[Entry], plan: &HashMap<String, &'static str>) -> String {
     let mut out = String::with_capacity(xml.len() + plan.len() * 4);
     let mut at = 0;
@@ -151,7 +151,7 @@ fn edited(xml: &str, entries: &[Entry], plan: &HashMap<String, &'static str>) ->
     out
 }
 
-/// Se escribe aparte y se cambia de golpe: si algo falla, el original sigue entero.
+/// It is written separately and swapped in at once: if something fails, the original stays intact.
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("xml.simfleet-tmp");
     std::fs::write(&tmp, bytes).with_context(|| format!("escribiendo {}", tmp.display()))?;
@@ -169,10 +169,10 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContentBackup {
-    /// Nombre del archivo: identifica la copia al restaurar.
+    /// File name: identifies the copy when restoring.
     pub file: String,
     pub saved_at: Option<String>,
-    /// Paquetes apagados por el usuario en esa copia.
+    /// Packages turned off by the user in that copy.
     pub disabled: usize,
 }
 
@@ -180,7 +180,7 @@ fn backups_dir(data_dir: &Path, user: &str) -> PathBuf {
     data_dir.join("content-backups").join(user)
 }
 
-/// Guarda el archivo actual con fecha y deja las últimas `MAX_BACKUPS`.
+/// Saves the current file with a date and keeps the last `MAX_BACKUPS`.
 fn save_backup(data_dir: &Path, user: &str, bytes: &[u8]) -> Result<PathBuf> {
     let dir = backups_dir(data_dir, user);
     std::fs::create_dir_all(&dir)?;
@@ -231,7 +231,7 @@ fn list_backups(data_dir: &Path, user: &str) -> Vec<ContentBackup> {
 }
 
 // ---------------------------------------------------------------------------
-// Lo que el usuario ajustó (para avisar si MSFS lo deshace)
+// What the user adjusted (to warn if MSFS undoes it)
 // ---------------------------------------------------------------------------
 
 fn wanted_key(user: &str) -> String {
@@ -257,7 +257,7 @@ async fn save_wanted(pool: &SqlitePool, user: &str, wanted: &BTreeMap<String, bo
     Ok(())
 }
 
-/// Lo recordado que el archivo ya no cumple y se puede volver a aplicar.
+/// What was remembered that the file no longer satisfies and can be applied again.
 fn drift_of(entries: &[Entry], wanted: &BTreeMap<String, bool>) -> Vec<ContentChange> {
     entries
         .iter()
@@ -270,10 +270,10 @@ fn drift_of(entries: &[Entry], wanted: &BTreeMap<String, bool>) -> Vec<ContentCh
 }
 
 // ---------------------------------------------------------------------------
-// Dónde está el archivo
+// Where the file is
 // ---------------------------------------------------------------------------
 
-/// `(usuario, ruta)`, el más reciente primero: un archivo por usuario de MSFS.
+/// `(user, path)`, most recent first: one file per MSFS user.
 fn files_in(root: &Path) -> Vec<(String, PathBuf)> {
     let Ok(rd) = std::fs::read_dir(root) else { return Vec::new() };
     let mut found: Vec<(SystemTime, String, PathBuf)> = rd
@@ -288,7 +288,7 @@ fn files_in(root: &Path) -> Vec<(String, PathBuf)> {
     found.into_iter().map(|(_, user, path)| (user, path)).collect()
 }
 
-/// Solo MSFS 2024 guarda así su contenido.
+/// Only MSFS 2024 stores its content this way.
 fn files() -> Vec<(String, PathBuf)> {
     if let Some(root) = crate::test_env::content_root() {
         return files_in(&root);
@@ -308,7 +308,7 @@ fn pick(user: Option<&str>) -> Option<(String, PathBuf)> {
     }
 }
 
-/// Lo que impide escribir: MSFS abierto, o pruebas sin carpeta falsa.
+/// What prevents writing: MSFS open, or the test environment without a fake folder.
 async fn write_guard() -> Result<()> {
     if crate::launch_flow::sim_running_now().await {
         bail!("sim_running");
@@ -320,7 +320,7 @@ async fn write_guard() -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Lo que usa la app
+// What the app uses
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize)]
@@ -338,12 +338,12 @@ pub struct ContentPackage {
 pub struct ContentReport {
     pub users: Vec<String>,
     pub user: Option<String>,
-    /// Huella del archivo leído: se comprueba al aplicar.
+    /// Fingerprint of the file read: it is checked when applying.
     pub stamp: Option<String>,
     pub sim_running: bool,
-    /// El archivo no tiene el formato conocido: se muestra pero no se toca.
+    /// The file does not have the known format: it is shown but not touched.
     pub unknown_format: bool,
-    /// De fábrica; las entradas de Community ni se listan.
+    /// Factory ones; Community entries are not even listed.
     pub packages: Vec<ContentPackage>,
     pub community: usize,
     pub drift: Vec<ContentChange>,
@@ -444,7 +444,7 @@ async fn restore_file(pool: &SqlitePool, data_dir: &Path, user: &str, path: &Pat
     let entries = parse(xml)?;
     save_backup(data_dir, user, &std::fs::read(path)?)?;
     write_atomic(path, &bytes)?;
-    // Restaurar es una decisión: lo recordado que no coincida deja de contar.
+    // Restoring is a decision: what was remembered that does not match stops counting.
     let mut wanted = load_wanted(pool, user).await;
     wanted.retain(|name, active| entries.iter().any(|e| e.name == *name && e.state == state_of(*active)));
     save_wanted(pool, user, &wanted).await?;
@@ -510,7 +510,7 @@ mod tests {
             assert_eq!(plan(&entries, &[on(name, false)]).unwrap_err().to_string(), "locked", "{name}");
         }
         assert_eq!(plan(&entries, &[on("no-existe", false)]).unwrap_err().to_string(), "not_found");
-        // Pedir lo que ya está no cambia nada.
+        // Asking for what is already there changes nothing.
         assert!(plan(&entries, &[on("fs24-asobo-aircraft-b737max", true)]).unwrap().is_empty());
         assert_eq!(lock_of("fs24-asobo-base-x", ACTIVE), Some("base"));
         assert_eq!(lock_of("fs24-asobo-x", "OtroEstado"), Some("system"));
@@ -550,7 +550,7 @@ mod tests {
         assert_eq!(report.packages.iter().filter(|p| p.locked.is_some()).count(), 2);
         let stamp = report.stamp.unwrap();
 
-        // Con el archivo cambiado desde que lo viste, no se escribe.
+        // If the file changed since you saw it, nothing is written.
         let off = [on("fs24-asobo-aircraft-b737max", false)];
         let e = apply_file(&pool, &data, "n0x", &path, "otra", &off).await.unwrap_err();
         assert_eq!(e.to_string(), "changed");
@@ -564,7 +564,7 @@ mod tests {
         assert_eq!(backups[0].disabled, 1, "la copia es el archivo de antes");
         assert!(!root.join("n0x").join("Content.xml.simfleet-tmp").exists());
 
-        // MSFS lo regenera: se avisa y se puede reaplicar.
+        // MSFS regenerates it: a warning is shown and it can be reapplied.
         std::fs::write(&path, XML).unwrap();
         let again = report_file(&pool, &data, "n0x".into(), &path).await.unwrap();
         assert_eq!(again.drift, off);
@@ -573,7 +573,7 @@ mod tests {
         let settled = report_file(&pool, &data, "n0x".into(), &path).await.unwrap();
         assert!(settled.drift.is_empty());
 
-        // Restaurar la copia más antigua deja el original y olvida lo recordado.
+        // Restoring the oldest copy leaves the original and forgets what was remembered.
         let oldest = list_backups(&data, "n0x").last().unwrap().file.clone();
         restore_file(&pool, &data, "n0x", &path, &oldest).await.unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), XML);

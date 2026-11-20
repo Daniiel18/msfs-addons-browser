@@ -2,16 +2,16 @@ import { create } from "zustand";
 import { api } from "../lib/tauri";
 
 /**
- * (v5.0.0) Store del estado "optimizable" de los escenarios: qué
- * aeropuertos tienen objetos opcionales desactivables (autos, pasajeros,
- * GSE, clutter…) y por tanto pueden mostrar el badge de la tuerca + abrir
- * el modal de rendimiento.
+ * (v5.0.0) Store of the "optimizable" state of sceneries: which
+ * airports have optional objects that can be turned off (cars, passengers,
+ * GSE, clutter…) and therefore can show the gear badge + open the
+ * performance modal.
  *
- * Se llena bajo demanda con `ensure(items)` desde las vistas que listan
- * aeropuertos (Map, Addons/Link Map). El escaneo se hace en el backend
- * (`perf_list_optimizable`, que mira el `installPath`) — así cubre
- * también los escenarios LOCALES que el usuario nunca volverá a
- * descargar. Cachea por `folderName` para no re-escanear lo ya visto.
+ * It is filled on demand with `ensure(items)` from the views that list
+ * airports (Map, Addons/Link Map). The scan is done in the backend
+ * (`perf_list_optimizable`, which looks at the `installPath`), so it also covers
+ * LOCAL sceneries that the user will never download
+ * again. It caches by `folderName` so it does not re-scan what it has already seen.
  */
 interface PerfState {
   /** folderName → true si tiene objetos opcionales. */
@@ -19,11 +19,11 @@ interface PerfState {
   /** folderName ya escaneados (tengan o no opciones) — evita re-escaneo. */
   scanned: Set<string>;
   scanning: boolean;
-  /** Escanea los que falten de la lista dada y actualiza el set. */
+  /** Scans the ones missing from the given list and updates the set. */
   ensure: (items: { folderName: string; installPath: string }[]) => Promise<void>;
-  /** (v5.0.0) Escáner masivo: baja la nota "Optional Configuration" de
-   *  SceneryAddons para todos los aeropuertos y marca los que la tengan.
-   *  Devuelve cuántos quedaron optimizables y cuántos se intentaron. */
+  /** (v5.0.0) Bulk scanner: downloads the "Optional Configuration" note from
+   *  SceneryAddons for all the airports and marks the ones that have it.
+   *  Returns how many ended up optimizable and how many were tried. */
   scanAllFromSource: (
     items: {
       folderName: string;
@@ -32,8 +32,8 @@ interface PerfState {
       creator: string | null;
     }[],
   ) => Promise<{ found: number; total: number }>;
-  /** Marca uno como optimizable (p. ej. tras abrir el modal y hallar
-   *  opciones vía SceneryAddons). */
+  /** Marks one as optimizable (e.g. after opening the modal and finding
+   *  options via SceneryAddons). */
   markOptimizable: (folderName: string) => void;
 }
 

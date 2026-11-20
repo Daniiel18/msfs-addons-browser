@@ -56,30 +56,30 @@ pub struct DownloadJob {
     /// Final install path when `phase == Completed` (torrent flow only).
     pub install_path: Option<String>,
     pub created_at: String,
-    /// (25/10) Imagen del addon en su catálogo (fila del panel de Descargas).
+    /// (25/10) Addon image in its catalog (row of the Downloads panel).
     #[serde(default)]
     pub image_url: Option<String>,
-    /// (25/10) Se puede pausar ahora mismo: torrent o descarga directa
-    /// bajando, o la descarga del navegador de la ventana de hoster.
+    /// (25/10) It can be paused right now: torrent or direct download
+    /// in progress, or the hoster window's browser download.
     #[serde(default)]
     pub pausable: bool,
-    /// (25/10) Sigue desde lo ya bajado, también tras reiniciar o tras un
-    /// fallo (torrents y descargas directas de SimFleet).
+    /// (25/10) Continues from what was already downloaded, also after a restart or after a
+    /// failure (torrents and SimFleet's direct downloads).
     #[serde(default)]
     pub resumable: bool,
-    /// (25/10) Cómo retomar una descarga directa de SimFleet (JSON de
-    /// `livery::ResumeSpec`). Sólo para el backend.
+    /// (25/10) How to resume a SimFleet direct download (JSON of
+    /// `livery::ResumeSpec`). Backend only.
     #[serde(skip)]
     pub resume: Option<String>,
-    /// (04/11) Carpeta de Community que esta descarga sustituye (Reinstalar y
-    /// Actualizar). Sigue ahí hasta que lo nuevo esté instalado.
+    /// (04/11) Community folder that this download replaces (Reinstall and
+    /// Update). It stays there until the new one is installed.
     #[serde(default)]
     pub replaces: Option<String>,
 }
 
 impl DownloadJob {
-    /// (25/10) Recalcula `resumable` y, para lo reanudable, `pausable` (las
-    /// descargas del navegador lo marcan aparte mientras su operación vive).
+    /// (25/10) Recalculates `resumable` and, for what is resumable, `pausable` (the
+    /// browser downloads mark it separately while their operation lives).
     pub fn refresh_flags(&mut self) {
         self.resumable = self.method_kind == "torrent" || self.resume.is_some();
         if self.resumable {

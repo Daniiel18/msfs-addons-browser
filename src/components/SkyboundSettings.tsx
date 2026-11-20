@@ -4,8 +4,8 @@ import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 
 /**
- * (v6.2.38) Credenciales de Skybound (catálogo MSFS2024). El usuario las
- * guarda aquí; el backend mantiene la sesión. Sólo es útil en MSFS2024.
+ * (v6.2.38) Skybound credentials (MSFS2024 catalog). The user
+ * saves them here; the backend keeps the session. Only useful in MSFS2024.
  */
 export function SkyboundSettings() {
   const [user, setUser] = useState("");

@@ -11,11 +11,11 @@ import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 
 /**
- * (v3.26.0 — P7.10) Chip con el veredicto de daños del vuelo:
- * LIMPIO / FORZADO / DAÑADO. Se deriva de los avisos de sobrevelocidad,
- * pérdida (stall), presión de aceite y la fuerza-G capturados por
- * SimConnect durante el vuelo. Para vuelos viejos / importados que no
- * tienen estos datos muestra "Sin datos" (no penaliza).
+ * (v3.26.0 — P7.10) Chip with the flight's damage verdict:
+ * CLEAN / STRAINED / DAMAGED. It is derived from the overspeed warnings,
+ * stall, oil pressure and G-force captured by
+ * SimConnect during the flight. For old / imported flights that do not
+ * have this data it shows "No data" (it does not penalize).
  */
 export function DamageBadge({ flightId }: { flightId: number }) {
   const [report, setReport] = useState<DamageReport | null>(null);

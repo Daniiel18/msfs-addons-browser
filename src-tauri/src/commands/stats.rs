@@ -1,14 +1,14 @@
-//! Estadísticas agregadas para la vista «Dashboard».
+//! Aggregated statistics for the «Dashboard» view.
 //!
-//! Toda la data sale de `community_packages` (poblada por el scanner)
-//! y de `compute_available` (cache de updates). No tocamos disco — el
-//! `size_bytes` ya viene del scan, así que el comando es barato y se
-//! puede invocar en cada apertura del tab sin penalty.
+//! All the data comes from `community_packages` (populated by the scanner)
+//! and from `compute_available` (updates cache). We do not touch disk — the
+//! `size_bytes` already comes from the scan, so the command is cheap and
+//! can be invoked on every opening of the tab without penalty.
 //!
-//! La categorización de tipos la hacemos en Rust (no SQL) porque
-//! distinguir AIRCRAFT-base de AIRCRAFT-livery requiere mirar
-//! `dependencies_count`, y combinarlo con `content_type` resulta más
-//! claro como código procedural que como CASE anidados.
+//! We do the type categorization in Rust (not SQL) because
+//! distinguishing base AIRCRAFT from AIRCRAFT-livery requires looking at
+//! `dependencies_count`, and combining it with `content_type` turns out clearer
+//! as procedural code than as nested CASEs.
 
 use serde::Serialize;
 use sqlx::SqlitePool;
@@ -16,7 +16,7 @@ use sqlx::SqlitePool;
 use crate::updates;
 use crate::AppState;
 
-/// Estadística por categoría: cuántos paquetes y cuánto pesan.
+/// Statistic per category: how many packages and how much they weigh.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TypeStat {
@@ -25,7 +25,7 @@ pub struct TypeStat {
     pub size_bytes: i64,
 }
 
-/// Top creator por número de paquetes (y su peso total).
+/// Top creator by number of packages (and their total weight).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatorStat {
@@ -34,8 +34,8 @@ pub struct CreatorStat {
     pub size_bytes: i64,
 }
 
-/// Paquete individual — usado para «top N más grandes» y «más
-/// recientes». La info es la mínima para pintar una fila en la UI.
+/// Individual package — used for «top N largest» and «most
+/// recent». The info is the minimum to draw a row in the UI.
 #[derive(Debug, Clone, Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct PackageRef {
@@ -46,7 +46,7 @@ pub struct PackageRef {
     pub content_type: Option<String>,
 }
 
-/// Bundle que devuelve el comando — todo lo que pinta el dashboard.
+/// Bundle returned by the command — everything the dashboard draws.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DashboardStats {
@@ -70,7 +70,7 @@ pub async fn get_dashboard_stats(
 }
 
 async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
-    // Totales globales — un solo round-trip.
+    // Global totals — a single round-trip.
     let (total_packages, total_size_bytes): (i64, Option<i64>) = sqlx::query_as(
         "SELECT COUNT(*), SUM(COALESCE(size_bytes, 0)) FROM community_packages",
     )
@@ -78,13 +78,13 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
     .await?;
     let total_size_bytes = total_size_bytes.unwrap_or(0);
 
-    // Filas crudas para categorización: necesitamos content_type,
-    // dependencies_count, icao y size para clasificar.
-    // (v3.1.0) JOIN con airports para que `icao_resolvable` sólo sea
-    // true cuando el ICAO realmente existe en el dataset de OurAirports.
-    // Eso descarta librerías y "packs de aeropuerto" cuyo ICAO no es
-    // un aeropuerto real (típicos: librerías de objetos, packs de
-    // texturas con título sugestivo, etc.).
+    // Raw rows for categorization: we need content_type,
+    // dependencies_count, icao and size to classify.
+    // (v3.1.0) JOIN with airports so that `icao_resolvable` is only
+    // true when the ICAO actually exists in the OurAirports dataset.
+    // That rules out libraries and "airport packs" whose ICAO is not
+    // a real airport (typical: object libraries, texture packs
+    // with a suggestive title, etc.).
     #[derive(sqlx::FromRow)]
     struct RawRow {
         content_type: Option<String>,
@@ -118,7 +118,7 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
     .fetch_all(pool)
     .await?;
 
-    // Helper: parsea un JSON array de strings a Vec<String> minúsculas.
+    // Helper: parses a JSON array of strings into a lowercase Vec<String>.
     fn parse_str_array(raw: Option<&str>) -> Vec<String> {
         raw.and_then(|s| serde_json::from_str::<Vec<String>>(s).ok())
             .unwrap_or_default()
@@ -127,8 +127,8 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
             .collect()
     }
 
-    // Buckets — usamos `Vec<(label, count, bytes)>` para preservar
-    // orden de aparición. Pasamos a Vec<TypeStat> al final.
+    // Buckets — we use `Vec<(label, count, bytes)>` to preserve
+    // order of appearance. We convert to Vec<TypeStat> at the end.
     let mut buckets: Vec<(&'static str, i64, i64)> = vec![
         ("Aeropuertos", 0, 0),
         ("Aviones", 0, 0),
@@ -138,11 +138,11 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
         ("Otros", 0, 0),
     ];
 
-    // (v4.24.1) AIRPORTS = ICAOs DISTINTOS de paquetes SCENERY que
-    // resuelven a un aeropuerto real Y que NO son librerías/complementos
-    // (AIRAC, night lights, enhancements, excludes, merges…). El MISMO
-    // criterio que el mapa de scenery (`is_library_pack` compartido) y
-    // deduplicado por ICAO — dashboard y mapa siempre coinciden.
+    // (v4.24.1) AIRPORTS = DISTINCT ICAOs of SCENERY packages that
+    // resolve to a real airport AND that are NOT libraries/add-ons
+    // (AIRAC, night lights, enhancements, excludes, merges…). The SAME
+    // criterion as the scenery map (shared `is_library_pack`) and
+    // deduplicated by ICAO — dashboard and map always match.
     let mut airport_icaos: std::collections::HashSet<String> =
         std::collections::HashSet::new();
     let mut aircraft_count: i64 = 0;
@@ -163,8 +163,8 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
 
         let bucket_idx: usize = match ct.as_str() {
             "SCENERY" => {
-                // (v3.1.0 → v4.24.1) SCENERY + ICAO real + NO librería,
-                // deduplicado por ICAO — igual que el mapa.
+                // (v3.1.0 → v4.24.1) SCENERY + real ICAO + NOT a library,
+                // deduplicated by ICAO — same as the map.
                 if r.icao_resolvable
                     && !crate::community_scanner::is_library_pack(
                         &r.title,
@@ -178,21 +178,21 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
                 0
             }
             "AIRCRAFT" => {
-                // (v7.2.2) content_type=AIRCRAFT lo declaran TANTO los aviones
-                // como sus liveries y sus mods (cabina/luces/texturas). La señal
-                // DEFINITIVA de avión es `has_flight_model` (trae flight_model.cfg
-                // / .air) — igual que derivedType en el front. Sirve para los
-                // ENCRIPTADOS (PMDG/Fenix, has_own_model=false) y excluye mods
-                // que traen geometría sin ser aviones.
+                // (v7.2.2) content_type=AIRCRAFT is declared by BOTH the aircraft
+                // and their liveries and their mods (cockpit/lights/textures). The
+                // DEFINITIVE aircraft signal is `has_flight_model` (it carries flight_model.cfg
+                // / .air) — same as derivedType in the front end. It works for the
+                // ENCRYPTED ones (PMDG/Fenix, has_own_model=false) and excludes
+                // mods that carry geometry without being aircraft.
                 if r.has_flight_model {
                     aircraft_count += 1;
                     1 // Aviones
                 } else {
-                    // Sin modelo de vuelo → livery o mod. Señal de livery
-                    // (título "livery/liveries/repaint" o base_container FUERA
-                    // de los containers propios) → Liveries; si no, es un mod →
-                    // Sonido/Misc. Aproximación: no replica el match por
-                    // aerolínea del front.
+                    // No flight model → livery or mod. A livery signal
+                    // (title "livery/liveries/repaint" or base_container OUTSIDE
+                    // the own containers) → Liveries; otherwise, it is a mod →
+                    // Sound/Misc. Approximation: it does not replicate the front end's
+                    // per-airline match.
                     let hay = format!("{} {}", r.title, r.folder_name).to_lowercase();
                     let own: std::collections::HashSet<String> =
                         parse_str_array(r.simobject_dirs_json.as_deref())
@@ -235,9 +235,9 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
         })
         .collect();
 
-    // Top creators por número de paquetes — limitamos a 10 para
-    // que la UI no se infinite-scroll. Si quieres ver todos hay
-    // que ir a la pestaña «Addons» con el filtro correspondiente.
+    // Top creators by number of packages — we limit to 10 so
+    // the UI does not infinite-scroll. If you want to see all of them you have
+    // to go to the «Addons» tab with the corresponding filter.
     let top_creators: Vec<CreatorStat> = sqlx::query_as::<_, (String, i64, Option<i64>)>(
         r#"
         SELECT
@@ -261,7 +261,7 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
     })
     .collect();
 
-    // Top 10 más grandes — orientativo para limpieza de disco.
+    // Top 10 largest — indicative for disk cleanup.
     let largest_packages: Vec<PackageRef> = sqlx::query_as::<_, PackageRef>(
         r#"
         SELECT folder_name, title, creator, size_bytes, content_type
@@ -274,9 +274,9 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
     .fetch_all(pool)
     .await?;
 
-    // Más recientes por `folder_modified_at`. Cuando el manifest
-    // no expone fecha, `folder_modified_at` viene de `metadata` del
-    // FS — siempre debería haber algo.
+    // Most recent by `folder_modified_at`. When the manifest
+    // exposes no date, `folder_modified_at` comes from the FS `metadata` —
+    // there should always be something.
     let recently_added: Vec<PackageRef> = sqlx::query_as::<_, PackageRef>(
         r#"
         SELECT folder_name, title, creator, size_bytes, content_type
@@ -289,8 +289,8 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
     .fetch_all(pool)
     .await?;
 
-    // Updates pendientes — reusa el mismo pipeline que el panel
-    // de notificaciones. El número incluye dismissed (es global).
+    // Pending updates — reuses the same pipeline as the notifications
+    // panel. The number includes dismissed ones (it is global).
     let updates_available = match updates::compute_available(pool).await {
         Ok(list) => list.len() as i64,
         Err(e) => {
@@ -314,21 +314,21 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
 }
 
 // ===========================================================================
-// (v7.3.0) Centro de salud de addons — reporte read-only para el Dashboard.
+// (v7.3.0) Addon health center — read-only report for the Dashboard.
 // ===========================================================================
 
-/// Addon nativo de un sim instalado en la Community del OTRO (no cargará ahí).
+/// Native addon of one sim installed in the OTHER one's Community (it will not load there).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SimCompatMismatch {
     pub folder_name: String,
     pub title: String,
-    pub community_sim: String, // "2020" | "2024" — la Community donde está
-    pub builder_sim: String,   // "2020" | "2024" — para el que fue compilado
+    pub community_sim: String, // "2020" | "2024" — the Community where it is
+    pub builder_sim: String,   // "2020" | "2024" — the one it was built for
     pub install_path: String,
 }
 
-/// Resto/artefacto que se puede limpiar sin romper nada.
+/// Leftover/artifact that can be cleaned without breaking anything.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HealthArtifact {
@@ -339,14 +339,14 @@ pub struct HealthArtifact {
     pub detail: String,
 }
 
-/// Livery cuyo avión base ya no está instalado.
+/// Livery whose base aircraft is no longer installed.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrphanLivery {
     pub folder_name: String,
     pub title: String,
     pub size_bytes: i64,
-    /// Container del avión base que referencia (para mostrar cuál falta).
+    /// Container of the base aircraft it references (to show which one is missing).
     pub base: Option<String>,
 }
 
@@ -369,9 +369,9 @@ pub async fn get_addon_health(
     compute_health(&state.db).await.map_err(|e| e.to_string())
 }
 
-/// (v7.3.0) Mueve un addon de su Community actual a la del sim indicado —
-/// para arreglar un nativo de 2024 metido en la Community de 2020. Devuelve la
-/// ruta destino. (El borrado de liveries/artefactos reusa `uninstall_by_folder`.)
+/// (v7.3.0) Moves an addon from its current Community to that of the indicated sim —
+/// to fix a 2024 native put in the 2020 Community. Returns the
+/// destination path. (Deleting liveries/artifacts reuses `uninstall_by_folder`.)
 #[tauri::command]
 pub async fn health_move_to_sim(
     install_path: String,
@@ -436,8 +436,8 @@ fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result
     Ok(())
 }
 
-/// (v7.3.0) Quita una fila de tracking de flightsim.to huérfana (su addon ya no
-/// está instalado). Inofensivo — solo borra un registro de la DB.
+/// (v7.3.0) Removes an orphaned flightsim.to tracking row (its addon is no
+/// longer installed). Harmless — it only deletes a DB record.
 #[tauri::command]
 pub async fn health_prune_tracked(
     folder_name: String,
@@ -452,11 +452,11 @@ pub async fn health_prune_tracked(
 }
 
 async fn compute_health(pool: &SqlitePool) -> anyhow::Result<HealthReport> {
-    // --- Check 1: compatibilidad de sim (por campo `builder` del manifest) ---
-    // MSFS 2024 carga los addons de 2020 (retrocompatible), pero MSFS 2020 NO
-    // carga los nativos de 2024. Marcamos SOLO ese caso: builder=2024 dentro de
-    // la Community de 2020. Escaneamos las carpetas Community en DISCO (no la
-    // DB, que solo tiene la del sim activo) para ver AMBOS simuladores.
+    // --- Check 1: sim compatibility (by the manifest's `builder` field) ---
+    // MSFS 2024 loads 2020 addons (backward compatible), but MSFS 2020 does NOT
+    // load 2024 natives. We flag ONLY that case: builder=2024 inside the
+    // 2020 Community. We scan the Community folders on DISK (not the
+    // DB, which only has the active sim's) to see BOTH simulators.
     let communities = crate::community::detect_all_community_folders().unwrap_or_default();
     let sim_compat_mismatches = tokio::task::spawn_blocking(move || {
         let mut out: Vec<SimCompatMismatch> = Vec::new();
@@ -464,7 +464,7 @@ async fn compute_health(pool: &SqlitePool) -> anyhow::Result<HealthReport> {
             if !c.exists {
                 continue;
             }
-            // Solo la Community de 2020 puede tener el problema.
+            // Only the 2020 Community can have the problem.
             if c.variant.contains("2024") {
                 continue;
             }
@@ -509,11 +509,11 @@ async fn compute_health(pool: &SqlitePool) -> anyhow::Result<HealthReport> {
     .await
     .unwrap_or_default();
 
-    // --- Check 2: restos y artefactos (sobre la DB = Community activa) ---
+    // --- Check 2: leftovers and artifacts (over the DB = active Community) ---
     let mut artifacts: Vec<HealthArtifact> = Vec::new();
     let mut reclaimable_bytes: i64 = 0;
 
-    // (a) Carpetas de conversión sobrantes `*_CVT_`.
+    // (a) Leftover conversion folders `*_CVT_`.
     let cvt: Vec<(String, String, Option<i64>)> = sqlx::query_as(
         "SELECT folder_name, title, size_bytes FROM community_packages \
          WHERE LOWER(folder_name) LIKE '%_cvt_%'",
@@ -533,7 +533,7 @@ async fn compute_health(pool: &SqlitePool) -> anyhow::Result<HealthReport> {
         });
     }
 
-    // (b) Filas de tracking de flightsim.to cuyo addon ya no está instalado.
+    // (b) flightsim.to tracking rows whose addon is no longer installed.
     let orphan_tracked: Vec<(String, Option<String>)> = sqlx::query_as(
         "SELECT t.folder_name, t.title FROM flightsim_tracked_files t \
          LEFT JOIN community_packages c ON c.folder_name = t.folder_name \
@@ -552,7 +552,7 @@ async fn compute_health(pool: &SqlitePool) -> anyhow::Result<HealthReport> {
         });
     }
 
-    // --- Check 3: liveries huérfanas (el avión base ya no está instalado) ---
+    // --- Check 3: orphan liveries (the base aircraft is no longer installed) ---
     #[derive(sqlx::FromRow)]
     struct LivRow {
         folder_name: String,
@@ -579,14 +579,14 @@ async fn compute_health(pool: &SqlitePool) -> anyhow::Result<HealthReport> {
             .map(|x| x.trim().to_lowercase())
             .collect::<Vec<String>>()
     };
-    // Containers que POSEE un avión de verdad instalado (has_flight_model).
+    // Containers OWNED by a really installed aircraft (has_flight_model).
     let installed_containers: std::collections::HashSet<String> = liv_rows
         .iter()
         .filter(|r| r.has_flight_model)
         .flat_map(|r| parse_lc(&r.simobject_dirs_json))
         .collect();
-    // Un container base "por defecto" (Asobo / Microsoft) NO es de Community,
-    // vive en el sim → esas liveries NO son huérfanas.
+    // A "default" base container (Asobo / Microsoft) is NOT from Community,
+    // it lives in the sim → those liveries are NOT orphans.
     let is_default = |n: &str| {
         let n = n.to_ascii_lowercase();
         n.starts_with("asobo") || n.starts_with("microsoft") || n.contains("asobo_")
@@ -605,11 +605,11 @@ async fn compute_health(pool: &SqlitePool) -> anyhow::Result<HealthReport> {
         if refs.is_empty() {
             continue;
         }
-        // Alguna base instalada → NO huérfana.
+        // Some base installed → NOT an orphan.
         if refs.iter().any(|x| installed_containers.contains(x)) {
             continue;
         }
-        // Todas las bases son aviones por defecto del sim → NO huérfana.
+        // All the bases are default sim aircraft → NOT an orphan.
         if refs.iter().all(|x| is_default(x)) {
             continue;
         }

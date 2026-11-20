@@ -14,9 +14,9 @@ import { normalizeFerryReg, useFerryStore } from "../stores/useFerryStore";
 import type { SimBriefFlight } from "./types";
 
 /**
- * (v6.2.34) Hook compartido del pre-vuelo: cruza el OFP del DÍA con lo
- * instalado/al día + bypass del usuario. Lo usan el Dashboard (badge),
- * la campanita (aviso persistente) y el modal, para que todos coincidan.
+ * (v6.2.34) Shared pre-flight hook: crosses the OFP of the DAY with what is
+ * installed/up to date + the user's bypass. Used by the Dashboard (badge),
+ * the bell (persistent notice) and the modal, so they all agree.
  */
 export function usePreflight(): {
   result: PreflightResult;
@@ -33,7 +33,7 @@ export function usePreflight(): {
   const gsxIcaos = useGsxLocalStore((s) => s.installedIcaos);
   const gsxUpdates = useGsxLocalStore((s) => s.updates);
   const bypass = usePreflightStore((s) => s.bypass);
-  // (19/10) Despacho del avión del plan (TechLog / Tech Log de SimFleet).
+  // (19/10) Dispatch of the plan's aircraft (TechLog / SimFleet's Tech Log).
   const dispatch = useTechLogStore((s) => s.dispatch);
   const epoch = useTechLogStore((s) => s.epoch);
   const managed = useTechLogStore((s) => s.managed);
@@ -42,14 +42,14 @@ export function usePreflight(): {
   useEffect(() => {
     if (reg) void useTechLogStore.getState().loadDispatch(reg);
   }, [reg, epoch, managed]);
-  // (v8.3 · Etapa 6.1) Ubicación del avión del plan → aviso de traslado.
-  // Recarga al pedir/cancelar un traslado y cuando se cierra un vuelo.
+  // (v8.3 · Stage 6.1) Location of the plan's aircraft → transfer notice.
+  // Reloads when a transfer is requested/cancelled and when a flight is closed.
   const ferryInfo = useFerryStore((s) => s.info);
   const ferryEpoch = useFerryStore((s) => s.epoch);
   const flightsSig = useFlightLogStore(
     (s) => `${s.entries.length}|${s.entries[0]?.endedAt ?? ""}`,
   );
-  // (03/11) Etapa 8: la livery con la matrícula del plan.
+  // (03/11) Stage 8: the livery with the plan's registration.
   const links = useDispatchStore((s) => s.links);
   const liveries = useDispatchStore((s) => s.liveries);
   const picks = useDispatchStore((s) => s.picks);
@@ -87,7 +87,7 @@ export function usePreflight(): {
     const bypassSet = new Set(
       Object.keys(bypass).filter((k) => bypass[k]),
     );
-    // El Tech Log guarda la matrícula normalizada; se muestra como la trae el plan/sim.
+    // The Tech Log stores the normalized registration; it is shown as the plan/sim has it.
     const mx = reg ? dispatch[normalizeTechLogReg(reg)] : undefined;
     const fi = reg ? ferryInfo[normalizeFerryReg(reg)] : undefined;
     const result = computePreflight({

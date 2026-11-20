@@ -1,22 +1,22 @@
-//! Rubric — define las reglas que componen el score. Cada regla
-//! tiene id estable, label visible, phase de pertenencia, peso
-//! (`points_max`) y un evaluador (closure).
+//! Rubric — defines the rules that make up the score. Each rule
+//! has a stable id, a visible label, the phase it belongs to, a weight
+//! (`points_max`) and an evaluator (closure).
 //!
-//! La regla se evalúa contra `FlightContext`. El resultado es un
-//! `ScoreItem` con puntos earned, passed/failed, severity y evidencia
-//! (JSON con los valores observados que dispararon el verdict).
+//! The rule is evaluated against `FlightContext`. The result is a
+//! `ScoreItem` with points earned, passed/failed, severity and evidence
+//! (JSON with the observed values that triggered the verdict).
 //!
-//! ## Diseño (v3.7.0 — Phase O)
+//! ## Design (v3.7.0 — Phase O)
 //!
-//! El rubric se reescribió completo para alinearse con la rúbrica de
-//! puntuación de las plataformas VAS (Virtual Airline System) — el
-//! formato que el usuario recibe en su VA tras subir un vuelo via
-//! ACARS. La idea es que **lo que SimFleet computa internamente
-//! coincida con lo que la aerolínea verá** en su propio web.
+//! The rubric was rewritten entirely to align with the scoring
+//! rubric of VAS (Virtual Airline System) platforms — the
+//! format the user receives in their VA after uploading a flight via
+//! ACARS. The idea is that **what SimFleet computes internally
+//! matches what the airline will see** on its own website.
 //!
-//! 13 phases, ~35 reglas, total max ≈ 2115 puntos:
+//! 13 phases, ~35 rules, total max ≈ 2115 points:
 //!
-//! | Phase            | Pts  | Reglas |
+//! | Phase            | Pts  | Rules |
 //! |------------------|------|--------|
 //! | General          | 590  | pitch±20, bank30, g_force2, overspeed, stall, max_alt |
 //! | Pre-Departure    | 300  | parking_brake, engines_off, flaps_up, spoilers_up, ample_time |
@@ -34,20 +34,20 @@
 //!
 //! ## Skipped rules (v3.7.0)
 //!
-//! Para vuelos importados de VAS-ACARS los campos como `light_*`,
-//! `pitch_deg`, `bank_deg`, etc. quedan NULL — el .bin del ACARS no
-//! los exporta. Los evaluadores detectan la ausencia y devuelven
-//! `severity = "skipped"` con `points_max = 0` (no `rule.points_max`).
+//! For flights imported from VAS-ACARS, fields such as `light_*`,
+//! `pitch_deg`, `bank_deg`, etc. are left NULL — the ACARS .bin does not
+//! export them. The evaluators detect the absence and return
+//! `severity = "skipped"` with `points_max = 0` (not `rule.points_max`).
 //!
-//! El loop en `score_flight` ahora suma `item.points_max` (no el del
-//! rule), así las skipped no inflan el denominador y el % de score
-//! sigue siendo significativo aún con datos parciales.
+//! The loop in `score_flight` now sums `item.points_max` (not the rule's),
+//! so skipped rules do not inflate the denominator and the score %
+//! stays meaningful even with partial data.
 //!
-//! Para vuelos SimConnect, **todos** los campos están populados — el
-//! watcher captura los simvars VAS-aligned (LIGHT NAV / TAXI / etc.)
-//! por sample y los persiste en `flight_log_track`.
+//! For SimConnect flights, **all** fields are populated — the
+//! watcher captures the VAS-aligned simvars (LIGHT NAV / TAXI / etc.)
+//! per sample and persists them in `flight_log_track`.
 //!
-//! ## Grade derivada del %:
+//! ## Grade derived from the %:
 //! · A ≥ 95%, B ≥ 85%, C ≥ 70%, D ≥ 50%, F < 50%
 
 use serde_json::json;
@@ -98,11 +98,11 @@ impl Phase {
     }
 }
 
-/// (v4.1.0) Orden cronológico canónico de una fase (string) para la
-/// presentación tipo checklist. Las fases persistidas se leían
-/// `ORDER BY phase` (alfabético) → "approach" salía arriba y "taxi"
-/// abajo. Esto mapea cada nombre de fase a su índice real de vuelo;
-/// `general` (límites de todo el vuelo) va al final. Desconocidas → 99.
+/// (v4.1.0) Canonical chronological order of a phase (string) for the
+/// checklist-style presentation. Persisted phases used to be read
+/// `ORDER BY phase` (alphabetical) → "approach" came out on top and "taxi"
+/// at the bottom. This maps each phase name to its real flight index;
+/// `general` (limits for the whole flight) goes last. Unknown → 99.
 pub fn phase_order(phase: &str) -> u8 {
     match phase {
         "pre_departure" | "preflight" => 0,
@@ -124,15 +124,15 @@ pub fn phase_order(phase: &str) -> u8 {
     }
 }
 
-/// (v4.1.0) Índice de una regla dentro de `RULES` — para ordenar los
-/// ítems DENTRO de una fase igual que el flujo del checklist. None si
-/// el rule_id no existe (regla retirada en una versión posterior).
+/// (v4.1.0) Index of a rule within `RULES` — to sort the items
+/// WITHIN a phase the same way as the checklist flow. None if
+/// the rule_id does not exist (rule retired in a later version).
 pub fn rule_index(rule_id: &str) -> Option<usize> {
     RULES.iter().position(|r| r.id == rule_id)
 }
 
-/// (v4.1.0) Categoría de aeronave — decide qué ítems del checklist
-/// aplican. Detectada del título/tipo en `scoring::aircraft_category`.
+/// (v4.1.0) Aircraft category — decides which checklist items
+/// apply. Detected from the title/type in `scoring::aircraft_category`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
     Airliner,
@@ -140,16 +140,16 @@ pub enum Category {
     Ga,
 }
 
-/// (v4.1.0) ¿La regla aplica a esta categoría de avión? Si no, el
-/// scoring la marca "na" (— no aplica) y NO penaliza el % de checklist.
+/// (v4.1.0) Does the rule apply to this aircraft category? If not, the
+/// scoring marks it "na" (— not applicable) and does NOT penalize the checklist %.
 ///
-/// Conservador: la mayoría de reglas son data-driven y se auto-resuelven
-/// (un avión sin spoilers reporta spoilers=0 → pasa "spoilers no
-/// desplegados"; sin fase pushback → esas reglas quedan vacías → skip).
-/// Solo excluimos para GA (avión ligero) los ítems que claramente no le
-/// corresponden y que SÍ producirían un "✗" injusto: transponder IFR
-/// (suele volar VFR), flaps de despegue (muchos despegan flaps 0) y el
-/// grupo de pushback. Airliner/Turboprop = todas aplican.
+/// Conservative: most rules are data-driven and resolve themselves
+/// (an aircraft without spoilers reports spoilers=0 → passes "spoilers not
+/// deployed"; without a pushback phase → those rules stay empty → skip).
+/// We only exclude for GA (light aircraft) the items that clearly do not
+/// apply to it and that WOULD produce an unfair "✗": IFR transponder
+/// (it often flies VFR), takeoff flaps (many take off with flaps 0) and the
+/// pushback group. Airliner/Turboprop = all apply.
 pub fn rule_applies_to(rule_id: &str, cat: Category) -> bool {
     match cat {
         Category::Airliner | Category::Turboprop => true,
@@ -162,7 +162,7 @@ pub fn rule_applies_to(rule_id: &str, cat: Category) -> bool {
                 | "pushback_doors_closed"
                 // (v4.22.0) GA no tiene ground spoilers auto-deploy.
                 | "landing_spoilers_deployed"
-                // (21/10) Criterio de aerolínea (flaps de aterrizaje ≥ 50 %).
+                // (21/10) Airline criterion (landing flaps ≥ 50 %).
                 | "final_approach_stabilized"
         ),
     }
@@ -178,12 +178,12 @@ pub struct Rule {
     pub evaluator: Evaluator,
 }
 
-/// Lista plana de todas las reglas. El orden define el orden de
-/// evaluación y el orden en que se persisten — la UI los agrupa por
-/// `phase` para mostrar el breakdown.
+/// Flat list of all the rules. The order defines the evaluation
+/// order and the order in which they are persisted — the UI groups them by
+/// `phase` to show the breakdown.
 pub static RULES: &[Rule] = &[
     // ============================================================
-    // GENERAL (590 pts) — Aircraft state durante TODO el vuelo
+    // GENERAL (590 pts) — Aircraft state during the WHOLE flight
     // ============================================================
     Rule {
         id: "general_pitch_up_limit",
@@ -234,9 +234,9 @@ pub static RULES: &[Rule] = &[
         points_max: 100,
         evaluator: eval_max_service_ceiling,
     },
-    // (21/10) Excedencias que registró el Tech Log del vuelo (Fenix/PMDG
-    // TechLog o el de SimFleet): sobrevelocidad de flaps/tren, frenos
-    // calientes, golpe de cola, aterrizaje duro…
+    // (21/10) Exceedances recorded by the flight's Tech Log (Fenix/PMDG
+    // TechLog or SimFleet's): flap/gear overspeed, hot brakes,
+    // tail strike, hard landing…
     Rule {
         id: "general_techlog_exceedances",
         label: "No exceedances recorded by the Tech Log",
@@ -245,7 +245,7 @@ pub static RULES: &[Rule] = &[
         evaluator: eval_techlog_exceedances,
     },
     // ============================================================
-    // PRE-DEPARTURE (300 pts) — Antes del pushback
+    // PRE-DEPARTURE (300 pts) — Before pushback
     // ============================================================
     Rule {
         id: "predep_parking_brake",
@@ -254,7 +254,7 @@ pub static RULES: &[Rule] = &[
         points_max: 70,
         evaluator: eval_predep_parking_brake,
     },
-    // (21/10) Despachado sin ítems NO-GO abiertos (según el Tech Log).
+    // (21/10) Dispatched without open NO-GO items (according to the Tech Log).
     Rule {
         id: "predep_dispatch_ok",
         label: "Dispatched without NO-GO items",
@@ -307,10 +307,10 @@ pub static RULES: &[Rule] = &[
         points_max: 50,
         evaluator: eval_pushback_beacon_light,
     },
-    // (v4.15.0 #3) Regla "Pushback started with engines off" ELIMINADA:
-    // en la aviación real el remolque comienza con los motores apagados y
-    // se van encendiendo DURANTE el pushback — es un procedimiento normal,
-    // no una falta. Penalizarlo era incorrecto.
+    // (v4.15.0 #3) Rule "Pushback started with engines off" REMOVED:
+    // in real aviation the tow begins with the engines off and
+    // they are started DURING pushback — it is a normal procedure,
+    // not a fault. Penalizing it was wrong.
     Rule {
         id: "pushback_doors_closed",
         label: "Doors closed",
@@ -357,7 +357,7 @@ pub static RULES: &[Rule] = &[
         evaluator: eval_taxi_out_nav_light,
     },
     // ============================================================
-    // TAKE-OFF (55 pts) — Roll de despegue + rotación
+    // TAKE-OFF (55 pts) — Takeoff roll + rotation
     // ============================================================
     Rule {
         id: "takeoff_landing_light",
@@ -507,9 +507,9 @@ pub static RULES: &[Rule] = &[
         points_max: 100,
         evaluator: eval_final_approach_ias_limit,
     },
-    // (21/10) Aproximación estabilizada (criterio de aerolínea): de 1.000 ft
-    // a la recogida, tren abajo, flaps de aterrizaje, descenso ≤ ~1.000 fpm
-    // y alas casi niveladas.
+    // (21/10) Stabilized approach (airline criterion): from 1,000 ft
+    // to the flare, gear down, landing flaps, descent ≤ ~1,000 fpm
+    // and wings nearly level.
     Rule {
         id: "final_approach_stabilized",
         label: "Stabilized approach from 1,000 ft",
@@ -534,11 +534,11 @@ pub static RULES: &[Rule] = &[
         points_max: 50,
         evaluator: eval_landing_smooth,
     },
-    // (v4.22.0) Reemplaza a "final_approach_spoilers_stowed": el SOP de
-    // airliner es spoilers ARMADOS en final (el Fenix/A320 reporta el
-    // armado como spoilers_pct alto y la regla vieja lo castigaba — al
-    // revés de la aviación real). Lo correcto a verificar: que los
-    // ground spoilers se DESPLIEGUEN en el touchdown/rollout.
+    // (v4.22.0) Replaces "final_approach_spoilers_stowed": the airliner
+    // SOP is spoilers ARMED on final (the Fenix/A320 reports the
+    // armed state as a high spoilers_pct and the old rule punished it — the
+    // opposite of real aviation). The right thing to verify: that the
+    // ground spoilers DEPLOY at touchdown/rollout.
     Rule {
         id: "landing_spoilers_deployed",
         label: "Ground spoilers deployed on touchdown",
@@ -546,7 +546,7 @@ pub static RULES: &[Rule] = &[
         points_max: 40,
         evaluator: eval_landing_spoilers_deployed,
     },
-    // (21/10) Calidad del toque más allá del fpm.
+    // (21/10) Touchdown quality beyond the fpm.
     Rule {
         id: "landing_no_bounce",
         label: "No bounce on touchdown",
@@ -679,9 +679,9 @@ fn partial(rule: &Rule, earned: i64, evidence: serde_json::Value) -> ScoreItem {
     }
 }
 
-/// (v3.7.0) Marca una regla como "no evaluable" — los datos necesarios
-/// no están en el track. Típico para VAS imports sin lights/pitch.
-/// `item.points_max = 0` → no infla el denominador del score total.
+/// (v3.7.0) Marks a rule as "not evaluable" — the required data
+/// is not in the track. Typical for VAS imports without lights/pitch.
+/// `item.points_max = 0` → it does not inflate the total score's denominator.
 fn skip(rule: &Rule, reason: &str) -> ScoreItem {
     ScoreItem {
         phase: rule.phase.as_str().to_string(),
@@ -697,20 +697,20 @@ fn skip(rule: &Rule, reason: &str) -> ScoreItem {
 }
 
 // =============================================================================
-// Helpers — slices del track por sub-phase derivada
+// Helpers — track slices by derived sub-phase
 // =============================================================================
 
-// (v3.21.0) FIX CRÍTICO de fases: para vuelos con `scoring_phase`
-// canónico por-sample (todos los del watcher SimConnect + ACARS nuevos)
-// filtramos DIRECTO por el nombre de fase del rubric
-// (initial_climb / final_approach / pre_departure / arrived / …). Antes
-// estos helpers consultaban los labels VIEJOS del badge ("climbing" /
-// "approach" / "parking") que el watcher YA no persiste → todas esas
-// fases salían "No data to evaluate". Para vuelos legacy (sin tag
-// por-sample) caemos a la vía vieja (badge + banda AGL) preservando el
-// scoring de los imports VAS.
+// (v3.21.0) CRITICAL phase FIX: for flights with a canonical per-sample
+// `scoring_phase` (all those from the SimConnect watcher + new ACARS)
+// we filter DIRECTLY by the rubric's phase name
+// (initial_climb / final_approach / pre_departure / arrived / …). Before,
+// these helpers queried the OLD badge labels ("climbing" /
+// "approach" / "parking") that the watcher NO longer persists → all those
+// phases came out as "No data to evaluate". For legacy flights (without a
+// per-sample tag) we fall back to the old route (badge + AGL band), preserving the
+// scoring of VAS imports.
 
-/// Pre-Departure (antes del pushback).
+/// Pre-Departure (before pushback).
 fn samples_pre_departure<'a>(ctx: &'a FlightContext) -> Vec<&'a TrackSample> {
     if ctx.has_scoring_phase() {
         return ctx.samples_in_phase("pre_departure");
@@ -775,13 +775,13 @@ fn samples_taxi_in<'a>(ctx: &'a FlightContext) -> Vec<&'a TrackSample> {
         .collect()
 }
 
-/// (v4.6.2) Taxi-In "asentado" — excluye la cola de desaceleración del
-/// rollout (la bajada monótona de velocidad en pista, que el detector de
-/// fase mete en "taxi_in" porque separa fases por velocidad, no por
-/// geometría de pista). Devuelve las muestras DESDE que el avión deja de
-/// frenar (ya maniobrando en calle de rodaje). Ahí tiene sentido medir la
-/// velocidad de taxi y exigir que las luces de aterrizaje ya estén
-/// apagadas (after-landing flow hecho).
+/// (v4.6.2) "Settled" Taxi-In — excludes the rollout's deceleration tail
+/// (the monotonic drop in speed on the runway, which the phase detector
+/// puts in "taxi_in" because it separates phases by speed, not by
+/// runway geometry). Returns the samples FROM when the aircraft stops
+/// braking (already maneuvering on a taxiway). That is where it makes sense to measure
+/// taxi speed and to require that the landing lights already be
+/// off (after-landing flow done).
 fn samples_taxi_in_settled<'a>(ctx: &'a FlightContext) -> Vec<&'a TrackSample> {
     let s = samples_taxi_in(ctx);
     if s.len() <= 1 {
@@ -797,12 +797,12 @@ fn samples_taxi_in_settled<'a>(ctx: &'a FlightContext) -> Vec<&'a TrackSample> {
     s[start..].to_vec()
 }
 
-/// (21/10) Segundos (epoch) del `ts` ISO-8601 de una muestra.
+/// (21/10) Seconds (epoch) of a sample's ISO-8601 `ts`.
 fn ts_secs(ts: &str) -> Option<i64> {
     chrono::DateTime::parse_from_rfc3339(ts).ok().map(|d| d.timestamp())
 }
 
-/// (21/10) Racha continua más larga (en segundos) en la que `f` fue `true`.
+/// (21/10) Longest continuous streak (in seconds) in which `f` was `true`.
 fn longest_true_run_secs<F>(samples: &[&TrackSample], f: F) -> i64
 where
     F: Fn(&TrackSample) -> Option<bool>,
@@ -825,9 +825,9 @@ where
     best
 }
 
-/// (21/10) Elevación (MSL) de la pista de llegada: la altitud del avión ya en
-/// tierra tras aterrizar. El track guarda altitud sobre el mar; con esto se
-/// estima la altura sobre la pista en la aproximación final.
+/// (21/10) Elevation (MSL) of the arrival runway: the aircraft's altitude once on
+/// the ground after landing. The track stores altitude above sea level; with this,
+/// the height above the runway on final approach is estimated.
 fn arrival_elevation_ft(ctx: &FlightContext) -> Option<i64> {
     let mut alts: Vec<i64> = ctx
         .track
@@ -842,8 +842,8 @@ fn arrival_elevation_ft(ctx: &FlightContext) -> Option<i64> {
     Some(alts[alts.len() / 2])
 }
 
-/// (21/10) Muestras de la aproximación final con altura estimada sobre la
-/// pista en (lo, hi] ft, con esa altura.
+/// (21/10) Samples of the final approach with estimated height above the
+/// runway in (lo, hi] ft, with that height.
 fn final_approach_between(ctx: &FlightContext, lo: i64, hi: i64) -> Vec<(&TrackSample, i64)> {
     let Some(elev) = arrival_elevation_ft(ctx) else {
         return Vec::new();
@@ -857,10 +857,10 @@ fn final_approach_between(ctx: &FlightContext, lo: i64, hi: i64) -> Vec<(&TrackS
         .collect()
 }
 
-/// (21/10) Aproximación inicial por debajo de 10.000 ft SOBRE EL MAR. El
-/// límite de 250 kt y el encendido de las luces van por altitud, pero la fase
-/// se etiqueta por altura sobre el terreno: cerca de aeropuertos altos o sobre
-/// montañas incluía tramos a 12.000–15.000 ft MSL (y 280–300 kt legales).
+/// (21/10) Initial approach below 10,000 ft ABOVE SEA LEVEL. The
+/// 250 kt limit and the lights coming on go by altitude, but the phase
+/// is labeled by height above the terrain: near high airports or over
+/// mountains it included stretches at 12,000–15,000 ft MSL (and legal 280–300 kt).
 fn samples_initial_approach_below_10k<'a>(ctx: &'a FlightContext) -> Vec<&'a TrackSample> {
     samples_initial_approach(ctx)
         .into_iter()
@@ -868,7 +868,7 @@ fn samples_initial_approach_below_10k<'a>(ctx: &'a FlightContext) -> Vec<&'a Tra
         .collect()
 }
 
-/// (21/10) ¿El título del avión contiene alguna de estas claves?
+/// (21/10) Does the aircraft title contain any of these keys?
 fn title_has(ctx: &FlightContext, keys: &[&str]) -> bool {
     let t = format!(
         "{} {}",
@@ -879,22 +879,22 @@ fn title_has(ctx: &FlightContext, keys: &[&str]) -> bool {
     keys.iter().any(|k| t.contains(k))
 }
 
-/// (21/10) Aviones cuyo freno de parking no llega a la simvar estándar
-/// (`BRAKE PARKING POSITION`): FlyByWire y FSLabs usan su propia variable. Si
-/// en todo el vuelo nunca se vio puesto, no hay dato fiable → no se penaliza.
-/// (Los vuelos nuevos del FBW leen su variable `A32NX_PARK_BRAKE_LEVER_POS`.)
+/// (21/10) Aircraft whose parking brake does not reach the standard simvar
+/// (`BRAKE PARKING POSITION`): FlyByWire and FSLabs use their own variable. If
+/// it was never seen set during the whole flight, there is no reliable data → no penalty.
+/// (New FBW flights read their variable `A32NX_PARK_BRAKE_LEVER_POS`.)
 fn parking_brake_unpublished(ctx: &FlightContext) -> bool {
     title_has(ctx, &["FBW", "A32NX", "A380X", "FSLABS"])
         && !ctx.track.iter().any(|s| s.parking_brake == Some(true))
 }
 
-/// (v4.6.2) Núcleo del crucero — sólo muestras dentro de 3000 ft del techo
-/// del vuelo. El detector de fase también etiqueta "cruise" a las
-/// nivelaciones BAJAS (banda 1800..10000 ft nivelado: escalones de ATC,
-/// tramos nivelados del descenso), donde puede haber flaps/gear/luces
-/// desplegados legítimamente. Para evaluar la config de crucero (avión
-/// "limpio") sólo miramos el crucero REAL (cerca del techo), evitando
-/// falsos fallos por esas nivelaciones bajas.
+/// (v4.6.2) Cruise core — only samples within 3000 ft of the flight's
+/// ceiling. The phase detector also labels LOW level-offs
+/// as "cruise" (band 1800..10000 ft level: ATC steps,
+/// level segments of the descent), where flaps/gear/lights may legitimately be
+/// deployed. To evaluate the cruise configuration (a "clean"
+/// aircraft) we only look at the REAL cruise (near the ceiling), avoiding
+/// false failures from those low level-offs.
 fn samples_cruise_core<'a>(ctx: &'a FlightContext) -> Vec<&'a TrackSample> {
     let cruise = ctx.samples_in_phase("cruise");
     if cruise.is_empty() {
@@ -932,8 +932,8 @@ fn samples_arrived<'a>(ctx: &'a FlightContext) -> Vec<&'a TrackSample> {
 // Helpers — aggregations de campos opcionales
 // =============================================================================
 
-/// True si **algún** sample del slice tiene el extractor Some — usado
-/// para saber si la regla tiene datos para evaluar o debe ser skipped.
+/// True if **any** sample of the slice has the extractor Some — used
+/// to know whether the rule has data to evaluate or must be skipped.
 fn any_present<F, T>(samples: &[&TrackSample], extract: F) -> bool
 where
     F: Fn(&TrackSample) -> Option<T>,
@@ -942,7 +942,7 @@ where
 }
 
 
-/// Max de un campo f64 (con signo).
+/// Max of an f64 field (signed).
 fn max_f64<F>(samples: &[&TrackSample], extract: F) -> Option<f64>
 where
     F: Fn(&TrackSample) -> Option<f64>,
@@ -953,7 +953,7 @@ where
         .fold(None, |acc, v| Some(acc.map_or(v, |a: f64| a.max(v))))
 }
 
-/// Min de un campo f64 (con signo).
+/// Min of an f64 field (signed).
 fn min_f64<F>(samples: &[&TrackSample], extract: F) -> Option<f64>
 where
     F: Fn(&TrackSample) -> Option<f64>,
@@ -964,7 +964,7 @@ where
         .fold(None, |acc, v| Some(acc.map_or(v, |a: f64| a.min(v))))
 }
 
-/// Max de un campo i64.
+/// Max of an i64 field.
 fn max_i64<F>(samples: &[&TrackSample], extract: F) -> Option<i64>
 where
     F: Fn(&TrackSample) -> Option<i64>,
@@ -975,7 +975,7 @@ where
         .max()
 }
 
-/// % de samples cuyo bool sea Some(true). Si ninguno tiene dato, None.
+/// % of samples whose bool is Some(true). If none has data, None.
 fn pct_bool_true<F>(samples: &[&TrackSample], extract: F) -> Option<f32>
 where
     F: Fn(&TrackSample) -> Option<bool>,
@@ -1025,13 +1025,13 @@ fn eval_bank_limit(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     if !any_present(&track, |s| s.bank_deg) {
         return skip(rule, "no_bank_data");
     }
-    // (v3.29.0 #8) Robustez: medimos el alabeo SOSTENIDO con el
-    // percentil 98 de |bank|, no el máximo absoluto. El usuario reportó
-    // que la regla era poco fiable: un único sample espurio (glitch del
-    // simvar o un alabeo de medio segundo en un viraje normal) tumbaba
-    // los puntos. El p98 ignora 1-2 picos aislados y refleja el alabeo
-    // real del vuelo. Guardamos también el máximo en la evidencia para
-    // que el usuario vea ambos números.
+    // (v3.29.0 #8) Robustness: we measure SUSTAINED bank with the
+    // 98th percentile of |bank|, not the absolute maximum. The user reported
+    // that the rule was unreliable: a single spurious sample (a simvar
+    // glitch or half a second of bank in a normal turn) wiped out
+    // the points. The p98 ignores 1-2 isolated peaks and reflects the
+    // flight's real bank. We also store the maximum in the evidence so
+    // the user sees both numbers.
     let mut banks: Vec<f64> = track
         .iter()
         .filter_map(|s| s.bank_deg.map(f64::abs))
@@ -1055,8 +1055,8 @@ fn eval_g_force_limit(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     if !any_present(&ctx.track.iter().collect::<Vec<_>>(), |s| s.g_force) {
         return skip(rule, "no_g_force_data");
     }
-    // (21/10) > 4 G = dato basura del simulador (cargas, reposicionamientos):
-    // no cuenta. Un airliner no aguanta esa carga sin romperse.
+    // (21/10) > 4 G = garbage data from the simulator (loads, repositionings):
+    // it does not count. An airliner would not survive that load without breaking.
     let max_g = max_f64(&ctx.track.iter().collect::<Vec<_>>(), |s| s.g_force.filter(|g| *g <= 4.0))
         .unwrap_or(1.0);
     let evidence = json!({ "max_g_force": max_g });
@@ -1069,9 +1069,9 @@ fn eval_g_force_limit(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 fn eval_no_overspeed(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
-    // (v3.7.0) Proxy de overspeed: IAS > 350 kt bajo 10k ft. SimConnect
-    // expone `OVERSPEED INDICATOR` pero requiere otro simvar; usamos
-    // IAS+ALT como heurística estable. Si no hay IAS, skip.
+    // (v3.7.0) Overspeed proxy: IAS > 350 kt below 10k ft. SimConnect
+    // exposes `OVERSPEED INDICATOR` but it requires another simvar; we use
+    // IAS+ALT as a stable heuristic. If there is no IAS, skip.
     let track_refs: Vec<&TrackSample> = ctx.track.iter().collect();
     if !any_present(&track_refs, |s| s.ias_kt) {
         return skip(rule, "no_ias_data");
@@ -1092,8 +1092,8 @@ fn eval_no_overspeed(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 fn eval_no_stall(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
-    // (v3.21.0) STALL WARNING ahora se captura por sample. Si ningún
-    // sample lo tiene (vuelo viejo / VAS import), skip honesto.
+    // (v3.21.0) STALL WARNING is now captured per sample. If no
+    // sample has it (old flight / VAS import), an honest skip.
     let track: Vec<&TrackSample> = ctx.track.iter().collect();
     if !any_present(&track, |s| s.stall_warning) {
         return skip(rule, "stall_indicator_not_captured");
@@ -1111,9 +1111,9 @@ fn eval_no_stall(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 fn eval_max_service_ceiling(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
-    // Sin la design max alt del avión, no podemos comparar. Heurística:
-    // si max_altitude_ft > 50,000 ft probablemente está fuera de specs
-    // de un avión comercial típico. Aceptable como guard amplio.
+    // Without the aircraft's design max alt, we cannot compare. Heuristic:
+    // if max_altitude_ft > 50,000 ft it is probably outside the specs
+    // of a typical commercial aircraft. Acceptable as a broad guard.
     let Some(max_alt) = ctx.max_altitude_ft else {
         return skip(rule, "no_max_alt_data");
     };
@@ -1137,10 +1137,10 @@ fn eval_predep_parking_brake(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     if parking_brake_unpublished(ctx) {
         return skip(rule, "aircraft_parking_brake_not_published");
     }
-    // (v4.6.2) Solo el periodo ESTÁTICO en el gate (gs < 1 kt). Soltar el
-    // freno para el pushback (ya en movimiento) es lo normal y no debe
-    // penalizar. Antes medíamos sobre TODA la fase pre_departure — que
-    // incluye el pushback con freno suelto — y el % bajaba → ✗ injusto.
+    // (v4.6.2) Only the STATIC period at the gate (gs < 1 kt). Releasing the
+    // brake for pushback (already moving) is normal and must not
+    // penalize. Before, we measured over the WHOLE pre_departure phase — which
+    // includes pushback with the brake released — and the % dropped → unfair ✗.
     let static_samples: Vec<&TrackSample> = all
         .iter()
         .copied()
@@ -1155,18 +1155,18 @@ fn eval_predep_parking_brake(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
         return skip(rule, "no_parking_brake_data");
     }
     let pct = pct_bool_true(&samples, |s| s.parking_brake).unwrap_or(0.0);
-    // (21/10) Racha continua más larga con el freno puesto. Soltarlo en el
-    // gate para el pushback (GSX lo pide antes de que llegue el remolcador)
-    // es lo correcto: basta con que haya estado puesto un rato seguido.
+    // (21/10) Longest continuous streak with the brake set. Releasing it
+    // at the gate for pushback (GSX asks for it before the tug arrives)
+    // is correct: it is enough that it was set for a while in a row.
     let run_s = longest_true_run_secs(&samples, |s| s.parking_brake);
     let evidence = json!({
         "parking_brake_set_pct_static": (pct * 100.0) as i32,
         "longest_set_s": run_s,
     });
-    // (v4.15.0 #3) Umbrales tolerantes a la lectura INTERMITENTE del simvar
-    // BRAKE PARKING POSITION en aviones complejos (PMDG/iFly), que provoca
-    // falsos negativos: sobre el periodo estático en el gate, con que el
-    // freno haya estado puesto la mayor parte del tiempo basta para ✓.
+    // (v4.15.0 #3) Thresholds tolerant of INTERMITTENT reading of the simvar
+    // BRAKE PARKING POSITION on complex aircraft (PMDG/iFly), which causes
+    // false negatives: over the static period at the gate, it is enough for the
+    // brake to have been set most of the time for ✓.
     if pct >= 0.5 || run_s >= 60 {
         pass(rule, evidence)
     } else if pct >= 0.25 || run_s > 0 {
@@ -1177,17 +1177,17 @@ fn eval_predep_parking_brake(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 fn eval_predep_engines_off(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
-    // (v4.6.1 FIX) La fase pre_departure INCLUYE el arranque de motores en
-    // el gate (es lo normal: cold & dark → start → pushback). Antes
-    // tomábamos el N1 MÁXIMO de la fase, que siempre era alto (motores ya
-    // arrancados) → la regla SIEMPRE marcaba ✗ aunque el usuario empezara
-    // bien en frío. El intento real de esta regla es premiar el arranque
-    // EN FRÍO: que los motores hayan estado apagados AL INICIO. Por eso
-    // usamos el N1 MÍNIMO de la fase: si en algún momento estuvieron
-    // apagados (<5%), el usuario empezó cold & dark → ✓. Solo si NUNCA
-    // estuvieron apagados (spawn "ready-to-fly" con motores en marcha)
-    // baja la nota. (El APU NO cuenta: eng_n1 lee TURB ENG N1 de los
-    // motores 1-4, no el APU.)
+    // (v4.6.1 FIX) The pre_departure phase INCLUDES the engine start at
+    // the gate (which is normal: cold & dark → start → pushback). Before,
+    // we took the phase's MAXIMUM N1, which was always high (engines already
+    // started) → the rule ALWAYS marked ✗ even if the user started
+    // properly cold. The real intent of this rule is to reward the COLD
+    // start: that the engines were off AT THE START. That is why
+    // we use the phase's MINIMUM N1: if at some point they were
+    // off (<5%), the user started cold & dark → ✓. Only if they were NEVER
+    // off ("ready-to-fly" spawn with engines running)
+    // does the grade drop. (The APU does NOT count: eng_n1 reads TURB ENG N1 of
+    // engines 1-4, not the APU.)
     let samples = samples_pre_departure(ctx);
     if samples.is_empty() {
         return skip(rule, "no_pre_departure_phase");
@@ -1199,8 +1199,8 @@ fn eval_predep_engines_off(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
         .iter()
         .filter_map(|s| s.eng_n1_max)
         .fold(f64::INFINITY, f64::min);
-    // (v4.22.0) Clamp de denormales: el sim reporta N1 como 2.2e-208 con
-    // motores apagados — en la evidencia se veía ese número ilegible.
+    // (v4.22.0) Denormal clamp: the sim reports N1 as 2.2e-208 with
+    // engines off — that unreadable number showed up in the evidence.
     let min_n1 = if min_n1 < 0.01 { 0.0 } else { min_n1 };
     let evidence = json!({ "min_n1_pct_pre_departure": min_n1 });
     if min_n1 < 5.0 {
@@ -1241,8 +1241,8 @@ fn eval_predep_spoilers_stowed(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 fn eval_predep_ample_time(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
-    // Duración de la phase preflight (entered_at..exited_at). Si dura
-    // ≥ 5 min, pass. Menos, partial; nada, skip.
+    // Duration of the preflight phase (entered_at..exited_at). If it lasts
+    // ≥ 5 min, pass. Less, partial; nothing, skip.
     let Some(range) = ctx
         .phases
         .iter()
@@ -1323,11 +1323,11 @@ fn eval_taxi_out_speed(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     if samples.is_empty() {
         return skip(rule, "no_taxi_out_phase");
     }
-    // (v4.22.0) La fase no cambia a "takeoff" hasta ~60-75 kt, así que el
-    // ARRANQUE de la carrera de despegue caía dentro de taxi_out y la
-    // regla fallaba en falso (57 kt en el log del CTV210, que era ya el
-    // takeoff roll). Recortamos la racha FINAL de aceleración monótona
-    // (la entrada a pista + roll); el resto del taxi se evalúa normal.
+    // (v4.22.0) The phase does not change to "takeoff" until ~60-75 kt, so the
+    // START of the takeoff roll fell inside taxi_out and the
+    // rule failed falsely (57 kt in the CTV210 log, which was already the
+    // takeoff roll). We trim the FINAL streak of monotonic acceleration
+    // (the runway entry + roll); the rest of the taxi is evaluated normally.
     let gss: Vec<i64> = samples.iter().filter_map(|s| s.gs_kt).collect();
     if gss.is_empty() {
         return skip(rule, "no_gs_data");
@@ -1342,7 +1342,7 @@ fn eval_taxi_out_speed(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
         "max_gs_kt": max_gs,
         "takeoff_roll_samples_skipped": gss.len() - slice.len(),
     });
-    // (21/10) 30 kt + 2 de margen por el muestreo (fallaba con 31–32 kt).
+    // (21/10) 30 kt + 2 margin for sampling (it failed at 31–32 kt).
     match max_gs {
         n if n <= 32 => pass(rule, evidence),
         n if n <= 40 => partial(rule, (rule.points_max * 2) / 3, evidence),
@@ -1373,8 +1373,8 @@ fn eval_taxi_out_transponder(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     if samples.is_empty() {
         return skip(rule, "no_taxi_out_phase");
     }
-    // (21/10) El iFly 737 no publica su código de transpondedor en la simvar
-    // estándar (se queda en 7000 todo el vuelo aunque el piloto lo ponga).
+    // (21/10) The iFly 737 does not publish its transponder code in the standard
+    // simvar (it stays at 7000 the whole flight even if the pilot sets it).
     if title_has(ctx, &["IFLY"]) {
         return skip(rule, "aircraft_transponder_not_published");
     }
@@ -1383,9 +1383,9 @@ fn eval_taxi_out_transponder(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     }
     let max_code = max_i64(&samples, |s| s.transponder_code).unwrap_or(0);
     let evidence = json!({ "max_transponder_code": max_code });
-    // 1200 (VFR) o 7000 son códigos non-IFR — el ATC asigna IFR > 0 y
-    // distinto a 1200/7000. Aceptamos cualquier código > 0 que NO sea
-    // 1200/7000 como "IFR set".
+    // 1200 (VFR) or 7000 are non-IFR codes — ATC assigns IFR > 0 and
+    // different from 1200/7000. We accept any code > 0 that is NOT
+    // 1200/7000 as "IFR set".
     if max_code > 0 && max_code != 1200 && max_code != 7000 {
         pass(rule, evidence)
     } else {
@@ -1401,23 +1401,23 @@ fn eval_taxi_out_taxi_light(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     if !any_present(&all, |s| s.light_taxi) {
         return skip(rule, "no_light_taxi_data");
     }
-    // (v4.15.0 #3) Margen de tolerancia: la taxi light solo aplica cuando
-    // el avión RUEDA (gs ≥ 5 kt) — detenido en un hold-short con la luz
-    // apagada no es falta. Además damos un colchón de ~30-45s de rodaje
-    // continuo antes de penalizar: si el avión rodó poco tiempo (pocas
-    // muestras en movimiento), se le da el beneficio de la duda.
+    // (v4.15.0 #3) Tolerance margin: the taxi light only applies when
+    // the aircraft is MOVING (gs ≥ 5 kt) — stopped at a hold-short with the light
+    // off is not a fault. We also give a cushion of ~30-45s of continuous
+    // taxiing before penalizing: if the aircraft taxied for a short time (few
+    // samples in motion), it gets the benefit of the doubt.
     let moving: Vec<&TrackSample> = all
         .iter()
         .copied()
         .filter(|s| s.gs_kt.map(|g| g >= 5).unwrap_or(false))
         .collect();
     if moving.is_empty() {
-        // Nunca rodó de verdad (gate/empuje) → no penalizamos.
+        // It never really taxied (gate/pushback) → we do not penalize.
         return skip(rule, "no_taxi_movement");
     }
-    // Aproximación del colchón temporal: con muestreo ~3-5s, ~10 muestras
-    // en movimiento ≈ 30-50s. Por debajo de eso, rodaje demasiado breve
-    // para exigir la luz → ✓.
+    // Approximation of the time cushion: with ~3-5s sampling, ~10 samples
+    // in motion ≈ 30-50s. Below that, taxiing is too brief
+    // to require the light → ✓.
     if moving.len() <= 10 {
         let evidence = json!({ "moving_samples": moving.len(), "grace": true });
         return pass(rule, evidence);
@@ -1521,12 +1521,12 @@ fn eval_takeoff_accel_gear_up(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     if !any_present(&to, |s| s.gear_down) {
         return skip(rule, "no_gear_data");
     }
-    // (v4.6.2) El tren está ABAJO en la carrera y el liftoff (correcto) y
-    // se retrae justo después. Antes mirábamos SOLO el último sample de la
-    // aceleración, que con muestreo escaso podía caer en el liftoff (tren
-    // abajo) → ✗ injusto, "obviamente subo el tren al despegar". Ahora
-    // aceptamos si el tren se retrajo en CUALQUIER punto del low-climb, o
-    // si ya está arriba al empezar el initial climb (~1000 ft).
+    // (v4.6.2) The gear is DOWN in the roll and the liftoff (correct) and
+    // retracts right after. Before we looked ONLY at the last sample of the
+    // acceleration, which with sparse sampling could fall on the liftoff (gear
+    // down) → unfair ✗, "obviously I raise the gear on takeoff". Now
+    // we accept if the gear retracted at ANY point of the low climb, or
+    // if it is already up when the initial climb starts (~1000 ft).
     let retracted_in_to = to.iter().any(|s| s.gear_down == Some(false));
     let ic = samples_initial_climb(ctx);
     let retracted_by_climb = ic.iter().take(3).any(|s| s.gear_down == Some(false));
@@ -1572,11 +1572,11 @@ fn eval_initial_climb_flaps_retracted(ctx: &FlightContext, rule: &Rule) -> Score
     if !any_present(&samples, |s| s.flaps_pct) {
         return skip(rule, "no_flaps_data");
     }
-    // (v4.15.0 #3) "Flaps completamente limpios antes de 10.000 ft": basta
-    // con que en ALGÚN momento del ascenso inicial los flaps llegaran a
-    // configuración limpia (mín de flaps ≤ 2%). Antes mirábamos solo el
-    // ÚLTIMO sample, que podía ser ruidoso y dar falsos negativos si la
-    // retracción terminaba justo en el borde de los 10k.
+    // (v4.15.0 #3) "Flaps fully clean before 10,000 ft": it is enough
+    // that at SOME point of the initial climb the flaps reached a
+    // clean configuration (min flaps ≤ 2%). Before we looked only at the
+    // LAST sample, which could be noisy and give false negatives if the
+    // retraction ended right at the edge of 10k.
     let min_flaps = samples
         .iter()
         .filter_map(|s| s.flaps_pct)
@@ -1593,15 +1593,15 @@ fn eval_initial_climb_flaps_retracted(ctx: &FlightContext, rule: &Rule) -> Score
 }
 
 fn eval_initial_climb_landing_light_off(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
-    // (v4.17.0) Evaluación por ALTITUD INDICADA (alt_ft del track, lo que
-    // marca el altímetro), no por banda de fase. Procedimiento real: las
-    // luces se apagan AL CRUZAR 10.000 ft — o sea, justo DESPUÉS de pasar
-    // 10k. El evaluador anterior miraba el último sample del initial climb
-    // (~9.9k), donde llevar la luz aún encendida ES correcto → ✗ injusto
-    // (bug reportado). Ahora: buscamos el primer cruce ASCENDENTE de
-    // 11.000 ft indicados (10k + margen regulatorio) y exigimos la luz
-    // apagada ahí. Si se apaga dentro de los ~3 samples siguientes
-    // (apagado tardío leve) → parcial.
+    // (v4.17.0) Evaluation by INDICATED ALTITUDE (alt_ft from the track, what
+    // the altimeter shows), not by phase band. Real procedure: the
+    // lights go off ON CROSSING 10,000 ft — that is, right AFTER passing
+    // 10k. The previous evaluator looked at the last sample of the initial climb
+    // (~9.9k), where keeping the light on IS correct → unfair ✗
+    // (reported bug). Now: we look for the first ASCENDING crossing of
+    // 11,000 ft indicated (10k + regulatory margin) and require the light
+    // off there. If it goes off within the next ~3 samples
+    // (slightly late turn-off) → partial.
     let mut crossing_idx: Option<usize> = None;
     let mut prev_alt: Option<i64> = None;
     for (i, s) in ctx.track.iter().enumerate() {
@@ -1614,8 +1614,8 @@ fn eval_initial_climb_landing_light_off(ctx: &FlightContext, rule: &Rule) -> Sco
         }
     }
     let Some(idx) = crossing_idx else {
-        // El vuelo nunca superó 11.000 ft — las luces pueden ir encendidas
-        // legítimamente todo el vuelo. No aplica.
+        // The flight never exceeded 11,000 ft — the lights may legitimately be on
+        // the whole flight. Not applicable.
         return skip(rule, "never_above_11000ft");
     };
     let window: Vec<&TrackSample> = ctx.track[idx..].iter().take(4).collect();
@@ -1670,16 +1670,16 @@ fn eval_cruise_landing_light_off(ctx: &FlightContext, rule: &Rule) -> ScoreItem 
     if !any_present(&core, |s| s.light_landing) {
         return skip(rule, "no_light_landing_data");
     }
-    // (v4.15.0 #3) Margen regulatorio hasta 11.000 ft: la landing light
-    // solo se considera "tarde" (falta) si sigue encendida POR ENCIMA de
-    // 11.000 ft. Entre 10k y 11k es zona de gracia (apagado tardío normal).
+    // (v4.15.0 #3) Regulatory margin up to 11,000 ft: the landing light
+    // is only considered "late" (a fault) if it stays on ABOVE
+    // 11,000 ft. Between 10k and 11k is a grace zone (normal late turn-off).
     let samples: Vec<&TrackSample> = core
         .iter()
         .copied()
         .filter(|s| s.alt_ft.map(|a| a > 11000).unwrap_or(false))
         .collect();
     if samples.is_empty() {
-        // No hubo crucero por encima de 11k → nada que penalizar aquí.
+        // There was no cruise above 11k → nothing to penalize here.
         return pass(rule, json!({ "no_samples_above_11000ft": true }));
     }
     let pct_on = pct_bool_true(&samples, |s| s.light_landing).unwrap_or(0.0);
@@ -1745,7 +1745,7 @@ fn eval_initial_approach_flaps_deployed(ctx: &FlightContext, rule: &Rule) -> Sco
     if !any_present(&samples, |s| s.flaps_pct) {
         return skip(rule, "no_flaps_data");
     }
-    // En el último sample (cerca de 1800 ft) flaps debería estar >0.
+    // On the last sample (near 1800 ft) flaps should be >0.
     let last_flaps = samples.last().and_then(|s| s.flaps_pct).unwrap_or(0);
     let evidence = json!({ "flaps_pct_at_1800ft": last_flaps });
     if last_flaps >= 5 {
@@ -1765,9 +1765,9 @@ fn eval_initial_approach_ias_limit(ctx: &FlightContext, rule: &Rule) -> ScoreIte
     }
     let max_ias = max_i64(&samples, |s| s.ias_kt).unwrap_or(0);
     let evidence = json!({ "max_ias_kt_initial_approach": max_ias, "limit_kt": 261 });
-    // (v4.15.0 #3) Límite sub-10.000 ft = 250 kt (FAR 91.117) + margen
-    // técnico de tolerancia a +11 kt (261) para absorber ráfagas/turbulencia
-    // en el descenso sin penalizar injustamente.
+    // (v4.15.0 #3) Sub-10,000 ft limit = 250 kt (FAR 91.117) + a technical
+    // tolerance margin of +11 kt (261) to absorb gusts/turbulence
+    // on the descent without penalizing unfairly.
     match max_ias {
         n if n <= 261 => pass(rule, evidence),
         n if n <= 280 => partial(rule, (rule.points_max * 2) / 3, evidence),
@@ -1777,9 +1777,9 @@ fn eval_initial_approach_ias_limit(ctx: &FlightContext, rule: &Rule) -> ScoreIte
 }
 
 fn eval_initial_approach_landing_light(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
-    // (21/10) Por debajo de 10.000 ft MSL, que es donde se encienden. En
-    // aeropuertos altos (Bogotá, Lhasa…) toda la aproximación va por encima:
-    // ahí se miran los últimos 5.000 ft sobre la pista.
+    // (21/10) Below 10,000 ft MSL, which is where they come on. At high
+    // airports (Bogotá, Lhasa…) the whole approach is above that:
+    // there the last 5,000 ft above the runway are looked at.
     let mut samples = samples_initial_approach_below_10k(ctx);
     if samples.is_empty() {
         if let Some(elev) = arrival_elevation_ft(ctx) {
@@ -1847,9 +1847,9 @@ fn eval_final_approach_flaps_deployed(ctx: &FlightContext, rule: &Rule) -> Score
 }
 
 fn eval_final_approach_gear_down(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
-    // (21/10) La fase final empieza a 1.800 ft sobre el terreno y el tren se
-    // baja normalmente hacia los 1.500–2.000 ft: medir toda la fase daba ✗ por
-    // el tramo previo. Lo exigible es tren abajo desde 1.000 ft sobre la pista.
+    // (21/10) The final phase starts at 1,800 ft above terrain and the gear is
+    // normally lowered around 1,500–2,000 ft: measuring the whole phase gave ✗ because of
+    // the earlier stretch. What can be required is gear down from 1,000 ft above the runway.
     let low = final_approach_between(ctx, -100, 1000);
     if low.iter().any(|(s, _)| s.gear_down.is_some()) {
         let samples: Vec<&TrackSample> = low.iter().map(|(s, _)| *s).collect();
@@ -1884,9 +1884,9 @@ fn eval_final_approach_gear_down(ctx: &FlightContext, rule: &Rule) -> ScoreItem 
     }
 }
 
-/// (v4.22.0) Ground spoilers desplegados en el touchdown/rollout — la
-/// verificación correcta por SOP (la regla vieja castigaba el ARMADO en
-/// final, que es justamente lo obligatorio).
+/// (v4.22.0) Ground spoilers deployed at touchdown/rollout — the
+/// correct verification per SOP (the old rule punished ARMING on
+/// final, which is precisely what is mandatory).
 fn eval_landing_spoilers_deployed(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     let samples = ctx.samples_in_phase("landing");
     if samples.is_empty() {
@@ -1916,8 +1916,8 @@ fn eval_final_approach_ias_limit(ctx: &FlightContext, rule: &Rule) -> ScoreItem 
     }
     let max_ias = max_i64(&samples, |s| s.ias_kt).unwrap_or(0);
     let evidence = json!({ "max_ias_kt_final_approach": max_ias, "limit_kt": 261 });
-    // (v4.15.0 #3) Igual que initial approach: 250 kt sub-10k + margen
-    // técnico a 261 kt para no penalizar por ráfagas/turbulencia.
+    // (v4.15.0 #3) Same as initial approach: 250 kt below 10k + a technical
+    // margin up to 261 kt so as not to penalize for gusts/turbulence.
     match max_ias {
         n if n <= 261 => pass(rule, evidence),
         n if n <= 280 => partial(rule, (rule.points_max * 2) / 3, evidence),
@@ -1934,14 +1934,14 @@ fn eval_landing_smooth(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     let Some(fpm) = ctx.landing_fpm else {
         return skip(rule, "no_landing_fpm");
     };
-    // (v4.22.0) Bandas recalibradas a la aviación real: el umbral de
-    // inspección por hard landing en Airbus es ~-600 fpm / 2.6G. Un
-    // touchdown de -517 fpm es FIRME (técnica correcta en pistas cortas
-    // tipo WAPP), no un fallo — el log del CTV210 lo marcaba ✗ injusto.
-    //   suave   > -300 fpm      → ✓
-    //   firme   -300..-600      → ✓ (toque positivo, dentro de límites)
-    //   duro    -600..-1000     → ✗ parcial (umbral de inspección)
-    //   peor que -1000          → ✗ (daño estructural probable)
+    // (v4.22.0) Bands recalibrated to real aviation: the hard landing
+    // inspection threshold on Airbus is ~-600 fpm / 2.6G. A
+    // touchdown of -517 fpm is FIRM (correct technique on short runways
+    // like WAPP), not a failure — the CTV210 log marked it as an unfair ✗.
+    //   soft    > -300 fpm      → ✓
+    //   firm    -300..-600      → ✓ (positive touch, within limits)
+    //   hard    -600..-1000     → ✗ partial (inspection threshold)
+    //   worse than -1000        → ✗ (probable structural damage)
     let category = match fpm {
         f if f > -300 => "smooth",
         f if f > -600 => "firm",
@@ -1952,18 +1952,18 @@ fn eval_landing_smooth(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     match fpm {
         f if f > -600 => pass(rule, evidence), // suave o firme → ✓
         f if f > -1000 => partial(rule, rule.points_max / 2, evidence), // duro
-        _ => fail(rule, "fail", 0, evidence), // daño estructural
+        _ => fail(rule, "fail", 0, evidence), // structural damage
     }
 }
 
 // =============================================================================
-// (21/10) Reglas nuevas: aproximación estabilizada, calidad del toque y Tech Log
+// (21/10) New rules: stabilized approach, touchdown quality and Tech Log
 // =============================================================================
 
-/// Aproximación estabilizada de 1.000 ft a la recogida (50 ft): configurado
-/// (tren abajo y flaps de aterrizaje, ≥ 50 % de la palanca) por debajo de
-/// 900 ft, sin descenso de más de ~1.100 fpm ni alabeo de más de 15° de forma
-/// SOSTENIDA (dos o más muestras: una punta aislada no desestabiliza).
+/// Stabilized approach from 1,000 ft to the flare (50 ft): configured
+/// (gear down and landing flaps, ≥ 50 % of the lever) below
+/// 900 ft, with no descent of more than ~1,100 fpm and no bank of more than 15° held
+/// SUSTAINED (two or more samples: an isolated spike does not destabilize).
 fn eval_final_approach_stabilized(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     let win = final_approach_between(ctx, 50, 1000);
     if win.len() < 2 {
@@ -1994,8 +1994,8 @@ fn eval_final_approach_stabilized(ctx: &FlightContext, rule: &Rule) -> ScoreItem
     }
 }
 
-/// Velocidad estable por debajo de 500 ft: variación de IAS (máx − mín) entre
-/// 500 y 50 ft sobre la pista.
+/// Stable speed below 500 ft: IAS variation (max − min) between
+/// 500 and 50 ft above the runway.
 fn eval_final_approach_stable_speed(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     let ias: Vec<i64> = final_approach_between(ctx, 50, 500)
         .iter()
@@ -2022,13 +2022,13 @@ fn eval_landing_no_bounce(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     }
 }
 
-/// G en el toque: pico de G de las muestras del aterrizaje y de los últimos
-/// 50 ft. Normal ≤ 1,6 G; hasta 2,0 G es un toque duro.
+/// G at touchdown: G peak of the landing samples and of the last
+/// 50 ft. Normal ≤ 1.6 G; up to 2.0 G is a hard touchdown.
 fn eval_landing_touchdown_g(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     let mut samples = ctx.samples_in_phase("landing");
     samples.extend(final_approach_between(ctx, -100, 50).into_iter().map(|(s, _)| s));
-    // Más de 4 G es un dato basura del simulador (picos de 9 G al cargar o
-    // reposicionar), no un toque real: se descarta.
+    // More than 4 G is garbage data from the simulator (9 G spikes when loading
+    // or repositioning), not a real touchdown: it is discarded.
     let peak = samples
         .iter()
         .filter_map(|s| s.g_force)
@@ -2047,7 +2047,7 @@ fn eval_landing_touchdown_g(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     }
 }
 
-/// Excedencias que registró el Tech Log del vuelo. Warning → ✗, Caution → parcial.
+/// Exceedances recorded by the flight's Tech Log. Warning → ✗, Caution → partial.
 fn eval_techlog_exceedances(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     let Some(tl) = &ctx.techlog else {
         return skip(rule, "no_techlog_record");
@@ -2070,7 +2070,7 @@ fn eval_techlog_exceedances(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     }
 }
 
-/// Despachado sin ítems NO-GO abiertos (violación de despacho del Tech Log).
+/// Dispatched without open NO-GO items (Tech Log dispatch violation).
 fn eval_predep_dispatch_ok(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     let Some(tl) = &ctx.techlog else {
         return skip(rule, "no_techlog_record");
@@ -2088,16 +2088,16 @@ fn eval_predep_dispatch_ok(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 // =============================================================================
 
 fn eval_taxi_in_landing_light_off(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
-    // (v4.6.2) Usamos el taxi-in ASENTADO: el after-landing flow (apagar
-    // luces de aterrizaje) ocurre mientras aún frenas en pista, y ese
-    // tramo cae en "taxi_in". Excluyéndolo, medimos las luces ya
-    // maniobrando en calle de rodaje, donde deben estar apagadas.
+    // (v4.6.2) We use the SETTLED taxi-in: the after-landing flow (turning off
+    // landing lights) happens while you are still braking on the runway, and that
+    // stretch falls into "taxi_in". Excluding it, we measure the lights already
+    // maneuvering on a taxiway, where they must be off.
     let settled = samples_taxi_in_settled(ctx);
     if settled.is_empty() {
         return skip(rule, "no_taxi_in_data");
     }
-    // (21/10) Primer minuto de gracia: el after-landing flow (apagar luces)
-    // se hace al dejar la pista, que aún cae al principio del taxi-in.
+    // (21/10) First minute of grace: the after-landing flow (turning off lights)
+    // is done when leaving the runway, which still falls at the start of the taxi-in.
     let t0 = settled.first().and_then(|s| ts_secs(&s.ts));
     let after_grace: Vec<&TrackSample> = match t0 {
         Some(t0) => settled
@@ -2127,13 +2127,13 @@ fn eval_taxi_in_speed(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     if samples.is_empty() {
         return skip(rule, "no_taxi_in_data");
     }
-    // (v4.6.0 → v4.22.0) La cola del rollout + la SALIDA RÁPIDA de pista
-    // caen dentro de "taxi_in". Los rapid-exit taxiways están diseñados
-    // para abandonar a ≤ 50 kt — eso NO es "taxi rápido" (el log del
-    // CTV210 fallaba con 38 kt saliendo por el high-speed). Saltamos
-    // todos los samples iniciales hasta que la velocidad baja de 30 kt
-    // (rollout + salida); desde ahí el límite de taxi aplica normal. Si
-    // nunca baja de 30 (taxi a lo loco hasta el gate), se evalúa todo.
+    // (v4.6.0 → v4.22.0) The rollout tail + the RAPID EXIT from the runway
+    // fall inside "taxi_in". Rapid-exit taxiways are designed
+    // to be left at ≤ 50 kt — that is NOT "fast taxiing" (the CTV210
+    // log failed with 38 kt leaving by the high-speed). We skip
+    // all the initial samples until the speed drops below 30 kt
+    // (rollout + exit); from there the taxi limit applies normally. If
+    // it never drops below 30 (wild taxi all the way to the gate), everything is evaluated.
     let gss: Vec<i64> = samples.iter().filter_map(|s| s.gs_kt).collect();
     if gss.is_empty() {
         return skip(rule, "no_gs_data");
@@ -2152,7 +2152,7 @@ fn eval_taxi_in_speed(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
         "max_gs_kt_taxi_in": max_gs,
         "rollout_exit_samples_skipped": skipped,
     });
-    // (21/10) 30 kt + 2 de margen por el muestreo.
+    // (21/10) 30 kt + 2 margin for sampling.
     match max_gs {
         n if n <= 32 => pass(rule, evidence),
         n if n <= 40 => partial(rule, (rule.points_max * 2) / 3, evidence),
@@ -2169,8 +2169,8 @@ fn eval_taxi_in_flaps_retracted(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     if !any_present(&samples, |s| s.flaps_pct) {
         return skip(rule, "no_flaps_data");
     }
-    // En el ÚLTIMO sample del taxi-in los flaps deberían estar ya
-    // retraídos. Si nunca se retraen, fail.
+    // On the LAST sample of the taxi-in the flaps should already be
+    // retracted. If they never retract, fail.
     let last_flaps = samples.last().and_then(|s| s.flaps_pct).unwrap_or(0);
     let evidence = json!({ "flaps_pct_end_taxi_in": last_flaps });
     if last_flaps <= 2 {
@@ -2190,11 +2190,11 @@ fn eval_taxi_in_taxi_light(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     if !any_present(&samples, |s| s.light_taxi) {
         return skip(rule, "no_light_taxi_data");
     }
-    // (v4.22.0) Excluimos el TRAMO FINAL llegando al gate (~últimos 60 s,
-    // 30 samples a 2 s): apagar la taxi light entrando a la plataforma
-    // para no encandilar al personal de tierra es BUENA práctica, no un
-    // fallo (el log del CTV210 marcaba ✗ con 71% por ese tramo). Solo se
-    // recorta si el taxi es lo bastante largo para que quede señal útil.
+    // (v4.22.0) We exclude the FINAL STRETCH arriving at the gate (~last 60 s,
+    // 30 samples at 2 s): turning the taxi light off entering the apron
+    // so as not to dazzle the ground crew is GOOD practice, not a
+    // fault (the CTV210 log marked ✗ at 71% because of that stretch). It is only
+    // trimmed if the taxi is long enough for a useful signal to remain.
     let n = samples.len();
     let cutoff = if n > 45 { n - 30 } else { n };
     let kept = &samples[..cutoff];
@@ -2217,17 +2217,17 @@ fn eval_taxi_in_taxi_light(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 // =============================================================================
 
 fn eval_arrived_parking_brake(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
-    // (v4.32.0) El requisito es "parking brake aplicado al estacionar".
-    // El piloto lo pone cuando el avión está DETENIDO en el gate, que
-    // puede ser DESPUÉS del último sample marcado fase 'arrived' (la
-    // máquina de fases oscila si reposiciona). Por eso evaluamos la
-    // VENTANA FINAL del vuelo con gs ≈ 0 (avión parqueado), no sólo la
-    // fase 'arrived'. Une los samples 'arrived' con la cola detenida.
+    // (v4.32.0) The requirement is "parking brake applied when parking".
+    // The pilot sets it when the aircraft is STOPPED at the gate, which
+    // may be AFTER the last sample marked phase 'arrived' (the phase
+    // machine oscillates if it repositions). That is why we evaluate the
+    // FINAL WINDOW of the flight with gs ≈ 0 (aircraft parked), not only the
+    // 'arrived' phase. It joins the 'arrived' samples with the stopped tail.
     if parking_brake_unpublished(ctx) {
         return skip(rule, "aircraft_parking_brake_not_published");
     }
     let mut samples: Vec<&TrackSample> = samples_arrived(ctx);
-    // Cola detenida: últimos samples del track con gs < 3 kt.
+    // Stopped tail: last samples of the track with gs < 3 kt.
     for s in ctx.track.iter().rev() {
         let gs = s.gs_kt.unwrap_or(99);
         if gs < 3 {
@@ -2252,9 +2252,9 @@ fn eval_arrived_parking_brake(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     if !any_present(&samples, |s| s.parking_brake) {
         return skip(rule, "no_parking_brake_data");
     }
-    // (v3.29.0 #8) Basta con que el freno haya estado puesto en
-    // CUALQUIER momento del estacionamiento — tras poner calzos,
-    // soltarlo es legítimo.
+    // (v3.29.0 #8) It is enough that the brake was set at
+    // ANY moment of the parking — after placing chocks,
+    // releasing it is legitimate.
     let any_set = samples.iter().any(|s| s.parking_brake == Some(true));
     let pct = pct_bool_true(&samples, |s| s.parking_brake).unwrap_or(0.0);
     let evidence = json!({
@@ -2270,9 +2270,9 @@ fn eval_arrived_parking_brake(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 fn eval_arrived_engines_off(_ctx: &FlightContext, rule: &Rule) -> ScoreItem {
-    // El cierre del vuelo en flight_log se dispara cuando engines_off,
-    // así que si llegamos a "arrived" implícitamente los motores se
-    // apagaron. Pass (1/1) — la prueba más fuerte es que el row exista.
+    // The flight closing in flight_log fires on engines_off,
+    // so if we reach "arrived" the engines were implicitly
+    // shut down. Pass (1/1) — the strongest proof is that the row exists.
     pass(rule, json!({ "reason": "flight_finished_implies_engines_off" }))
 }
 
@@ -2359,7 +2359,7 @@ mod tests {
         }
     }
 
-    /// Muestra `i` (10 s entre muestras) en una fase.
+    /// Sample `i` (10 s between samples) in a phase.
     fn s(i: i64, phase: &str) -> TrackSample {
         let t = chrono::DateTime::parse_from_rfc3339("2026-10-21T10:00:00Z").unwrap()
             + chrono::Duration::seconds(i * 10);
@@ -2383,7 +2383,7 @@ mod tests {
     #[test]
     fn ias_limit_only_counts_below_10000_ft_msl() {
         let mut t = Vec::new();
-        // 12.000 ft MSL a 290 kt (legal: por encima de 10.000) y 8.000 ft a 240 kt.
+        // 12,000 ft MSL at 290 kt (legal: above 10,000) and 8,000 ft at 240 kt.
         for i in 0..5 {
             t.push(TrackSample { alt_ft: Some(12_000), ias_kt: Some(290), ..s(i, "initial_approach") });
         }
@@ -2428,7 +2428,7 @@ mod tests {
             .collect();
         let item = eval("predep_parking_brake", &ctx("Airbus A320 Neo (FBW)", t.clone()));
         assert_eq!(item.status, "na");
-        // En otro avión, no ponerlo nunca sí es ✗.
+        // On another aircraft, never setting it IS a ✗.
         let item = eval("predep_parking_brake", &ctx("PMDG 737-800", t));
         assert_eq!(item.status, "missed");
     }

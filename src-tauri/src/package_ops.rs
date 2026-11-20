@@ -1,31 +1,31 @@
-//! Operaciones sobre paquetes ya instalados en Community.
+//! Operations on packages already installed in Community.
 //!
-//! Las dos primitivas que el usuario invoca desde el modal de
-//! detalle son:
-//!   · **Desinstalar** — borra el folder del paquete en Community.
-//!   · **Abrir carpeta** — manejado por el frontend vía `openShell`.
+//! The two primitives the user invokes from the detail modal
+//! are:
+//!   · **Uninstall** — deletes the package's folder in Community.
+//!   · **Open folder** — handled by the frontend via `openShell`.
 //!
-//! # Desinstalación total (v0.1.19)
+//! # Total uninstall (v0.1.19)
 //!
-//! Antes: borrábamos sólo `Community/<folder>/` del path guardado en
-//! `community_packages`. Eso funciona si el usuario tiene una sola
-//! versión de MSFS — pero si conviven Steam + MS Store, o MSFS 2020
-//! + MSFS 2024, el paquete podía quedar duplicado en la otra
-//! Community y "resucitar" al siguiente scan.
+//! Before: we only deleted `Community/<folder>/` from the path stored in
+//! `community_packages`. That works if the user has a single
+//! MSFS version — but if Steam + MS Store coexist, or MSFS 2020
+//! + MSFS 2024, the package could remain duplicated in the other
+//! Community and "resurrect" on the next scan.
 //!
-//! Ahora: detectamos **todas** las Community folders disponibles
-//! (4 variantes en Windows — MSFS 2020/2024 × Steam/MS Store) y
-//! borramos el folder en cada una donde exista. Además miramos las
-//! ubicaciones "extras" que algunos instaladores .exe usan:
+//! Now: we detect **all** the available Community folders
+//! (4 variants on Windows — MSFS 2020/2024 × Steam/MS Store) and
+//! delete the folder in each one where it exists. We also look at the
+//! "extra" locations that some .exe installers use:
 //!   · `Documents\MSFS Sceneries\<folder>` (Aerosoft, Drzewiecki…)
 //!   · `Documents\MSFS 2024 Sceneries\<folder>`
 //!
-//! No tocamos la rolling-cache: MSFS la regenera al arranque, y
-//! parsearla bien implica entender el formato binario propietario.
+//! We do not touch the rolling cache: MSFS regenerates it at startup, and
+//! parsing it properly means understanding the proprietary binary format.
 //!
-//! Hacemos varios sanity checks antes del borrado para evitar
-//! desastres si el `install_path` viene corrupto o si una entrada
-//! del registro apunta a una carpeta inesperada (ver `sanity_check`).
+//! We do several sanity checks before deleting to avoid
+//! disasters if the `install_path` comes corrupt or if a registry
+//! entry points to an unexpected folder (see `sanity_check`).
 
 use std::path::{Path, PathBuf};
 
@@ -34,9 +34,9 @@ use serde::Serialize;
 use crate::community;
 use crate::db::repo;
 
-/// Errores propios del módulo. Mantenerlos tipados nos deja
-/// devolver mensajes específicos al usuario ("path inválido", "no
-/// existe", "fuera de Community"…) en vez de un string opaco.
+/// The module's own errors. Keeping them typed lets us
+/// return specific messages to the user ("invalid path", "does not
+/// exist", "outside Community"…) instead of an opaque string.
 #[derive(Debug, thiserror::Error)]
 pub enum PackageOpError {
     #[error("paquete '{0}' no encontrado en la base de datos")]
@@ -50,9 +50,9 @@ pub enum PackageOpError {
 }
 
 impl PackageOpError {
-    /// Mensaje localizado para el usuario final. `thiserror` sigue dando
-    /// el `Display` en español para los logs; esto es lo que se usa en el
-    /// boundary de comandos para lo que ve el frontend.
+    /// Localized message for the end user. `thiserror` still gives the
+    /// `Display` in Spanish for the logs; this is what is used at the
+    /// command boundary for what the frontend sees.
     pub fn localized(&self) -> String {
         match self {
             PackageOpError::UnknownPackage(name) => {
@@ -61,35 +61,35 @@ impl PackageOpError {
             PackageOpError::NothingToRemove(name) => {
                 crate::tr!("packageOps.nothingToRemove", name = name)
             }
-            // Transparentes: reenvían el mensaje del error subyacente.
+            // Transparent: they forward the underlying error's message.
             PackageOpError::Db(e) => e.to_string(),
             PackageOpError::Sqlx(e) => e.to_string(),
         }
     }
 }
 
-/// Reporte del trabajo hecho — qué paths fueron borrados con éxito,
-/// cuáles fallaron, y cuántas filas de DB se limpiaron. El frontend
-/// usa esto para enseñar al usuario "se borró de N ubicaciones" en
-/// lugar del void anterior, que dejaba dudas sobre si la operación
-/// realmente había sido total.
+/// Report of the work done — which paths were deleted successfully,
+/// which failed, and how many DB rows were cleaned. The frontend
+/// uses this to tell the user "deleted from N locations" instead of
+/// the previous void, which left doubts about whether the operation
+/// had really been total.
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct UninstallReport {
-    /// Folder name del paquete (el mismo que entró por parámetro).
+    /// Folder name of the package (the same one that came in as a parameter).
     pub folder_name: String,
-    /// Paths que se borraron correctamente. Cada entrada es la ruta
-    /// absoluta que se eliminó (`Community/<folder>` o
+    /// Paths that were deleted successfully. Each entry is the
+    /// absolute path that was removed (`Community/<folder>` or
     /// `Documents\MSFS Sceneries\<folder>`, etc.).
     pub removed_paths: Vec<String>,
-    /// Paths que se intentaron borrar pero fallaron. Cada entrada es
-    /// `(path, error)` — el frontend los muestra para que el usuario
-    /// pueda intervenir manualmente si MSFS está corriendo y bloquea
-    /// el delete por handles abiertos.
+    /// Paths that were attempted to be deleted but failed. Each entry is
+    /// `(path, error)` — the frontend shows them so the user
+    /// can intervene manually if MSFS is running and blocks
+    /// the delete through open handles.
     pub failed_paths: Vec<RemovalFailure>,
-    /// (05/11) Carpetas reales de los enlaces quitados, que siguen en disco.
+    /// (05/11) Real folders of the removed links, which stay on disk.
     pub kept_targets: Vec<String>,
-    /// Cuántas filas se borraron en `community_packages` +
+    /// How many rows were deleted in `community_packages` +
     /// `installed_addons`.
     pub db_rows_cleared: u64,
 }
@@ -101,17 +101,17 @@ pub struct RemovalFailure {
     pub error: String,
 }
 
-/// Borra el folder de un paquete instalado en **todas** las
-/// ubicaciones donde aparezca + limpia DB. Idempotente: ejecutarlo
-/// dos veces no es error (la segunda vez no encontrará nada).
+/// Deletes the folder of an installed package in **all** the
+/// locations where it appears + cleans the DB. Idempotent: running it
+/// twice is not an error (the second time it will find nothing).
 ///
-/// El folder name proviene de `community_packages` (la fila escaneada
-/// del FS) o, si no existe esa fila, se borra usando el folder name
-/// tal cual — útil para "fantasmas" donde la DB se desincronizó.
+/// The folder name comes from `community_packages` (the row scanned
+/// from the FS) or, if that row does not exist, it is deleted using the folder name
+/// as is — useful for "ghosts" where the DB got out of sync.
 ///
-/// (05/11) Si el paquete es un enlace, borrarlo quita solo el enlace. Con
-/// `delete_target` se borra además la carpeta real, salvo que sea de un
-/// instalador; lo que se quede se cuenta en `kept_targets`.
+/// (05/11) If the package is a link, deleting it removes only the link. With
+/// `delete_target` the real folder is deleted as well, unless it belongs to an
+/// installer; whatever stays is counted in `kept_targets`.
 pub async fn uninstall_by_folder(
     pool: &sqlx::SqlitePool,
     folder_name: &str,
@@ -122,10 +122,10 @@ pub async fn uninstall_by_folder(
         ..Default::default()
     };
 
-    // Candidato 1: el `install_path` exacto de la DB. Es el más
-    // fiable porque fue el que escaneamos — si el usuario configuró
-    // una Community en un disco que `detect_all_community_folders`
-    // no descubre (raro pero posible), seguimos pudiendo borrarlo.
+    // Candidate 1: the exact `install_path` from the DB. It is the most
+    // reliable because it is the one we scanned — if the user configured
+    // a Community on a disk that `detect_all_community_folders`
+    // does not discover (rare but possible), we can still delete it.
     let pkgs = repo::list_community_packages(pool).await?;
     let db_target = pkgs.iter().find(|p| p.folder_name == folder_name);
 
@@ -134,10 +134,10 @@ pub async fn uninstall_by_folder(
         candidates.push(PathBuf::from(&t.install_path));
     }
 
-    // Candidatos 2-N: una entrada por cada Community detectada
-    // automáticamente. Esto cubre el caso del usuario que tiene
-    // Steam + MS Store o MSFS 2020 + 2024 — el paquete puede vivir
-    // en varias y queremos eliminarlo de todas.
+    // Candidates 2-N: one entry for each automatically detected
+    // Community. This covers the case of the user who has
+    // Steam + MS Store or MSFS 2020 + 2024 — the package may live
+    // in several and we want to remove it from all of them.
     match community::detect_all_community_folders() {
         Ok(folders) => {
             for folder in folders {
@@ -167,9 +167,9 @@ pub async fn uninstall_by_folder(
         }
     }
 
-    // Candidatos extras: `Documents\MSFS Sceneries\<folder>` y
-    // `Documents\MSFS 2024 Sceneries\<folder>`. Algunos instaladores
-    // .exe ponen ahí los assets — si están, hay que borrarlos también.
+    // Extra candidates: `Documents\MSFS Sceneries\<folder>` and
+    // `Documents\MSFS 2024 Sceneries\<folder>`. Some .exe
+    // installers put the assets there — if they are there, they must be deleted too.
     for (label, base) in community::extra_install_locations() {
         let candidate = base.join(folder_name);
         if !already_listed(&candidates, &candidate) {
@@ -183,9 +183,9 @@ pub async fn uninstall_by_folder(
         }
     }
 
-    // Detectar si la entrada principal (DB) es un enlace. Si lo es,
-    // NO borrar carpetas reales de otras Community — podrían ser la
-    // fuente del enlace u otra instalación independiente.
+    // Detect whether the main entry (DB) is a link. If it is,
+    // do NOT delete real folders from other Communities — they could be the
+    // link's source or another independent installation.
     let primary_is_link = db_target
         .map(|t| {
             std::fs::symlink_metadata(Path::new(&t.install_path))
@@ -194,26 +194,26 @@ pub async fn uninstall_by_folder(
         })
         .unwrap_or(false);
 
-    // Intentar borrar cada candidato. Sanity check antes de cada
-    // delete — un path mal formado en DB no debe poder borrar `/`
-    // ni `Community/`. Los que no existen se omiten silenciosamente
-    // (eso es lo que queremos para idempotencia).
+    // Try to delete each candidate. Sanity check before each
+    // delete — a malformed path in the DB must not be able to delete `/`
+    // or `Community/`. Those that do not exist are silently skipped
+    // (which is what we want for idempotence).
     let primary_path = db_target.map(|t| PathBuf::from(&t.install_path));
     for candidate in &candidates {
-        // El nombre `display` choca con un token reservado por las
-        // macros de `tracing` (lo interpreta como helper formatter
-        // en vez de variable local), por eso usamos `path_str`.
+        // The name `display` clashes with a token reserved by
+        // `tracing`'s macros (it interprets it as a formatter helper
+        // instead of a local variable), which is why we use `path_str`.
         let path_str = candidate.to_string_lossy().to_string();
-        // (fix) `exists()` SIGUE el reparse point de un junction cross-link a su
-        // target; si el target ya se borró (la carpeta REAL va primero), da
-        // false y el junction quedaba HUÉRFANO. `symlink_metadata` no lo sigue →
-        // detecta el junction colgante para poder borrarlo.
+        // (fix) `exists()` FOLLOWS the reparse point of a cross-link junction to its
+        // target; if the target has already been deleted (the REAL folder goes first), it gives
+        // false and the junction was left ORPHANED. `symlink_metadata` does not follow it →
+        // it detects the dangling junction so it can be deleted.
         let Ok(link_meta) = std::fs::symlink_metadata(candidate) else {
             continue;
         };
         let is_junction = link_meta.file_type().is_symlink();
-        // (audit) Si la entrada primaria es un enlace, no borrar carpetas
-        // reales de otras Community: podrían ser el target u otra instalación.
+        // (audit) If the primary entry is a link, do not delete real folders
+        // from other Communities: they could be the target or another installation.
         let is_primary = primary_path.as_ref().is_some_and(|p| paths_equal(p, candidate));
         if primary_is_link && !is_junction && !is_primary {
             tracing::info!(
@@ -237,8 +237,8 @@ pub async fn uninstall_by_folder(
             continue;
         }
         let link = crate::folder_link::read(candidate).filter(|link| !link.broken);
-        // Un junction/symlink se borra con remove_dir (quita SÓLO el reparse
-        // point, nunca su target); una carpeta real con remove_dir_all.
+        // A junction/symlink is deleted with remove_dir (removes ONLY the reparse
+        // point, never its target); a real folder with remove_dir_all.
         let removal = if is_junction {
             std::fs::remove_dir(candidate).or_else(|_| std::fs::remove_file(candidate))
         } else {
@@ -282,16 +282,16 @@ pub async fn uninstall_by_folder(
         }
     }
 
-    // Otra Community pudo tener la carpeta real: entonces ya no se queda.
+    // Another Community may have had the real folder: then it no longer stays.
     let removed = report.removed_paths.clone();
     report
         .kept_targets
         .retain(|kept| !removed.iter().any(|r| paths_equal(Path::new(r), Path::new(kept))));
 
-    // Limpiamos DB siempre que algo se haya borrado, O cuando no
-    // existía nada en disco pero sí filas en DB (fantasma). Si
-    // todo falló, dejamos las filas para que el usuario pueda
-    // reintentar tras cerrar MSFS.
+    // We clean the DB whenever something was deleted, OR when nothing
+    // existed on disk but there were rows in the DB (ghost). If
+    // everything failed, we leave the rows so the user can
+    // retry after closing MSFS.
     let any_success = !report.removed_paths.is_empty();
     let all_missing = report.removed_paths.is_empty() && report.failed_paths.is_empty();
     if any_success || all_missing {
@@ -305,8 +305,8 @@ pub async fn uninstall_by_folder(
     Ok(report)
 }
 
-/// (05/11) Borra la carpeta real de un enlace. Solo si conserva el nombre del
-/// paquete y es una carpeta de verdad, para no llevarse nada que no sea el addon.
+/// (05/11) Deletes a link's real folder. Only if it keeps the package's
+/// name and is a real folder, so as not to take anything that is not the addon.
 fn remove_link_target(target: &Path, folder_name: &str) -> std::io::Result<()> {
     let invalid = || std::io::Error::other(crate::tr!("packageOps.linkTargetInvalid"));
     let same_name = target
@@ -319,7 +319,7 @@ fn remove_link_target(target: &Path, folder_name: &str) -> std::io::Result<()> {
     if std::fs::symlink_metadata(target)?.file_type().is_symlink() {
         return Err(invalid());
     }
-    // Con Community de pruebas, nada fuera de su carpeta se toca.
+    // With a test Community, nothing outside its folder is touched.
     if let Some(root) = crate::test_env::community_override() {
         if !target.starts_with(root.parent().unwrap_or(&root)) {
             return Err(invalid());
@@ -328,10 +328,10 @@ fn remove_link_target(target: &Path, folder_name: &str) -> std::io::Result<()> {
     std::fs::remove_dir_all(target)
 }
 
-/// (04/11) Qué carpeta hay que quitar después de instalar lo que sustituye a
-/// `replaces`. Si lo nuevo llegó en esa misma carpeta, ya la reemplazó la
-/// instalación; si no se instaló ningún paquete (un instalador .exe, un perfil
-/// de GSX), lo que había se queda. `installed`: nombres o rutas de carpeta.
+/// (04/11) Which folder has to be removed after installing what replaces
+/// `replaces`. If the new one arrived in that same folder, the installation
+/// already replaced it; if no package was installed (an .exe installer, a GSX
+/// profile), what was there stays. `installed`: folder names or paths.
 pub fn folder_to_remove<'a>(replaces: Option<&'a str>, installed: &[String]) -> Option<&'a str> {
     let old = replaces?.trim();
     if old.is_empty() || installed.is_empty() {
@@ -339,7 +339,7 @@ pub fn folder_to_remove<'a>(replaces: Option<&'a str>, installed: &[String]) -> 
     }
     let same_folder = installed.iter().any(|p| {
         let name = Path::new(p).file_name().and_then(|n| n.to_str()).unwrap_or(p);
-        // Windows no distingue mayúsculas: sería borrar lo recién instalado.
+        // Windows does not distinguish case: it would delete what was just installed.
         name.eq_ignore_ascii_case(old)
     });
     (!same_folder).then_some(old)
@@ -349,28 +349,28 @@ fn already_listed(list: &[PathBuf], candidate: &Path) -> bool {
     list.iter().any(|p| paths_equal(p, candidate))
 }
 
-/// Comparación de paths case-insensitive en Windows (donde un mismo
-/// archivo puede escribirse como `C:\Foo` o `c:\foo`). En el resto
-/// de plataformas hacemos comparación literal — no aplicamos
-/// canonicalize porque eso requiere que el path exista físicamente y
-/// puede fallar para candidatos válidos no instalados.
+/// Case-insensitive path comparison on Windows (where the same
+/// file can be written as `C:\Foo` or `c:\foo`). On the other
+/// platforms we do a literal comparison — we do not apply
+/// canonicalize because that requires the path to physically exist and
+/// can fail for valid candidates that are not installed.
 fn paths_equal(a: &Path, b: &Path) -> bool {
     let sa = a.to_string_lossy().to_lowercase();
     let sb = b.to_string_lossy().to_lowercase();
     sa.trim_end_matches(['/', '\\']) == sb.trim_end_matches(['/', '\\'])
 }
 
-/// Verifica que el path a borrar es razonable. Devuelve `Err(razón)`
-/// con un mensaje legible para logs si rechaza el path.
+/// Verifies that the path to delete is reasonable. Returns `Err(reason)`
+/// with a human-readable message for logs if it rejects the path.
 ///
-/// Reglas:
-///   · El nombre del último componente debe coincidir con
-///     `expected_folder` (case-insensitive). Esto bloquea cualquier
-///     manipulación que intente borrar la propia carpeta Community
-///     o un directorio padre.
-///   · El path debe contener "community" o "sceneries" en alguna
-///     parte (case-insensitive). Filtro defensivo contra valores
-///     corruptos en DB que apunten a `C:\Windows` o similares.
+/// Rules:
+///   · The name of the last component must match
+///     `expected_folder` (case-insensitive). This blocks any
+///     manipulation that tries to delete the Community folder itself
+///     or a parent directory.
+///   · The path must contain "community" or "sceneries" somewhere
+///     (case-insensitive). Defensive filter against corrupt
+///     values in the DB that point to `C:\Windows` or the like.
 fn sanity_check(path: &Path, expected_folder: &str) -> Result<(), String> {
     let name = path
         .file_name()
@@ -391,13 +391,13 @@ fn sanity_check(path: &Path, expected_folder: &str) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
-// (v4.25.0) Enable / Disable de paquetes + cascada por el Link Map
+// (v4.25.0) Enable / Disable of packages + cascade through the Link Map
 // ---------------------------------------------------------------------------
 
-/// Reporte del toggle. `changed` lista los folders cuyo estado cambió
-/// (incluye los alcanzados por cascada) para que la UI anime los
-/// switches en cadena; `failed` los que no se pudieron tocar (p.ej.
-/// archivo bloqueado) con su error.
+/// Toggle report. `changed` lists the folders whose state changed
+/// (including those reached by cascade) so the UI animates the
+/// switches in a chain; `failed` those that could not be touched (e.g.
+/// locked file) with their error.
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ToggleReport {
@@ -406,12 +406,12 @@ pub struct ToggleReport {
     pub failed: Vec<RemovalFailure>,
 }
 
-/// Renombra `layout.json` ⇄ `layout.json.disabled` dentro del paquete.
-/// MSFS solo carga paquetes con `layout.json` presente, así que esto
-/// los apaga/enciende sin mover la carpeta (instantáneo aun con addons
-/// de varios GB, reversible al 100%). Devuelve `true` si el FS cambió.
+/// Renames `layout.json` ⇄ `layout.json.disabled` inside the package.
+/// MSFS only loads packages with `layout.json` present, so this
+/// turns them off/on without moving the folder (instant even with addons
+/// of several GB, 100% reversible). Returns `true` if the FS changed.
 fn toggle_layout_file(install_path: &Path, enabled: bool) -> std::io::Result<bool> {
-    // Con Community de pruebas, nada fuera de ella se toca.
+    // With a test Community, nothing outside it is touched.
     if let Some(root) = crate::test_env::community_override() {
         let inside = install_path.starts_with(&root)
             || community::secondary_community_folders().iter().any(|r| install_path.starts_with(r));
@@ -425,9 +425,9 @@ fn toggle_layout_file(install_path: &Path, enabled: bool) -> std::io::Result<boo
     if is_link {
         return toggle_junction(install_path, enabled);
     }
-    // (04/11) Renombrar mueve la fecha de la carpeta, y esa fecha dice «el addon
-    // cambió»: decide si se recalcula el tamaño y si un hotfix ya se instaló.
-    // Encender y apagar no cambia el addon, así que se deja como estaba.
+    // (04/11) Renaming moves the folder's date, and that date says «the addon
+    // changed»: it decides whether the size is recalculated and whether a hotfix was already installed.
+    // Turning on and off does not change the addon, so it is left as it was.
     let folder_time = std::fs::metadata(install_path).and_then(|m| m.modified()).ok();
     let changed = rename_layout(install_path, enabled)?;
     if let (true, Some(time)) = (changed, folder_time) {
@@ -442,7 +442,7 @@ fn toggle_layout_file(install_path: &Path, enabled: bool) -> std::io::Result<boo
 fn set_folder_time(dir: &Path, time: std::time::SystemTime) -> std::io::Result<()> {
     use std::os::windows::fs::OpenOptionsExt;
     const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
-    // Sin este permiso Windows no deja abrir una carpeta.
+    // Without this permission Windows does not let you open a folder.
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
     std::fs::OpenOptions::new()
         .access_mode(FILE_WRITE_ATTRIBUTES)
@@ -490,27 +490,27 @@ fn rename_layout(install_path: &Path, enabled: bool) -> std::io::Result<bool> {
             std::fs::rename(&off, &on)?;
             return Ok(true);
         }
-        Ok(false) // paquete sin layout — nada que restaurar
+        Ok(false) // package without a layout — nothing to restore
     } else {
         if on.exists() {
-            // Si quedó un .disabled huérfano de un toggle anterior lo
-            // pisamos: rename falla en Windows si el destino existe.
+            // If an orphan .disabled was left from a previous toggle, we
+            // overwrite it: rename fails on Windows if the destination exists.
             if off.exists() {
                 std::fs::remove_file(&off)?;
             }
             std::fs::rename(&on, &off)?;
             return Ok(true);
         }
-        Ok(false) // ya inactivo (o sin layout)
+        Ok(false) // already inactive (or without a layout)
     }
 }
 
-/// Calcula el cierre transitivo hacia ABAJO del grafo de links
-/// (source → target) partiendo de `root`. BFS con set de visitados —
-/// cycle-safe por construcción (un nodo nunca se encola dos veces) y
-/// asimétrico (solo seguimos aristas salientes: encender una livery
-/// NO enciende su aircraft; encender el aircraft SÍ enciende sus
-/// liveries/sonidos a cualquier profundidad).
+/// Computes the transitive closure DOWNWARDS of the links graph
+/// (source → target) starting from `root`. BFS with a visited set —
+/// cycle-safe by construction (a node is never enqueued twice) and
+/// asymmetric (we only follow outgoing edges: turning on a livery
+/// does NOT turn on its aircraft; turning on the aircraft DOES turn on its
+/// liveries/sounds at any depth).
 fn transitive_targets(
     root: &str,
     links: &[(String, String)],
@@ -534,8 +534,8 @@ fn transitive_targets(
     order
 }
 
-/// Enlaces que sigue un interruptor. Los que tienen condición son de un vuelo,
-/// y aquí no hay vuelo.
+/// Links a switch follows. Those with a condition belong to a flight,
+/// and here there is no flight.
 fn cascade_links(links: Vec<repo::AddonLinkRow>) -> Vec<(String, String)> {
     links
         .into_iter()
@@ -544,9 +544,9 @@ fn cascade_links(links: Vec<repo::AddonLinkRow>) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Enciende/apaga un paquete y, con `cascade`, todos sus dependientes
-/// enlazados (transitivo, cycle-safe). Actualiza el FS primero y la
-/// columna `enabled` después — la DB es espejo, el FS manda.
+/// Turns a package on/off and, with `cascade`, all its linked
+/// dependents (transitive, cycle-safe). Updates the FS first and the
+/// `enabled` column afterwards — the DB is a mirror, the FS rules.
 pub async fn set_package_enabled(
     pool: &sqlx::SqlitePool,
     folder_name: &str,
@@ -617,10 +617,10 @@ pub async fn set_package_enabled(
     Ok(report)
 }
 
-/// Toggle masivo (Enable All / Disable All). El frontend pasa la lista
-/// explícita de folders en scope (p.ej. solo los addons no-escenario
-/// visibles) — el backend no decide el alcance. Sin cascada: la lista
-/// ya es exhaustiva.
+/// Mass toggle (Enable All / Disable All). The frontend passes the explicit list
+/// of folders in scope (e.g. only the visible non-scenery
+/// addons) — the backend does not decide the scope. No cascade: the list
+/// is already exhaustive.
 pub async fn set_packages_enabled(
     pool: &sqlx::SqlitePool,
     folder_names: &[String],
@@ -667,20 +667,20 @@ pub async fn set_packages_enabled(
 }
 
 async fn cleanup_db(pool: &sqlx::SqlitePool, folder_name: &str) -> Result<u64, PackageOpError> {
-    // Quitar de community_packages — el próximo scan lo confirmaría
-    // de todas formas, pero hacerlo aquí mantiene la UI consistente
-    // sin esperar al refresh.
+    // Remove from community_packages — the next scan would confirm it
+    // anyway, but doing it here keeps the UI consistent
+    // without waiting for the refresh.
     let r1 = sqlx::query("DELETE FROM community_packages WHERE folder_name = ?1")
         .bind(folder_name)
         .execute(pool)
         .await?;
-    // Quitar de installed_addons — buscamos por nombre. Manuales
-    // tienen `name = folder` o el archivo, así que un LIKE razonable.
-    // (fix) Antes: `install_path LIKE '%folder%'` — borraba filas de OTROS
-    // addons cuyo path CONTUVIERA este folder como subcadena, y `_`/`%` (muy
-    // comunes en nombres MSFS: FNX_320) actuaban como comodines LIKE sin
-    // escapar. Ahora: escapamos los comodines y anclamos al SEPARADOR de path
-    // final (`\folder`), así sólo casa el paquete exacto, no `FNX_320_liveries`.
+    // Remove from installed_addons — we search by name. Manual ones
+    // have `name = folder` or the file, so a reasonable LIKE.
+    // (fix) Before: `install_path LIKE '%folder%'` — it deleted rows of OTHER
+    // addons whose path CONTAINED this folder as a substring, and `_`/`%` (very
+    // common in MSFS names: FNX_320) acted as unescaped LIKE wildcards.
+    // Now: we escape the wildcards and anchor to the final path SEPARATOR
+    // (`\folder`), so only the exact package matches, not `FNX_320_liveries`.
     let esc = folder_name
         .replace('!', "!!")
         .replace('%', "!%")
@@ -695,9 +695,9 @@ async fn cleanup_db(pool: &sqlx::SqlitePool, folder_name: &str) -> Result<u64, P
     .bind(format!("%\\{}", esc))
     .execute(pool)
     .await?;
-    // (v6.2.63) Quitar el tracking de updates de flightsim.to de esta carpeta:
-    // si el usuario desinstaló el addon, NO deben salirle updates de algo que
-    // ya no tiene instalado (ni en el badge ni en la campana).
+    // (v6.2.63) Remove the flightsim.to update tracking for this folder:
+    // if the user uninstalled the addon, they must NOT get updates for something
+    // they no longer have installed (neither in the badge nor in the bell).
     let r3 = sqlx::query("DELETE FROM flightsim_tracked_files WHERE folder_name = ?1")
         .bind(folder_name)
         .execute(pool)
@@ -730,7 +730,7 @@ mod link_tests {
         pool
     }
 
-    /// Community con un enlace al addon de una carpeta aparte.
+    /// Community with a link to the addon in a separate folder.
     fn linked(tmp: &Path, folder: &str, real: &Path) -> PathBuf {
         let community = tmp.join("Community");
         std::fs::create_dir_all(&community).unwrap();
@@ -861,7 +861,7 @@ mod replace_tests {
 mod toggle_tests {
     use super::*;
 
-    /// (04/11) Enfocar no debe parecer una actualización de cada addon.
+    /// (04/11) Focus must not look like an update of every addon.
     #[test]
     fn toggling_keeps_the_folder_date() {
         let tmp = tempfile::tempdir().unwrap();
@@ -878,7 +878,7 @@ mod toggle_tests {
         assert!(toggle_layout_file(&dir, true).unwrap());
         assert!(dir.join("layout.json").is_file());
         assert_eq!(date(&dir), before);
-        // Sin cambios no se toca nada.
+        // Without changes nothing is touched.
         assert!(!toggle_layout_file(&dir, true).unwrap());
     }
 }

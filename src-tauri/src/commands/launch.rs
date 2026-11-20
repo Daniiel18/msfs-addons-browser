@@ -1,4 +1,4 @@
-//! (02/11) Etapa 6 — comandos de la secuencia de arranque.
+//! (02/11) Stage 6 — startup sequence commands.
 
 use tauri::State;
 
@@ -6,13 +6,13 @@ use crate::dispatch::DispatchChanges;
 use crate::launch_flow::{self, DetectedApp, LaunchRun, LaunchSequence, LaunchStep, SimInfo};
 use crate::AppState;
 
-/// Las secuencias (la primera vez, con las de ejemplo).
+/// The sequences (the first time, with the example ones).
 #[tauri::command]
 pub async fn launch_sequences(state: State<'_, AppState>) -> Result<Vec<LaunchSequence>, String> {
     launch_flow::list(&state.db).await.map_err(|e| e.to_string())
 }
 
-/// Guarda una secuencia y devuelve la lista nueva.
+/// Saves a sequence and returns the new list.
 #[tauri::command]
 pub async fn launch_sequence_save(
     state: State<'_, AppState>,
@@ -28,7 +28,7 @@ pub async fn launch_sequence_delete(state: State<'_, AppState>, id: i64) -> Resu
     launch_flow::list(&state.db).await.map_err(|e| e.to_string())
 }
 
-/// Apps de simulación encontradas en el PC.
+/// Simulation apps found on the PC.
 #[tauri::command]
 pub async fn launch_detected_apps() -> Result<Vec<DetectedApp>, String> {
     tokio::task::spawn_blocking(launch_flow::detect_apps)
@@ -41,8 +41,8 @@ pub async fn launch_sim_info() -> Result<SimInfo, String> {
     Ok(launch_flow::sim_info().await)
 }
 
-/// Arranca una secuencia (`test_all` = «Probar todo»). `changes`: addons ya
-/// confirmados, que se aplican antes de abrir nada.
+/// Starts a sequence (`test_all` = «Test all»). `changes`: already
+/// confirmed addons, which are applied before opening anything.
 #[tauri::command]
 pub async fn launch_run(
     app: tauri::AppHandle,
@@ -66,19 +66,19 @@ pub fn launch_cancel() {
     launch_flow::cancel();
 }
 
-/// «Seguir ya»: deja de esperar en el paso actual.
+/// «Continue now»: stops waiting at the current step.
 #[tauri::command]
 pub fn launch_skip_wait() {
     launch_flow::skip_wait();
 }
 
-/// «Probar»: abre sólo ese paso, ya.
+/// «Test»: opens only that step, now.
 #[tauri::command]
 pub async fn launch_test_step(state: State<'_, AppState>, step: LaunchStep) -> Result<String, String> {
     launch_flow::test_step(&state.db, step).await.map(str::to_string).map_err(|e| e.to_string())
 }
 
-/// (07/11) Etapa F: los scripts de estos pasos que aún no tienen tu permiso.
+/// (07/11) Stage F: the scripts of these steps that do not yet have your permission.
 #[tauri::command]
 pub async fn launch_scripts_pending(
     state: State<'_, AppState>,
@@ -87,7 +87,7 @@ pub async fn launch_scripts_pending(
     Ok(launch_flow::scripts_pending(&state.db, &steps).await)
 }
 
-/// Das permiso a esas versiones de los scripts.
+/// You give permission to those versions of the scripts.
 #[tauri::command]
 pub async fn launch_scripts_approve(state: State<'_, AppState>, hashes: Vec<String>) -> Result<(), String> {
     launch_flow::approve_scripts(&state.db, hashes).await.map_err(|e| e.to_string())

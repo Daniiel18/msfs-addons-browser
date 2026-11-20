@@ -2,33 +2,33 @@ use std::fs;
 use std::path::Path;
 
 fn main() {
-    // (v3.5.0 F2) Re-compilar cuando cambian las migraciones. `sqlx::migrate!`
-    // embebe los archivos `.sql` en el binario en tiempo de compilación, pero
-    // Cargo no sabe que tiene que invalidar el incremental cache cuando un
-    // archivo nuevo aparece en `migrations/`. Sin esto, agregar `019_*.sql`
-    // y reconstruir devuelve el binario con la lista de migraciones VIEJA
-    // (porque el .rlib cacheado todavía es válido desde el POV de Cargo) y
-    // la nueva columna nunca se crea en producción. El bug manifestó como
-    // «no such column: external_id» tras agregar la migración 019.
+    // (v3.5.0 F2) Recompile when the migrations change. `sqlx::migrate!`
+    // embeds the `.sql` files in the binary at compile time, but
+    // Cargo does not know it has to invalidate the incremental cache when a
+    // new file appears in `migrations/`. Without this, adding `019_*.sql`
+    // and rebuilding returns the binary with the OLD migrations list
+    // (because the cached .rlib is still valid from Cargo's POV) and
+    // the new column is never created in production. The bug showed up as
+    // «no such column: external_id» after adding migration 019.
     println!("cargo:rerun-if-changed=migrations");
 
-    // (v3.1.1) Inyecta secretos OAuth desde `secrets.local.toml` al
-    // entorno de compilación. El archivo está gitignored para que
-    // GitHub secret scanning no bloquee el push. La build local lo
-    // lee y exporta los valores como env vars; `option_env!` en
-    // `cloud_sync.rs` los recoge y los embebe en el binario.
+    // (v3.1.1) Injects OAuth secrets from `secrets.local.toml` into the
+    // build environment. The file is gitignored so that
+    // GitHub secret scanning does not block the push. The local build
+    // reads it and exports the values as env vars; `option_env!` in
+    // `cloud_sync.rs` picks them up and embeds them in the binary.
     //
-    // Formato esperado (TOML simple, una clave por línea):
+    // Expected format (simple TOML, one key per line):
     //   SIMFLEET_GOOGLE_CLIENT_ID = "xxx.apps.googleusercontent.com"
     //   SIMFLEET_GOOGLE_CLIENT_SECRET = "GOCSPX-xxx"
     //
-    // Si el archivo no existe, no es fatal — los `option_env!` quedan
-    // en `None` y la app rechaza el OAuth con un mensaje claro.
+    // If the file does not exist, it is not fatal — the `option_env!` stay
+    // as `None` and the app rejects OAuth with a clear message.
     let secrets_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("secrets.local.toml");
     println!("cargo:rerun-if-changed=secrets.local.toml");
     if let Ok(content) = fs::read_to_string(&secrets_path) {
-        // Parser minimal: KEY = "VALUE" (con o sin espacios y con o sin
-        // comillas). No es TOML completo — sólo lo que necesitamos.
+        // Minimal parser: KEY = "VALUE" (with or without spaces and with or without
+        // quotes). It is not full TOML — only what we need.
         let pairs: Vec<(String, String)> = content
             .lines()
             .map(str::trim)
@@ -37,8 +37,8 @@ fn main() {
             .map(|(k, v)| (k.trim().to_string(), v.trim().trim_matches('"').trim_matches('\x27').to_string()))
             .filter(|(k, v)| !k.is_empty() && !v.is_empty())
             .collect();
-        // (v8.3) Código de activación: cifra las claves de OpenSky y NO se
-        // incrusta. Sin él (o sin escribirlo en Ajustes) no se pueden usar.
+        // (v8.3) Activation code: it encrypts the OpenSky keys and is NOT
+        // embedded. Without it (or without typing it in Settings) they cannot be used.
         let activation = pairs
             .iter()
             .find(|(k, _)| k == "SIMFLEET_OPENSKY_ACTIVATION")
@@ -47,9 +47,9 @@ fn main() {
             if key == "SIMFLEET_OPENSKY_ACTIVATION" {
                 continue;
             }
-            // (v8.3 · Etapa 6.2a) Las claves de OpenSky van CIFRADAS en el
-            // binario (`SIMFLEET_OPENSKY_*_X`), nunca en texto plano. Las
-            // descifra `opensky::embedded_credentials`.
+            // (v8.3 · Stage 6.2a) The OpenSky keys are ENCRYPTED in the
+            // binary (`SIMFLEET_OPENSKY_*_X`), never in plain text. They are
+            // decrypted by `opensky::embedded_credentials`.
             if key.starts_with("SIMFLEET_OPENSKY_") {
                 println!("cargo:rustc-env={}_X={}", key, seal(value, activation.as_deref()));
             } else {
@@ -61,15 +61,15 @@ fn main() {
     tauri_build::build();
 }
 
-/// Cifra `value` con un flujo XOR (splitmix64).
+/// Encrypts `value` with an XOR stream (splitmix64).
 ///
-/// - Sin código de activación: semilla aleatoria por build, que viaja con el
-///   dato (`semilla:cifrado`). Sólo evita leerlo a simple vista en el `.exe`.
-/// - Con código (v8.3): la clave sale del código (estirado 20.000 vueltas con
-///   una sal aleatoria) y el código NO va en el binario: `v2:sal:check:cifrado`
-///   (`check` = FNV-1a del texto, para saber si el código es correcto).
+/// - Without an activation code: a random per-build seed, which travels with the
+///   data (`seed:encrypted`). It only prevents reading it at a glance in the `.exe`.
+/// - With a code (v8.3): the key comes from the code (stretched 20,000 rounds with
+///   a random salt) and the code is NOT in the binary: `v2:salt:check:encrypted`
+///   (`check` = FNV-1a of the text, to know whether the code is correct).
 ///
-/// Debe coincidir con `opensky::unseal`.
+/// Must match `opensky::unseal`.
 fn seal(value: &str, activation: Option<&str>) -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
@@ -94,12 +94,12 @@ fn seal(value: &str, activation: Option<&str>) -> String {
     }
 }
 
-/// Código de activación normalizado: sólo letras y dígitos, en mayúsculas.
+/// Normalized activation code: only letters and digits, in uppercase.
 fn normalize_code(code: &str) -> String {
     code.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_uppercase()
 }
 
-/// Clave a partir del código (+ sal), estirada para encarecer la fuerza bruta.
+/// Key derived from the code (+ salt), stretched to make brute force more expensive.
 fn stretch(code: &str, salt: u64) -> u64 {
     let code = normalize_code(code);
     let mut s = salt;

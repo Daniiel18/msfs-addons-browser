@@ -1,11 +1,11 @@
-//! (v8.3 · Etapa 6.2d) "Tus aviones": las matrículas del usuario.
+//! (v8.3 · Stage 6.2d) "Your aircraft": the user's registrations.
 //!
-//! Son las que voló (FlightBook), las de Fenix/PMDG TechLog y las de sus
-//! pinturas instaladas en Community (`atc_id` de cada `[FLTSIM.N]` /
-//! `livery.cfg`), sin los paquetes de tráfico IA (FSLTL, AIG…), que traen
-//! cientos de matrículas reales que no son del usuario. Estos aviones vuelan
-//! solos con sus vuelos reales (sin tocar nunca su mantenimiento), salen
-//! como "Tuyo" en la flota y pagan costo fijo en su aerolínea.
+//! They are the ones flown (FlightBook), those of the Fenix/PMDG TechLog and those of
+//! their liveries installed in Community (`atc_id` of each `[FLTSIM.N]` /
+//! `livery.cfg`), excluding AI traffic packages (FSLTL, AIG…), which carry
+//! hundreds of real registrations that are not the user's. These aircraft fly
+//! on their own with their real flights (never touching their maintenance), show up
+//! as "Yours" in the fleet and pay fixed cost in their airline.
 
 use crate::airline_economy::normalize_reg;
 use crate::community_scanner::{list_pack_liveries, PackLivery};
@@ -21,15 +21,15 @@ const CACHE_TTL: Duration = Duration::from_secs(600);
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MyAircraft {
-    /// Matrícula como la trae su fuente ("N657JB", "C-GORP").
+    /// Registration as its source gives it ("N657JB", "C-GORP").
     pub registration: String,
-    /// De dónde sale: "flights" | "techlog" | "livery".
+    /// Where it comes from: "flights" | "techlog" | "livery".
     pub sources: Vec<String>,
-    /// Modelo o título (para estimar tamaño).
+    /// Model or title (to estimate size).
     pub model: Option<String>,
 }
 
-/// Paquetes de tráfico IA: sus pinturas no son aviones del usuario.
+/// AI traffic packages: their liveries are not the user's aircraft.
 pub(crate) fn is_traffic_package(folder: &str) -> bool {
     let f = folder.to_ascii_lowercase();
     ["traffic", "fsltl", "aig-", "aig_", "-ai-", "aiaircraft", "ai-aircraft", "simtraffic"]
@@ -38,7 +38,7 @@ pub(crate) fn is_traffic_package(folder: &str) -> bool {
         || f.starts_with("aig")
 }
 
-/// Matrículas genéricas de MSFS / repaints que no identifican un avión.
+/// Generic MSFS registrations / repaints that don't identify an aircraft.
 fn is_placeholder(reg: &str) -> bool {
     matches!(reg, "ASXGS" | "ASOBO" | "N12345" | "NXXXX" | "XXXXX" | "TEST" | "REG" | "DEFAULT") || reg.len() < 3
 }
@@ -46,7 +46,7 @@ fn is_placeholder(reg: &str) -> bool {
 type Cache = Mutex<Option<(Instant, HashMap<String, MyAircraft>)>>;
 static CACHE: OnceLock<Cache> = OnceLock::new();
 
-/// Invalida la caché (p. ej. tras instalar pinturas o cerrar un vuelo).
+/// Invalidates the cache (e.g. after installing liveries or closing a flight).
 pub fn invalidate() {
     if let Ok(mut g) = CACHE.get_or_init(|| Mutex::new(None)).lock() {
         *g = None;
@@ -70,10 +70,10 @@ fn add(out: &mut HashMap<String, MyAircraft>, reg: &str, source: &str, model: Op
     }
 }
 
-/// Todas las matrículas del usuario (normalizada → avión). Cacheado 10 min.
+/// All the user's registrations (normalized → aircraft). Cached 10 min.
 pub async fn my_aircraft(pool: &SqlitePool) -> Result<HashMap<String, MyAircraft>> {
     let cell = CACHE.get_or_init(|| Mutex::new(None));
-    // En tests cada prueba usa su propia base: sin caché compartida.
+    // In tests each test uses its own database: no shared cache.
     if !cfg!(test) {
         if let Ok(g) = cell.lock() {
             if let Some((t, m)) = g.as_ref() {
@@ -100,7 +100,7 @@ pub async fn my_aircraft(pool: &SqlitePool) -> Result<HashMap<String, MyAircraft
         let reg = crate::techlog::display_reg(&tl.registration);
         add(&mut out, &reg, "techlog", Some(tl.variant.clone()));
     }
-    // 3) Pinturas instaladas (sin tráfico IA).
+    // 3) Installed liveries (without AI traffic).
     for (_, l) in installed_liveries(pool).await? {
         if let Some(reg) = l.registration.as_deref().filter(|r| !r.trim().is_empty()) {
             add(&mut out, reg, "livery", Some(l.title.clone()));
@@ -112,7 +112,7 @@ pub async fn my_aircraft(pool: &SqlitePool) -> Result<HashMap<String, MyAircraft
     Ok(out)
 }
 
-/// (04/11) Pinturas instaladas con su paquete, sin los paquetes de tráfico IA.
+/// (04/11) Installed liveries with their package, without the AI traffic packages.
 pub async fn installed_liveries(pool: &SqlitePool) -> Result<Vec<(String, PackLivery)>> {
     let packs: Vec<(String, String)> = sqlx::query_as(
         "SELECT folder_name, install_path FROM community_packages
@@ -130,7 +130,7 @@ pub async fn installed_liveries(pool: &SqlitePool) -> Result<Vec<(String, PackLi
     .await?)
 }
 
-/// icao24 (Mode-S) de los aviones del usuario que están en la base de aviones.
+/// icao24 (Mode-S) of the user's aircraft that are in the aircraft database.
 pub async fn my_icao24(pool: &SqlitePool) -> Result<HashMap<String, String>> {
     let mine = my_aircraft(pool).await?;
     if mine.is_empty() {
@@ -149,10 +149,10 @@ pub async fn my_icao24(pool: &SqlitePool) -> Result<HashMap<String, String>> {
     Ok(out)
 }
 
-/// Aviones del usuario agrupados por el operador que les da la base de
-/// aviones (ICAO de aerolínea → matrícula normalizada → avión). Así un avión
-/// de TechLog o de una pintura cuenta en la flota de su aerolínea aunque el
-/// usuario nunca lo haya volado con ella.
+/// User aircraft grouped by the operator the aircraft database gives them
+/// (airline ICAO → normalized registration → aircraft). That way an aircraft
+/// from TechLog or from a livery counts in its airline's fleet even if the
+/// user never flew it with them.
 pub async fn mine_by_operator(pool: &SqlitePool) -> Result<HashMap<String, HashMap<String, MyAircraft>>> {
     let mine = my_aircraft(pool).await?;
     let mut out: HashMap<String, HashMap<String, MyAircraft>> = HashMap::new();

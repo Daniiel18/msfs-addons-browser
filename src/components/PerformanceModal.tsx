@@ -23,28 +23,28 @@ import { ToggleSwitch } from "./AddonToggle";
 import { t } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
-/** Referencia estable para el fallback vacío de `savedIds` — NUNCA crear
- *  un `[]` nuevo dentro de un selector de zustand (dispara React #185). */
+/** Stable reference for the empty fallback of `savedIds` — NEVER create
+ *  a new `[]` inside a zustand selector (it triggers React #185). */
 const EMPTY_IDS: string[] = [];
 
 /**
- * (v5.0.0) **Modal de Rendimiento (FPS)** de un aeropuerto.
+ * (v5.0.0) **Performance (FPS) modal** of an airport.
  *
- * Lee `config/simfleet_perf.json` (que el backend generó al instalar el
- * escenario, escaneando los `.bgl` opcionales) y pinta un toggle por
- * cada grupo de objetos pesados desactivables — autos estáticos,
- * pasajeros 3D, GSE, agentes animados… Cada fila muestra qué hace y un
- * estimado de FPS ahorrado.
+ * Reads `config/simfleet_perf.json` (which the backend generated on installing the
+ * scenery, scanning the optional `.bgl` files) and paints a toggle for
+ * each group of heavy disableable objects — static cars, 3D
+ * passengers, GSE, animated agents… Each row shows what it does and an
+ * estimate of FPS saved.
  *
- * El switch representa la PRESENCIA de los objetos:
- *   · ON  (verde) = objetos presentes (escenario completo).
- *   · OFF (apagado) = `.bgl` → `.bgl.off`, MSFS los ignora → ganas FPS.
+ * The switch represents the PRESENCE of the objects:
+ *   · ON  (green) = objects present (full scenery).
+ *   · OFF (off) = `.bgl` → `.bgl.off`, MSFS ignores them → you gain FPS.
  *
- * El toggle renombra los archivos físicamente en tiempo real (atómico,
- * con rollback si MSFS tiene el escenario abierto).
+ * The toggle renames the files physically in real time (atomic,
+ * with rollback if MSFS has the scenery open).
  *
- * Botón "Actualizar desde SceneryAddons": baja la nota "Optional
- * Configuration" del dev para enriquecer etiquetas + estimados de FPS.
+ * "Update from SceneryAddons" button: downloads the dev's "Optional
+ * Configuration" note to enrich labels + FPS estimates.
  */
 export function PerformanceModal({
   pkg,
@@ -63,14 +63,14 @@ export function PerformanceModal({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
 
-  // (v6.2.25) Memoria de optimizaciones aplicadas por escenario — para
-  // ofrecer "restaurar" cuando un update reinstala y borra los renombrados.
+  // (v6.2.25) Memory of optimizations applied per scenery — to
+  // offer "restore" when an update reinstalls and wipes the renamed files.
   const syncApplied = useFpsAppliedStore((s) => s.syncFromConfig);
-  // (v6.2.33 fix) Seleccionamos el array crudo (referencia estable) y el
-  // fallback vacío se aplica FUERA del selector. Antes el selector hacía
-  // `s.get(folder)` que devolvía un `[]` NUEVO en cada snapshot cuando el
-  // folder no tenía entrada → useSyncExternalStore entraba en bucle de
-  // render (React #185 "Maximum update depth exceeded") al abrir el modal.
+  // (v6.2.33 fix) We select the raw array (stable reference) and the
+  // empty fallback is applied OUTSIDE the selector. Before, the selector did
+  // `s.get(folder)` which returned a NEW `[]` on every snapshot when the
+  // folder had no entry → useSyncExternalStore went into a render
+  // loop (React #185 "Maximum update depth exceeded") on opening the modal.
   const savedIds = useFpsAppliedStore((s) => s.applied[pkg.folderName]) ?? EMPTY_IDS;
   const remember = (cfg: PerfConfig | null) => {
     if (cfg)
@@ -93,7 +93,7 @@ export function PerformanceModal({
         if (alive) {
           setConfig(cfg);
           remember(cfg);
-          // Badge sólo si viene de la página (no del escaneo local).
+          // Badge only if it comes from the page (not from the local scan).
           if (cfg && cfg.options.length > 0 && cfg.source !== "local-scan")
             markOptimizable(pkg.folderName);
         }
@@ -109,9 +109,9 @@ export function PerformanceModal({
     };
   }, [pkg.installPath, pkg.folderName, pkg.icao, pushToast]);
 
-  // Aplica/revierte una opción multiestado (renombra sus .bgl según la
-  // dirección de cada archivo). `applied` = la optimización del dev está
-  // en efecto.
+  // Applies/reverts a multi-state option (renames its .bgl according to
+  // each file's direction). `applied` = the dev's optimization is
+  // in effect.
   const toggle = async (opt: PerfOption) => {
     if (busyId) return;
     setBusyId(opt.id);
@@ -135,15 +135,15 @@ export function PerformanceModal({
         ttlMs: 2600,
       });
     } catch (e) {
-      // El backend ya mapea "os error 32" a un mensaje claro (MSFS abierto).
+      // The backend already maps "os error 32" to a clear message (MSFS open).
       pushToast({ kind: "error", title: t("perf.toggle_error"), message: String(e) });
     } finally {
       setBusyId(null);
     }
   };
 
-  // (v5.0.0) Aplica (apply=true) o revierte (false) TODAS las opciones
-  // que no estén ya en ese estado. Secuencial, con rollback por opción.
+  // (v5.0.0) Applies (apply=true) or reverts (false) ALL the options
+  // that aren't already in that state. Sequential, with rollback per option.
   const setAll = async (apply: boolean) => {
     if (bulkBusy || busyId) return;
     const targets = (config?.options ?? []).filter((o) => o.applied !== apply);
@@ -165,7 +165,7 @@ export function PerformanceModal({
             return next;
           });
         } catch (e) {
-          // p. ej. MSFS con el escenario abierto → paramos en seco.
+          // e.g. MSFS with the scenery open → we stop dead.
           pushToast({ kind: "error", title: t("perf.toggle_error"), message: String(e) });
           break;
         }
@@ -181,8 +181,8 @@ export function PerformanceModal({
     }
   };
 
-  // Baja la nota del DEV instalado desde SceneryAddons (el backend
-  // resuelve la página correcta por creator+folder).
+  // Downloads the installed DEV's note from SceneryAddons (the backend
+  // resolves the right page by creator+folder).
   const enrich = async () => {
     if (!pkg.icao) return;
     setEnriching(true);
@@ -209,9 +209,9 @@ export function PerformanceModal({
     }
   };
 
-  // (v5.0.0) Localización: las opciones de la NOTA usan la etiqueta del
-  // dev (inglés, de la página); las del escaneo LOCAL se localizan por
-  // categoría con i18n. La descripción siempre se localiza por categoría.
+  // (v5.0.0) Localization: the NOTE's options use the dev's label
+  // (English, from the page); those of the LOCAL scan are localized by
+  // category with i18n. The description is always localized by category.
   const optLabel = (o: PerfOption) => {
     if (o.fromNote && o.label) return o.label;
     const k = `perf.cat.${o.category}.label`;
@@ -233,8 +233,8 @@ export function PerformanceModal({
   // Optimizaciones actualmente aplicadas (ahorrando FPS).
   const savedCount = options.filter((o) => o.applied).length;
 
-  // (v6.2.25) Optimizaciones que TENÍAS aplicadas y ahora no lo están —
-  // típico tras un update que reinstaló el escenario. Se ofrecen restaurar.
+  // (v6.2.25) Optimizations you HAD applied and now aren't —
+  // typical after an update that reinstalled the scenery. They are offered for restoring.
   const restorable = options.filter(
     (o) => !o.applied && savedIds.includes(o.id),
   );
@@ -291,7 +291,7 @@ export function PerformanceModal({
         onClick={(e) => e.stopPropagation()}
         className="flex max-h-[min(680px,calc(100vh-3rem))] w-[min(560px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-sf-border bg-sf-bg shadow-2xl ring-1 ring-sf-border"
       >
-        {/* (v5.0.0) Vista previa del escenario arriba del contenedor. */}
+        {/* (v5.0.0) Scenery preview above the container. */}
         <div className="relative h-28 w-full shrink-0 overflow-hidden bg-gradient-to-br from-slate-800 to-slate-950">
           {thumb ? (
             <img
@@ -333,7 +333,7 @@ export function PerformanceModal({
           </button>
         </header>
 
-        {/* Nota explicativa del comportamiento del switch. */}
+        {/* Explanatory note on the switch's behavior. */}
         <div className="flex items-start gap-2 border-b border-sf-border bg-sf-surface px-5 py-2.5 text-[11px] text-sf-muted">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
           <p>{t("perf.help")}</p>
@@ -390,7 +390,7 @@ export function PerformanceModal({
             </div>
           ) : (
             <>
-              {/* (v6.2.25) Restaurar optimizaciones que un update borró. */}
+              {/* (v6.2.25) Restore optimizations that an update wiped. */}
               {restorable.length > 0 && (
                 <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5">
                   <div className="min-w-0">

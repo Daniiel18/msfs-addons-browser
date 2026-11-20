@@ -1,9 +1,9 @@
-//! (06/11) Optimizador de MSFS: revisa lo que afecta al simulador y vacía solo
-//! las cachés que marque el usuario. Lo de MSFS y Windows únicamente se lee.
+//! (06/11) MSFS optimizer: checks what affects the simulator and empties only
+//! the caches the user ticks. MSFS and Windows stuff is only read.
 //!
-//! Las rutas salen siempre de `targets()`: el front elige por id y nunca manda una
-//! ruta. Por eso ni los perfiles de Adrenalin (`AMD\CN`) ni nada fuera de esa
-//! lista se pueden tocar desde aquí.
+//! Paths always come from `targets()`: the front end chooses by id and never sends a
+//! path. That is why neither Adrenalin's profiles (`AMD\CN`) nor anything outside that
+//! list can be touched from here.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,12 +23,12 @@ pub struct GpuInfo {
     pub driver_date: Option<String>,
 }
 
-/// Lo que dice `UserCfg.opt`. Solo se lee.
+/// What `UserCfg.opt` says. It is only read.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SimSettings {
     pub adapter: Option<String>,
-    /// Nombra una tarjeta que este PC no tiene: manda el sistema, no el archivo.
+    /// Names a card that this PC does not have: the system rules, not the file.
     pub other_adapter: bool,
     pub preset: Option<String>,
     pub anti_aliasing: Option<String>,
@@ -47,7 +47,7 @@ pub struct CacheItem {
     pub files: u64,
 }
 
-/// Un ajuste de Windows, tal como está. Consejo, nunca una acción.
+/// A Windows setting, as it is. Advice, never an action.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowsTip {
@@ -72,7 +72,7 @@ pub struct CleanedCache {
     pub before_bytes: u64,
     pub after_bytes: u64,
     pub removed_files: u64,
-    /// En uso o sin permiso: se quedan donde estaban.
+    /// In use or without permission: they stay where they were.
     pub skipped_files: u64,
 }
 
@@ -80,7 +80,7 @@ pub struct CleanedCache {
 // Tarjeta
 // ---------------------------------------------------------------------------
 
-/// PowerShell devuelve un objeto con una tarjeta y una lista con varias.
+/// PowerShell returns an object with one card and a list with several.
 fn parse_gpus(json: &str) -> Vec<GpuInfo> {
     let Ok(value) = serde_json::from_str::<Value>(json.trim()) else {
         return Vec::new();
@@ -94,7 +94,7 @@ fn parse_gpus(json: &str) -> Vec<GpuInfo> {
         .filter_map(|item| {
             // Windows trae nombres con espacios dobles: «AMD  Radeon RX 7800 XT».
             let name = text(item, "name")?.split_whitespace().collect::<Vec<_>>().join(" ");
-            // El adaptador básico de Windows no es una tarjeta.
+            // Windows' basic adapter is not a card.
             (!name.is_empty() && !name.starts_with("Microsoft ")).then(|| GpuInfo {
                 name,
                 driver_version: text(item, "driverVersion"),
@@ -138,7 +138,7 @@ fn knows_adapter(gpus: &[GpuInfo], adapter: &str) -> bool {
 // UserCfg.opt
 // ---------------------------------------------------------------------------
 
-/// Líneas directas de un bloque `{Nombre … }`, sin sus sub-bloques.
+/// Direct lines of a `{Name … }` block, without its sub-blocks.
 fn block<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     let open = format!("{{{name}");
     let mut lines = text.lines().map(str::trim).skip_while(|line| *line != open);
@@ -189,7 +189,7 @@ fn parse_user_cfg(text: &str, gpus: &[GpuInfo]) -> SimSettings {
 }
 
 // ---------------------------------------------------------------------------
-// Cachés
+// Caches
 // ---------------------------------------------------------------------------
 
 struct Target {
@@ -201,7 +201,7 @@ fn env_dir(name: &str) -> Option<PathBuf> {
     std::env::var_os(name).map(PathBuf::from)
 }
 
-/// Lo único que se puede vaciar. Con carpeta de pruebas, todo cuelga de ella.
+/// The only thing that can be emptied. With a test folder, everything hangs from it.
 fn targets() -> Vec<Target> {
     let fake = crate::test_env::optimizer_root();
     let local = fake.as_ref().map(|r| r.join("Local")).or_else(|| env_dir("LOCALAPPDATA"));
@@ -273,8 +273,8 @@ struct Tally {
     skipped: u64,
 }
 
-/// Borra lo que hay dentro y deja la carpeta. Lo que esté en uso se salta. Un
-/// enlace no se sigue: `symlink_metadata` lo ve como enlace, no como carpeta.
+/// Deletes what is inside and leaves the folder. What is in use is skipped. A
+/// link is not followed: `symlink_metadata` sees it as a link, not as a folder.
 fn empty_dir(dir: &Path, tally: &mut Tally) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -321,7 +321,7 @@ fn clean_targets(targets: &[Target], ids: &[String]) -> Vec<CleanedCache> {
 // Windows: solo lectura
 // ---------------------------------------------------------------------------
 
-/// Modo de juego: sin la clave, Windows lo tiene activado.
+/// Game mode: without the key, Windows has it enabled.
 fn game_mode(value: Option<u32>) -> &'static str {
     if value == Some(0) {
         "off"
@@ -338,7 +338,7 @@ fn on_off(value: Option<u32>) -> &'static str {
     }
 }
 
-/// `HwSchMode`: 2 activada, 1 apagada; sin la clave decide Windows.
+/// `HwSchMode`: 2 enabled, 1 off; without the key Windows decides.
 fn gpu_scheduling(value: Option<u32>) -> &'static str {
     match value {
         Some(2) => "on",
@@ -398,7 +398,7 @@ fn windows_tips() -> Vec<WindowsTip> {
 }
 
 // ---------------------------------------------------------------------------
-// Lo que usan los comandos
+// What the commands use
 // ---------------------------------------------------------------------------
 
 pub async fn report() -> Result<OptimizerReport> {
@@ -415,8 +415,8 @@ pub async fn report() -> Result<OptimizerReport> {
     Ok(OptimizerReport { gpus, sim, caches, windows, sim_running })
 }
 
-/// Vacía las cachés marcadas. Con MSFS abierto no se toca nada, y en el entorno
-/// de pruebas solo la carpeta falsa, salvo permiso expreso.
+/// Empties the ticked caches. With MSFS open nothing is touched, and in the test
+/// environment only the fake folder, unless expressly permitted.
 pub async fn clean(ids: Vec<String>) -> Result<Vec<CleanedCache>> {
     if crate::launch_flow::sim_running_now().await {
         bail!("{}", crate::tr!("optimizer.simRunning"));

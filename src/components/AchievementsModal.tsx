@@ -8,7 +8,7 @@ import { t } from "../lib/i18n";
 import type { AchievementProgress } from "../lib/types";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
-/** Orden canónico de las secciones. */
+/** Canonical order of the sections. */
 const CATEGORIES = [
   "flights",
   "landings",
@@ -18,8 +18,8 @@ const CATEGORIES = [
   "milestones",
 ] as const;
 
-/** Formatea el valor de una métrica (las horas y las millas se ven mejor
- *  redondeadas; el resto son conteos enteros). */
+/** Formats a metric's value (hours and miles look better
+ *  rounded; the rest are whole counts). */
 function fmt(id: string, v: number): string {
   const n = id === "hours_total" || id === "hours_on_type" ? Math.round(v * 10) / 10 : Math.round(v);
   return n.toLocaleString("en-US");

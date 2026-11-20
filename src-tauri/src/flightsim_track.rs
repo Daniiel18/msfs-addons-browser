@@ -1,21 +1,21 @@
-//! (v6.2.60) Tracking de updates de addons descargados de flightsim.to.
+//! (v6.2.60) Tracking of updates for addons downloaded from flightsim.to.
 //!
-//! Forward-only y FIABLE: al instalar por el navegador EMBEBIDO registramos el
-//! `file_id` de flightsim.to del que salió cada carpeta de Community + su
-//! `updatedAt` de ese momento (baseline). El chequeo compara el `updatedAt`
-//! ACTUAL del catálogo contra el baseline — si avanzó, hay una versión nueva de
-//! verdad. Nada de adivinar por nombre (eso daba falsos positivos como en GSX).
+//! Forward-only and RELIABLE: when installing through the EMBEDDED browser we record the
+//! flightsim.to `file_id` that each Community folder came from + its
+//! `updatedAt` at that moment (baseline). The check compares the catalog's
+//! CURRENT `updatedAt` against the baseline — if it advanced, there really is a
+//! new version. No guessing by name (that gave false positives as with GSX).
 //!
-//! API de flightsim.to usada (pública, sólo requiere User-Agent de navegador):
-//!   `GET /backend/files/detail?id=<id>` → objeto plano con `title`, `version`,
-//!   `updatedAt` (ISO-8601) y `link` (`https://flightsim.to/addon/<id>/<slug>`).
+//! flightsim.to API used (public, only requires a browser User-Agent):
+//!   `GET /backend/files/detail?id=<id>` → flat object with `title`, `version`,
+//!   `updatedAt` (ISO-8601) and `link` (`https://flightsim.to/addon/<id>/<slug>`).
 
 use serde::Deserialize;
 use std::collections::HashMap;
 
 use sqlx::SqlitePool;
 
-/// User-Agent de navegador — la API responde 403 a UAs por defecto de reqwest.
+/// Browser User-Agent — the API answers 403 to reqwest's default UAs.
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
     (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
 const DETAIL: &str = "https://flightsim.to/backend/files/detail";
@@ -30,12 +30,12 @@ struct RawDetail {
     updated_at: Option<String>,
     #[serde(default)]
     link: Option<String>,
-    /// (v6.2.74) Compatibilidad de sim reportada por flightsim.to.
+    /// (v6.2.74) Sim compatibility reported by flightsim.to.
     #[serde(default)]
     msfs2020: Option<bool>,
     #[serde(default)]
     msfs2024: Option<bool>,
-    /// (v6.2.75) Galería de imágenes del addon.
+    /// (v6.2.75) Addon image gallery.
     #[serde(default)]
     images: Vec<RawImage>,
 }
@@ -56,24 +56,24 @@ struct FileMeta {
     link: Option<String>,
     msfs2020: Option<bool>,
     msfs2024: Option<bool>,
-    /// (v6.2.75) URL de la imagen principal (con `?width` para tamaño razonable).
+    /// (v6.2.75) URL of the main image (with `?width` for a reasonable size).
     thumbnail: Option<String>,
 }
 
-/// (v6.2.74) Metadata de compatibilidad de un archivo de flightsim.to, para
-/// decidir en qué Community (2020/2024) instalar lo que se descargó.
+/// (v6.2.74) Compatibility metadata of a flightsim.to file, to
+/// decide which Community (2020/2024) to install what was downloaded into.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FlightsimMeta {
     pub file_id: String,
     pub title: Option<String>,
-    /// true/false si flightsim.to lo declara; None si no reporta el flag.
+    /// true/false if flightsim.to declares it; None if it does not report the flag.
     pub msfs2020: Option<bool>,
     pub msfs2024: Option<bool>,
     pub link: String,
 }
 
-/// Update disponible de un addon rastreado (uno por carpeta de Community).
+/// Available update for a tracked addon (one per Community folder).
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FlightsimUpdate {
@@ -81,19 +81,19 @@ pub struct FlightsimUpdate {
     pub file_id: String,
     pub title: Option<String>,
     pub has_update: bool,
-    /// Versión instalada (baseline).
+    /// Installed version (baseline).
     pub current_version: Option<String>,
-    /// Versión actual publicada en flightsim.to.
+    /// Current version published on flightsim.to.
     pub latest_version: Option<String>,
-    /// URL de la página del addon (para abrir en el embebido y re-descargar).
+    /// URL of the addon page (to open in the embedded browser and re-download).
     pub link: String,
-    /// (v6.2.75) Imagen del addon en flightsim.to (para la card/modal en Addons).
+    /// (v6.2.75) Addon image on flightsim.to (for the card/modal in Addons).
     pub thumbnail: Option<String>,
 }
 
-/// Extrae el `file_id` numérico de una URL de flightsim.to
-/// (`…/file/<id>/<slug>` o `…/addon/<id>/<slug>`). None si no es una página de
-/// archivo de flightsim.to.
+/// Extracts the numeric `file_id` from a flightsim.to URL
+/// (`…/file/<id>/<slug>` or `…/addon/<id>/<slug>`). None if it is not a
+/// flightsim.to file page.
 pub fn file_id_from_url(url: &str) -> Option<String> {
     let parsed = tauri::Url::parse(url).ok()?;
     if !parsed.host_str().unwrap_or("").contains("flightsim.to") {
@@ -112,7 +112,7 @@ pub fn file_id_from_url(url: &str) -> Option<String> {
     None
 }
 
-/// `GET /backend/files/detail?id=<id>` → metadata actual (versión + updatedAt).
+/// `GET /backend/files/detail?id=<id>` → current metadata (version + updatedAt).
 async fn fetch_detail(http: &reqwest::Client, file_id: &str) -> Option<FileMeta> {
     let resp = http
         .get(DETAIL)
@@ -126,8 +126,8 @@ async fn fetch_detail(http: &reqwest::Client, file_id: &str) -> Option<FileMeta>
     }
     let raw: RawDetail = resp.json().await.ok()?;
     let clean = |o: Option<String>| o.filter(|s| !s.trim().is_empty());
-    // Imagen principal (isMain) o la primera; añadimos `?width=800` para no
-    // bajar el PNG a resolución completa (pueden ser varios MB).
+    // Main image (isMain) or the first one; we add `?width=800` so as not to
+    // download the PNG at full resolution (it can be several MB).
     let thumbnail = raw
         .images
         .iter()
@@ -147,8 +147,8 @@ async fn fetch_detail(http: &reqwest::Client, file_id: &str) -> Option<FileMeta>
     })
 }
 
-/// (v6.2.74) Metadata de compatibilidad de un `file_id` (para el routing 2020/
-/// 2024 al instalar lo descargado del embebido).
+/// (v6.2.74) Compatibility metadata of a `file_id` (for the 2020/
+/// 2024 routing when installing what was downloaded from the embedded browser).
 pub async fn fetch_meta(http: &reqwest::Client, file_id: &str) -> Option<FlightsimMeta> {
     let m = fetch_detail(http, file_id).await?;
     Some(FlightsimMeta {
@@ -162,10 +162,10 @@ pub async fn fetch_meta(http: &reqwest::Client, file_id: &str) -> Option<Flights
     })
 }
 
-/// Registra el baseline de un addon recién instalado desde el embebido: por
-/// cada carpeta de Community creada, guarda `file_id` + versión + `updatedAt`
-/// actuales. Best-effort: si no logramos leer el `detail`, no registramos (no
-/// queremos filas sin baseline que luego den falsos positivos).
+/// Records the baseline of an addon freshly installed from the embedded browser: for
+/// each Community folder created, stores the current `file_id` + version + `updatedAt`.
+/// Best-effort: if we cannot read the `detail`, we do not record (we do not
+/// want rows without a baseline that later give false positives).
 pub async fn record_tracked(
     db: &SqlitePool,
     http: &reqwest::Client,
@@ -223,13 +223,13 @@ pub async fn record_tracked(
     }
 }
 
-/// Revisa updates de todos los addons rastreados. Por cada `file_id` consulta
-/// UNA vez el `detail` actual y marca update si su `updatedAt` avanzó respecto
-/// al baseline. Devuelve una entrada por carpeta rastreada (el front filtra por
-/// `has_update` y por carpetas realmente instaladas).
+/// Checks updates for all tracked addons. For each `file_id` it queries the
+/// current `detail` ONCE and flags an update if its `updatedAt` advanced relative
+/// to the baseline. Returns one entry per tracked folder (the front end filters by
+/// `has_update` and by folders actually installed).
 pub async fn check_updates(db: &SqlitePool, http: &reqwest::Client) -> Vec<FlightsimUpdate> {
-    // (26/10) Con sesión en flightsim.to manda la cuenta ("My Downloads"):
-    // lo que ella marca con versión nueva (y no se ignoró) es update.
+    // (26/10) With a flightsim.to session, the account drives it ("My Downloads"):
+    // what it flags with a new version (and was not ignored) is an update.
     let account: Option<HashMap<String, crate::fsto_account::AccountItem>> =
         match crate::fsto_account::logged_in(db).await {
             Some(state) => Some(
@@ -257,7 +257,7 @@ pub async fn check_updates(db: &SqlitePool, http: &reqwest::Client) -> Vec<Fligh
     .await
     .unwrap_or_default();
 
-    // Cache por file_id: varias carpetas pueden venir del mismo archivo.
+    // Cache by file_id: several folders may come from the same file.
     let mut cache: std::collections::HashMap<String, Option<FileMeta>> =
         std::collections::HashMap::new();
     let mut out = Vec::with_capacity(rows.len());
@@ -273,7 +273,7 @@ pub async fn check_updates(db: &SqlitePool, http: &reqwest::Client) -> Vec<Fligh
         let latest_version = meta.as_ref().and_then(|m| m.version.clone());
         let latest_updated = meta.as_ref().and_then(|m| m.updated_at.clone());
         let latest_link = meta.as_ref().and_then(|m| m.link.clone());
-        // Update genuino: el catálogo avanzó su `updatedAt` respecto al baseline.
+        // Genuine update: the catalog advanced its `updatedAt` relative to the baseline.
         let has_update = match &account {
             Some(acct) => match acct.get(&file_id) {
                 Some(item) => match (&known_version, &item.latest_version) {
@@ -299,8 +299,8 @@ pub async fn check_updates(db: &SqlitePool, http: &reqwest::Client) -> Vec<Fligh
         let link = latest_link
             .or(link)
             .unwrap_or_else(|| format!("https://flightsim.to/addon/{file_id}"));
-        // (v6.2.75) Thumbnail: el guardado, o el del detail (backfill de filas
-        // viejas grabadas antes de la columna).
+        // (v6.2.75) Thumbnail: the stored one, or the one from the detail (backfill of old
+        // rows saved before the column existed).
         let thumbnail =
             stored_thumb.or_else(|| meta.as_ref().and_then(|m| m.thumbnail.clone()));
         let _ = sqlx::query(
@@ -325,8 +325,8 @@ pub async fn check_updates(db: &SqlitePool, http: &reqwest::Client) -> Vec<Fligh
     out
 }
 
-/// Marca un addon como manejado: avanza su baseline al `updatedAt` actual para
-/// que el badge no reaparezca tras pulsarlo (el clic abre flightsim.to).
+/// Marks an addon as handled: advances its baseline to the current `updatedAt` so
+/// the badge does not reappear after pressing it (the click opens flightsim.to).
 pub async fn ack_update(db: &SqlitePool, http: &reqwest::Client, folder_name: &str) {
     let file_id: Option<String> =
         sqlx::query_scalar("SELECT file_id FROM flightsim_tracked_files WHERE folder_name = ?1")
@@ -336,7 +336,7 @@ pub async fn ack_update(db: &SqlitePool, http: &reqwest::Client, folder_name: &s
             .ok()
             .flatten();
     let Some(file_id) = file_id else { return };
-    // (26/10) Y en la cuenta de flightsim.to, hasta la próxima versión.
+    // (26/10) And on the flightsim.to account, until the next version.
     if let Ok(id) = file_id.parse::<i64>() {
         crate::fsto_account::dismiss(db, &[id]).await;
     }

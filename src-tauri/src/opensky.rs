@@ -1,20 +1,20 @@
-//! (v8.3 · Etapa 6.2a) Vuelos reales de OpenSky con la cuenta del usuario.
+//! (v8.3 · Stage 6.2a) Real OpenSky flights with the user's account.
 //!
-//! Uso personal: las claves (API client de OpenSky) van cifradas dentro de la
-//! build (`secrets.local.toml` → `build.rs`, nunca en el repo) y las llamadas
-//! salen desde el PC del usuario — no hay servidor en medio.
+//! Personal use: the keys (OpenSky API client) are encrypted inside the
+//! build (`secrets.local.toml` → `build.rs`, never in the repo) and the calls
+//! go out from the user's PC — there is no server in between.
 //!
-//! Cada 30 min, si hay claves, se piden a `/flights/all` las ventanas de 2 h
-//! UTC que falten de los 2 últimos días UTC CERRADOS y se guardan sólo los
-//! vuelos cuyo indicativo es de una aerolínea de Finanzas (`real_flight`).
+//! Every 30 min, if there are keys, the 2 h UTC windows that are missing from the last 2
+//! CLOSED UTC days are requested from `/flights/all`, and only the flights
+//! whose callsign belongs to a Finances airline are stored (`real_flight`).
 //!
-//! Medido el 22/10/2026 con la cuenta real: el día UTC en curso viene
-//! incompleto (≈ 1/3 de los vuelos; OpenSky los completa en un lote
-//! nocturno) y cada ventana cuesta 30 créditos aunque la doc diga 4 para las
-//! últimas 24 h. Por eso sólo se piden días cerrados (6 h después de la
-//! medianoche UTC) y el costo real se toma de `X-Rate-Limit-Remaining`.
-//! Régimen normal: 12 ventanas/día = 360 créditos por PC (cuota: 4.000/día,
-//! compartida con el otro PC → tope diario por PC).
+//! Measured on 22/10/2026 with the real account: the current UTC day comes
+//! incomplete (≈ 1/3 of the flights; OpenSky completes them in an
+//! overnight batch) and each window costs 30 credits even though the doc says 4 for the
+//! last 24 h. That is why only closed days are requested (6 h after
+//! UTC midnight) and the real cost is taken from `X-Rate-Limit-Remaining`.
+//! Normal regime: 12 windows/day = 360 credits per PC (quota: 4,000/day,
+//! shared with the other PC → daily cap per PC).
 
 use anyhow::{anyhow, Context, Result};
 use chrono::{DateTime, Utc};
@@ -28,27 +28,27 @@ use std::time::{Duration, Instant};
 const TOKEN_URL: &str =
     "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token";
 const API: &str = "https://opensky-network.org/api";
-/// Ventana máxima de `/flights/all`.
+/// Maximum window of `/flights/all`.
 const WINDOW_S: i64 = 7_200;
 const DAY_S: i64 = 86_400;
-/// Un día UTC se da por completo 6 h después de su medianoche siguiente
-/// (margen para el lote nocturno de OpenSky).
+/// A UTC day is considered complete 6 h after its following midnight
+/// (margin for OpenSky's overnight batch).
 const FINAL_MARGIN_S: i64 = 6 * 3_600;
-/// Días UTC cerrados que se recuperan si SimFleet estuvo cerrado (decisión: 2).
+/// Closed UTC days that are recovered if SimFleet was closed (decision: 2).
 const BACKFILL_DAYS: i64 = 2;
-/// Costo observado de una ventana (la doc dice 4 para < 24 h; cobran 30).
+/// Observed cost of a window (the doc says 4 for < 24 h; they charge 30).
 const WINDOW_COST: i64 = 30;
-/// Tope de créditos por día UTC en ESTE PC (la cuota se comparte).
+/// Cap of credits per UTC day on THIS PC (the quota is shared).
 const DAILY_BUDGET: i64 = 1_200;
-/// Los vuelos guardados se conservan este tiempo.
+/// Stored flights are kept for this long.
 const RETENTION_S: i64 = 35 * 86_400;
 const LOOP_EVERY: Duration = Duration::from_secs(30 * 60);
 
 // ───────────────────────────── Claves ─────────────────────────────
 
-/// Descifra un valor de `build.rs::seal`: `semilla:cifrado` (sin código) o
-/// `v2:sal:check:cifrado` (con código de activación; `None` si el código no
-/// es el correcto).
+/// Decrypts a value from `build.rs::seal`: `seed:ciphertext` (no code) or
+/// `v2:salt:check:ciphertext` (with an activation code; `None` if the code is
+/// not the right one).
 fn unseal(sealed: &str, code: Option<&str>) -> Option<String> {
     if let Some(rest) = sealed.strip_prefix("v2:") {
         let mut it = rest.splitn(3, ':');
@@ -76,13 +76,13 @@ fn xor_hex(hex: &str, mut state: u64) -> Option<String> {
     String::from_utf8(bytes?).ok().filter(|s| !s.is_empty())
 }
 
-/// Código de activación normalizado: sólo letras y dígitos, en mayúsculas
-/// (se puede escribir con o sin guiones). Igual que en `build.rs`.
+/// Normalized activation code: only letters and digits, uppercase
+/// (it can be typed with or without hyphens). Same as in `build.rs`.
 fn normalize_code(code: &str) -> String {
     code.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_uppercase()
 }
 
-/// Clave a partir del código + sal (estirada). Igual que en `build.rs`.
+/// Key derived from the code + salt (stretched). Same as in `build.rs`.
 fn stretch(code: &str, salt: u64) -> u64 {
     let code = normalize_code(code);
     let mut s = salt;
@@ -111,9 +111,9 @@ fn splitmix64(s: &mut u64) -> u64 {
     z ^ (z >> 31)
 }
 
-// (v8.3) Código de activación: lo escribe el usuario en Ajustes y se guarda
-// en `settings` (clave local, no se sincroniza con Drive). Sin él, una build
-// con claves `v2` no puede usar la cuenta de OpenSky.
+// (v8.3) Activation code: the user types it in Settings and it is stored
+// in `settings` (local key, not synced with Drive). Without it, a build
+// with `v2` keys cannot use the OpenSky account.
 const KEY_ACTIVATION: &str = "opensky_activation";
 type CredsCache = Mutex<Option<(Option<String>, Option<(String, String)>)>>;
 static ACTIVATION: OnceLock<Mutex<Option<String>>> = OnceLock::new();
@@ -129,7 +129,7 @@ fn store_activation(code: Option<String>) {
     }
 }
 
-/// Carga el código guardado (al arrancar).
+/// Loads the stored code (at startup).
 pub async fn load_activation(pool: &SqlitePool) {
     let code: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
         .bind(KEY_ACTIVATION)
@@ -140,13 +140,13 @@ pub async fn load_activation(pool: &SqlitePool) {
     store_activation(code);
 }
 
-/// La build trae claves que piden código de activación.
+/// The build carries keys that require an activation code.
 pub fn needs_activation() -> bool {
     option_env!("SIMFLEET_OPENSKY_CLIENT_ID_X").is_some_and(|s| s.starts_with("v2:"))
 }
 
-/// (client_id, client_secret) incrustados en esta build, si los hay y (con
-/// claves `v2`) si el código de activación es el correcto. Cacheado por código.
+/// (client_id, client_secret) embedded in this build, if present and (with
+/// `v2` keys) if the activation code is the right one. Cached by code.
 fn embedded_credentials() -> Option<(String, String)> {
     let code = current_activation();
     let cache = CREDS.get_or_init(|| Mutex::new(None));
@@ -172,7 +172,7 @@ pub fn is_configured() -> bool {
     embedded_credentials().is_some()
 }
 
-/// (v8.3) Prueba y guarda el código de activación. Error si no abre las claves.
+/// (v8.3) Tests and stores the activation code. Error if it does not open the keys.
 pub async fn set_activation(pool: &SqlitePool, code: &str) -> Result<()> {
     let blob = option_env!("SIMFLEET_OPENSKY_CLIENT_ID_X").ok_or_else(|| anyhow!(crate::tr!("opensky.err.notConfigured")))?;
     let norm = normalize_code(code);
@@ -228,7 +228,7 @@ async fn token(http: &reqwest::Client) -> Result<String> {
     let status = resp.status();
     let body = resp.text().await.unwrap_or_default();
     if !status.is_success() {
-        // Nunca se registra el cuerpo de la petición (lleva el secreto).
+        // The request body is never logged (it carries the secret).
         return Err(anyhow!("OpenSky rechazó las claves (HTTP {status})"));
     }
     let t: TokenResp = serde_json::from_str(&body).context("respuesta de token ilegible")?;
@@ -268,7 +268,7 @@ struct WindowResp {
 enum FetchError {
     /// Cuota agotada: esperar `retry_after` segundos.
     RateLimited(Option<u64>),
-    /// 404: datos de esa ventana aún no publicados.
+    /// 404: data for that window not yet published.
     NoData,
     Other(anyhow::Error),
 }
@@ -315,7 +315,7 @@ async fn fetch_window(http: &reqwest::Client, begin: i64, end: i64) -> Result<Wi
 
 // ───────────────────────── Estado en vivo (6.2d) ─────────────────────────
 
-/// Estado en vivo de un avión según OpenSky (`/states/all?icao24=`).
+/// Live state of an aircraft according to OpenSky (`/states/all?icao24=`).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveState {
@@ -323,17 +323,17 @@ pub struct LiveState {
     pub callsign: Option<String>,
     pub lat: Option<f64>,
     pub lon: Option<f64>,
-    /// Último contacto (Unix, s).
+    /// Last contact (Unix, s).
     pub last_contact: i64,
 }
 
-/// Un estado más viejo que esto no cuenta como "en el aire ahora".
+/// A state older than this does not count as "in the air now".
 const LIVE_STALE_S: i64 = 15 * 60;
 const LIVE_CACHE: Duration = Duration::from_secs(300);
 type LiveCache = Mutex<std::collections::HashMap<String, (Instant, Option<LiveState>)>>;
 static LIVE: OnceLock<LiveCache> = OnceLock::new();
 
-/// Lee el estado de un vector de `/states/all` (índices de la doc).
+/// Reads the state from a `/states/all` vector (indices from the doc).
 fn parse_state(body: &str) -> Option<LiveState> {
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     let s = v.get("states")?.as_array()?.first()?.as_array()?;
@@ -346,8 +346,8 @@ fn parse_state(body: &str) -> Option<LiveState> {
     })
 }
 
-/// Estado en vivo del avión `icao24` (cacheado 5 min). `None` si OpenSky no
-/// lo ve ahora (o el último contacto es viejo).
+/// Live state of aircraft `icao24` (cached 5 min). `None` if OpenSky does not
+/// see it now (or the last contact is old).
 pub async fn live_state(http: &reqwest::Client, icao24: &str) -> Result<Option<LiveState>> {
     let hex = icao24.trim().to_ascii_lowercase();
     let cell = LIVE.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
@@ -377,18 +377,18 @@ pub async fn live_state(http: &reqwest::Client, icao24: &str) -> Result<Option<L
     Ok(st)
 }
 
-// ───────────────────────────── Lógica pura ─────────────────────────────
+// ───────────────────────────── Pure logic ─────────────────────────────
 
-/// Momento desde el que la ventana que empieza en `begin` está completa:
-/// 6 h después de la medianoche UTC que cierra su día.
+/// Moment from which the window starting at `begin` is complete:
+/// 6 h after the UTC midnight that closes its day.
 fn final_at(begin: i64) -> i64 {
     (begin.div_euclid(DAY_S) + 1) * DAY_S + FINAL_MARGIN_S
 }
 
-/// Ventanas de 2 h de los últimos `BACKFILL_DAYS` días UTC cerrados que aún
-/// no se bajaron (completas), de la más nueva a la más vieja.
+/// 2 h windows of the last `BACKFILL_DAYS` closed UTC days that have not
+/// yet been downloaded (complete ones), from newest to oldest.
 fn pending_windows(now: i64, done: &HashSet<i64>) -> Vec<i64> {
-    // Último día cerrado: el anterior al día en que cae `now - margen`.
+    // Last closed day: the one before the day on which `now - margin` falls.
     let last_day = (now - FINAL_MARGIN_S).div_euclid(DAY_S) - 1;
     let newest_begin = (last_day + 1) * DAY_S - WINDOW_S;
     let oldest_begin = (last_day - BACKFILL_DAYS + 1) * DAY_S;
@@ -403,8 +403,8 @@ fn pending_windows(now: i64, done: &HashSet<i64>) -> Vec<i64> {
     out
 }
 
-/// Ventanas ya bajadas COMPLETAS (pedidas cuando su día ya estaba cerrado).
-/// Una pedida antes de tiempo se vuelve a pedir.
+/// COMPLETE windows already downloaded (requested when their day was already closed).
+/// One requested too early is requested again.
 async fn done_windows(pool: &SqlitePool) -> Result<HashSet<i64>> {
     let rows = sqlx::query("SELECT begin_ts, fetched_at FROM opensky_window WHERE status = 'ok'")
         .fetch_all(pool)
@@ -419,8 +419,8 @@ async fn done_windows(pool: &SqlitePool) -> Result<HashSet<i64>> {
         .collect())
 }
 
-/// (6.2c) Días UTC (inicio, Unix s) con sus 12 ventanas bajadas completas,
-/// del más viejo al más nuevo. Sólo esos días cuentan en Finanzas.
+/// (6.2c) UTC days (start, Unix s) with their 12 windows fully downloaded,
+/// from oldest to newest. Only those days count in Finances.
 pub async fn complete_days(pool: &SqlitePool) -> Result<Vec<i64>> {
     let mut per_day: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
     for begin in done_windows(pool).await? {
@@ -435,8 +435,8 @@ pub async fn complete_days(pool: &SqlitePool) -> Result<Vec<i64>> {
     Ok(days)
 }
 
-/// Créditos reales de una petición: lo que bajó `X-Rate-Limit-Remaining`
-/// respecto a la petición anterior de esta misma sincronía.
+/// Real credits of a request: what `X-Rate-Limit-Remaining` dropped
+/// relative to the previous request of this same sync.
 fn actual_cost(prev: Option<i64>, now: Option<i64>) -> i64 {
     match (prev, now) {
         (Some(p), Some(n)) if p >= n && p - n <= 500 => p - n,
@@ -444,8 +444,8 @@ fn actual_cost(prev: Option<i64>, now: Option<i64>) -> i64 {
     }
 }
 
-/// Aerolínea (ICAO) de un indicativo si está en `airlines`: 3 letras + algo
-/// más ("WJA650" → "WJA"). Matrículas y privados quedan fuera.
+/// Airline (ICAO) of a callsign if it is in `airlines`: 3 letters + something
+/// more ("WJA650" → "WJA"). Registrations and private ones are left out.
 fn airline_of(callsign: &str, airlines: &HashSet<String>) -> Option<String> {
     let cs = callsign.trim().to_ascii_uppercase();
     let prefix: String = cs.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
@@ -458,7 +458,7 @@ fn clean_icao(s: Option<String>) -> Option<String> {
     s.map(|x| x.trim().to_ascii_uppercase()).filter(|x| x.len() == 4)
 }
 
-// ───────────────────────────── Sincronía ─────────────────────────────
+// ───────────────────────────── Sync ─────────────────────────────
 
 #[derive(Debug, Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -466,13 +466,13 @@ pub struct SyncReport {
     pub windows: i64,
     pub kept: i64,
     pub credits: i64,
-    /// Por qué paró antes de terminar (cuota, tope diario, error…).
+    /// Why it stopped before finishing (quota, daily cap, error…).
     pub stopped: Option<String>,
 }
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
-/// ICAO de las aerolíneas de Finanzas (las que operan solas).
+/// ICAO of the Finances airlines (the ones that operate on their own).
 async fn finance_airlines(pool: &SqlitePool) -> Result<HashSet<String>> {
     let load = || async {
         sqlx::query_scalar::<_, String>(
@@ -483,7 +483,7 @@ async fn finance_airlines(pool: &SqlitePool) -> Result<HashSet<String>> {
     };
     let mut icaos = load().await?;
     if icaos.is_empty() {
-        // Finanzas aún no se abrió en esta instalación: se calcula una vez.
+        // Finances has not been opened yet on this installation: it is computed once.
         crate::airline_economy::recompute(pool).await?;
         icaos = load().await?;
     }
@@ -530,7 +530,7 @@ async fn record_window(
     Ok(())
 }
 
-/// Baja las ventanas que falten. Una sola sincronía a la vez.
+/// Downloads the missing windows. Only one sync at a time.
 pub async fn sync(pool: &SqlitePool, http: &reqwest::Client) -> Result<SyncReport> {
     if !is_configured() {
         return Err(anyhow!(crate::tr!("opensky.err.notConfigured")));
@@ -554,8 +554,8 @@ async fn sync_inner(pool: &SqlitePool, http: &reqwest::Client) -> Result<SyncRep
     let now = Utc::now();
     let done = done_windows(pool).await?;
     let mut spent = credits_today(pool, now).await?;
-    // Saldo tras la petición anterior (sólo de esta sincronía: el otro PC
-    // también gasta de la misma cuota entre medias).
+    // Balance after the previous request (only from this sync: the other PC
+    // also spends from the same quota in between).
     let mut prev_remaining: Option<i64> = None;
     for begin in pending_windows(now.timestamp(), &done) {
         if spent + WINDOW_COST > DAILY_BUDGET {
@@ -572,8 +572,8 @@ async fn sync_inner(pool: &SqlitePool, http: &reqwest::Client) -> Result<SyncRep
                 for f in w.flights {
                     let hex = f.icao24.trim().to_ascii_lowercase();
                     let cs = f.callsign.as_deref().map(|c| c.trim().to_ascii_uppercase()).unwrap_or_default();
-                    // (6.2d) También los vuelos de los aviones del usuario,
-                    // aunque su aerolínea no esté en Finanzas.
+                    // (6.2d) Also the flights of the user's aircraft,
+                    // even if their airline is not in Finances.
                     let airline = match airline_of(&cs, &airlines) {
                         Some(a) => a,
                         None if mine.contains_key(&hex) => cs.chars().take(3).collect(),
@@ -627,8 +627,8 @@ async fn sync_inner(pool: &SqlitePool, http: &reqwest::Client) -> Result<SyncRep
     Ok(report)
 }
 
-/// Una vuelta completa: vuelos reales, base de aviones (una vez por PC) y
-/// aviones nuevos vía adsbdb.
+/// One full round: real flights, aircraft database (once per PC) and
+/// new aircraft via adsbdb.
 pub async fn run_cycle(pool: &SqlitePool, http: &reqwest::Client) {
     match sync(pool, http).await {
         Ok(r) if r.windows > 0 || r.stopped.is_some() => {
@@ -645,8 +645,8 @@ pub async fn run_cycle(pool: &SqlitePool, http: &reqwest::Client) {
     }
 }
 
-/// Sincronía en segundo plano cada 30 min. Si la build trae claves con
-/// código de activación, espera a que el usuario lo escriba en Ajustes.
+/// Background sync every 30 min. If the build carries keys with an
+/// activation code, it waits for the user to type it in Settings.
 pub fn spawn_loop(pool: SqlitePool, http: reqwest::Client) {
     if option_env!("SIMFLEET_OPENSKY_CLIENT_ID_X").is_none() {
         tracing::info!(target: "opensky", "sin claves de OpenSky en esta build: vuelos reales desactivados");
@@ -694,30 +694,30 @@ pub struct AirlineCount {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenSkyStatus {
-    /// La build trae claves de OpenSky.
+    /// The build carries OpenSky keys.
     pub configured: bool,
-    /// (v8.3) La build trae claves pero falta (o no sirve) el código de
-    /// activación: Ajustes lo pide.
+    /// (v8.3) The build carries keys but the activation code is missing (or invalid):
+    /// Settings asks for it.
     pub needs_code: bool,
     pub running: bool,
     pub last_fetch_at: Option<String>,
     pub last_error: Option<String>,
-    /// Ventanas de los 2 últimos días UTC cerrados: bajadas / pendientes.
+    /// Windows of the last 2 closed UTC days: downloaded / pending.
     pub windows_done: i64,
     pub windows_pending: i64,
-    /// Vuelos reales guardados del último día UTC cerrado / en total.
+    /// Real flights stored for the last closed UTC day / in total.
     pub flights_last_day: i64,
-    /// Ese día (AAAA-MM-DD, UTC).
+    /// That day (YYYY-MM-DD, UTC).
     pub last_day: Option<String>,
     pub flights_total: i64,
     pub credits_today: i64,
     pub daily_budget: i64,
-    /// Créditos que le quedan a la cuenta hoy (según OpenSky).
+    /// Credits the account has left today (according to OpenSky).
     pub remaining: Option<i64>,
-    /// Aerolíneas con más vuelos ese día.
+    /// Airlines with the most flights that day.
     pub airlines: Vec<AirlineCount>,
-    /// (6.2b) Aviones en la base local, versión de la base de OpenSky y
-    /// consultas a adsbdb hoy.
+    /// (6.2b) Aircraft in the local database, version of OpenSky's database and
+    /// adsbdb queries today.
     pub aircraft_db_rows: i64,
     pub aircraft_db_version: Option<String>,
     pub adsbdb_today: i64,
@@ -739,7 +739,7 @@ pub async fn status(pool: &SqlitePool) -> Result<OpenSkyStatus> {
     .fetch_optional(pool)
     .await?
     .flatten();
-    // Último día UTC cerrado (el día en curso aún viene incompleto).
+    // Last closed UTC day (the current day still comes incomplete).
     let last_day_start = ((ts - FINAL_MARGIN_S).div_euclid(DAY_S) - 1) * DAY_S;
     let flights_last_day: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM real_flight WHERE window_begin >= ? AND window_begin < ?",
@@ -793,7 +793,7 @@ pub async fn status(pool: &SqlitePool) -> Result<OpenSkyStatus> {
 mod tests {
     use super::*;
 
-    /// Copia de `build.rs::seal` con semilla fija, para probar el descifrado.
+    /// Copy of `build.rs::seal` with a fixed seed, to test the decryption.
     fn seal_with(seed: u64, value: &str) -> String {
         let mut state = seed;
         let cipher: String = value
@@ -813,7 +813,7 @@ mod tests {
         assert_eq!(unseal("0011223344556677:abc", None), None);
     }
 
-    /// Copia de `build.rs::seal` con código de activación y sal fija.
+    /// Copy of `build.rs::seal` with an activation code and fixed salt.
     fn seal_v2(salt: u64, code: &str, value: &str) -> String {
         let mut state = stretch(code, salt);
         let cipher: String = value
@@ -828,7 +828,7 @@ mod tests {
         let sealed = seal_v2(0x1234_5678_9ABC_DEF0, "SFK7-QM2P-X9TD", "noxful-api-client");
         assert!(!sealed.contains("noxful"));
         assert_eq!(unseal(&sealed, Some("SFK7-QM2P-X9TD")).as_deref(), Some("noxful-api-client"));
-        // Con o sin guiones, en minúsculas: mismo código.
+        // With or without hyphens, lowercase: same code.
         assert_eq!(unseal(&sealed, Some("sfk7qm2px9td")).as_deref(), Some("noxful-api-client"));
         assert_eq!(unseal(&sealed, Some("SFK7-QM2P-X9TE")), None, "código incorrecto");
         assert_eq!(unseal(&sealed, None), None, "sin código");
@@ -836,8 +836,8 @@ mod tests {
 
     #[test]
     fn only_closed_utc_days_are_requested() {
-        let day = |d: i64| 1_792_540_800 + d * DAY_S; // 2026-10-21 00:00 UTC + d días
-        // 22/10 23:13 UTC → días cerrados: 20/10 y 21/10 (24 ventanas).
+        let day = |d: i64| 1_792_540_800 + d * DAY_S; // 2026-10-21 00:00 UTC + d days
+        // 22/10 23:13 UTC → closed days: 20/10 and 21/10 (24 windows).
         let now = day(1) + 23 * 3_600 + 13 * 60;
         let w = pending_windows(now, &HashSet::new());
         assert_eq!(w.len(), 24);
@@ -845,14 +845,14 @@ mod tests {
         assert_eq!(*w.last().unwrap(), day(-1), "la más vieja: 20/10 00:00");
         assert!(w.windows(2).all(|p| p[0] - p[1] == WINDOW_S));
         assert!(w.iter().all(|b| final_at(*b) <= now));
-        // 23/10 03:00 UTC: el 22/10 aún no está completo (margen de 6 h).
+        // 23/10 03:00 UTC: 22/10 is not complete yet (6 h margin).
         assert_eq!(pending_windows(day(2) + 3 * 3_600, &HashSet::new())[0], day(1) - WINDOW_S);
-        // 23/10 07:00 UTC: ya entra el 22/10.
+        // 23/10 07:00 UTC: 22/10 now counts.
         assert_eq!(pending_windows(day(2) + 7 * 3_600, &HashSet::new())[0], day(2) - WINDOW_S);
-        // Las ya bajadas no se repiten.
+        // Those already downloaded are not repeated.
         let done: HashSet<i64> = w.iter().take(5).copied().collect();
         assert_eq!(pending_windows(now, &done).len(), 19);
-        // Recuperar 2 días entra en el tope diario.
+        // Recovering 2 days fits within the daily cap.
         assert!(w.len() as i64 * WINDOW_COST <= DAILY_BUDGET);
     }
 

@@ -8,70 +8,70 @@ import type {
 import { api } from "../lib/tauri";
 
 /**
- * Estado compartido entre la vista de mapa y la campana de
- * notificaciones del header. Mantiene en memoria:
- *   · El inventario de paquetes en Community (lo que el scanner
- *     leyó la última vez).
- *   · La lista de updates detectados (ya filtrada de "dismissed").
- *   · La cola del wizard "Actualizar todo".
- *   · Banderas de carga para refrescos manuales.
+ * State shared between the map view and the header's
+ * notification bell. It keeps in memory:
+ *   · The inventory of packages in Community (what the scanner
+ *     read last time).
+ *   · The list of detected updates (already filtered of "dismissed").
+ *   · The "Update all" wizard queue.
+ *   · Loading flags for manual refreshes.
  *
- * El bootstrap se llama una vez al montar `App` y dispara el
- * scan + el refresh activo en background — no bloquea la UI.
+ * The bootstrap is called once when mounting `App` and triggers the
+ * scan + the active refresh in the background; it does not block the UI.
  */
 interface CommunityState {
   packages: CommunityPackage[];
   updates: AvailableUpdate[];
 
-  /** Paquete enfocado en el mapa: la cámara se centra en él y se
-   *  resalta en la sidebar. **No** abre el modal — esa es una
-   *  acción separada (`detailsFor`) para que el usuario pueda
-   *  apreciar el zoom sin un overlay encima. */
+  /** Package focused on the map: the camera centers on it and it is
+   *  highlighted in the sidebar. It does **not** open the modal; that is a
+   *  separate action (`detailsFor`) so the user can
+   *  appreciate the zoom without an overlay on top. */
   focused: string | null;
 
-  /** Paquete cuyo modal de detalle está abierto. Independiente de
-   *  `focused`: el usuario puede tener algo enfocado en el mapa
-   *  sin que el modal esté visible. */
+  /** Package whose detail modal is open. Independent of
+   *  `focused`: the user can have something focused on the map
+   *  without the modal being visible. */
   detailsFor: string | null;
 
-  /** Cola del wizard "Actualizar todo". Cuando es no-vacía, el
-   *  componente `UpdateWizard` se monta sobre el resto de la app
-   *  y muestra el primer item. Al elegir método (o saltar), shift
-   *  + sigue; cuando queda vacía el wizard se cierra. */
+  /** Queue of the "Update all" wizard. When non-empty, the
+   *  `UpdateWizard` component is mounted over the rest of the app
+   *  and shows the first item. On choosing a method (or skipping), it shifts
+   *  and continues; when it is empty the wizard closes. */
   updateQueue: AvailableUpdate[];
 
   scanning: boolean;
   refreshing: boolean;
   lastScanError: string | null;
-  /** (05/11) Enlaces de Community cuya carpeta real ya no existe. */
+  /** (05/11) Community links whose real folder no longer exists. */
   brokenLinks: BrokenLink[];
   lastRefreshError: string | null;
 
   bootstrap: () => Promise<void>;
-  /** Sólo el escaneo del FS + sync a DB — sin tocar la red.
-   *  Lo expone aparte para que el splash pueda mostrarlo como
-   *  paso individual del bootstrap. */
+  /** Only the FS scan + sync to the DB, without touching the network.
+   *  Exposed separately so the splash can show it as an
+   *  individual bootstrap step. */
   scanFromFS: () => Promise<void>;
-  /** Sólo el refresh activo contra fuentes — depende de un scan
-   *  reciente. Lo expone aparte para que el splash lo cuente como
-   *  un paso visible. */
+  /** Only the active refresh against sources; it depends on a recent
+   *  scan. Exposed separately so the splash counts it as a
+   *  visible step. */
   refreshUpdatesActive: () => Promise<void>;
-  /** (25/10) Relee las updates ya conocidas (sin red): tras explorar o
-   *  buscar en un catálogo, que la campanita y el modal las vean ya. */
+  /** (25/10) Re-reads the already known updates (no network): after browsing or
+   *  searching a catalog, so the bell and the modal see them right away. */
   reloadUpdates: () => Promise<void>;
   rescan: () => Promise<void>;
-  /** Refresh manual — limpia primero todas las dismissed para que
-   *  el usuario siempre vea lo que sigue pendiente. */
+  /** Manual refresh: first clears all the dismissed ones so
+   *  the user always sees what is still pending. */
   refreshUpdates: () => Promise<void>;
   setFocused: (folderName: string | null) => void;
   openDetails: (folderName: string | null) => void;
 
-  /** (v4.25.0) Enciende/apaga UN paquete con cascada por el Link Map
-   *  (los enlazados siguen al padre). Actualiza el estado en memoria
-   *  para todos los folders que el backend reporta como cambiados. */
+  /** (v4.25.0) Turns ONE package on/off with cascade through the Link Map
+   *  (linked ones follow the parent). Updates the in-memory state
+   *  for all the folders the backend reports as changed. */
   setEnabled: (folderName: string, enabled: boolean) => Promise<ToggleReport>;
   /** (v4.25.0) Toggle masivo — Enable All / Disable All. */
-  /** (04/11) Estrellas de un addon (`null` las quita). */
+  /** (04/11) Stars of an addon (`null` removes them). */
   setRating: (folderName: string, stars: number | null) => Promise<void>;
   setManyEnabled: (
     folderNames: string[],
@@ -101,9 +101,9 @@ export const useCommunityStore = create<CommunityState>((set, get) => ({
   lastRefreshError: null,
 
   /**
-   * Bootstrap completo: escaneo FS + refresh activo contra fuentes.
-   * Awaiteado por el splash para que el usuario no vea «cargando»
-   * después de entrar a la app.
+   * Full bootstrap: FS scan + active refresh against sources.
+   * Awaited by the splash so the user doesn't see «loading»
+   * after entering the app.
    */
   async bootstrap() {
     try {
@@ -114,7 +114,7 @@ export const useCommunityStore = create<CommunityState>((set, get) => ({
     }
   },
 
-  /** Sólo el scan del FS — barato (lee disco, no toca red). */
+  /** Only the FS scan: cheap (reads disk, doesn't touch the network). */
   async scanFromFS() {
     set({ scanning: true, lastScanError: null });
     try {
@@ -174,9 +174,9 @@ export const useCommunityStore = create<CommunityState>((set, get) => ({
     if (get().refreshing) return;
     set({ refreshing: true, lastRefreshError: null });
     try {
-      // Reset de las descartadas — el usuario pulsó refresh, así
-      // que quiere ver TODO lo pendiente, no quedarse con el filtro
-      // de la sesión anterior.
+      // Reset of the dismissed ones: the user pressed refresh, so
+      // they want to see EVERYTHING pending, not stay with the filter
+      // from the previous session.
       await api.clearDismissedUpdates().catch(() => {});
       await api.refreshUpdatesForInstalled();
       const updates = await api.listAvailableUpdates();
@@ -192,9 +192,9 @@ export const useCommunityStore = create<CommunityState>((set, get) => ({
   openDetails: (folderName) => set({ detailsFor: folderName }),
 
   async setEnabled(folderName, enabled) {
-    // cascade=true SIEMPRE desde la UI: encender un aircraft enciende
-    // sus liveries/sonidos enlazados; apagarlo los apaga. El backend
-    // hace BFS cycle-safe y devuelve la lista real de cambiados.
+    // cascade=true ALWAYS from the UI: turning an aircraft on turns on
+    // its linked liveries/sounds; turning it off turns them off. The backend
+    // does a cycle-safe BFS and returns the real list of changed ones.
     const report = await api.setPackageEnabled(folderName, enabled, true);
     const changed = new Set(report.changed);
     set((s) => ({
@@ -230,19 +230,19 @@ export const useCommunityStore = create<CommunityState>((set, get) => ({
   },
 
   async dismissUpdate(folderName) {
-    // (v6.2.22) El descarte se acota a la versión ACTUAL del aviso — si el
-    // developer publica una más nueva, el aviso reaparece solo.
+    // (v6.2.22) The dismissal is scoped to the CURRENT version of the notice: if the
+    // developer publishes a newer one, the notice reappears on its own.
     const latest = get().updates.find(
       (u) => u.folderName === folderName,
     )?.latestVersion;
-    // Optimista: lo quitamos de la lista en memoria al instante.
+    // Optimistic: we remove it from the in-memory list immediately.
     set((s) => ({ updates: s.updates.filter((u) => u.folderName !== folderName) }));
     try {
       await api.dismissUpdate(folderName, latest);
     } catch (e) {
       console.warn("dismissUpdate falló:", e);
-      // Recargar listado — si la persistencia falló queremos que
-      // la UI vuelva a reflejar el estado real.
+      // Reload the list: if persistence failed we want
+      // the UI to reflect the real state again.
       const updates = await api.listAvailableUpdates().catch(() => get().updates);
       set({ updates });
     }
@@ -260,9 +260,9 @@ export const useCommunityStore = create<CommunityState>((set, get) => ({
   },
 
   startUpdateAll() {
-    // Snapshot del listado actual al pulsar el botón. Si llegan
-    // nuevas updates mientras el wizard corre, no las metemos en
-    // la cola para no marear al usuario; las verá la siguiente vez.
+    // Snapshot of the current list when the button is pressed. If new
+    // updates arrive while the wizard runs, we don't put them in
+    // the queue so as not to confuse the user; they will see them next time.
     set({ updateQueue: [...get().updates] });
   },
   shiftUpdateQueue() {

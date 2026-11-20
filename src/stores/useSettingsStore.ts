@@ -10,7 +10,7 @@ import {
   type UnitPrefs,
 } from "../lib/unitsStorage";
 
-/** (v3.39.0 #3) Campos de unidad en `AppSettings` (clave del store). */
+/** (v3.39.0 #3) Unit fields in `AppSettings` (store key). */
 type UnitField =
   | "unitWeight"
   | "unitAltitude"
@@ -20,7 +20,7 @@ type UnitField =
   | "unitPressure"
   | "tempUnit";
 
-/** Extrae las `UnitPrefs` (forma corta) desde el objeto de settings. */
+/** Extracts the `UnitPrefs` (short form) from the settings object. */
 function prefsOf(s: {
   unitWeight: string;
   unitAltitude: string;
@@ -41,7 +41,7 @@ function prefsOf(s: {
   };
 }
 
-/** Convierte `UnitPrefs` → los campos de unidad de `AppSettings`. */
+/** Converts `UnitPrefs` → the unit fields of `AppSettings`. */
 function unitFields(p: UnitPrefs) {
   return {
     unitWeight: p.weight,
@@ -55,15 +55,15 @@ function unitFields(p: UnitPrefs) {
 }
 
 /**
- * Settings de la app — preferencias persistidas + autostart con
- * Windows. La fuente de verdad es el backend (tabla `settings` +
- * registro de Windows para autostart). Esta store es sólo cache
- * para que la UI sea reactiva.
+ * App settings — persisted preferences + autostart with
+ * Windows. The source of truth is the backend (`settings` table +
+ * Windows registry for autostart). This store is only a cache
+ * so the UI is reactive.
  *
- * Patrón de actualización:
- *   1. Componente llama a `update({ key: value })`.
- *   2. La store hace un setState optimista.
- *   3. Backend persiste; si falla, revertimos y dejamos `lastError`.
+ * Update pattern:
+ *   1. Component calls `update({ key: value })`.
+ *   2. The store does an optimistic setState.
+ *   3. Backend persists; if it fails, we revert and leave `lastError`.
  */
 interface SettingsState {
   loaded: boolean;
@@ -85,8 +85,8 @@ interface SettingsState {
   setAutostart: (enabled: boolean) => Promise<void>;
   setMinimizeToTray: (enabled: boolean) => Promise<void>;
   setOnboardingCompleted: (done: boolean) => Promise<void>;
-  /** (v5.1.0) Fija la versión de MSFS activa. NO reinicia: el caller
-   *  decide pedir confirmación + recargar para reaplicar todo. */
+  /** (v5.1.0) Sets the active MSFS version. Does NOT restart: the caller
+   *  decides whether to ask for confirmation + reload to reapply everything. */
   setSimVersion: (v: "msfs2020" | "msfs2024") => Promise<void>;
   /** (v7) Application ID de Discord (Rich Presence). */
   setDiscordAppId: (id: string) => Promise<void>;
@@ -140,9 +140,9 @@ const KEY_MAP: Record<string, string> = {
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   loaded: false,
-  // (v3.28.0 P7.11) Sembramos unidades desde localStorage para que el
-  // cold-start pinte en el sistema correcto ANTES del bootstrap async
-  // de la DB (mismo patrón que el idioma con preloadLocale).
+  // (v3.28.0 P7.11) We seed units from localStorage so the
+  // cold start paints in the correct system BEFORE the DB's async
+  // bootstrap (same pattern as the language with preloadLocale).
   settings: {
     ...DEFAULTS,
     ...unitFields(loadStoredUnitPrefs()),
@@ -153,26 +153,26 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     try {
       const s = await api.getAppSettings();
       set({ settings: s, loaded: true });
-      // (v3.4.0) Source of truth para el idioma es la DB. Tras
-      // bootstrappear espejamos el valor al localStorage y al módulo
-      // i18n — así un cold start de la app posterior arranca con el
-      // idioma correcto SIN esperar el bootstrap. Cubre también el
-      // caso "cloud sync bajó preferencias de otra PC con otro
-      // idioma" — la DB cambia, este espejo lo refleja.
+      // (v3.4.0) The source of truth for the language is the DB. After
+      // bootstrapping we mirror the value to localStorage and to the
+      // i18n module — so a later cold start of the app starts with the
+      // correct language WITHOUT waiting for the bootstrap. It also covers the
+      // case "cloud sync brought down preferences from another PC with another
+      // language" — the DB changes, this mirror reflects it.
       const lang = (s.language ?? "auto") as "auto" | "es" | "en";
       persistLocale(lang);
       const resolved = setActiveLocale(lang);
-      // (v7.1) Empuja el locale resuelto al backend para que sus mensajes
-      // user-facing (errores, DownloadJob, eventos) salgan en ese idioma.
+      // (v7.1) Pushes the resolved locale to the backend so its user-facing
+      // messages (errors, DownloadJob, events) come out in that language.
       void api.setBackendLocale(resolved).catch(() => {});
-      // (v3.28.0 P7.11) Espejo de unidades a localStorage — la DB es la
-      // fuente de verdad; esto sincroniza el cold-start y el caso de
-      // cloud sync que bajó prefs de otra PC.
+      // (v3.28.0 P7.11) Mirror of units to localStorage — the DB is the
+      // source of truth; this syncs the cold start and the case of
+      // cloud sync bringing down prefs from another PC.
       persistUnitPrefs(prefsOf(s));
     } catch (e) {
       console.warn("settings bootstrap failed:", e);
-      // Aun en error marcamos `loaded:true` para que la UI no se
-      // bloquee — usaremos los defaults.
+      // Even on error we mark `loaded:true` so the UI doesn't
+      // block — we'll use the defaults.
       set({ loaded: true, lastError: String(e) });
     }
   },
@@ -190,19 +190,19 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   async setLanguage(lang) {
-    // (v3.1.3) Write-first, then update store. Antes optimistic
-    // update + write — si el write tardaba, un componente leyendo
-    // state lo veía como "es" pero el DB seguía con "auto".
-    // Tras restart, bootstrap leía DB ("auto") y revertía. Bug
-    // reportado: "vuelve al estado anterior".
+    // (v3.1.3) Write-first, then update store. Before it was an optimistic
+    // update + write — if the write was slow, a component reading
+    // state saw it as "es" but the DB still had "auto".
+    // After restart, bootstrap read the DB ("auto") and reverted. Reported
+    // bug: "it goes back to the previous state".
     //
-    // (v3.4.0) Tras persistir a DB espejamos al localStorage. Sin
-    // esto el siguiente cold start lee `preloadLocale()` con el
-    // valor viejo y el shell arrancaba en el idioma anterior por
-    // un frame (mismo bug que reportó el usuario "no traduce nada
-    // al cambiar"). También llamamos `setActiveLocale` para que los
-    // `t()` que se ejecuten antes del modal de restart ya devuelvan
-    // strings del nuevo idioma.
+    // (v3.4.0) After persisting to the DB we mirror to localStorage. Without
+    // this the next cold start reads `preloadLocale()` with the
+    // old value and the shell started in the previous language for
+    // a frame (same bug the user reported "it doesn't translate anything
+    // on changing"). We also call `setActiveLocale` so the
+    // `t()` calls that run before the restart modal already return
+    // strings of the new language.
     try {
       await api.setAppSetting(KEY_MAP.language, lang);
       persistLocale(lang);
@@ -219,8 +219,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   async setUnitPref(field, value) {
-    // (v3.39.0 #3) Optimista + persiste + espeja. Reactivo: los
-    // componentes que usan `useUnits()` se re-renderizan al instante.
+    // (v3.39.0 #3) Optimistic + persist + mirror. Reactive: the
+    // components that use `useUnits()` re-render instantly.
     const prev = get().settings;
     const next = { ...prev, [field]: value };
     set({ settings: next });
@@ -234,8 +234,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   async applyUnitPreset(preset) {
-    // (v3.39.0 #3) Atajo: rellena las 6 magnitudes (no la temperatura)
-    // desde un preset Imperial/Métrico en una sola pasada.
+    // (v3.39.0 #3) Shortcut: fills in the 6 quantities (not temperature)
+    // from an Imperial/Metric preset in a single pass.
     const prev = get().settings;
     const base = preset === "metric" ? METRIC_PREFS : IMPERIAL_PREFS;
     const next = {
@@ -269,8 +269,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ settings: { ...prev, autostartEnabled: enabled } });
     try {
       const actual = await api.setAutostart(enabled);
-      // El plugin devuelve el estado real tras el toggle — puede
-      // haber rechazado por permisos. Lo reflejamos.
+      // The plugin returns the real state after the toggle — it may
+      // have rejected due to permissions. We reflect it.
       set({ settings: { ...get().settings, autostartEnabled: actual } });
     } catch (e) {
       set({ settings: prev, lastError: String(e) });
@@ -298,8 +298,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
 
   async setSimVersion(v) {
-    // Write-first (como el idioma) para que un reinicio inmediato lea el
-    // valor correcto de la DB. El caller recarga la app para reaplicar.
+    // Write-first (like the language) so an immediate restart reads the
+    // correct value from the DB. The caller reloads the app to reapply.
     try {
       await api.setAppSetting("pref_sim_version", v);
       const prev = get().settings;
@@ -332,8 +332,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   async resetSettings() {
     try {
       const n = await api.resetSettings();
-      // Recargamos del backend para reflejar los defaults — más
-      // robusto que reconstruir aquí.
+      // We reload from the backend to reflect the defaults — more
+      // robust than rebuilding here.
       await get().bootstrap();
       return n;
     } catch (e) {

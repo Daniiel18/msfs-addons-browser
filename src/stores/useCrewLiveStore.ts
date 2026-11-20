@@ -4,15 +4,15 @@ import { vsChannelPrefix } from "../lib/testEnv";
 import type { VsPos } from "./useLiveVsStore";
 
 /**
- * (8.4.x) Presencia EN VIVO siempre activa entre los dos pilotos (Daniel y
- * Héctor) para la pantalla «En vuelo»: cada app anuncia quién es y, cuando
- * vuela, su vuelo (ruta, avión) y su posición — sea cual sea la ruta. El
- * duelo por ruta y día (`useLiveVsStore`) sigue igual; esto sólo añade "ver
- * al otro" siempre que vuele.
+ * (8.4.x) ALWAYS-ON LIVE presence between the two pilots (Daniel and
+ * Héctor) for the «In flight» screen: each app announces who it is and, when
+ * flying, its flight (route, aircraft) and its position — whatever the route. The
+ * duel by route and day (`useLiveVsStore`) stays the same; this only adds "seeing
+ * the other" whenever they fly.
  *
- * Canal `<prefijo>presence` (en el entorno de pruebas, `simfleet-test-vs-…`).
- * Mismas credenciales de Supabase que Live VS. Si el otro piloto tiene una
- * versión sin presencia, simplemente no aparece (y el duelo sigue valiendo).
+ * Channel `<prefix>presence` (in the test environment, `simfleet-test-vs-…`).
+ * Same Supabase credentials as Live VS. If the other pilot has a
+ * version without presence, they simply don't appear (and the duel remains valid).
  */
 
 export interface CrewPilot {
@@ -21,7 +21,7 @@ export interface CrewPilot {
   name: string;
 }
 
-/** Vuelo que el otro piloto anuncia (del OFP y del simulador). */
+/** Flight the other pilot announces (from the OFP and the simulator). */
 export interface CrewFlight {
   origin: string | null;
   dest: string | null;
@@ -33,28 +33,28 @@ export interface CrewFlight {
 
 interface CrewLiveState {
   connected: boolean;
-  /** El otro piloto conectado a la presencia (aunque no vuele). */
+  /** The other pilot connected to presence (even if not flying). */
   friend: CrewPilot | null;
   friendFlight: CrewFlight | null;
   friendPos: VsPos | null;
-  /** `Date.now()` de la última posición recibida. */
+  /** `Date.now()` of the last position received. */
   friendPosAt: number;
   friendPhase: string | null;
   friendTrack: { lat: number; lon: number }[];
   start: (url: string, key: string, me: CrewPilot) => void;
-  /** Emite mi posición y mi vuelo (llamar ~cada pocos segundos mientras vuelo). */
+  /** Emits my position and my flight (call every few seconds while I fly). */
   sendPos: (pos: VsPos, phase: string | null, flight: CrewFlight | null) => void;
   stop: () => void;
 }
 
-/** Sin posición en este tiempo, el otro piloto ya no está volando. */
+/** With no position in this time, the other pilot is no longer flying. */
 export const CREW_STALE_MS = 20_000;
 
 let client: SupabaseClient | null = null;
 let channel: RealtimeChannel | null = null;
 let channelKey = "";
 let me: CrewPilot | null = null;
-/** Último vuelo anunciado por presencia (para no re-anunciar en cada tick). */
+/** Last flight announced by presence (so as not to re-announce on every tick). */
 let trackedSig = "";
 
 const sameRoute = (a: CrewFlight | null, b: CrewFlight | null) =>
@@ -115,7 +115,7 @@ export const useCrewLiveStore = create<CrewLiveState>((set, get) => ({
       if (!p || !p.identity || p.identity === pilot.identity) return;
       const st = get();
       const flight = p.flight ?? st.friendFlight;
-      // Traza: se reinicia al cambiar de ruta o si la posición salta (otro vuelo).
+      // Trace: reset on changing route or if the position jumps (another flight).
       const prev = sameRoute(flight, st.friendFlight) ? st.friendTrack : [];
       const last = prev[prev.length - 1];
       let track = prev;
@@ -148,8 +148,8 @@ export const useCrewLiveStore = create<CrewLiveState>((set, get) => ({
 
   sendPos: (pos, phase, flight) => {
     if (!channel || !get().connected || !me) return;
-    // La presencia lleva el vuelo actual (para quien entre después); sólo se
-    // re-anuncia cuando cambia.
+    // Presence carries the current flight (for whoever joins later); it is only
+    // re-announced when it changes.
     const sig = JSON.stringify(flight);
     if (sig !== trackedSig) {
       trackedSig = sig;
@@ -186,7 +186,7 @@ export const useCrewLiveStore = create<CrewLiveState>((set, get) => ({
   },
 }));
 
-/** ¿El otro piloto está volando ahora (posición reciente)? */
+/** Is the other pilot flying now (recent position)? */
 export function friendFlying(posAt: number, now = Date.now()): boolean {
   return posAt > 0 && now - posAt < CREW_STALE_MS;
 }

@@ -1,7 +1,7 @@
 import { getActiveLocale } from "./i18n";
 
-// (v4.11.0) ISO-2 → nombre de país legible con la API nativa del navegador, sin
-// dataset extra, en el idioma de la app.
+// (v4.11.0) ISO-2 → readable country name with the browser's native API, with no
+// extra dataset, in the app's language.
 let REGION_DN: Intl.DisplayNames | null | undefined;
 
 export function countryName(iso?: string | null): string | null {

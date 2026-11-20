@@ -1,20 +1,20 @@
-//! (v6.2.3) Resolución de la foto del avión por matrícula vía planespotters.
+//! (v6.2.3) Aircraft photo resolution by registration via planespotters.
 //!
-//! ANTES esto se hacía con `fetch()` DESDE EL WEBVIEW. planespotters cambió su
-//! política y ahora **rechaza User-Agents genéricos** (exige uno descriptivo con
-//! URL/email de contacto). El webview manda su UA de navegador → la API
-//! respondía `{"error": "...User-Agent..."}` sin la clave `photos`, así que NO
-//! salía NINGUNA foto de avión en toda la app. Peor: `fetch()` en el webview NO
-//! permite fijar el header `User-Agent` (es un header prohibido por la spec).
+//! BEFORE this was done with `fetch()` FROM THE WEBVIEW. planespotters changed its
+//! policy and now **rejects generic User-Agents** (it requires a descriptive one with
+//! a contact URL/email). The webview sends its browser UA → the API
+//! responded `{"error": "...User-Agent..."}` without the `photos` key, so NO
+//! aircraft photo showed up anywhere in the app. Worse: `fetch()` in the webview does NOT
+//! allow setting the `User-Agent` header (it is a forbidden header per the spec).
 //!
-//! Solución: pedir el JSON desde Rust (reqwest), donde SÍ podemos mandar un UA
-//! propio con contacto. Devolvemos sólo la URL de la miniatura; el `<img>` del
-//! frontend la carga normal (las imágenes en sí no validan el UA).
+//! Solution: request the JSON from Rust (reqwest), where we CAN send our own
+//! UA with contact info. We return only the thumbnail URL; the frontend's `<img>`
+//! loads it normally (images themselves do not validate the UA).
 
 use std::sync::OnceLock;
 
-/// Cliente reqwest perezoso con User-Agent descriptivo (incluye URL de contacto,
-/// que es justo lo que exige planespotters).
+/// Lazy reqwest client with a descriptive User-Agent (includes a contact URL,
+/// which is exactly what planespotters requires).
 fn client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
@@ -30,12 +30,12 @@ fn client() -> &'static reqwest::Client {
     })
 }
 
-/// Devuelve la URL de la miniatura grande de planespotters para una matrícula,
-/// o `None` si no hay foto (o la matrícula no es válida / la API falla).
+/// Returns the URL of planespotters' large thumbnail for a registration,
+/// or `None` if there is no photo (or the registration is not valid / the API fails).
 #[tauri::command]
 pub async fn aircraft_photo(registration: String) -> Option<String> {
     let reg = registration.trim().to_uppercase();
-    // Misma validación que el frontend: 3..=10 alfanumérico + guion.
+    // Same validation as the frontend: 3..=10 alphanumeric + hyphen.
     if reg.len() < 3
         || reg.len() > 10
         || !reg.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')

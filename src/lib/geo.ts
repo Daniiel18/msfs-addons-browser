@@ -12,7 +12,7 @@ export function gcNm(a: Pt, b: Pt): number {
   return 2 * EARTH_NM * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** Arco de círculo máximo entre dos puntos (para un plan sin navlog). */
+/** Great-circle arc between two points (for a plan without a navlog). */
 export function greatCircle(a: Pt, b: Pt, n = 64): Pt[] {
   const r = RAD;
   const [l1, p1, l2, p2] = [a[0] * r, a[1] * r, b[0] * r, b[1] * r];
@@ -31,8 +31,8 @@ export function greatCircle(a: Pt, b: Pt, n = 64): Pt[] {
   return out;
 }
 
-/** Longitudes continuas (sin saltos de ±360) para que la línea no cruce el
- *  mapa entero al pasar el antimeridiano. */
+/** Continuous longitudes (no ±360 jumps) so the line does not cross the
+ *  whole map when passing the antimeridian. */
 export function unwrap(pts: Pt[]): Pt[] {
   const out: Pt[] = [];
   for (const p of pts) {
@@ -57,8 +57,8 @@ function bearing(a: Pt, b: Pt): number {
   return Math.atan2(y, x);
 }
 
-/** (06/11) Distancia en NM de un punto a un tramo. Va sobre la esfera, así que
- *  el antimeridiano no es un caso aparte. */
+/** (06/11) Distance in NM from a point to a leg. It runs on the sphere, so
+ *  the antimeridian is not a separate case. */
 function distanceToLeg(p: Pt, a: Pt, b: Pt): number {
   const toP = gcNm(a, p);
   const leg = gcNm(a, b);
@@ -70,7 +70,7 @@ function distanceToLeg(p: Pt, a: Pt, b: Pt): number {
   return along > leg ? gcNm(b, p) : Math.abs(cross) * EARTH_NM;
 }
 
-/** (06/11) Distancia en NM de un punto a la ruta. */
+/** (06/11) Distance in NM from a point to the route. */
 export function distanceToRoute(p: Pt, route: Pt[]): number {
   if (route.length === 1) return gcNm(p, route[0]);
   let best = Infinity;
@@ -78,7 +78,7 @@ export function distanceToRoute(p: Pt, route: Pt[]): number {
   return best;
 }
 
-/** (06/11) Ruta de un plan: su navlog o, sin él, el círculo máximo. */
+/** (06/11) Route of a plan: its navlog or, without one, the great circle. */
 export function planRoute(plan: {
   routeFixes?: { lat: number; lon: number }[];
   originLat: number;

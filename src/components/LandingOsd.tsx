@@ -11,11 +11,11 @@ import { t, preloadLocale } from "../lib/i18n";
 import { api } from "../lib/tauri";
 
 /**
- * (v6 #2b) OSD de aterrizaje — overlay transparente, always-on-top y
- * click-through (estilo LandingToast). El watcher emite `landing://osd` en el
- * MISMO instante del touchdown con FPM, G, viento, pitch y roll (todos
- * simvars que ya leía). Esta ventana posiciona, muestra el toast y se auto-
- * oculta. Corre en su propia ventana ("osd"); `main.tsx` enruta por label.
+ * (v6 #2b) Landing OSD — transparent, always-on-top and
+ * click-through overlay (LandingToast style). The watcher emits `landing://osd` at the
+ * SAME instant as touchdown with FPM, G, wind, pitch and roll (all
+ * simvars it was already reading). This window positions itself, shows the toast and
+ * hides itself. It runs in its own window ("osd"); `main.tsx` routes by label.
  */
 
 interface OsdPayload {
@@ -28,7 +28,7 @@ interface OsdPayload {
   windKt?: number;
   headingDeg?: number;
   bounced?: boolean;
-  position?: number; // legacy (prueba) — normalmente viene de la config
+  position?: number; // legacy (test) — normally comes from the config
 }
 
 const GRADE: Record<string, { color: string; key: string }> = {
@@ -53,15 +53,15 @@ export function LandingOsd() {
       const p = e.payload;
       api.osdDebug(`evento recibido fpm=${p.fpm} grade=${p.grade}`).catch(() => {});
 
-      // (fix idioma) Re-leemos el locale en cada evento — la ventana OSD no
-      // se recarga al cambiar idioma; así el toast sale siempre en el actual.
+      // (language fix) We re-read the locale on every event — the OSD window is not
+      // reloaded when the language changes; this way the toast always appears in the current one.
       try {
         preloadLocale();
       } catch {
         /* ignore */
       }
 
-      // Config actual: si el OSD está desactivado no mostramos; posición.
+      // Current config: if the OSD is disabled we do not show it; position.
       let position = p.position ?? 0;
       try {
         const cfg = await api.recordingConfig();
@@ -92,11 +92,11 @@ export function LandingOsd() {
         api.osdDebug(`error posicionando: ${String(err)}`).catch(() => {});
       }
 
-      // (v6.2.5) Forzamos el OSD al TOPE del z-order vía SetWindowPos
-      // (HWND_TOPMOST + SWP_NOACTIVATE) en Rust — `setAlwaysOnTop`+`show()` no
-      // bastaban: si el sim ya estaba arriba (foco / borderless topmost) el OSD
-      // quedaba detrás y "no salía". Lo reafirmamos un par de veces con retardo
-      // para ganar la carrera de z-order con el sim al tocar pista.
+      // (v6.2.5) We force the OSD to the TOP of the z-order via SetWindowPos
+      // (HWND_TOPMOST + SWP_NOACTIVATE) in Rust — `setAlwaysOnTop`+`show()` were
+      // not enough: if the sim was already on top (focus / borderless topmost) the OSD
+      // ended up behind and "did not show". We reassert it a couple of times with a delay
+      // to win the z-order race with the sim at touchdown.
       await win.setAlwaysOnTop(true).catch(() => {});
       await api.osdShowTopmost().catch((err) =>
         api.osdDebug(`error showTopmost: ${String(err)}`).catch(() => {}),
@@ -107,11 +107,11 @@ export function LandingOsd() {
 
       window.clearTimeout(hideTimer);
       hideTimer = window.setTimeout(() => {
-        // (v6.1 fix) NO ocultamos la ventana: WebView2 SUSPENDE el webview de
-        // las ventanas ocultas, y el evento del SIGUIENTE aterrizaje (2º vuelo
-        // sin salir del sim) no repintaba → el OSD no salía la 2ª vez. En su
-        // lugar limpiamos el contenido (queda transparente/click-through) y
-        // dejamos la ventana mostrada para que el webview siga vivo.
+        // (v6.1 fix) We do NOT hide the window: WebView2 SUSPENDS the webview of
+        // hidden windows, and the NEXT landing's event (2nd flight without
+        // leaving the sim) was not repainted → the OSD did not show the 2nd time. Instead
+        // we clear the content (it stays transparent/click-through) and
+        // leave the window shown so the webview stays alive.
         setData(null);
       }, 7000);
     });
@@ -137,13 +137,13 @@ export function LandingOsd() {
             transition={{ type: "spring", stiffness: 320, damping: 26 }}
             className="flex w-full flex-col items-center rounded-2xl border px-5 py-3.5 text-center"
             style={{
-              // Panel OPACO (sólido) para que se lea sobre cualquier fondo.
+              // OPAQUE (solid) panel so it reads over any background.
               background: "#0b1119",
               borderColor: `${g.color}66`,
-              // (v6.1) Sombra CONTENIDA: con el padding p-6 de la ventana, un
-              // blur pequeño (<= el padding) se desvanece ANTES del borde
-              // rectangular de la ventana transparente. Antes la sombra grande
-              // (48px) llegaba al borde y se recortaba como un cuadrado feo.
+              // (v6.1) CONTAINED shadow: with the window's p-6 padding, a small
+              // blur (<= the padding) fades out BEFORE the transparent window's
+              // rectangular edge. Before, the large shadow
+              // (48px) reached the edge and got clipped as an ugly square.
               boxShadow: `0 6px 16px rgba(0,0,0,0.5), 0 0 10px ${g.color}40`,
             }}
           >

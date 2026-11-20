@@ -1,48 +1,48 @@
-//! (v7.4.2) ENTORNO DE PRUEBAS — 2ª instancia de SimFleet que corre junto a
-//! la principal (la instalada) SIN mezclar datos con ella.
+//! (v7.4.2) TEST ENVIRONMENT: 2nd SimFleet instance that runs alongside
+//! the main (installed) one WITHOUT mixing data with it.
 //!
-//! Se activa con `SIMFLEET_SAFE_MODE=1` (lo pone `dev-safe.ps1`) o con el
-//! argumento `--pruebas` (lo añade el autoarranque de la instancia de pruebas,
-//! que Windows lanza sin variables de entorno). Cada recurso compartido de la
-//! máquina recibe su PROPIO espacio de pruebas:
+//! It is activated with `SIMFLEET_SAFE_MODE=1` (set by `dev-safe.ps1`) or with the
+//! `--pruebas` argument (added by the test instance's autostart,
+//! which Windows launches without environment variables). Each shared resource of the
+//! machine gets its OWN test space:
 //!
-//!   · Datos (DB, logs, temp, torrents): `%LOCALAPPDATA%\SimFleet-Pruebas\data`
-//!     (o `SIMFLEET_DATA_DIR`), marcado con `ENTORNO_DE_PRUEBAS.txt`.
-//!   · WebView2 (localStorage, cookies, sesiones): `<datos>\webview2`.
-//!   · Google Drive: SUBE a `msfs-addons-data.PRUEBAS.json`; BAJA del
-//!     snapshot real (sólo lectura). Auto-sync diario y tras cada vuelo
-//!     activos, como en la principal.
-//!   · Supabase: tablas `*_test` y canales `simfleet-test-vs-*` (frontend,
-//!     ver `src/lib/testEnv.ts`).
-//!   · Autoarranque: entrada propia «SimFleet Pruebas» en `HKCU\…\Run`.
-//!   · Clips de Best Landings: `Videos\SimFleet Landings - PRUEBAS`.
+//!   · Data (DB, logs, temp, torrents): `%LOCALAPPDATA%\SimFleet-Pruebas\data`
+//!     (or `SIMFLEET_DATA_DIR`), marked with `ENTORNO_DE_PRUEBAS.txt`.
+//!   · WebView2 (localStorage, cookies, sessions): `<data>\webview2`.
+//!   · Google Drive: UPLOADS to `msfs-addons-data.PRUEBAS.json`; DOWNLOADS from the
+//!     real snapshot (read-only). Daily auto-sync and after each active
+//!     flight, as in the main one.
+//!   · Supabase: `*_test` tables and `simfleet-test-vs-*` channels (frontend,
+//!     see `src/lib/testEnv.ts`).
+//!   · Autostart: own entry «SimFleet Pruebas» in `HKCU\…\Run`.
+//!   · Best Landings clips: `Videos\SimFleet Landings - PRUEBAS`.
 //!
-//! Lo que NO se aísla (decisión del usuario): la carpeta Community real y
-//! SimConnect (el watcher corre también en pruebas; se puede apagar con
-//! `SIMFLEET_DISABLE_WATCHER=1`). Discord RPC tampoco.
+//! What is NOT isolated (user's decision): the real Community folder and
+//! SimConnect (the watcher also runs in the test environment; it can be turned off with
+//! `SIMFLEET_DISABLE_WATCHER=1`). Discord RPC neither.
 //!
-//! Doble candado sobre el dir de datos: la instancia de pruebas NUNCA adopta un
-//! dir que ya tenga una DB sin la marca de pruebas, y la principal NUNCA abre
-//! un dir marcado como de pruebas.
+//! Double lock on the data dir: the test instance NEVER adopts a
+//! dir that already has a DB without the test mark, and the main one NEVER opens
+//! a dir marked as a test one.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context};
 
-/// Argumento de línea de comandos que activa el entorno de pruebas.
+/// Command-line argument that activates the test environment.
 pub const CLI_FLAG: &str = "--pruebas";
-/// Archivo marca que identifica un dir de datos como de pruebas.
+/// Marker file that identifies a data dir as a test one.
 pub const MARKER_FILE: &str = "ENTORNO_DE_PRUEBAS.txt";
-/// Nombre de la entrada de autoarranque (distinta de «SimFleet»).
+/// Name of the autostart entry (different from «SimFleet»).
 pub const AUTOSTART_NAME: &str = "SimFleet Pruebas";
-/// Nombre de la DB (mismo que usa `db::init`).
+/// DB name (same one `db::init` uses).
 const DB_FILE: &str = "msfs-addons.db";
 
 const MARKER_TEXT: &str = "Este directorio pertenece al ENTORNO DE PRUEBAS de SimFleet.\r\n\
 La instancia principal (instalada) se niega a abrirlo, y la de pruebas solo\r\n\
 escribe aquí. Puedes borrarlo entero para empezar las pruebas desde cero.\r\n";
 
-/// `true` si este proceso es la instancia de pruebas.
+/// `true` if this process is the test instance.
 pub fn is_active() -> bool {
     static ACTIVE: once_cell::sync::Lazy<bool> = once_cell::sync::Lazy::new(|| {
         std::env::var_os("SIMFLEET_SAFE_MODE").is_some()
@@ -51,8 +51,8 @@ pub fn is_active() -> bool {
     *ACTIVE
 }
 
-/// (03/11) Community falsa para probar el encendido en lote sin tocar la real:
-/// `SIMFLEET_COMMUNITY_DIR`, sólo en el entorno de pruebas.
+/// (03/11) Fake Community to test bulk enabling without touching the real one:
+/// `SIMFLEET_COMMUNITY_DIR`, only in the test environment.
 pub fn community_override() -> Option<PathBuf> {
     if !is_active() {
         return None;
@@ -60,8 +60,8 @@ pub fn community_override() -> Option<PathBuf> {
     std::env::var_os("SIMFLEET_COMMUNITY_DIR").map(PathBuf::from)
 }
 
-/// (06/11) Carpeta falsa con las cachés del Optimizador, sólo en pruebas:
-/// `SIMFLEET_OPTIMIZER_ROOT`. Sin ella, pruebas no vacía nada.
+/// (06/11) Fake folder with the Optimizer's caches, only in tests:
+/// `SIMFLEET_OPTIMIZER_ROOT`. Without it, the test environment empties nothing.
 pub fn optimizer_root() -> Option<PathBuf> {
     if !is_active() {
         return None;
@@ -69,8 +69,8 @@ pub fn optimizer_root() -> Option<PathBuf> {
     std::env::var_os("SIMFLEET_OPTIMIZER_ROOT").map(PathBuf::from)
 }
 
-/// (07/11) `SIMFLEET_CONTENT_ROOT`: carpeta falsa con `<usuario>\Content.xml`.
-/// Sin ella, en pruebas se lee el archivo real pero no se escribe.
+/// (07/11) `SIMFLEET_CONTENT_ROOT`: fake folder with `<user>\Content.xml`.
+/// Without it, in the test environment the real file is read but not written.
 pub fn content_root() -> Option<PathBuf> {
     if !is_active() {
         return None;
@@ -83,20 +83,20 @@ pub fn content_real() -> bool {
     std::env::var_os("SIMFLEET_CONTENT_REAL").is_some()
 }
 
-/// (06/11) `SIMFLEET_OPTIMIZER_REAL`: deja vaciar las cachés de verdad en pruebas.
+/// (06/11) `SIMFLEET_OPTIMIZER_REAL`: lets the caches be really emptied in the test environment.
 pub fn optimizer_real() -> bool {
     std::env::var_os("SIMFLEET_OPTIMIZER_REAL").is_some()
 }
 
-/// (04/11) `SIMFLEET_REAL_SIM`: la secuencia de arranque abre y vigila el
-/// simulador de verdad en lugar del de prueba.
+/// (04/11) `SIMFLEET_REAL_SIM`: the startup sequence opens and watches the
+/// real simulator instead of the test one.
 pub fn real_sim() -> bool {
     std::env::var_os("SIMFLEET_REAL_SIM").is_some()
 }
 
-/// (14/11) `SIMFLEET_FENIX_GATEWAY`: pasarela de un Fenix de mentira
-/// (`http://127.0.0.1:<puerto>/fenix`) para probar los fallos en el avión sin
-/// el simulador. Sólo en pruebas.
+/// (14/11) `SIMFLEET_FENIX_GATEWAY`: gateway of a fake Fenix
+/// (`http://127.0.0.1:<port>/fenix`) to test the failures on the aircraft without
+/// the simulator. Test environment only.
 pub fn fenix_gateway() -> Option<String> {
     if !is_active() {
         return None;
@@ -110,8 +110,8 @@ pub fn failures_real() -> bool {
     std::env::var_os("SIMFLEET_FAILURES_REAL").is_some()
 }
 
-/// (14/11) `SIMFLEET_FAKE_AIRCRAFT`: "título|matrícula" de un avión que se da
-/// por cargado sin simulador (p. ej. `FenixA320 IAE WF|N657JB`). Sólo en pruebas.
+/// (14/11) `SIMFLEET_FAKE_AIRCRAFT`: "title|registration" of an aircraft that is considered
+/// loaded without a simulator (e.g. `FenixA320 IAE WF|N657JB`). Test environment only.
 pub fn fake_aircraft() -> Option<(String, String)> {
     if !is_active() {
         return None;
@@ -121,9 +121,9 @@ pub fn fake_aircraft() -> Option<(String, String)> {
     Some((title.trim().to_string(), reg.trim().to_string()))
 }
 
-/// (16/11) `SIMFLEET_ADRENALIN_ROOT`: carpeta con copias de los archivos de
-/// Adrenalin (`gmdb.blb`, `GExDb.blb`, `RGStats.db`, `User.blb`) para probar
-/// su arreglo sin tocar los reales. Sólo en pruebas.
+/// (16/11) `SIMFLEET_ADRENALIN_ROOT`: folder with copies of Adrenalin's
+/// files (`gmdb.blb`, `GExDb.blb`, `RGStats.db`, `User.blb`) to test
+/// its fix without touching the real ones. Test environment only.
 pub fn adrenalin_root() -> Option<PathBuf> {
     if !is_active() {
         return None;
@@ -131,22 +131,22 @@ pub fn adrenalin_root() -> Option<PathBuf> {
     std::env::var_os("SIMFLEET_ADRENALIN_ROOT").filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
-/// (16/11) `SIMFLEET_ADRENALIN_REAL`: deja corregir Adrenalin de verdad en
-/// pruebas (sin ella, en pruebas sólo se revisa).
+/// (16/11) `SIMFLEET_ADRENALIN_REAL`: lets Adrenalin be really fixed in
+/// the test environment (without it, in the test environment it is only checked).
 pub fn adrenalin_real() -> bool {
     std::env::var_os("SIMFLEET_ADRENALIN_REAL").is_some()
 }
 
-/// `true` si el watcher de SimConnect debe arrancar. En pruebas está
-/// ENCENDIDO por defecto (pedido del usuario); se apaga con
-/// `SIMFLEET_DISABLE_WATCHER=1`. La instancia principal siempre lo arranca.
+/// `true` if the SimConnect watcher should start. In the test environment it is
+/// ON by default (user's request); it is turned off with
+/// `SIMFLEET_DISABLE_WATCHER=1`. The main instance always starts it.
 pub fn watcher_enabled() -> bool {
     !is_active() || std::env::var_os("SIMFLEET_DISABLE_WATCHER").is_none()
 }
 
-/// Dir de datos del entorno de pruebas. Lo crea y lo marca la primera vez.
-/// Falla (en vez de adoptarlo) si el dir ya contiene una DB sin la marca:
-/// eso significa que alguien apuntó `SIMFLEET_DATA_DIR` a datos reales.
+/// Data dir of the test environment. It creates and marks it the first time.
+/// It fails (instead of adopting it) if the dir already contains a DB without the mark:
+/// that means someone pointed `SIMFLEET_DATA_DIR` at real data.
 pub fn data_dir() -> anyhow::Result<PathBuf> {
     let dir = match std::env::var_os("SIMFLEET_DATA_DIR") {
         Some(p) if !p.is_empty() => PathBuf::from(p),
@@ -174,7 +174,7 @@ pub fn data_dir() -> anyhow::Result<PathBuf> {
     Ok(dir)
 }
 
-/// Candado de la instancia PRINCIPAL: nunca abrir un dir de pruebas.
+/// MAIN instance lock: never open a test dir.
 pub fn ensure_not_test_dir(dir: &Path) -> anyhow::Result<()> {
     if dir.join(MARKER_FILE).exists() {
         bail!(
@@ -190,9 +190,9 @@ pub fn ensure_not_test_dir(dir: &Path) -> anyhow::Result<()> {
 const REAL_SYNC_FILE: &str = "msfs-addons-data.json";
 const TEST_SYNC_FILE: &str = "msfs-addons-data.PRUEBAS.json";
 
-/// Snapshot de cloud sync (Drive appDataFolder y carpeta local) donde se
-/// ESCRIBE: subir, auto-upload tras cada vuelo, purgar. En pruebas va a un
-/// archivo propio y JAMÁS al real.
+/// Cloud sync snapshot (Drive appDataFolder and local folder) where it
+/// WRITES: upload, auto-upload after each flight, purge. In the test environment it goes to
+/// its own file and NEVER to the real one.
 pub fn sync_upload_file_name() -> &'static str {
     if is_active() {
         TEST_SYNC_FILE
@@ -201,14 +201,14 @@ pub fn sync_upload_file_name() -> &'static str {
     }
 }
 
-/// Snapshot que se LEE al bajar. En pruebas es el REAL (decisión del usuario:
-/// probar la bajada con sus vuelos de verdad) — sólo lectura: ninguna ruta de
-/// escritura usa este nombre.
+/// Snapshot that is READ on download. In the test environment it is the REAL one (user's
+/// decision: test the download with their real flights); read-only: no
+/// write path uses this name.
 pub fn sync_download_file_name() -> &'static str {
     REAL_SYNC_FILE
 }
 
-/// Nombre de la carpeta por defecto de los clips de Best Landings.
+/// Default folder name of the Best Landings clips.
 pub fn landings_folder_name() -> &'static str {
     if is_active() {
         "SimFleet Landings - PRUEBAS"
@@ -217,13 +217,13 @@ pub fn landings_folder_name() -> &'static str {
     }
 }
 
-/// Script inyectado en TODOS los webviews de la instancia de pruebas antes de
-/// cargar la página: el frontend lo lee de forma síncrona (sin esperar un IPC)
-/// para elegir tablas/canales de Supabase de pruebas desde el primer render.
-/// (25/10) En una compilación de desarrollo (`tauri dev`, la de
-/// `dev-safe.ps1`) además se salta el bloqueo de Windows Hello (pedido del
-/// usuario: sólo en pruebas). Un build de release lo pide siempre, aunque se
-/// fuerce el modo pruebas.
+/// Script injected into ALL the test instance's webviews before
+/// loading the page: the frontend reads it synchronously (without waiting for an IPC)
+/// to choose test Supabase tables/channels from the first render.
+/// (25/10) In a development build (`tauri dev`, the one from
+/// `dev-safe.ps1`) it also skips the Windows Hello lock (user's
+/// request: test environment only). A release build always asks for it, even if
+/// test mode is forced.
 pub fn js_init_script() -> &'static str {
     if cfg!(debug_assertions) {
         "window.__SIMFLEET_TEST_ENV__ = true; window.__SIMFLEET_NO_LOCK__ = true;"

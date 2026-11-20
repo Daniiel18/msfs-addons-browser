@@ -1,67 +1,67 @@
-//! (v6.2.45) Instalador de liveries PMDG/iFly en **formato abierto**
-//! (carpeta/`.zip` con `livery.cfg` + `texture*`), portado de la app
-//! `doguer27/livery_manager_fsto` (verificada su lógica en `main.py`).
+//! (v6.2.45) Installer for PMDG/iFly liveries in **open format**
+//! (folder/`.zip` with `livery.cfg` + `texture*`), ported from the app
+//! `doguer27/livery_manager_fsto` (its logic verified in `main.py`).
 //!
-//! Qué hace (mecanismo "A" de esa app — el que funciona bien):
-//!   1. Detecta el avión objetivo leyendo `required_tags` de `livery.cfg`
-//!      (PMDG) o el `base_container` de `aircraft.cfg` (iFly).
-//!   2. (v6.2.47) Copia la livery a su PROPIO paquete Community
-//!      `pmdg-livery-{nombre}` / `ifly-livery-{nombre}` (una carpeta por
-//!      livery, visible como addon aparte) bajo `SimObjects/Airplanes/…` en
-//!      la variante correcta (`b738_ext`, `b77w_ext`, `900ER`, `GE`, …).
-//!   3. Regenera `layout.json` **en Rust nativo** (sin depender del
-//!      `MSFSLayoutGenerator.exe` de terceros).
+//! What it does (mechanism "A" of that app, the one that works well):
+//!   1. Detects the target aircraft by reading `required_tags` from `livery.cfg`
+//!      (PMDG) or the `base_container` from `aircraft.cfg` (iFly).
+//!   2. (v6.2.47) Copies the livery into its OWN Community package
+//!      `pmdg-livery-{name}` / `ifly-livery-{name}` (one folder per
+//!      livery, visible as a separate addon) under `SimObjects/Airplanes/…` in
+//!      the right variant (`b738_ext`, `b77w_ext`, `900ER`, `GE`, …).
+//!   3. Regenerates `layout.json` **in native Rust** (without depending on the
+//!      third-party `MSFSLayoutGenerator.exe`).
 //!
-//! NO instalamos los `.ini` de config aquí — esos siguen su propio flujo
-//! selectable en `drop_install` (carpeta `work` del avión). Aquí sólo va
-//! el texturizado real de la livery.
+//! We do NOT install the config `.ini` files here; those follow their own
+//! selectable flow in `drop_install` (the aircraft's `work` folder). Only
+//! the livery's actual texturing goes here.
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use walkdir::WalkDir;
 
-/// Familia del avión: decide la estructura de carpetas destino.
+/// Aircraft family: decides the destination folder structure.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AcType {
     Pmdg,
     Ifly,
 }
 
-/// Livery detectada dentro de un drop, lista para instalar.
+/// Livery detected inside a drop, ready to install.
 #[derive(Clone, Debug)]
 pub struct LiveryInfo {
-    /// Carpeta de la livery (contiene `livery.cfg`/`aircraft.cfg` + `texture*`).
+    /// Livery folder (contains `livery.cfg`/`aircraft.cfg` + `texture*`).
     pub path: PathBuf,
-    /// Nombre de la carpeta (será el nombre del destino).
+    /// Folder name (it will be the destination name).
     pub name: String,
     pub ac_type: AcType,
-    /// Clave del avión: "PMDG 737-800", "iFly 737 MAX 8", …
+    /// Aircraft key: "PMDG 737-800", "iFly 737 MAX 8", …
     pub ac_key: String,
-    /// Subcarpeta de SimObjects para PMDG ("PMDG 737-800"). Vacío en iFly.
+    /// SimObjects subfolder for PMDG ("PMDG 737-800"). Empty for iFly.
     pub sim_folder: String,
-    /// Etiqueta de variante para la UI: "PAX", "BCF", "900ER", "GE", …
+    /// Variant label for the UI: "PAX", "BCF", "900ER", "GE", …
     pub variant_label: Option<String>,
-    /// Aerolínea (de `name =` en `livery.cfg`), para el label.
+    /// Airline (from `name =` in `livery.cfg`), for the label.
     pub airline: Option<String>,
 }
 
-/// Un avión PMDG conocido: clave visible, carpeta SimObjects y el mapa
-/// tag→variante para etiquetar. El `wasm` lo usa el instalador de `.ini`
-/// (en `drop_install`), aquí sólo enrutamos texturas.
+/// A known PMDG aircraft: visible key, SimObjects folder and the
+/// tag→variant map for labeling. The `wasm` is used by the `.ini` installer
+/// (in `drop_install`); here we only route textures.
 struct PmdgSpec {
     key: &'static str,
     sim_folder: &'static str,
-    /// Carpeta WASM del avión (`pmdg-aircraft-77f`, …) — donde PMDG guarda
-    /// sus configs por matrícula en `…\work\Aircraft`.
+    /// The aircraft's WASM folder (`pmdg-aircraft-77f`, …), where PMDG stores
+    /// its per-registration configs in `…\work\Aircraft`.
     wasm: &'static str,
-    /// (substring del required_tags → etiqueta de variante).
+    /// (substring of required_tags → variant label).
     variants: &'static [(&'static str, &'static str)],
 }
 
-/// Base de datos de aviones PMDG (portada de `AIRCRAFT_DB`). El orden
-/// importa: los tags más específicos (`b739er_ext`) van antes que los
-/// genéricos para ganar en el match por substring.
+/// PMDG aircraft database (ported from `AIRCRAFT_DB`). Order
+/// matters: the more specific tags (`b739er_ext`) go before the
+/// generic ones so they win the substring match.
 const PMDG_DB: &[PmdgSpec] = &[
     PmdgSpec {
         key: "PMDG 737-600",
@@ -126,11 +126,11 @@ const PMDG_DB: &[PmdgSpec] = &[
     },
 ];
 
-/// (v6.2.47) Nombre de la carpeta Community para UNA livery (modo "carpeta
-/// separada"). Sale del `name` del livery.cfg (aerolínea + matrícula, p.ej.
-/// "Air France Cargo (F-GUOB)" → `air-france-cargo-f-guob`); si no hay, del
-/// nombre de la carpeta. Prefijo por familia para agruparlas y evitar choques
-/// con paquetes reales.
+/// (v6.2.47) Community folder name for ONE livery ("separate
+/// folder" mode). It comes from the livery.cfg `name` (airline + registration, e.g.
+/// "Air France Cargo (F-GUOB)" → `air-france-cargo-f-guob`); if absent, from the
+/// folder name. Per-family prefix to group them and avoid clashes
+/// with real packages.
 fn package_folder_name(info: &LiveryInfo) -> String {
     let base = info.airline.as_deref().unwrap_or(&info.name);
     let mut slug = sanitize_kebab(base);
@@ -147,8 +147,8 @@ fn package_folder_name(info: &LiveryInfo) -> String {
     format!("{prefix}-{slug}")
 }
 
-/// Convierte a kebab-case ASCII: minúsculas, espacios→`-`, quita todo lo que no
-/// sea `[a-z0-9-]`, colapsa y recorta guiones. (Igual que la app original.)
+/// Converts to ASCII kebab-case: lowercase, spaces→`-`, removes everything that is
+/// not `[a-z0-9-]`, collapses and trims dashes. (Same as the original app.)
 fn sanitize_kebab(s: &str) -> String {
     let lowered: String = s
         .to_lowercase()
@@ -156,7 +156,7 @@ fn sanitize_kebab(s: &str) -> String {
         .map(|c| if c == ' ' || c == '_' { '-' } else { c })
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
         .collect();
-    // Colapsa guiones repetidos y recorta los de los extremos.
+    // Collapses repeated dashes and trims the ones at the ends.
     let mut out = String::with_capacity(lowered.len());
     let mut prev_dash = false;
     for c in lowered.chars() {
@@ -176,8 +176,8 @@ fn sanitize_kebab(s: &str) -> String {
     out
 }
 
-/// ¿La carpeta `dir` es una livery instalable? Lee `livery.cfg` (PMDG) o
-/// `aircraft.cfg` (iFly) y exige una subcarpeta `texture*`.
+/// Is the folder `dir` an installable livery? Reads `livery.cfg` (PMDG) or
+/// `aircraft.cfg` (iFly) and requires a `texture*` subfolder.
 pub fn resolve_livery(dir: &Path) -> Option<LiveryInfo> {
     if !dir.is_dir() {
         return None;
@@ -206,7 +206,7 @@ pub fn resolve_livery(dir: &Path) -> Option<LiveryInfo> {
 
     let folder_name = dir.file_name()?.to_string_lossy().into_owned();
 
-    // --- PMDG: por required_tags de livery.cfg ---
+    // --- PMDG: by required_tags from livery.cfg ---
     if has_livery_cfg {
         let cfg = read_lossy(&dir.join_ci("livery.cfg")?);
         let tags = ini_value(&cfg, "required_tags")
@@ -244,8 +244,8 @@ pub fn resolve_livery(dir: &Path) -> Option<LiveryInfo> {
     None
 }
 
-/// Recorre `root` y devuelve todas las liveries instalables. No desciende
-/// dentro de una livery ya detectada (sus `texture*` no son liveries).
+/// Walks `root` and returns all installable liveries. It does not descend
+/// into an already detected livery (its `texture*` folders are not liveries).
 pub fn find_liveries(root: &Path) -> Vec<LiveryInfo> {
     let mut out = Vec::new();
     let mut skip_under: Vec<PathBuf> = Vec::new();
@@ -266,8 +266,8 @@ pub fn find_liveries(root: &Path) -> Vec<LiveryInfo> {
     out
 }
 
-/// Instala UNA livery en su PROPIO paquete Community (carpeta separada) y
-/// devuelve su ruta (para que el caller regenere `layout.json` una vez).
+/// Installs ONE livery into its OWN Community package (separate folder) and
+/// returns its path (so the caller regenerates `layout.json` once).
 pub fn install_livery(livery_dir: &Path, community: &Path) -> anyhow::Result<PathBuf> {
     let info = resolve_livery(livery_dir).ok_or_else(|| {
         anyhow::anyhow!(
@@ -276,10 +276,10 @@ pub fn install_livery(livery_dir: &Path, community: &Path) -> anyhow::Result<Pat
         )
     })?;
 
-    // (v6.2.47) Modo "carpeta separada por livery" (el "addon linker" de
-    // doguer27) como PREDETERMINADO: cada livery es su PROPIO paquete Community
-    // con nombre legible (de `name` del livery.cfg) → se ve como un addon aparte
-    // en Community y en SimFleet, en vez de quedar enterrada en un paquete común.
+    // (v6.2.47) "Separate folder per livery" mode (doguer27's "addon linker")
+    // as the DEFAULT: each livery is its OWN Community package
+    // with a readable name (from the livery.cfg `name`) → it shows up as a separate
+    // addon in Community and in SimFleet, instead of being buried in a shared package.
     let pkg_name = package_folder_name(&info);
     let pkg = community.join(&pkg_name);
     ensure_manager_package(&pkg, &pkg_name)?;
@@ -316,14 +316,14 @@ pub fn install_livery(livery_dir: &Path, community: &Path) -> anyhow::Result<Pat
     Ok(pkg)
 }
 
-/// Crea el paquete de la livery (manifest + layout placeholder) si no existe.
-/// No sobrescribe un manifest previo.
+/// Creates the livery package (manifest + placeholder layout) if it does not exist.
+/// It does not overwrite an existing manifest.
 fn ensure_manager_package(pkg: &Path, title: &str) -> anyhow::Result<()> {
     std::fs::create_dir_all(pkg)?;
     let manifest = pkg.join("manifest.json");
     if !manifest.exists() {
-        // Manifest mínimo — EXACTAMENTE el que usa la app original (probado
-        // en el sim). content_type AIRCRAFT para que MSFS lo cargue.
+        // Minimal manifest: EXACTLY the one the original app uses (tested
+        // in the sim). content_type AIRCRAFT so that MSFS loads it.
         let body = serde_json::json!({
             "dependencies": [],
             "content_type": "AIRCRAFT",
@@ -351,9 +351,9 @@ struct Layout {
     content: Vec<LayoutEntry>,
 }
 
-/// Regenera `layout.json` del paquete listando todos los archivos (rutas
-/// relativas con `/`, tamaño y fecha en FILETIME de Windows), excluyendo
-/// `layout.json` y `manifest.json` — comportamiento estándar del SDK.
+/// Regenerates the package's `layout.json` listing all the files (relative
+/// paths with `/`, size and date as Windows FILETIME), excluding
+/// `layout.json` and `manifest.json`: standard SDK behavior.
 pub fn regenerate_layout(pkg_dir: &Path) -> anyhow::Result<()> {
     let mut content = Vec::new();
     for entry in WalkDir::new(pkg_dir).sort_by_file_name() {
@@ -391,10 +391,10 @@ pub fn regenerate_layout(pkg_dir: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// (v6.2.46) Carpeta WASM del avión (`pmdg-aircraft-77f`, …) leyendo el
-/// `required_tags` del `livery.cfg` en `dir`. Es como la app de doguer27
-/// resuelve a QUÉ avión pertenece el config `.ini` de forma AUTOMÁTICA —
-/// determinista, sin adivinar por carpetas existentes.
+/// (v6.2.46) The aircraft's WASM folder (`pmdg-aircraft-77f`, …) reading
+/// `required_tags` from the `livery.cfg` in `dir`. This is how doguer27's app
+/// resolves AUTOMATICALLY WHICH aircraft the `.ini` config belongs to:
+/// deterministic, without guessing from existing folders.
 pub fn pmdg_wasm_from_dir(dir: &Path) -> Option<&'static str> {
     let cfg = dir.join_ci("livery.cfg")?;
     let content = read_lossy(&cfg);
@@ -402,17 +402,17 @@ pub fn pmdg_wasm_from_dir(dir: &Path) -> Option<&'static str> {
     pmdg_match(&tags).map(|(spec, _)| spec.wasm)
 }
 
-/// (v6.2.45) `atc_id` (matrícula) de la livery cuyo `.ini` está en `dir`.
-/// Es como la app original nombra el config PMDG en `work\Aircraft`:
-/// `{atc_id}.ini` — así PMDG lo asocia a esa matrícula. Lee `livery.cfg`.
+/// (v6.2.45) `atc_id` (registration) of the livery whose `.ini` is in `dir`.
+/// This is how the original app names the PMDG config in `work\Aircraft`:
+/// `{atc_id}.ini`, so PMDG associates it with that registration. Reads `livery.cfg`.
 pub fn atc_id_in_dir(dir: &Path) -> Option<String> {
     let cfg = dir.join_ci("livery.cfg")?;
     let content = read_lossy(&cfg);
     ini_value(&content, "atc_id").map(sanitize_atc_id)
 }
 
-/// Deja el atc_id apto para nombre de archivo (PMDG usa la matrícula tal cual,
-/// pero limpiamos separadores raros por seguridad).
+/// Makes the atc_id suitable for a file name (PMDG uses the registration as is,
+/// but we clean odd separators for safety).
 fn sanitize_atc_id(raw: String) -> String {
     raw.chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
@@ -423,7 +423,7 @@ fn sanitize_atc_id(raw: String) -> String {
 // Helpers
 // ===========================================================================
 
-/// FILETIME de Windows (ticks de 100ns desde 1601-01-01) del mtime.
+/// Windows FILETIME (100ns ticks since 1601-01-01) of the mtime.
 fn filetime_ticks(meta: &std::fs::Metadata) -> u64 {
     // Offset segundos entre 1601-01-01 y 1970-01-01.
     const EPOCH_DIFF: u64 = 11_644_473_600;
@@ -434,12 +434,12 @@ fn filetime_ticks(meta: &std::fs::Metadata) -> u64 {
         .unwrap_or(0)
 }
 
-/// Match del required_tags contra el PMDG_DB. Devuelve (spec, etiqueta).
+/// Match of required_tags against the PMDG_DB. Returns (spec, label).
 fn pmdg_match(tags_lower: &str) -> Option<(&'static PmdgSpec, &'static str)> {
     for spec in PMDG_DB {
         for (tag, label) in spec.variants {
-            // El tag puede ser compuesto ("b772_ext,engine_ge"): TODAS las
-            // partes deben estar presentes.
+            // The tag may be compound ("b772_ext,engine_ge"): ALL the
+            // parts must be present.
             let all = tag.split(',').all(|part| tags_lower.contains(part.trim()));
             if all {
                 return Some((spec, label));
@@ -449,7 +449,7 @@ fn pmdg_match(tags_lower: &str) -> Option<(&'static PmdgSpec, &'static str)> {
     None
 }
 
-/// Lee un archivo como texto lossy (los .cfg de PMDG a veces traen BOM/latin1).
+/// Reads a file as lossy text (PMDG's .cfg files sometimes carry BOM/latin1).
 fn read_lossy(path: &Path) -> String {
     match std::fs::read(path) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
@@ -457,8 +457,8 @@ fn read_lossy(path: &Path) -> String {
     }
 }
 
-/// Valor de una clave `key = "valor"` en un .cfg estilo INI (case-insensitive
-/// en la clave; quita comillas). Devuelve None si no está o está vacío.
+/// Value of a `key = "value"` key in an INI-style .cfg (case-insensitive
+/// on the key; strips quotes). Returns None if missing or empty.
 fn ini_value(content: &str, key: &str) -> Option<String> {
     let key_lower = key.to_ascii_lowercase();
     for line in content.lines() {
@@ -476,7 +476,7 @@ fn ini_value(content: &str, key: &str) -> Option<String> {
     None
 }
 
-/// Copia recursiva de un directorio.
+/// Recursive copy of a directory.
 fn copy_dir(src: &Path, dest: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dest)?;
     for entry in std::fs::read_dir(src)? {
@@ -492,7 +492,7 @@ fn copy_dir(src: &Path, dest: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Extensión: busca un archivo hijo por nombre case-insensitive.
+/// Extension: finds a child file by case-insensitive name.
 trait JoinCi {
     fn join_ci(&self, name: &str) -> Option<PathBuf>;
 }
@@ -588,9 +588,9 @@ mod tests {
         );
     }
 
-    /// Reproduce la estructura REAL del pack "Air France Cargo" (nested zip
+    /// Reproduces the REAL structure of the "Air France Cargo" pack (nested zip
     /// AFR-FGUOB-CO): livery.cfg (b77f_ext,engine_ge / atc_id F-GUOB) +
-    /// carpeta `texture` + options.ini. Verifica detección + resolución.
+    /// `texture` folder + options.ini. Verifies detection + resolution.
     #[test]
     fn detects_air_france_cargo_livery_structure() {
         let tmp = std::env::temp_dir().join(format!(

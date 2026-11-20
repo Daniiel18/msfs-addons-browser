@@ -3,7 +3,7 @@ import { t } from "../lib/i18n";
 import { cn } from "../lib/cn";
 import { useActiveSet, useDispatchStore } from "../stores/useDispatchStore";
 
-/** (06/11) Conjunto activo y, si ya no coincide, cómo guardar lo que hay. */
+/** (06/11) Active set and, if it no longer matches, how to save what is there. */
 export function ActiveSetBadge({ className }: { className?: string }) {
   const active = useActiveSet();
   if (!active) return null;

@@ -1,21 +1,21 @@
-//! Registro de vuelos reales — capa de persistencia y dominio.
+//! Real flight log — persistence and domain layer.
 //!
-//! El watcher (`simconnect_watcher.rs`) llama a `start_flight` al
-//! detectar despegue y a `finish_flight` al detectar aterrizaje.
-//! Esta capa abstrae el SQL y el lookup de aeropuerto cercano para
-//! que el watcher se concentre en la state-machine.
+//! The watcher (`simconnect_watcher.rs`) calls `start_flight` on
+//! detecting takeoff and `finish_flight` on detecting landing.
+//! This layer abstracts the SQL and the nearest-airport lookup so
+//! the watcher can concentrate on the state machine.
 //!
-//! La pareja origen/destino se rellena por **proximidad** contra la
-//! tabla `airports` (haversine simple, ventana 3 nm). Si el punto
-//! está fuera de OurAirports (helipuertos privados, runways
-//! deshabilitados), guardamos sólo lat/lon — el ICAO queda NULL.
+//! The origin/destination pair is filled in by **proximity** against the
+//! `airports` table (simple haversine, 3 nm window). If the point
+//! is outside OurAirports (private heliports, disabled
+//! runways), we store only lat/lon — the ICAO stays NULL.
 
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
-/// Registro completo tal como vive en `flight_log`. `ended_at`
-/// `None` indica un vuelo en curso (o interrumpido si la app cerró
-/// sin que llegara aterrizaje).
+/// Complete record as it lives in `flight_log`. `ended_at`
+/// `None` indicates a flight in progress (or interrupted if the app closed
+/// before a landing arrived).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct FlightLogEntry {
@@ -32,77 +32,77 @@ pub struct FlightLogEntry {
     pub destination_name: Option<String>,
     pub aircraft_title: Option<String>,
     pub aircraft_atc_type: Option<String>,
-    /// (v3.5.0) `ATC MODEL` — referencia interna del addon (ej.
-    /// `TT:ATCCOM.AC_MODEL_A20N.0.text`). Permite agrupar vuelos por
-    /// tipo de avión aunque la livery cambie.
+    /// (v3.5.0) `ATC MODEL` — internal addon reference (e.g.
+    /// `TT:ATCCOM.AC_MODEL_A20N.0.text`). Allows grouping flights by
+    /// aircraft type even if the livery changes.
     pub aircraft_model: Option<String>,
-    /// (v3.5.0) `ATC AIRLINE` — aerolínea visible (configurada en el
+    /// (v3.5.0) `ATC AIRLINE` — visible airline (configured in the
     /// MSFS Hangar / livery).
     pub aircraft_airline: Option<String>,
-    /// (v3.5.0) `ATC ID` — matrícula real del avión ("EC-MXY"). En
-    /// MSFS 2024 `ATC TAIL NUMBER` está deprecada — esta es la
-    /// canónica.
+    /// (v3.5.0) `ATC ID` — real aircraft registration ("EC-MXY"). In
+    /// MSFS 2024 `ATC TAIL NUMBER` is deprecated — this is the
+    /// canonical one.
     pub aircraft_registration: Option<String>,
     pub distance_nm: Option<f64>,
     pub flight_time_s: Option<i64>,
     pub max_altitude_ft: Option<i64>,
-    /// Vertical speed (FPM) capturado en el momento del touchdown.
-    /// Negativo = descenso (lo normal); positivo = subida (raro).
-    /// Una "buen aterrizaje" suele estar entre -100 y -500 FPM;
-    /// arriba de -600 ya es duro, arriba de -1000 abusivo.
+    /// Vertical speed (FPM) captured at the moment of touchdown.
+    /// Negative = descent (the normal case); positive = climb (rare).
+    /// A "good landing" is usually between -100 and -500 FPM;
+    /// beyond -600 it is already hard, beyond -1000 abusive.
     pub landing_fpm: Option<i64>,
-    /// Velocidad máxima sobre tierra durante el vuelo (knots).
+    /// Maximum ground speed during the flight (knots).
     pub max_ground_speed_kt: Option<i64>,
-    /// Velocidad máxima true airspeed (knots) — útil para distinguir
-    /// performance real del avión vs. lo que el viento añade/quita.
+    /// Maximum true airspeed (knots) — useful to tell the aircraft's real
+    /// performance apart from what the wind adds/removes.
     pub max_true_airspeed_kt: Option<i64>,
     /// Parking spot / gate de salida — formato "GATE A12", "RAMP 3"
     /// o `Position: lat,lon` cuando no detectamos parking conocido.
     pub departure_gate: Option<String>,
     /// Parking spot / gate de llegada.
     pub arrival_gate: Option<String>,
-    /// Pasajeros transportados — manual (la integración GSX queda
-    /// para una release futura). Editable vía `update_flight_log_entry`.
+    /// Passengers carried — manual (GSX integration is left
+    /// for a future release). Editable via `update_flight_log_entry`.
     pub passengers: Option<i64>,
-    /// Carga útil (kg) — manual, editable.
+    /// Payload (kg) — manual, editable.
     pub cargo_kg: Option<i64>,
-    /// Combustible consumido (kg) — automático cuando SimConnect
-    /// está conectado: diferencia entre FUEL TOTAL QUANTITY WEIGHT al
-    /// OUT (pushback) y al IN (engine shutdown). Manualmente
+    /// Fuel consumed (kg) — automatic when SimConnect
+    /// is connected: difference between FUEL TOTAL QUANTITY WEIGHT at
+    /// OUT (pushback) and at IN (engine shutdown). Manually
     /// editable.
     pub fuel_used_kg: Option<i64>,
-    /// Segundos totales con el sim pausado durante el vuelo. Lo
-    /// usamos para restar al raw `flight_time_s` y devolver block
-    /// time REAL (sin contar pausas).
+    /// Total seconds with the sim paused during the flight. We
+    /// use it to subtract from the raw `flight_time_s` and return REAL
+    /// block time (not counting pauses).
     pub paused_seconds: i64,
     pub source: String,
-    /// (v3.6.0 Phase H) Número de vuelo VA-style ("DL115", "IB2741").
-    /// Origen: parser de VAS-ACARS `data.db` (campo f10 de FlightInfo),
-    /// o cross-match de SimBrief OFP al iniciar un vuelo SimConnect.
+    /// (v3.6.0 Phase H) VA-style flight number ("DL115", "IB2741").
+    /// Source: VAS-ACARS `data.db` parser (field f10 of FlightInfo),
+    /// or SimBrief OFP cross-match when starting a SimConnect flight.
     pub flight_number: Option<String>,
-    /// (v3.6.0) Callsign ATC ("DAL115"). Complementa flight_number —
-    /// flight_number usa código IATA (2 letras), callsign usa ICAO (3 letras).
+    /// (v3.6.0) ATC callsign ("DAL115"). Complements flight_number —
+    /// flight_number uses the IATA code (2 letters), callsign uses ICAO (3 letters).
     pub callsign: Option<String>,
-    /// (v3.6.0) Código ICAO de aerolínea (3 letras: "DAL", "IBE").
-    /// Usado para agrupar por aerolínea en el dashboard. Más robusto
-    /// que `aircraft_airline` (string libre con variantes).
+    /// (v3.6.0) Airline ICAO code (3 letters: "DAL", "IBE").
+    /// Used to group by airline in the dashboard. More robust
+    /// than `aircraft_airline` (free string with variants).
     pub airline_icao: Option<String>,
-    /// (v3.6.0) Estado del vuelo. `completed` = visible en UI. `partial`
-    /// = importado pero falta data OOOI o duplicado descartado;
-    /// se preserva en DB pero la UI lo oculta por defecto.
+    /// (v3.6.0) Flight status. `completed` = visible in the UI. `partial`
+    /// = imported but OOOI data is missing or a duplicate was discarded;
+    /// it is preserved in the DB but the UI hides it by default.
     pub status: String,
     /// (v3.6.0 Epic E) Puntaje total alcanzado.
     pub score_total: Option<i64>,
-    /// (v3.6.0) Puntaje máximo posible (la suma de `points_max` de
-    /// todas las reglas evaluadas para este vuelo).
+    /// (v3.6.0) Maximum possible score (the sum of `points_max` of
+    /// all the rules evaluated for this flight).
     pub score_max: Option<i64>,
     /// (v3.6.0) Grade derivada — 'A' (95-100%), 'B' (85-95%),
     /// 'C' (70-85%), 'D' (50-70%), 'F' (<50%).
     pub score_grade: Option<String>,
-    /// (v4.0.0 P7.6b iter 3) Flag de rebote — `true` si el avión
-    /// rebotó en el aterrizaje (Stream B detectó 2+ flancos 0→1 de
-    /// SIM_ON_GROUND con radio_alt < 50ft). La UI lo marca como
-    /// "Bouncing Detected" al lado del FPM.
+    /// (v4.0.0 P7.6b iter 3) Bounce flag — `true` if the aircraft
+    /// bounced on landing (Stream B detected 2+ 0→1 edges of
+    /// SIM_ON_GROUND with radio_alt < 50ft). The UI marks it as
+    /// "Bouncing Detected" next to the FPM.
     pub bounced: bool,
     /// Highest brake temperature (°C) reached during the flight, read from
     /// the aircraft's L-vars through SimConnect (`sim_lvars`: FlyByWire
@@ -116,19 +116,19 @@ pub struct FlightLogEntry {
     /// real tyre wear when present.
     #[sqlx(default)]
     pub max_tire_wear_pct: Option<f64>,
-    /// (v4.16.1 #5b) METAR REAL de salida/llegada (vida real) capturado del
-    /// OFP de SimBrief al finalizar el vuelo, para consulta histórica en el
-    /// FlightBook. `#[sqlx(default)]` → SELECTs que no incluyan la columna
-    /// siguen mapeando. `None` para imports VAS y vuelos sin OFP linkeado.
+    /// (v4.16.1 #5b) REAL departure/arrival METAR (real life) captured from the
+    /// SimBrief OFP when the flight finishes, for historical lookup in the
+    /// FlightBook. `#[sqlx(default)]` → SELECTs that don't include the column
+    /// still map. `None` for VAS imports and flights without a linked OFP.
     #[sqlx(default)]
     pub metar_origin: Option<String>,
     #[sqlx(default)]
     pub metar_dest: Option<String>,
 }
 
-/// Resultado del lookup de aeropuerto más cercano. Incluye
-/// coordenadas para que `format_gate_fallback` pueda calcular
-/// bearing y distancia desde el centro del aeropuerto.
+/// Result of the nearest-airport lookup. Includes
+/// coordinates so `format_gate_fallback` can compute
+/// bearing and distance from the airport center.
 #[derive(Debug, Clone)]
 pub struct NearestAirportFull {
     pub icao: String,
@@ -139,16 +139,16 @@ pub struct NearestAirportFull {
 
 const NEAREST_THRESHOLD_NM: f64 = 3.0;
 
-/// Crea una fila nueva con `ended_at = NULL`. Devuelve el id
-/// para que el watcher lo guarde en su state — al aterrizar se
-/// hará UPDATE sobre esa fila.
+/// Creates a new row with `ended_at = NULL`. Returns the id
+/// so the watcher stores it in its state — on landing an
+/// UPDATE will be done on that row.
 ///
-/// **v3.0.0** — `departure_gate` se queda como `NULL` hasta que la
-/// `RequestFacilityData` de SimConnect devuelve el nombre real del
-/// parking (ej. "A34", "B12", "Ramp 4"). Antes guardábamos un
-/// fallback `Stand · 341° 855m de LGKO` que el usuario reportó como
-/// ruidoso y confuso. Si la API falla, el campo queda NULL y la UI
-/// simplemente no muestra el chip de gate.
+/// **v3.0.0** — `departure_gate` stays `NULL` until SimConnect's
+/// `RequestFacilityData` returns the real parking name
+/// (e.g. "A34", "B12", "Ramp 4"). Before, we saved a
+/// fallback `Stand · 341° 855m from LGKO` which the user reported as
+/// noisy and confusing. If the API fails, the field stays NULL and the UI
+/// simply doesn't show the gate chip.
 pub async fn start_flight(
     pool: &SqlitePool,
     lat: f64,
@@ -157,13 +157,13 @@ pub async fn start_flight(
     aircraft_atc: Option<&str>,
 ) -> anyhow::Result<i64> {
     let nearest = nearest_airport_with_coords(pool, lat, lon).await?;
-    // (v1.1.1) Defensa contra "vuelos fantasma" cuando MSFS reporta una
-    // posición de carga durante el splash/menú antes de que el escenario
-    // cargue. Si Y no hay airport cercano (en esos puntos del océano no hay
-    // ninguno), rechazamos la creación.
-    // El state machine del watcher YA filtra esto upstream, pero
-    // esta guard cubre cualquier camino que llegue aquí (ej. el
-    // comando debug_seed_flight_log o llamadas manuales).
+    // (v1.1.1) Defense against "ghost flights" when MSFS reports a
+    // loading position during the splash/menu before the scenery
+    // loads. If there is also no nearby airport (at those ocean points there is
+    // none), we reject the creation.
+    // The watcher's state machine ALREADY filters this upstream, but
+    // this guard covers any path that reaches here (e.g. the
+    // debug_seed_flight_log command or manual calls).
     if nearest.is_none() && is_limbo(lat, lon) {
         anyhow::bail!(
             "posición de carga ({lat:.4}, {lon:.4}) sin airport cercano — probablemente MSFS aún cargando el escenario, vuelo no creado"
@@ -173,21 +173,21 @@ pub async fn start_flight(
         .format("%Y-%m-%dT%H:%M:%SZ")
         .to_string();
 
-    // (v4.0.0 — P7.5b) start_flight ya NO hace cross-match con SimBrief.
+    // (v4.0.0 — P7.5b) start_flight NO longer cross-matches with SimBrief.
     //
-    // Motivación: en cuenta SimBrief compartida ("vuelan juntos"), el
-    // matching requiere `aircraft_reg` y `fuel_loaded_lb` para discriminar
-    // — datos que al OUT no están todavía (el dispatch de meta puede no
-    // haber llegado, y `FUEL TOTAL QUANTITY WEIGHT` lo capturamos al
-    // OUT pero el watcher no pasa por start_flight directamente).
+    // Motivation: on a shared SimBrief account ("they fly together"), the
+    // matching requires `aircraft_reg` and `fuel_loaded_lb` to discriminate
+    // — data that isn't there yet at OUT (the meta dispatch may not
+    // have arrived, and `FUEL TOTAL QUANTITY WEIGHT` is captured at
+    // OUT but the watcher doesn't go through start_flight directly).
     //
-    // El matching definitivo lo hace `populate_simbrief_async` 2s después
-    // del OUT con la info completa (aircraft_atc + aircraft_reg +
-    // fuel_loaded). Eso permite scoring multi-factor real.
+    // The definitive matching is done by `populate_simbrief_async` 2s after
+    // the OUT with the complete info (aircraft_atc + aircraft_reg +
+    // fuel_loaded). That allows real multi-factor scoring.
     //
-    // start_flight crea la fila con VA meta NULL — la UI muestra "—" en
-    // flight_number por ~2s hasta que el populate corre. Trade-off
-    // aceptable contra matching incorrecto.
+    // start_flight creates the row with VA meta NULL — the UI shows "—" in
+    // flight_number for ~2s until the populate runs. Acceptable
+    // trade-off against incorrect matching.
     let result = sqlx::query(
         r#"
         INSERT INTO flight_log (
@@ -210,19 +210,19 @@ pub async fn start_flight(
     Ok(result.last_insert_rowid())
 }
 
-/// (v3.6.0 Phase H) Deriva el código ICAO de aerolínea (3 letras)
-/// del callsign. Convenciones que reconocemos:
+/// (v3.6.0 Phase H) Derives the airline ICAO code (3 letters)
+/// from the callsign. Conventions we recognize:
 ///
-/// · `"DAL115"` → `"DAL"` — formato estándar (3 letras + número).
-/// · `"DLH4U"` → `"DLH"` — número alfanumérico no rompe el match.
-/// · `"N123AB"` → `None` — registration personal, no es callsign de
-///   aerolínea (no empieza con 3 letras del alfabeto seguidas de un
-///   dígito o letra que NO sea letra inicial de registration).
+/// · `"DAL115"` → `"DAL"` — standard format (3 letters + number).
+/// · `"DLH4U"` → `"DLH"` — alphanumeric number doesn't break the match.
+/// · `"N123AB"` → `None` — personal registration, not an airline
+///   callsign (doesn't start with 3 consecutive alphabet letters followed by a
+///   digit or letter that is NOT the initial letter of a registration).
 ///
-/// Heurística: 3 primeros chars deben ser letras A-Z, el 4to debe
-/// existir y ser dígito O letra (algunos códigos tienen sufijos). Si
-/// el callsign empieza con un dígito o tiene < 4 chars, devolvemos
-/// None — no parece un callsign comercial.
+/// Heuristic: the first 3 chars must be letters A-Z, the 4th must
+/// exist and be a digit OR letter (some codes have suffixes). If
+/// the callsign starts with a digit or has < 4 chars, we return
+/// None — it doesn't look like a commercial callsign.
 pub fn derive_airline_icao(callsign: Option<&str>) -> Option<String> {
     let cs = callsign?.trim();
     if cs.len() < 4 {
@@ -239,19 +239,19 @@ pub fn derive_airline_icao(callsign: Option<&str>) -> Option<String> {
     if !first3_letters || !fourth_is_alnum {
         return None;
     }
-    // Registraciones tipo N123AB / D-ABCD también empiezan con letras
-    // pero suelen tener un guion o pocos chars; el `find_recent_for_origin`
-    // viene de SimBrief y filename `callsign` siempre es de aerolínea,
-    // así que aceptamos.
+    // Registrations like N123AB / D-ABCD also start with letters
+    // but usually have a hyphen or few chars; `find_recent_for_origin`
+    // comes from SimBrief and the filename `callsign` is always an airline's,
+    // so we accept.
     Some(cs[..3].to_ascii_uppercase())
 }
 
-/// (v3.0.0 — deprecado) Formateo del gate fallback estilo
-/// `Stand · 320° 280m de EBBR`. Ya no se usa porque el usuario
-/// reportó la string como confusa; ahora dejamos los gates NULL hasta
-/// tener el nombre real de SimConnect Facility Data API. Se conserva
-/// la función por compat con código legado pero ningún call site
-/// activo la invoca.
+/// (v3.0.0 — deprecated) Formatting of the fallback gate in the style
+/// `Stand · 320° 280m from EBBR`. It is no longer used because the user
+/// reported the string as confusing; now we leave gates NULL until
+/// we have the real name from the SimConnect Facility Data API. The
+/// function is kept for compat with legacy code but no active call site
+/// invokes it.
 #[allow(dead_code)]
 fn format_gate_fallback(lat: f64, lon: f64, nearest: Option<&NearestAirportFull>) -> String {
     match nearest {
@@ -268,35 +268,35 @@ fn format_gate_fallback(lat: f64, lon: f64, nearest: Option<&NearestAirportFull>
     }
 }
 
-/// Métricas extra capturadas al cerrar el vuelo. Las pasamos en un
-/// struct para evitar arguments-explosion en la signatura.
+/// Extra metrics captured when closing the flight. We pass them in a
+/// struct to avoid argument explosion in the signature.
 #[derive(Debug, Clone, Default)]
 pub struct FlightFinishMetrics {
     pub max_altitude_ft: Option<i64>,
-    /// FPM en el touchdown — negativo = descenso (lo normal).
+    /// FPM at touchdown — negative = descent (the normal case).
     pub landing_fpm: Option<i64>,
-    /// Ground speed máxima durante el vuelo.
+    /// Maximum ground speed during the flight.
     pub max_ground_speed_kt: Option<i64>,
-    /// True airspeed máxima durante el vuelo.
+    /// Maximum true airspeed during the flight.
     pub max_true_airspeed_kt: Option<i64>,
-    /// Combustible consumido (kg) — diferencia entre fuel inicial
-    /// (capturado al OUT) y fuel final (al IN). Si SimConnect no
-    /// estaba conectado al OUT, queda `None`.
+    /// Fuel consumed (kg) — difference between initial fuel
+    /// (captured at OUT) and final fuel (at IN). If SimConnect wasn't
+    /// connected at OUT, it stays `None`.
     pub fuel_used_kg: Option<i64>,
-    /// Total de segundos con el sim pausado durante el vuelo.
-    /// `finish_flight` resta esto del raw duration → block time real.
+    /// Total seconds with the sim paused during the flight.
+    /// `finish_flight` subtracts this from the raw duration → real block time.
     pub paused_seconds: i64,
-    /// (v3.1.0) Fallback de arrival_gate — usado si SimConnect
-    /// Facility Data no devolvió un gate real durante el taxi-in.
-    /// Típicamente el `current_gate` del SharedState al momento del
-    /// IN (que viene del último request "preflight"/"arrival" o se
-    /// resolvió por proximidad). Si el query del watcher ya tenía
-    /// algo en la columna, COALESCE lo conserva.
+    /// (v3.1.0) Arrival_gate fallback — used if SimConnect
+    /// Facility Data didn't return a real gate during the taxi-in.
+    /// Typically the SharedState's `current_gate` at the moment of
+    /// IN (which comes from the last "preflight"/"arrival" request or was
+    /// resolved by proximity). If the watcher's query already had
+    /// something in the column, COALESCE keeps it.
     pub fallback_arrival_gate: Option<String>,
 }
 
-/// Cierra un vuelo abierto: rellena destino, distancia, duración,
-/// altitud máxima y las nuevas métricas (landing FPM + max speeds).
+/// Closes an open flight: fills in destination, distance, duration,
+/// max altitude and the new metrics (landing FPM + max speeds).
 pub async fn finish_flight(
     pool: &SqlitePool,
     id: i64,
@@ -306,7 +306,7 @@ pub async fn finish_flight(
 ) -> anyhow::Result<()> {
     let nearest = nearest_airport_with_coords(pool, lat, lon).await?;
 
-    // Cargamos origen para calcular distancia y duración.
+    // We load the origin to compute distance and duration.
     let origin: Option<(String, f64, f64)> = sqlx::query_as(
         "SELECT started_at, origin_lat, origin_lon FROM flight_log WHERE id = ?1",
     )
@@ -322,22 +322,22 @@ pub async fn finish_flight(
     let now = chrono::Utc::now();
     let ended_at = now.format("%Y-%m-%dT%H:%M:%SZ").to_string();
 
-    // Duración = ahora - started_at MENOS el tiempo pausado. Eso
-    // refleja block-time REAL (sin las pausas que el usuario hizo
-    // para preparar charts, comer, etc). Si el parse falla, NULL.
+    // Duration = now - started_at MINUS the paused time. That
+    // reflects REAL block-time (without the pauses the user took
+    // to prepare charts, eat, etc). If the parse fails, NULL.
     let raw_seconds = chrono::DateTime::parse_from_rfc3339(&started_at)
         .ok()
         .map(|dt| now.signed_duration_since(dt.with_timezone(&chrono::Utc)).num_seconds());
     let flight_time_s = raw_seconds.map(|s| (s - metrics.paused_seconds).max(0));
 
-    // (v3.1.0) destination_icao: si `nearest` falló (no airport en 3 nm)
-    // pero teníamos un OFP de SimBrief que matchea el origen, intentamos
-    // usar su destinationIcao como fallback. Mejor un destino "del plan"
-    // que un destino NULL ruidoso en la UI.
+    // (v3.1.0) destination_icao: if `nearest` failed (no airport within 3 nm)
+    // but we had a SimBrief OFP matching the origin, we try
+    // to use its destinationIcao as a fallback. Better a destination "from the plan"
+    // than a noisy NULL destination in the UI.
     let dest_icao_resolved: Option<String> = match nearest.as_ref() {
         Some(n) => Some(n.icao.clone()),
         None => {
-            // Lookup OFP por origin_icao del flight para fallback.
+            // Look up the OFP by the flight's origin_icao for the fallback.
             let origin_icao_opt: Option<String> = sqlx::query_scalar(
                 "SELECT origin_icao FROM flight_log WHERE id = ?1"
             )
@@ -347,8 +347,8 @@ pub async fn finish_flight(
             .ok()
             .flatten();
             if let Some(orig) = origin_icao_opt {
-                // (19/10) Primero el OFP ENLAZADO a este vuelo; si no hay,
-                // el más reciente con el mismo origen (como antes).
+                // (19/10) First the OFP LINKED to this flight; if there is none,
+                // the most recent with the same origin (as before).
                 sqlx::query_scalar::<_, String>(
                     r#"
                     SELECT destination_icao FROM simbrief_flights
@@ -372,14 +372,14 @@ pub async fn finish_flight(
     };
     let dest_name_resolved: Option<String> = nearest.as_ref().map(|n| n.name.clone());
 
-    // (v3.1.0) arrival_gate: COALESCE con el `fallback_arrival_gate`
-    // que pasa el watcher (típicamente current_gate del SharedState
-    // al momento del IN). Esto cubre el caso en que SimConnect
-    // Facility Data falla en el aeropuerto destino (scenery custom
-    // sin TAXI_PARKING definido).
-    // (v2.2.0) fuel_used_kg: PRIORIZAR el valor existente (de
-    // SimBrief vía pre-populate al OUT). Sólo usar el cálculo de
-    // SimConnect si la fila no tiene fuel todavía.
+    // (v3.1.0) arrival_gate: COALESCE with the `fallback_arrival_gate`
+    // passed by the watcher (typically current_gate of the SharedState
+    // at the moment of IN). This covers the case where SimConnect
+    // Facility Data fails at the destination airport (custom scenery
+    // without TAXI_PARKING defined).
+    // (v2.2.0) fuel_used_kg: PRIORITIZE the existing value (from
+    // SimBrief via pre-populate at OUT). Only use the SimConnect
+    // calculation if the row has no fuel yet.
     sqlx::query(
         r#"
         UPDATE flight_log
@@ -421,23 +421,23 @@ pub async fn finish_flight(
     Ok(())
 }
 
-/// Persiste el `fuel_initial_kg` recién captado al OUT (transición
-/// OnGround → BlockOut). El watcher recuerda este valor en su state
-/// local; lo persistimos también en DB en una columna virtual via
-/// el campo `fuel_used_kg` con signo negativo TEMPORAL — no, mejor
-/// usamos una struct sólo en memoria del watcher para no contaminar
-/// el schema. Esta función queda como helper para el futuro si
-/// queremos persistir el inicial separado del usado.
+/// Persists the `fuel_initial_kg` just captured at OUT (transition
+/// OnGround → BlockOut). The watcher remembers this value in its local
+/// state; we also persist it to the DB in a virtual column via
+/// the `fuel_used_kg` field with a TEMPORARY negative sign — no, better
+/// we use a struct in the watcher's memory only so as not to pollute
+/// the schema. This function stays as a helper for the future if
+/// we want to persist the initial separately from the used.
 ///
-/// Por ahora el watcher hace el delta en memoria y al cerrar el
-/// vuelo pasa `fuel_used_kg` ya calculado dentro de
+/// For now the watcher does the delta in memory and on closing the
+/// flight passes `fuel_used_kg` already computed inside
 /// `FlightFinishMetrics`.
 
-/// Actualiza campos editables de un vuelo ya cerrado — usado por
-/// el botón "Editar" del panel de detalle. Todos los argumentos son
-/// `Option<>`: `None` significa "no tocar este campo". Permite al
-/// usuario corregir lo que el watcher detectó mal (gates, pasajeros,
-/// carga, block time si el sim no detectó bien una pausa).
+/// Updates editable fields of an already closed flight — used by
+/// the "Edit" button of the detail panel. All the arguments are
+/// `Option<>`: `None` means "don't touch this field". Lets the
+/// user correct what the watcher detected wrongly (gates, passengers,
+/// cargo, block time if the sim didn't detect a pause correctly).
 #[derive(Debug, Clone, Default)]
 pub struct UpdateEntryInput {
     pub flight_time_s: Option<i64>,
@@ -446,23 +446,23 @@ pub struct UpdateEntryInput {
     pub fuel_used_kg: Option<i64>,
     pub departure_gate: Option<String>,
     pub arrival_gate: Option<String>,
-    /// Matrícula del avión (ej. "N404DX", "D-AIZA"). El usuario la
-    /// edita cuando el watcher no la capturó (vuelos imported desde
-    /// VAS-ACARS donde el livery no contenía un tail real, o vuelos
-    /// viejos pre-v3.5.0 sin captura SimConnect de `ATC ID`).
+    /// Aircraft registration (e.g. "N404DX", "D-AIZA"). The user
+    /// edits it when the watcher didn't capture it (flights imported from
+    /// VAS-ACARS where the livery didn't contain a real tail, or old
+    /// pre-v3.5.0 flights without SimConnect capture of `ATC ID`).
     pub aircraft_registration: Option<String>,
-    /// (v4.0.0 — P6.2) Origen y destino editables. Útil cuando el
-    /// watcher detectó un ICAO erróneo (spawn en aeropuerto cercano
-    /// al real, vuelos VAS importados con ICAOs mal parseados, etc.).
-    /// El frontend manda strings de 3-4 letras; backend NO valida
-    /// contra la tabla airports — confiamos en el usuario, una
-    /// validación interactiva con sugerencias sería un esfuerzo
-    /// futuro (autocomplete). Se uppercase-ean antes de persistir.
+    /// (v4.0.0 — P6.2) Editable origin and destination. Useful when the
+    /// watcher detected a wrong ICAO (spawn at an airport near
+    /// the real one, imported VAS flights with badly parsed ICAOs, etc.).
+    /// The frontend sends 3-4 letter strings; the backend does NOT validate
+    /// against the airports table — we trust the user, an interactive
+    /// validation with suggestions would be a future effort
+    /// (autocomplete). They are uppercased before persisting.
     pub origin_icao: Option<String>,
     pub destination_icao: Option<String>,
-    /// (19/10) Nº de vuelo / callsign corregidos a mano ("" = borrar). Al
-    /// cambiar el callsign se re-deriva la aerolínea (`airline_icao`), que
-    /// es la que agrupa los chips de aerolínea del FlightBook.
+    /// (19/10) Flight no. / callsign corrected by hand ("" = clear). On
+    /// changing the callsign the airline (`airline_icao`) is re-derived, which
+    /// is what groups the FlightBook's airline chips.
     pub flight_number: Option<String>,
     pub callsign: Option<String>,
 }
@@ -472,10 +472,10 @@ pub async fn update_entry(
     id: i64,
     input: &UpdateEntryInput,
 ) -> anyhow::Result<()> {
-    // Construimos el UPDATE dinámicamente para no sobreescribir con
-    // NULL los campos que el caller no quiere tocar. SQLite no tiene
-    // un "DEFAULT existing_value" syntax conciso para todos los
-    // campos, así que armamos el SET a mano.
+    // We build the UPDATE dynamically so as not to overwrite with
+    // NULL the fields the caller doesn't want to touch. SQLite has no
+    // concise "DEFAULT existing_value" syntax for all
+    // fields, so we assemble the SET by hand.
     let mut sets: Vec<&str> = Vec::new();
     if input.flight_time_s.is_some() {
         sets.push("flight_time_s = ?");
@@ -504,7 +504,7 @@ pub async fn update_entry(
     if input.destination_icao.is_some() {
         sets.push("destination_icao = ?");
     }
-    // (19/10) Cadena vacía → NULL; si no, recortada y en mayúsculas.
+    // (19/10) Empty string → NULL; otherwise, trimmed and uppercased.
     let clean = |v: &String| -> Option<String> {
         let t = v.trim().to_uppercase();
         if t.is_empty() {
@@ -557,8 +557,8 @@ pub async fn update_entry(
         q = q.bind(v);
     }
     if let Some(v) = input.origin_icao.as_ref() {
-        // Uppercase para consistencia con la convención del schema
-        // (ICAOs son siempre uppercase en aviación civil).
+        // Uppercase for consistency with the schema's convention
+        // (ICAOs are always uppercase in civil aviation).
         q = q.bind(v.to_uppercase());
     }
     if let Some(v) = input.destination_icao.as_ref() {
@@ -579,14 +579,14 @@ pub async fn update_entry(
     Ok(())
 }
 
-/// Borra todos los vuelos de una fuente específica (ej. `"vas-acars"`,
-/// `"msfs-logbook"`). Usado por el botón "Borrar todos" del UI tras
-/// import erróneos durante prueba y error. NO toca los SimConnect
-/// captures (source='simconnect') a menos que se le pase explícitamente.
+/// Deletes all flights of a specific source (e.g. `"vas-acars"`,
+/// `"msfs-logbook"`). Used by the UI's "Delete all" button after
+/// erroneous imports during trial and error. It does NOT touch SimConnect
+/// captures (source='simconnect') unless explicitly passed.
 ///
-/// Devuelve `(deleted_flights, deleted_tracks)` — los tracks se
-/// borran por CASCADE en la migración 015 (FK con ON DELETE CASCADE),
-/// pero contamos antes del DELETE para feedback al usuario.
+/// Returns `(deleted_flights, deleted_tracks)` — the tracks are
+/// deleted by CASCADE in migration 015 (FK with ON DELETE CASCADE),
+/// but we count before the DELETE for user feedback.
 pub async fn delete_by_source(
     pool: &SqlitePool,
     source: &str,
@@ -609,22 +609,22 @@ pub async fn delete_by_source(
         .bind(source)
         .execute(pool)
         .await?;
-    // (v6.2.18 · 24/10) Todo lo de esos vuelos también se va (Finanzas y
+    // (v6.2.18 · 24/10) Everything of those flights also goes (Finances and
     // Tech Log).
     cascade_after_delete(pool).await;
     Ok((result.rows_affected(), track_count as u64))
 }
 
-/// Persiste el landing_fpm en el momento exacto del touchdown
-/// (v0.1.22). Antes el FPM se guardaba sólo al `finish_flight()`
-/// (es decir, al cerrar la fila); ahora el cierre puede demorarse
-/// varios minutos esperando el engine shutdown OOOI, y queremos no
-/// perder el valor si la app crashea durante el taxi-in.
+/// Persists landing_fpm at the exact moment of touchdown
+/// (v0.1.22). Before, the FPM was only saved at `finish_flight()`
+/// (i.e. when closing the row); now the close can be delayed
+/// several minutes waiting for the OOOI engine shutdown, and we don't want to
+/// lose the value if the app crashes during the taxi-in.
 ///
-/// Se llama UNA vez por vuelo, en la transición Airborne→Landed.
-/// Llamarla múltiples veces (touch-and-go) sobreescribiría con el
-/// FPM más reciente — el watcher evita ese caso conservando sólo
-/// el primer FPM en memoria.
+/// Called ONCE per flight, on the Airborne→Landed transition.
+/// Calling it multiple times (touch-and-go) would overwrite with the most recent
+/// FPM — the watcher avoids that case by keeping only
+/// the first FPM in memory.
 pub async fn touch_landing(
     pool: &SqlitePool,
     id: i64,
@@ -638,17 +638,17 @@ pub async fn touch_landing(
     Ok(())
 }
 
-/// (v3.5.0) Persiste los simvars STRING256 de SimConnect en cuanto
-/// llega la primera respuesta del `DEFINE_ID_AIRCRAFT_META`. Se
-/// llama UNA vez por vuelo, al recibir el primer
-/// `RECV_ID_SIMOBJECT_DATA` del meta request. Usamos COALESCE para
-/// no pisar valores que ya hayan sido editados manualmente por el
-/// usuario vía `update_entry`.
+/// (v3.5.0) Persists the SimConnect STRING256 simvars as soon as
+/// the first response to `DEFINE_ID_AIRCRAFT_META` arrives. Called
+/// ONCE per flight, on receiving the first
+/// `RECV_ID_SIMOBJECT_DATA` of the meta request. We use COALESCE so as
+/// not to overwrite values that were already manually edited by the
+/// user via `update_entry`.
 ///
-/// Campos vacíos (`""`) se mapean a NULL para que la UI muestre "—"
-/// en vez de un string vacío visible. Algunos addons (CRJ Aerosoft,
-/// Asobo defaults) dejan `ATC ID` vacío si el usuario no configuró
-/// matrícula — preferimos NULL antes que un string vacío.
+/// Empty fields (`""`) are mapped to NULL so the UI shows "—"
+/// instead of a visible empty string. Some addons (Aerosoft CRJ,
+/// Asobo defaults) leave `ATC ID` empty if the user didn't set a
+/// registration — we prefer NULL to an empty string.
 pub async fn update_aircraft_meta(
     pool: &SqlitePool,
     id: i64,
@@ -683,10 +683,10 @@ pub async fn update_aircraft_meta(
     Ok(())
 }
 
-/// Actualiza el max_altitude_ft sin tocar el resto del vuelo. Lo
-/// llama el watcher en cada tick mientras la aeronave esté en
-/// vuelo, para tener un valor razonable aunque la app cierre antes
-/// del aterrizaje.
+/// Updates max_altitude_ft without touching the rest of the flight. The
+/// watcher calls it on every tick while the aircraft is in
+/// flight, to have a reasonable value even if the app closes before
+/// landing.
 pub async fn touch_max_altitude(
     pool: &SqlitePool,
     id: i64,
@@ -750,17 +750,17 @@ pub async fn touch_max_tire_wear(
     Ok(())
 }
 
-/// **ACARS-like persistent tracking**: cada tick el watcher escribe
-/// la posición + altitud + groundspeed actuales en la fila del
-/// vuelo abierto. Sirve dos propósitos:
+/// **ACARS-like persistent tracking**: every tick the watcher writes
+/// the current position + altitude + groundspeed in the open
+/// flight's row. It serves two purposes:
 ///
-///   1. Si la app se cierra a mitad de vuelo y se reabre, podemos
-///      restaurar el state del watcher sin haber perdido nada.
-///   2. Si el avión se estrella / el sim crashea, el último punto
-///      queda guardado y la UI muestra "interrumpido en lat,lon".
+///   1. If the app closes mid-flight and reopens, we can
+///      restore the watcher's state without having lost anything.
+///   2. If the aircraft crashes / the sim crashes, the last point
+///      is saved and the UI shows "interrupted at lat,lon".
 ///
-/// Es muy barato: un UPDATE por id, ejecutado max 1 vez por
-/// segundo (la frecuencia del SimConnect poll).
+/// It is very cheap: one UPDATE by id, executed at most once per
+/// second (the SimConnect poll frequency).
 pub async fn touch_live_position(
     pool: &SqlitePool,
     id: i64,
@@ -794,8 +794,8 @@ pub async fn touch_live_position(
     Ok(())
 }
 
-/// Vuelo abierto (sin `ended_at`) — usado para restaurar el state
-/// del watcher al reabrir la app tras un cierre forzado/intencional.
+/// Open flight (without `ended_at`) — used to restore the watcher's
+/// state on reopening the app after a forced/intentional close.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct OpenFlight {
     pub id: i64,
@@ -804,20 +804,20 @@ pub struct OpenFlight {
     pub origin_lon: f64,
     pub origin_icao: Option<String>,
     pub max_altitude_ft: Option<i64>,
-    /// (v2.0.3) Última posición conocida — usada por el watcher para
-    /// decidir si "continuar" el vuelo (mismo lugar, mismo session) o
-    /// "abandonar" (player muy lejos = nueva sesión).
+    /// (v2.0.3) Last known position — used by the watcher to
+    /// decide whether to "continue" the flight (same place, same session) or
+    /// "abandon" (player very far = new session).
     pub last_position_lat: Option<f64>,
     pub last_position_lon: Option<f64>,
-    /// Timestamp ISO de la última posición. Si > 24h se considera
-    /// fantasma; el `close_stale_open_flights` lo va a cerrar al
-    /// próximo startup.
+    /// ISO timestamp of the last position. If > 24h it is considered a
+    /// ghost; `close_stale_open_flights` will close it at the
+    /// next startup.
     pub last_position_at: Option<String>,
 }
 
-/// Devuelve el vuelo abierto más reciente, si existe. El watcher
-/// lo invoca al arrancar — si hay uno con `last_position_at` < 1h,
-/// asume que el usuario sigue volando y restaura el state.
+/// Returns the most recent open flight, if one exists. The watcher
+/// invokes it at startup — if there is one with `last_position_at` < 1h,
+/// it assumes the user is still flying and restores the state.
 pub async fn latest_open_flight(pool: &SqlitePool) -> anyhow::Result<Option<OpenFlight>> {
     let row = sqlx::query_as::<_, OpenFlight>(
         r#"
@@ -836,19 +836,19 @@ pub async fn latest_open_flight(pool: &SqlitePool) -> anyhow::Result<Option<Open
 }
 
 
-/// Cierra todos los vuelos abiertos que llevan más de N segundos
-/// sin update de `last_position_at`. Eso evita acumular "vuelos
-/// fantasma" cuando la app crasheó / el sim crasheó / el usuario
-/// olvidó cerrar el flight plan. Los marcamos con `ended_at =
-/// last_position_at` y los datos de aterrizaje quedan vacíos para
-/// indicar que fue un cierre artificial.
+/// Closes all the open flights that have gone more than N seconds
+/// without an update of `last_position_at`. That avoids accumulating "ghost
+/// flights" when the app crashed / the sim crashed / the user
+/// forgot to close the flight plan. We mark them with `ended_at =
+/// last_position_at` and the landing data stays empty to
+/// indicate it was an artificial close.
 pub async fn close_stale_open_flights(
     pool: &SqlitePool,
     max_idle_seconds: i64,
 ) -> anyhow::Result<u64> {
-    // (v4.23.0) Los vuelos abandonados se cierran como 'partial' (NO
-    // 'completed') con partial_ack=0 — al abrir la app, el modal de
-    // vuelos incompletos pregunta si mantener o eliminar.
+    // (v4.23.0) Abandoned flights are closed as 'partial' (NOT
+    // 'completed') with partial_ack=0 — on opening the app, the incomplete
+    // flights modal asks whether to keep or delete.
     let r = sqlx::query(
         r#"
         UPDATE flight_log
@@ -868,15 +868,15 @@ pub async fn close_stale_open_flights(
     Ok(r.rows_affected())
 }
 
-/// (v6.2.1) Cierra como **completed** los vuelos que quedaron ABIERTOS pero que
-/// YA ATERRIZARON (tienen `landing_fpm`). El cierre normal se dispara al APAGAR
-/// MOTORES; si el piloto sale del vuelo tras tocar pista sin apagar motores en
-/// puerta, el vuelo quedaba abierto e INVISIBLE en el FlightBook (aunque el FPM
-/// sí se capturó). Aquí lo finalizamos con la última posición como destino, para
-/// que aparezca con su aterrizaje. Corre al arrancar el watcher, ANTES de
-/// restaurar el state (así no se "reanuda" un vuelo que en realidad ya terminó).
-/// Sólo toca vuelos con `landing_fpm` — un vuelo realmente en el aire (sin
-/// touchdown) no se cierra aquí.
+/// (v6.2.1) Closes as **completed** the flights that were left OPEN but
+/// ALREADY LANDED (have `landing_fpm`). The normal close fires on SHUTTING DOWN
+/// ENGINES; if the pilot leaves the flight after touching down without shutting down engines at
+/// the gate, the flight stayed open and INVISIBLE in the FlightBook (even though the FPM
+/// was captured). Here we finalize it with the last position as destination, so
+/// it appears with its landing. Runs when the watcher starts, BEFORE
+/// restoring the state (so a flight that actually already ended isn't "resumed").
+/// It only touches flights with `landing_fpm` — a flight truly in the air (without
+/// touchdown) is not closed here.
 pub async fn finalize_landed_open_flights(pool: &SqlitePool) -> anyhow::Result<u64> {
     let r = sqlx::query(
         r#"
@@ -902,11 +902,11 @@ pub async fn finalize_landed_open_flights(pool: &SqlitePool) -> anyhow::Result<u
     Ok(r.rows_affected())
 }
 
-/// (v4.23.0) Cierra un vuelo restaurado que resultó ser HUÉRFANO (la PC
-/// se apagó / el sim murió a mitad de vuelo y al reconectar el avión
-/// apareció lejos del último punto). Se marca 'partial' + partial_ack=0
-/// para que el modal de vuelos incompletos pregunte mantener/eliminar.
-/// NO toca finish_flight ni la captura de FPM — es un cierre artificial.
+/// (v4.23.0) Closes a restored flight that turned out to be an ORPHAN (the PC
+/// turned off / the sim died mid-flight and on reconnecting the aircraft
+/// appeared far from the last point). It is marked 'partial' + partial_ack=0
+/// so the incomplete flights modal asks keep/delete.
+/// It does NOT touch finish_flight or the FPM capture — it is an artificial close.
 pub async fn close_flight_as_partial(pool: &SqlitePool, id: i64) -> anyhow::Result<()> {
     sqlx::query(
         r#"
@@ -933,9 +933,9 @@ pub async fn close_flight_as_partial(pool: &SqlitePool, id: i64) -> anyhow::Resu
     Ok(())
 }
 
-/// (v4.23.0) Vuelos 'partial' aún no revisados por el usuario — el
-/// frontend muestra el modal de "vuelo incompleto" para cada uno.
-/// Solo vuelos del sim (los partial de imports VAS no aplican).
+/// (v4.23.0) 'partial' flights not yet reviewed by the user — the
+/// frontend shows the "incomplete flight" modal for each one.
+/// Sim flights only (partials from VAS imports don't apply).
 pub async fn list_unacked_partial(pool: &SqlitePool) -> anyhow::Result<Vec<FlightLogEntry>> {
     let rows = sqlx::query_as::<_, FlightLogEntry>(
         r#"
@@ -967,8 +967,8 @@ pub async fn list_unacked_partial(pool: &SqlitePool) -> anyhow::Result<Vec<Fligh
     Ok(rows)
 }
 
-/// (v4.23.0) "Mantener" un vuelo incompleto: pasa a 'completed' (aparece
-/// en el FlightBook con su track parcial) y se marca como revisado.
+/// (v4.23.0) "Keep" an incomplete flight: it becomes 'completed' (appears
+/// in the FlightBook with its partial track) and is marked as reviewed.
 pub async fn keep_partial_flight(pool: &SqlitePool, id: i64) -> anyhow::Result<()> {
     sqlx::query(
         "UPDATE flight_log SET status = 'completed', partial_ack = 1 WHERE id = ?1",
@@ -979,10 +979,10 @@ pub async fn keep_partial_flight(pool: &SqlitePool, id: i64) -> anyhow::Result<(
     Ok(())
 }
 
-/// Punto individual de la polyline de un vuelo (v0.1.23). Una fila
-/// por muestreo (~cada 10s) en la tabla `flight_log_track`. El
-/// frontend los pide para un `flight_id` específico y los pinta como
-/// LineString en el mapa de FlightBook.
+/// Individual point of a flight's polyline (v0.1.23). One row
+/// per sampling (~every 10s) in the `flight_log_track` table. The
+/// frontend requests them for a specific `flight_id` and paints them as
+/// a LineString on the FlightBook map.
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct FlightTrackPoint {
@@ -993,12 +993,12 @@ pub struct FlightTrackPoint {
     pub ts: String,
 }
 
-/// (v3.7.0 — Phase O) Payload extendido para `insert_track_point_full`.
-/// Cubre todos los simvars VAS-aligned que el rubric necesita.
+/// (v3.7.0 — Phase O) Extended payload for `insert_track_point_full`.
+/// Covers all the VAS-aligned simvars the rubric needs.
 ///
-/// Los campos opcionales son los que ACARS no exporta y por tanto
-/// quedan NULL para imports VAS — el rubric detecta la columna toda
-/// NULL para una phase y devuelve "skipped" sin penalizar.
+/// The optional fields are those ACARS doesn't export and therefore
+/// stay NULL for VAS imports — the rubric detects the column being all
+/// NULL for a phase and returns "skipped" without penalizing.
 #[derive(Debug, Clone, Default)]
 pub struct TrackPointInsert {
     pub lat: f64,
@@ -1020,17 +1020,17 @@ pub struct TrackPointInsert {
     pub light_strobe: Option<bool>,
     pub parking_brake: Option<bool>,
     pub transponder_code: Option<i64>,
-    // (v4.0.0 — P4) Métricas de motor por slot 1..4.
+    // (v4.0.0 — P4) Engine metrics per slot 1..4.
     pub eng_n1: [Option<f64>; 4],
     pub eng_n2: [Option<f64>; 4],
     pub eng_egt: [Option<f64>; 4],
     pub eng_ff_pph: [Option<f64>; 4],
     pub eng_oil_temp: [Option<f64>; 4],
     pub eng_oil_press: [Option<f64>; 4],
-    /// (v4.0.0 P7.8c) Fase de scoring asignada a ESTE sample (nombres
-    /// del rubric: pre_departure, initial_climb, final_approach, etc.).
-    /// El evaluador filtra por esta columna en vez de hacer un JOIN
-    /// temporal frágil contra flight_log_phase. None para rutas legacy.
+    /// (v4.0.0 P7.8c) Scoring phase assigned to THIS sample (rubric
+    /// names: pre_departure, initial_climb, final_approach, etc.).
+    /// The evaluator filters by this column instead of doing a fragile
+    /// temporal JOIN against flight_log_phase. None for legacy routes.
     pub scoring_phase: Option<String>,
     /// (v4.0.0 P7.9) Weather AMBIENT capturado en este sample.
     pub wind_dir_deg: Option<i64>,
@@ -1039,24 +1039,24 @@ pub struct TrackPointInsert {
     pub baro_hpa: Option<i64>,
     pub visibility_m: Option<i64>,
     pub precip_state: Option<i64>,
-    /// (v3.19.0 P7.9c) Cobertura de nubes REAL (Open-Meteo) %, 0..100.
-    /// Total + capas baja/media/alta. None si no se obtuvo dato.
+    /// (v3.19.0 P7.9c) REAL cloud cover (Open-Meteo) %, 0..100.
+    /// Total + low/mid/high layers. None if no data was obtained.
     pub cloud_cover_pct: Option<i64>,
     pub cloud_low_pct: Option<i64>,
     pub cloud_mid_pct: Option<i64>,
     pub cloud_high_pct: Option<i64>,
     /// (v3.21.0) STALL WARNING del sim (bool) — regla "no stall".
     pub stall_warning: Option<bool>,
-    /// (v3.26.0 P7.10) Warnings de daño/forzado del avión (bool):
-    /// sobrevelocidad (Vmo/Mmo) y presión de aceite fuera de rango.
+    /// (v3.26.0 P7.10) Damage/overstress warnings of the aircraft (bool):
+    /// overspeed (Vmo/Mmo) and oil pressure out of range.
     pub overspeed_warning: Option<bool>,
     pub oil_press_warning: Option<bool>,
 }
 
-/// Insert con TODOS los campos extendidos. Usado por el watcher
-/// SimConnect (que tiene todos los simvars VAS-aligned) y por
-/// futuros importers que expongan más datos. No es idempotente —
-/// cada muestreo es una fila nueva, el PK es AUTOINCREMENT.
+/// Insert with ALL the extended fields. Used by the SimConnect
+/// watcher (which has all the VAS-aligned simvars) and by
+/// future importers that expose more data. It is not idempotent —
+/// each sampling is a new row, the PK is AUTOINCREMENT.
 pub async fn insert_track_point_full(
     pool: &SqlitePool,
     flight_id: i64,
@@ -1068,12 +1068,12 @@ pub async fn insert_track_point_full(
     insert_track_point_full_at(pool, flight_id, &now, pt).await
 }
 
-/// (v3.30.0 #2) Igual que `insert_track_point_full` pero con `ts`
-/// explícito. Lo usa el flush del buffer pre-departure del watcher: las
-/// muestras cold-and-dark se capturan ANTES de que exista la fila del
-/// vuelo y se vuelcan al crearse (OUT), conservando su timestamp
-/// ORIGINAL — no el del flush — para preservar el orden cronológico y
-/// permitir que la regla "ample pre-departure time" mida la duración real.
+/// (v3.30.0 #2) Same as `insert_track_point_full` but with an explicit
+/// `ts`. Used by the watcher's pre-departure buffer flush: the
+/// cold-and-dark samples are captured BEFORE the flight's row exists
+/// and are flushed when it is created (OUT), keeping their ORIGINAL timestamp
+/// — not the flush's — to preserve chronological order and
+/// let the "ample pre-departure time" rule measure the real duration.
 pub async fn insert_track_point_full_at(
     pool: &SqlitePool,
     flight_id: i64,
@@ -1142,7 +1142,7 @@ pub async fn insert_track_point_full_at(
     .bind(b(pt.light_strobe))
     .bind(b(pt.parking_brake))
     .bind(pt.transponder_code)
-    // (v4.0.0 — P4) Métricas de motor — 24 binds.
+    // (v4.0.0 — P4) Engine metrics — 24 binds.
     .bind(pt.eng_n1[0])
     .bind(pt.eng_n1[1])
     .bind(pt.eng_n1[2])
@@ -1182,7 +1182,7 @@ pub async fn insert_track_point_full_at(
     .bind(pt.cloud_high_pct)
     // (v3.21.0) Stall warning.
     .bind(b(pt.stall_warning))
-    // (v3.26.0 P7.10) Warnings de daño/forzado.
+    // (v3.26.0 P7.10) Damage/overstress warnings.
     .bind(b(pt.overspeed_warning))
     .bind(b(pt.oil_press_warning))
     .execute(pool)
@@ -1191,16 +1191,16 @@ pub async fn insert_track_point_full_at(
     Ok(())
 }
 
-/// Lee toda la traza de un vuelo, ordenada cronológicamente. El
-/// frontend la convierte en GeoJSON LineString para pintar.
+/// Reads a flight's whole trace, ordered chronologically. The
+/// frontend converts it into a GeoJSON LineString to paint.
 ///
-/// (v4.23.0) ORDER BY **ts** (no id): el volcado async del buffer
-/// pre-departure corre concurrente con el primer insert realtime del
-/// pushback, así que los ids pueden quedar intercalados (verificado en
-/// el vuelo SBBV id=149: un punto de pushback con id MENOR que el resto
-/// del buffer del gate). Ordenando por id, la polyline saltaba
-/// gate→pushback→gate→pushback = la "doble línea" del pushback que el
-/// usuario reportó tres veces. Por ts el track es cronológico siempre.
+/// (v4.23.0) ORDER BY **ts** (not id): the async flush of the
+/// pre-departure buffer runs concurrently with the first realtime insert of the
+/// pushback, so the ids can end up interleaved (verified on
+/// flight SBBV id=149: a pushback point with a LOWER id than the rest
+/// of the gate buffer). Ordering by id, the polyline jumped
+/// gate→pushback→gate→pushback = the pushback "double line" the
+/// user reported three times. By ts the track is always chronological.
 pub async fn list_track_for_flight(
     pool: &SqlitePool,
     flight_id: i64,
@@ -1219,18 +1219,18 @@ pub async fn list_track_for_flight(
     Ok(rows)
 }
 
-// (v6.2.18) `WeatherSample` + `list_weather_for_flight` ELIMINADOS — solo los
-// usaba el comando get_flight_weather del Weather modal, quitado en v6.2.7.
-// Los datos de clima siguen capturándose en flight_log_track (los usa el
-// scoring y los picos del Hangar); lo que muere es la lectura para aquel modal.
+// (v6.2.18) `WeatherSample` + `list_weather_for_flight` REMOVED — only
+// used by the Weather modal's get_flight_weather command, removed in v6.2.7.
+// The weather data is still captured in flight_log_track (used by
+// scoring and the Hangar's peaks); what dies is the read for that modal.
 
-/// (v4.0.0 — P5) Sample completo del track para el Performance modal.
-/// Lee todos los campos que el modal puede graficar: posición,
-/// altitud, velocidades, attitude, lights, gear/flaps/spoilers y
-/// motores 1..4.
+/// (v4.0.0 — P5) Full track sample for the Performance modal.
+/// Reads all the fields the modal can chart: position,
+/// altitude, speeds, attitude, lights, gear/flaps/spoilers and
+/// engines 1..4.
 ///
-/// Para vuelos VAS imports muchos campos vienen NULL — el frontend
-/// detecta una serie sin datos válidos y oculta esa curva del chart.
+/// For VAS-imported flights many fields come NULL — the frontend
+/// detects a series without valid data and hides that curve from the chart.
 #[derive(Debug, Clone, sqlx::FromRow, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FlightTrackFullPoint {
@@ -1247,7 +1247,7 @@ pub struct FlightTrackFullPoint {
     pub flaps_pct: Option<i64>,
     pub gear_down: Option<i64>,
     pub spoilers_pct: Option<i64>,
-    // Motor 1..4 (6 métricas cada uno).
+    // Engine 1..4 (6 metrics each).
     pub eng_n1_1: Option<f64>,
     pub eng_n1_2: Option<f64>,
     pub eng_n1_3: Option<f64>,
@@ -1275,9 +1275,9 @@ pub struct FlightTrackFullPoint {
 }
 
 pub async fn list_entries(pool: &SqlitePool) -> anyhow::Result<Vec<FlightLogEntry>> {
-    // (v3.6.0 Phase H) Filtramos `status = 'completed'` por defecto.
-    // Los `partial` se conservan en DB para auditoria/recompute pero
-    // no aparecen en el FlightBook (decisión Q1=b del usuario).
+    // (v3.6.0 Phase H) We filter `status = 'completed'` by default.
+    // `partial` ones are kept in the DB for audit/recompute but
+    // don't appear in the FlightBook (user's decision Q1=b).
     let rows = sqlx::query_as::<_, FlightLogEntry>(
         r#"
         SELECT id, started_at, ended_at,
@@ -1307,10 +1307,10 @@ pub async fn list_entries(pool: &SqlitePool) -> anyhow::Result<Vec<FlightLogEntr
 }
 
 pub async fn delete_entry(pool: &SqlitePool, id: i64) -> anyhow::Result<()> {
-    // (v6.2.18) Borrar un vuelo borra TAMBIÉN sus cargos de Finanzas
-    // (flight_pnl no tiene FK, a diferencia de track/phase/score que caen
-    // por CASCADE). Sin esto el P&L quedaba huérfano hasta el siguiente
-    // recompute y el usuario veía cargos de vuelos eliminados.
+    // (v6.2.18) Deleting a flight ALSO deletes its Finances charges
+    // (flight_pnl has no FK, unlike track/phase/score which go
+    // by CASCADE). Without this the P&L stayed orphaned until the next
+    // recompute and the user saw charges of deleted flights.
     note_deleted(pool, &[id]).await;
     let mut tx = pool.begin().await?;
     sqlx::query("DELETE FROM flight_pnl WHERE flight_id = ?1")
@@ -1326,18 +1326,18 @@ pub async fn delete_entry(pool: &SqlitePool, id: i64) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// (24/10) Anota en la nube que estos vuelos se borraron a propósito (no
-/// vuelven a bajar y se borran en las demás PCs). Llamar ANTES de borrarlos.
+/// (24/10) Notes in the cloud that these flights were deleted on purpose (they
+/// don't come back down and are deleted on the other PCs). Call BEFORE deleting them.
 async fn note_deleted(pool: &SqlitePool, ids: &[i64]) {
     if let Err(e) = crate::ledger_sync::record_flights_deleted(pool, ids).await {
         tracing::warn!(target: "cloud", "anotar vuelos borrados: {e:#}");
     }
 }
 
-/// (24/10) Contabilidad sólida: tras borrar vuelos (uno o muchos), nada suyo
-/// queda — su registro en el Tech Log de SimFleet se revierte (desgaste,
-/// defectos abiertos), sus cargos de Finanzas se purgan y la economía se
-/// recalcula sin ellos (P&L, líneas de GSX, traslados automáticos).
+/// (24/10) Solid accounting: after deleting flights (one or many), nothing of theirs
+/// remains — their record in SimFleet's Tech Log is reverted (wear,
+/// open defects), their Finances charges are purged and the economy is
+/// recalculated without them (P&L, GSX lines, automatic ferries).
 pub async fn cascade_after_delete(pool: &SqlitePool) {
     if let Err(e) = crate::mx::store::revert_orphans(pool).await {
         tracing::warn!(target: "mx", "revertir Tech Log de vuelos borrados: {e:#}");
@@ -1348,9 +1348,9 @@ pub async fn cascade_after_delete(pool: &SqlitePool) {
     }
 }
 
-/// (v6.2.18) Barrido de P&L huérfanos — cargos de vuelos que ya no existen
-/// (borrados por otras vías: por source, por avión, imports…). Llamar tras
-/// cualquier borrado masivo de flight_log.
+/// (v6.2.18) Sweep of orphaned P&L — charges of flights that no longer exist
+/// (deleted by other means: by source, by aircraft, imports…). Call after
+/// any bulk deletion of flight_log.
 pub async fn purge_orphan_pnl(pool: &SqlitePool) -> anyhow::Result<u64> {
     let res = sqlx::query(
         "DELETE FROM flight_pnl WHERE flight_id NOT IN (SELECT id FROM flight_log)",
@@ -1365,20 +1365,20 @@ pub async fn purge_orphan_pnl(pool: &SqlitePool) -> anyhow::Result<u64> {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// (v6 #2a) Hangar & Analytics — telemetría agregada por avión/matrícula.
+// (v6 #2a) Hangar & Analytics — telemetry aggregated per aircraft/registration.
 //
-// Agregamos en Rust sobre los vuelos `completed` (mismo criterio que el
-// FlightBook). El "desgaste/mantenimiento" se deriva del FPM de touchdown:
-// un aterrizaje fino ronda -100..-300; bajo -600 es duro; bajo -1000 abusivo.
+// We aggregate in Rust over the `completed` flights (same criterion as the
+// FlightBook). "Wear/maintenance" is derived from the touchdown FPM:
+// a smooth landing is around -100..-300; below -600 is hard; below -1000 abusive.
 // ─────────────────────────────────────────────────────────────────────────
 
-/// Clasifica un aterrizaje por su FPM de touchdown (negativo = descenso).
-/// (v6.2.9) Umbrales ALINEADOS con los colores del FlightBook (touchdown):
-///   · butter:     fpm > -300       (verde: float / óptimo)
-///   · acceptable: -400 < fpm ≤ -300 (ámbar: duro / al límite)
-///   · hard:       fpm ≤ -400       (rojo: peligroso)
-/// Antes "hard" cortaba en < -300, así que -386 salía rojo/hard en el OSD
-/// mientras el FlightBook lo mostraba ámbar. Ahora coinciden.
+/// Classifies a landing by its touchdown FPM (negative = descent).
+/// (v6.2.9) Thresholds ALIGNED with the FlightBook's colors (touchdown):
+///   · butter:     fpm > -300       (green: float / optimal)
+///   · acceptable: -400 < fpm ≤ -300 (amber: firm / at the limit)
+///   · hard:       fpm ≤ -400       (red: dangerous)
+/// Before, "hard" cut at < -300, so -386 came out red/hard in the OSD
+/// while the FlightBook showed it amber. Now they match.
 pub fn landing_grade(fpm: i64) -> &'static str {
     if fpm > -300 {
         "butter"
@@ -1389,16 +1389,16 @@ pub fn landing_grade(fpm: i64) -> &'static str {
     }
 }
 
-/// Un aterrizaje individual — alimenta el gráfico de tendencia FPM y la tira
-/// "Best Landings".
+/// An individual landing — feeds the FPM trend chart and the
+/// "Best Landings" strip.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HangarLanding {
     pub fpm: i64,
-    /// ICAO del aeropuerto de aterrizaje (destino).
+    /// ICAO of the landing airport (destination).
     pub icao: Option<String>,
     pub airport_name: Option<String>,
-    /// `started_at` del vuelo (ISO-8601).
+    /// `started_at` of the flight (ISO-8601).
     pub date: String,
     pub model: Option<String>,
     pub registration: Option<String>,
@@ -1410,7 +1410,7 @@ pub struct HangarLanding {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HangarAircraft {
-    /// Clave de agrupación (matrícula si existe, si no el modelo).
+    /// Grouping key (registration if it exists, otherwise the model).
     pub key: String,
     pub registration: Option<String>,
     pub model: Option<String>,
@@ -1419,22 +1419,22 @@ pub struct HangarAircraft {
     pub flights: i64,
     pub total_nm: f64,
     pub total_time_s: i64,
-    /// Promedio del FPM de touchdown (negativo = descenso).
+    /// Average touchdown FPM (negative = descent).
     pub avg_landing_fpm: Option<f64>,
-    /// Peor (más negativo) FPM de touchdown registrado.
+    /// Worst (most negative) touchdown FPM recorded.
     pub worst_landing_fpm: Option<i64>,
     /// Nº de aterrizajes duros (grade == "hard").
     pub hard_landings: i64,
-    /// Salud del tren 0..100 derivada del desgaste por aterrizajes.
+    /// Gear health 0..100 derived from landing wear.
     pub health_pct: i64,
     /// Estado derivado: "good" | "watch" | "alert".
     pub health: String,
     pub last_flight_at: Option<String>,
-    /// Aeropuerto del vuelo más reciente (para "ubicación" del avión).
-    /// (v8.3) Si después hubo un traslado, el destino del traslado.
+    /// Airport of the most recent flight (for the aircraft's "location").
+    /// (v8.3) If there was a ferry afterwards, the ferry's destination.
     pub last_icao: Option<String>,
     pub last_airport_name: Option<String>,
-    /// Últimos ≤10 aterrizajes (orden antiguo→reciente) para la gráfica FPM.
+    /// Last ≤10 landings (oldest→most recent order) for the FPM chart.
     pub recent_landings: Vec<HangarLanding>,
     /// (v8.3) Traslado en curso: destino y hora de llegada.
     pub ferry_to_icao: Option<String>,
@@ -1450,17 +1450,17 @@ pub struct HangarAirport {
     pub visits: i64,
 }
 
-/// (v6.1 #29) Conteo genérico etiqueta→nº de vuelos (aerolíneas, tipos…).
+/// (v6.1 #29) Generic label→number of flights count (airlines, types…).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HangarCount {
-    /// Etiqueta principal a mostrar (nombre de aerolínea, modelo limpio…).
+    /// Main label to show (airline name, clean model…).
     pub label: String,
-    /// Código auxiliar para logo/ícono (ICAO de aerolínea), opcional.
+    /// Auxiliary code for logo/icon (airline ICAO), optional.
     pub code: Option<String>,
     pub count: i64,
-    /// (26/10) Clave de agrupación (aerolínea canónica, modelo en mayúsculas)
-    /// para pedir su ficha con `hangar_insight`.
+    /// (26/10) Grouping key (canonical airline, uppercase model)
+    /// to request its card with `hangar_insight`.
     pub key: Option<String>,
 }
 
@@ -1470,44 +1470,44 @@ pub struct HangarAnalytics {
     pub total_flights: i64,
     pub total_nm: f64,
     pub total_time_s: i64,
-    /// Nº de aterrizajes registrados (vuelos con landing_fpm).
+    /// Number of recorded landings (flights with landing_fpm).
     pub total_landings: i64,
     /// FPM promedio global de aterrizaje.
     pub global_avg_fpm: Option<f64>,
-    /// (v6.1 #33) Flota COMPLETA ordenada por nº de vuelos. El frontend
-    /// muestra el top 10 por defecto y permite buscar el resto.
+    /// (v6.1 #33) COMPLETE fleet sorted by number of flights. The frontend
+    /// shows the top 10 by default and allows searching the rest.
     pub aircraft: Vec<HangarAircraft>,
-    /// Aeropuertos más frecuentados (origen + destino).
+    /// Most frequented airports (origin + destination).
     pub airports: Vec<HangarAirport>,
-    /// (v6.1 #29) Destinos más visitados (solo destino).
+    /// (v6.1 #29) Most visited destinations (destination only).
     pub top_destinations: Vec<HangarAirport>,
-    /// (v6.1 #29) Aerolíneas más voladas.
+    /// (v6.1 #29) Most flown airlines.
     pub top_airlines: Vec<HangarCount>,
-    /// (v6.1 #29) Tipos de avión más volados.
+    /// (v6.1 #29) Most flown aircraft types.
     pub top_aircraft_types: Vec<HangarCount>,
-    /// Mejores aterrizajes de la flota (FPM más fino primero).
+    /// Best landings of the fleet (smoothest FPM first).
     pub best_landings: Vec<HangarLanding>,
 }
 
-/// Salud del tren 0..100 a partir de los conteos de aterrizajes por grado.
+/// Gear health 0..100 from the landing counts per grade.
 fn gear_health_pct(butter: i64, acceptable: i64, hard: i64) -> i64 {
     let total = butter + acceptable + hard;
     if total == 0 {
         return 100; // sin aterrizajes registrados → asumimos nuevo
     }
-    // Cada acceptable resta 3, cada hard resta 12 (acotado a 0..100).
+    // Each acceptable subtracts 3, each hard subtracts 12 (clamped to 0..100).
     (100 - acceptable * 3 - hard * 12).clamp(0, 100)
 }
 
-/// (v6.1) Normaliza el modelo del avión a un nombre CANÓNICO para que el mismo
-/// tipo —escrito de mil formas por cada addon— cuente como uno solo:
+/// (v6.1) Normalizes the aircraft model to a CANONICAL name so the same
+/// type —written in a thousand ways by each addon— counts as one:
 ///   "PMDG 737", "Boeing 737-800", "B738"  → "Boeing 737-800"
 ///   "iniBuilds A350", "Airbus A350-900"   → "Airbus A350-900"
 ///   "Fenix A320", "Airbus A320"           → "Airbus A320"
-/// Quita el prefijo del desarrollador y canoniza por tokens.
+/// Strips the developer prefix and canonicalizes by tokens.
 pub fn normalize_model(raw: &str) -> String {
     let mut s = raw.trim().to_string();
-    // 1. Quitar prefijos de desarrollador (case-insensitive, al inicio).
+    // 1. Strip developer prefixes (case-insensitive, at the start).
     const DEVS: &[&str] = &[
         "PMDG", "FENIX", "INIBUILDS", "INIBUILD", "FLYBYWIRE", "FLY BY WIRE", "FBW",
         "AEROSOFT", "CAPTAIN SIM", "CAPTAINSIM", "LEONARDO", "A2A", "MILVIZ",
@@ -1532,7 +1532,7 @@ pub fn normalize_model(raw: &str) -> String {
     let u = s.to_uppercase();
     let has = |k: &str| u.contains(k);
 
-    // 2. Canonización por tokens (los más específicos primero).
+    // 2. Canonicalization by tokens (the most specific first).
     // Boeing
     if has("747") {
         return "Boeing 747-400".into();
@@ -1632,7 +1632,7 @@ pub fn normalize_model(raw: &str) -> String {
         return "ATR 72".into();
     }
 
-    // 3. Sin match: devolvemos el nombre ya sin prefijo de dev (limpio).
+    // 3. No match: we return the name already without the dev prefix (clean).
     if s.trim().is_empty() {
         raw.trim().to_string()
     } else {
@@ -1640,8 +1640,8 @@ pub fn normalize_model(raw: &str) -> String {
     }
 }
 
-/// (v8.3) La ubicación del Hangar respeta los traslados: si el último evento
-/// del avión es un traslado, está en su destino (o va hacia él).
+/// (v8.3) The Hangar location respects ferries: if the aircraft's last
+/// event is a ferry, it is at its destination (or going there).
 async fn apply_ferry_locations(pool: &SqlitePool, aircraft: &mut [HangarAircraft]) {
     let locs = match crate::ferry::locations(pool).await {
         Ok(l) => l,
@@ -1688,12 +1688,12 @@ async fn apply_ferry_locations(pool: &SqlitePool, aircraft: &mut [HangarAircraft
 pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalytics> {
     use std::collections::HashMap;
 
-    // Las entries vienen ordenadas DESC por started_at → la 1ª vista de cada
-    // avión es su vuelo más reciente.
+    // The entries come sorted DESC by started_at → the 1st seen for each
+    // aircraft is its most recent flight.
     let entries = list_entries(pool).await?;
     let total_flights = entries.len() as i64;
-    // (v6.1) ICAOs aprendidos de los propios vuelos para agrupar aerolíneas
-    // sin duplicar (mismo criterio que Finanzas).
+    // (v6.1) ICAOs learned from the flights themselves to group airlines
+    // without duplicating (same criterion as Finances).
     let learned_airlines = crate::airline_economy::learn_airline_icaos(&entries);
 
     struct Acc {
@@ -1719,12 +1719,12 @@ pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalyti
     let mut by_ac: HashMap<String, Acc> = HashMap::new();
     // icao -> (nombre, visitas)
     let mut airports: HashMap<String, (Option<String>, i64)> = HashMap::new();
-    // (v6.1 #29) Agregados para la vista "sin selección".
-    // destino icao -> (nombre, visitas)
+    // (v6.1 #29) Aggregates for the "no selection" view.
+    // destination icao -> (name, visits)
     let mut destinations: HashMap<String, (Option<String>, i64)> = HashMap::new();
-    // clave aerolínea -> (label, icao, vuelos)
+    // airline key -> (label, icao, flights)
     let mut airlines: HashMap<String, (String, Option<String>, i64)> = HashMap::new();
-    // modelo (mayúsculas) -> (label, vuelos)
+    // model (uppercase) -> (label, flights)
     let mut types: HashMap<String, (String, i64)> = HashMap::new();
     let mut best_landings: Vec<HangarLanding> = Vec::new();
     let mut total_nm = 0.0;
@@ -1794,7 +1794,7 @@ pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalyti
         if acc.model.is_none() {
             acc.model = model.clone();
         }
-        // El 1er vuelo visto (más reciente) fija la "ubicación" del avión.
+        // The 1st flight seen (most recent) sets the aircraft's "location".
         if acc.last_flight_at.is_none() {
             acc.last_flight_at = Some(e.started_at.clone());
             acc.last_icao = dest_icao.clone();
@@ -1842,7 +1842,7 @@ pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalyti
             }
         }
 
-        // (v6.1 #29) Destinos más visitados (SOLO destino).
+        // (v6.1 #29) Most visited destinations (destination ONLY).
         if let Some(ic) = &dest_icao {
             let ent = destinations
                 .entry(ic.to_uppercase())
@@ -1852,9 +1852,9 @@ pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalyti
                 ent.0 = dest_name.clone();
             }
         }
-        // (v6.1) Aerolíneas más voladas — agrupación CANÓNICA compartida con
-        // Finanzas: colapsa ICAO/callsign/livery-con-nombre-parecido en una
-        // sola aerolínea (igual que los tags del FlightBook), sin duplicar.
+        // (v6.1) Most flown airlines — CANONICAL grouping shared with
+        // Finances: collapses ICAO/callsign/livery-with-similar-name into a
+        // single airline (just like the FlightBook tags), without duplicating.
         if let Some(canon) = crate::airline_economy::canonical_airline(
             e.airline_icao.as_deref(),
             e.callsign.as_deref(),
@@ -1870,7 +1870,7 @@ pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalyti
                 ent.1 = canon.icao.clone();
             }
         }
-        // (v6.1 #29) Tipos de avión más volados.
+        // (v6.1 #29) Most flown aircraft types.
         if let Some(m) = &model {
             let ent = types.entry(m.to_uppercase()).or_insert((m.clone(), 0));
             ent.1 += 1;
@@ -1894,7 +1894,7 @@ pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalyti
                 "alert"
             }
             .to_string();
-            // recent venía newest-first → invertimos a antiguo→reciente.
+            // recent came newest-first → we reverse to oldest→most recent.
             a.recent.reverse();
             HangarAircraft {
                 key,
@@ -1927,12 +1927,12 @@ pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalyti
                 .unwrap_or(std::cmp::Ordering::Equal),
         )
     });
-    // (v6.1 #33) NO truncamos: devolvemos la flota completa ordenada. El
-    // frontend pinta el top 10 por defecto y el buscador filtra el resto.
+    // (v6.1 #33) We do NOT truncate: we return the complete sorted fleet. The
+    // frontend paints the top 10 by default and the search filters the rest.
 
-    // (21/10) Aviones que sólo existen en Fenix/PMDG TechLog (aún sin vuelos
-    // en SimFleet): al final de la flota, para poder ver y hacer su
-    // mantenimiento. Las alertas de TechLog los abren aquí.
+    // (21/10) Aircraft that only exist in Fenix/PMDG TechLog (no flights
+    // in SimFleet yet): at the end of the fleet, so their
+    // maintenance can be seen and done. TechLog alerts open them here.
     let mut known: std::collections::HashSet<String> = aircraft
         .iter()
         .filter_map(|a| a.registration.as_deref())
@@ -1976,7 +1976,7 @@ pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalyti
     airports.sort_by(|a, b| b.visits.cmp(&a.visits));
     airports.truncate(12);
 
-    // (v6.1 #29) Top destinos / aerolíneas / tipos.
+    // (v6.1 #29) Top destinations / airlines / types.
     let mut top_destinations: Vec<HangarAirport> = destinations
         .into_iter()
         .map(|(icao, (name, visits))| HangarAirport { icao, name, visits })
@@ -2003,7 +2003,7 @@ pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalyti
     top_aircraft_types.sort_by(|a, b| b.count.cmp(&a.count));
     top_aircraft_types.truncate(8);
 
-    // Mejores aterrizajes: FPM más cercano a 0 (más fino) primero.
+    // Best landings: FPM closest to 0 (smoothest) first.
     best_landings.sort_by(|a, b| b.fpm.cmp(&a.fpm));
     best_landings.truncate(8);
 
@@ -2029,21 +2029,21 @@ pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalyti
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// (26/10) Etapa 8 — Ficha de un elemento de los paneles del Hangar (un tipo
-// de avión, una aerolínea, un destino o un país): sus cifras, el desglose y
-// sus últimos vuelos, con la MISMA agrupación que `hangar_analytics`.
+// (26/10) Stage 8 — Card of an element of the Hangar panels (an aircraft
+// type, an airline, a destination or a country): its figures, the breakdown and
+// its latest flights, with the SAME grouping as `hangar_analytics`.
 // ─────────────────────────────────────────────────────────────────────────
 
-/// Qué vuelos entran en la ficha.
+/// Which flights go into the card.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InsightFilter {
     /// "type" | "airline" | "airports"
     pub kind: String,
-    /// Clave de `HangarCount.key` (tipo o aerolínea).
+    /// `HangarCount.key` key (type or airline).
     #[serde(default)]
     pub key: Option<String>,
-    /// Destinos (un aeropuerto, o los de un país).
+    /// Destinations (one airport, or those of a country).
     #[serde(default)]
     pub icaos: Vec<String>,
 }
@@ -2051,7 +2051,7 @@ pub struct InsightFilter {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InsightAircraft {
-    /// La misma clave que `HangarAircraft.key` (para abrir su ficha).
+    /// The same key as `HangarAircraft.key` (to open its card).
     pub key: String,
     pub registration: Option<String>,
     pub model: Option<String>,
@@ -2114,7 +2114,7 @@ pub async fn hangar_insight(pool: &SqlitePool, filter: &InsightFilter) -> anyhow
         m.entry(k.to_uppercase()).or_insert((label, 0)).1 += 1;
     };
 
-    // Las entries vienen de la más reciente a la más antigua.
+    // The entries come from the most recent to the oldest.
     for e in &entries {
         let reg = norm(&e.aircraft_registration);
         let model = norm(&e.aircraft_model)
@@ -2146,8 +2146,8 @@ pub async fn hangar_insight(pool: &SqlitePool, filter: &InsightFilter) -> anyhow
             out.last_at = Some(e.started_at.clone());
         }
         out.first_at = Some(e.started_at.clone());
-        // 0 = sin medir (vuelos importados); versiones viejas lo guardaron en
-        // positivo (como la tarjeta de aeropuerto: siempre −|fpm|).
+        // 0 = unmeasured (imported flights); old versions saved it as
+        // positive (like the airport card: always −|fpm|).
         let fpm = e.landing_fpm.filter(|f| *f != 0).map(|f| -f.abs());
         if let Some(f) = fpm {
             fpm_sum += f;
@@ -2227,21 +2227,21 @@ pub async fn hangar_insight(pool: &SqlitePool, filter: &InsightFilter) -> anyhow
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// (v6 #2a) Perfil del piloto + sistema de niveles.
+// (v6 #2a) Pilot profile + level system.
 //
-// La IDENTIDAD se deriva del correo del Drive conectado (`google_user_email`):
-//   · hash del correo ∈ owner_ids → Capitán Daniel (el dueño)
-//   · cualquier otro / sin correo → Capitán Héctor
+// IDENTITY is derived from the connected Drive's email (`google_user_email`):
+//   · email hash ∈ owner_ids → Capitán Daniel (the owner)
+//   · anyone else / no email → Capitán Héctor
 //
-// El NIVEL se basa en los puntos de scoring acumulados por vuelo. Para que
-// subir no sea tan difícil, cada punto vale `XP_PER_POINT` de experiencia y la
-// curva por nivel es suave (`xp_to_advance`). Ambos son tuneables.
+// The LEVEL is based on the scoring points accumulated per flight. So that
+// leveling up isn't so hard, each point is worth `XP_PER_POINT` of experience and the
+// curve per level is smooth (`xp_to_advance`). Both are tunable.
 // ─────────────────────────────────────────────────────────────────────────
 
-/// XP que otorga cada punto de scoring. Subirlo = niveles más fáciles.
+/// XP granted by each scoring point. Raising it = easier levels.
 const XP_PER_POINT: f64 = 3.0;
 
-/// XP necesaria para pasar de `level` al siguiente. Crece suave.
+/// XP needed to go from `level` to the next. Grows smoothly.
 fn xp_to_advance(level: i64) -> i64 {
     200 + (level - 1) * 60
 }
@@ -2251,21 +2251,21 @@ fn xp_to_advance(level: i64) -> i64 {
 pub struct PilotProfile {
     /// "daniel" | "hector".
     pub identity: String,
-    /// Nombre visible ("Capitán Daniel" / "Capitán Héctor").
+    /// Visible name ("Capitán Daniel" / "Capitán Héctor").
     pub name: String,
     pub email: Option<String>,
     pub total_xp: i64,
     pub level: i64,
     /// XP acumulada dentro del nivel actual.
     pub xp_in_level: i64,
-    /// XP necesaria para completar el nivel actual.
+    /// XP needed to complete the current level.
     pub xp_for_next: i64,
     pub flights_scored: i64,
     pub total_points: i64,
 }
 
 pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
-    // Identidad por el correo del Drive conectado.
+    // Identity by the connected Drive's email.
     let email: Option<String> =
         sqlx::query_as::<_, (String,)>("SELECT value FROM settings WHERE key = 'google_user_email'")
             .fetch_optional(pool)
@@ -2301,7 +2301,7 @@ pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
         _ => ("guest", crate::tr!("pilot.guest")),
     };
 
-    // Puntos acumulados de vuelos completados con score.
+    // Accumulated points from completed flights with a score.
     let (total_points, flights_scored): (i64, i64) = sqlx::query_as(
         "SELECT CAST(COALESCE(SUM(score_total), 0) AS INTEGER), COUNT(score_total) \
          FROM flight_log WHERE status = 'completed' AND score_total IS NOT NULL",
@@ -2334,33 +2334,33 @@ pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
     }
 }
 
-/// (05/11) ¿Es una posición de mentira? Mientras carga, MSFS deja el avión en
-/// (0, 0) y MSFS 2024 además en (0, 90), allí a 101.932 ft y 533 kt. En esos
-/// puntos del océano no hay ningún aeropuerto. Sin dato tampoco vale.
+/// (05/11) Is it a fake position? While loading, MSFS leaves the aircraft at
+/// (0, 0) and MSFS 2024 also at (0, 90), there at 101,932 ft and 533 kt. At those
+/// ocean points there is no airport. No data isn't valid either.
 pub fn is_limbo(lat: f64, lon: f64) -> bool {
     !lat.is_finite()
         || !lon.is_finite()
         || (lat.abs() < 0.01 && (lon.abs() < 0.01 || (lon - 90.0).abs() < 0.01))
 }
 
-/// (v1.1.1) Borra "vuelos fantasma" creados por bugs de versiones
-/// anteriores cuando MSFS reportaba el avión en una posición de carga
-/// durante el splash. Sólo borra filas con origen claramente
-/// imposible — no toca historiales reales.
+/// (v1.1.1) Deletes "ghost flights" created by bugs of earlier
+/// versions when MSFS reported the aircraft at a loading position
+/// during the splash. It only deletes rows with a clearly
+/// impossible origin — it doesn't touch real histories.
 ///
-/// Criterios (OR):
+/// Criteria (OR):
 ///   1. `|origin_lat| < 0.01 && |origin_lon| < 0.01` — world origin,
-///      no hay aeropuertos ahí (Golfo de Guinea océano). Los imports del
-///      logbook de MSFS se salvan: traen (0, 0) de relleno.
-///   2. (05/11) Origen en (0, 90), la posición de carga de MSFS 2024, terminado
-///      y de menos de 15 min. El avión «aterrizaba» al aparecer en su sitio y
-///      el vuelo quedaba abierto: si luego se voló de verdad, se conserva.
+///      there are no airports there (Gulf of Guinea ocean). MSFS logbook
+///      imports are spared: they carry (0, 0) as filler.
+///   2. (05/11) Origin at (0, 90), MSFS 2024's loading position, finished
+///      and under 15 min. The aircraft "landed" on appearing in its place and
+///      the flight was left open: if it was later flown for real, it is kept.
 ///   3. `origin_icao IS NULL AND distance_nm < 2 AND flight_time_s < 60` —
-///      "vuelo" microscópico sin aeropuerto que detectamos como junk.
+///      a microscopic "flight" without an airport that we detect as junk.
 ///
-/// Devuelve cuántas filas se borraron. La cascada elimina también
-/// los `flight_log_track` asociados (ON DELETE CASCADE en
-/// migración 015).
+/// Returns how many rows were deleted. The cascade also removes
+/// the associated `flight_log_track` (ON DELETE CASCADE in
+/// migration 015).
 pub async fn delete_junk_flights(pool: &SqlitePool) -> anyhow::Result<u64> {
     let ids: Vec<i64> = sqlx::query_scalar(&format!("SELECT id FROM flight_log {JUNK_WHERE}"))
         .fetch_all(pool)
@@ -2368,7 +2368,7 @@ pub async fn delete_junk_flights(pool: &SqlitePool) -> anyhow::Result<u64> {
     if ids.is_empty() {
         return Ok(0);
     }
-    // (24/10) Tampoco vuelven de la nube.
+    // (24/10) They don't come back from the cloud either.
     note_deleted(pool, &ids).await;
     let r = sqlx::query(&format!("DELETE FROM flight_log {JUNK_WHERE}"))
         .execute(pool)
@@ -2396,11 +2396,11 @@ const JUNK_WHERE: &str = r#"
               )
         "#;
 
-/// Busca el aeropuerto en `airports` cuya distancia haversine al
-/// punto sea mínima y < `NEAREST_THRESHOLD_NM`. SQLite no tiene
-/// trig nativa; pre-filtramos con un bounding box rectangular y
-/// luego haversine en Rust. Devuelve coordenadas para que el caller
-/// pueda calcular bearing/offset si lo necesita.
+/// Looks up the airport in `airports` whose haversine distance to the
+/// point is minimal and < `NEAREST_THRESHOLD_NM`. SQLite has no native
+/// trig; we pre-filter with a rectangular bounding box and
+/// then haversine in Rust. Returns coordinates so the caller
+/// can compute bearing/offset if needed.
 pub async fn nearest_airport_with_coords(
     pool: &SqlitePool,
     lat: f64,
@@ -2438,8 +2438,8 @@ pub async fn nearest_airport_with_coords(
     }))
 }
 
-/// Bearing inicial (great circle) en grados [0, 360) desde
-/// (lat1,lon1) hacia (lat2,lon2). 0° = norte, 90° = este, etc.
+/// Initial bearing (great circle) in degrees [0, 360) from
+/// (lat1,lon1) toward (lat2,lon2). 0° = north, 90° = east, etc.
 fn bearing_deg(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     let phi1 = lat1.to_radians();
     let phi2 = lat2.to_radians();
@@ -2450,7 +2450,7 @@ fn bearing_deg(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     (theta + 360.0) % 360.0
 }
 
-/// Haversine en millas náuticas — radio terrestre 3440.065 nm.
+/// Haversine in nautical miles — Earth radius 3440.065 nm.
 pub fn haversine_nm(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     let r = 3440.065_f64;
     let phi1 = lat1.to_radians();
@@ -2521,9 +2521,9 @@ mod limbo_tests {
         .last_insert_rowid()
     }
 
-    /// El vuelo 290 de la prueba real: origen en la posición de carga, sin
-    /// aeropuertos y con 316 s, así que el otro criterio no lo atrapaba. Uno
-    /// largo desde ahí es un vuelo de verdad que arrancó con el fallo: se queda.
+    /// Flight 290 of the real test: origin at the loading position, with no
+    /// airports and with 316 s, so the other criterion didn't catch it. A
+    /// long one from there is a real flight that started with the glitch: it stays.
     #[tokio::test]
     async fn the_startup_cleanup_removes_only_the_loading_ghost() {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
@@ -2554,8 +2554,8 @@ mod limbo_tests {
 mod insight_tests {
     use super::*;
 
-    /// (26/10) La ficha de un destino: sólo sus vuelos; un fpm 0 (sin medir)
-    /// no cuenta y uno guardado en positivo se lee en negativo.
+    /// (26/10) The card of a destination: only its flights; an fpm of 0 (unmeasured)
+    /// doesn't count and one saved as positive is read as negative.
     #[tokio::test]
     async fn a_destination_insight_counts_only_its_flights() {
         let pool = sqlx::sqlite::SqlitePoolOptions::new()

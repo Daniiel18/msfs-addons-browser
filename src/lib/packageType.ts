@@ -1,13 +1,13 @@
 import type { CommunityPackage } from "./types";
 
 /**
- * Tipo derivado del paquete a partir del manifest. Usamos esto en
- * lugar del `contentType` crudo porque MSFS no distingue liveries
- * de aircraft completos — ambos son `AIRCRAFT`. Para separarlos
- * miramos señales explícitas (nombre, keywords, content_type).
+ * Type derived for the package from the manifest. We use this instead
+ * of the raw `contentType` because MSFS does not distinguish liveries
+ * from full aircraft — both are `AIRCRAFT`. To tell them apart
+ * we look at explicit signals (name, keywords, content_type).
  *
- * Mantener esto como una única función pura, consumida por las dos
- * vistas (Mapa y Addons) garantiza que los filtros sean coherentes.
+ * Keeping this as a single pure function, consumed by both
+ * views (Map and Addons), guarantees that the filters are consistent.
  */
 export type DerivedType =
   | "SCENERY"
@@ -18,52 +18,52 @@ export type DerivedType =
   | "UNKNOWN";
 
 // ---------------------------------------------------------------------------
-// (v4.27.0) Heurísticas rebalanceadas — reportes de clasificación errónea:
-//   · FBW A32NX / FBW A380X / Salty 747-8 → declaran `AIRCRAFT` con
-//     `dependencies>0` y mi heurística vieja los mandaba a LIVERY por
-//     deps>0 (deps>0 NO implica livery: muchos aviones derivan del
-//     Asobo base). Ahora deps>0 sola NO basta; pedimos señal textual.
-//   · FSLTL Traffic Base, Library Driveable Car → declaran AIRCRAFT
-//     pero no son aviones (tráfico AI / coche). UTILITIES y MISC por
-//     keywords ANTES de aceptar el content_type.
-//   · GSX Cobus, FS2Crew Command → manifest dice LIVERY/null pero son
-//     utilities — interceptados por keyword.
+// (v4.27.0) Rebalanced heuristics — misclassification reports:
+//   · FBW A32NX / FBW A380X / Salty 747-8 → declare `AIRCRAFT` with
+//     `dependencies>0` and my old heuristic sent them to LIVERY because
+//     deps>0 (deps>0 does NOT imply livery: many aircraft derive from the
+//     Asobo base). Now deps>0 alone is NOT enough; we ask for a textual signal.
+//   · FSLTL Traffic Base, Library Driveable Car → declare AIRCRAFT
+//     but are not aircraft (AI traffic / a car). UTILITIES and MISC by
+//     keywords BEFORE accepting the content_type.
+//   · GSX Cobus, FS2Crew Command → manifest says LIVERY/null but they are
+//     utilities — intercepted by keyword.
 // ---------------------------------------------------------------------------
 
-/** Keywords que delatan UTILITY/INSTRUMENT (panel, EFB, mod, tweak,
- *  tráfico AI, GSX-extras, FS2Crew, Navigraph, SimBrief, AICopilot,
+/** Keywords that reveal UTILITY/INSTRUMENT (panel, EFB, mod, tweak,
+ *  AI traffic, GSX extras, FS2Crew, Navigraph, SimBrief, AICopilot,
  *  Flow scripts…). */
 const UTILITY_RE =
   /\b(fsltl|fs2crew|raaspro|aicopilot|ai\s*copilot|gsx[\s-]*(?:cobus|profile|fuel|hydrant|catering|menzies|haeco)|simbrief|navigraph|tablet|efb|companion|toolbar|enhancement|improver|plugin|module|tweak|flow\s*(?:pro|scripts?)|command\s*center|truflite|toliss|gauge|wxr|weather\s*radar|apronlife)\b/i;
 
-/** Keywords de vehículos/objetos no-avión → MISC. */
+/** Keywords for non-aircraft vehicles/objects → MISC. */
 const VEHICLE_RE =
   /\b(driveable|driver|car\b|cars\b|vehicle|bus(?:es)?|truck|boat|train)\b/i;
 
-/** Keywords de sonido / efectos visuales → MISC. `soundset` cubre los
- *  packs de Boris Audio Works (xbaw-*-soundset-*). */
+/** Keywords for sound / visual effects → MISC. `soundset` covers the
+ *  Boris Audio Works packs (xbaw-*-soundset-*). */
 const SOUND_RE =
   /\b(sound\s*set|soundset|soundpack|sound\s*pack|audio\s*pack|immersion|vfx|boris\s*audio)\b/i;
 
-/** Keywords de modificación de texturas / cabina → MISC (no es avión
- *  aunque declare AIRCRAFT). "downscaled textures", "improve fps",
- *  "new cockpit", "rev"/"revisited" de texturas. */
+/** Keywords for texture / cockpit modifications → MISC (it is not an aircraft
+ *  even if it declares AIRCRAFT). "downscaled textures", "improve fps",
+ *  "new cockpit", "rev"/"revisited" of textures. */
 const TEXTURE_MOD_RE =
   /\b(downscaled|improve\s*fps|new\s*cockpit|cockpit\s*texture|texture\s*(?:pack|mod|overhaul)|retexture|4k\s*texture|cockpit\s*overhaul)\b/i;
 
-/** Señales TEXTUALES explícitas de livery (no deps>0, que es engañoso). */
+/** Explicit TEXTUAL livery signals (not deps>0, which is misleading). */
 function looksLikeLivery(p: CommunityPackage): boolean {
   const t = `${p.title} ${p.folderName}`;
   if (/\b(liver(?:y|ies)|repaint|skin|paintkit|paint\s*kit)\b/i.test(t))
     return true;
-  // Matrículas reales tipo ICAO: prefijo de 1-2 LETRAS, guion, y una LETRA
-  // seguida de 1-4 alfanuméricos (G-DHLV, D-AIMA, EC-NTO, PR-XMM, XA-MAG…).
-  // (v7.2.1) Exigimos que tras el guion venga una LETRA para NO confundir
-  // designaciones de MODELO (MD-11, DC-10, CRJ-900, 737-800) con matrículas —
-  // eso mandaba el TFDi MD-11 a LIVERY. Los modelos llevan DÍGITOS tras el guion.
+  // Real ICAO-style registrations: 1-2 LETTER prefix, hyphen, and a LETTER
+  // followed by 1-4 alphanumerics (G-DHLV, D-AIMA, EC-NTO, PR-XMM, XA-MAG…).
+  // (v7.2.1) We require a LETTER after the hyphen so as NOT to confuse
+  // MODEL designations (MD-11, DC-10, CRJ-900, 737-800) with registrations —
+  // that sent the TFDi MD-11 to LIVERY. Models have DIGITS after the hyphen.
   if (/\b[A-Z]{1,2}-[A-Z][A-Z0-9]{1,4}\b/.test(p.title)) return true;
   if (/\bN\d{1,5}[A-Z]{0,2}\b/.test(p.title)) return true;
-  // Aerolíneas: keywords genéricas + lista corta de operadores frecuentes.
+  // Airlines: generic keywords + a short list of frequent operators.
   if (
     /\b(Airlines?|Airways|Aviation|Air\s+Lines|Cargo|Express|Charter|Connection|Holidays|Worldwide|Linhas|Lineas?|Aerol[ií]neas?)\b/i.test(
       p.title,
@@ -79,22 +79,22 @@ function looksLikeLivery(p: CommunityPackage): boolean {
   return false;
 }
 
-/** (v4.28.0) Diagnóstico estructural del paquete a partir de
- *  SimObjects/Airplanes + aircraft.cfg. Lo que vimos del FS real es
- *  la verdad absoluta:
+/** (v4.28.0) Structural diagnosis of the package from
+ *  SimObjects/Airplanes + aircraft.cfg. What we saw in the real FS is
+ *  the absolute truth:
  *
- *   · **AIRCRAFT (avión completo)**: tiene containers propios bajo
- *     `SimObjects/Airplanes/<X>` Y todos los `base_container` que
- *     declara apuntan a UNO DE SUS PROPIOS containers (self-contained).
- *   · **LIVERY**: tiene container propio CON `aircraft.cfg` que
- *     declara `base_container` apuntando a OTRO paquete (no a sí
- *     mismo). Pista de la especificación oficial: si hay
- *     `base_container = "..\Asobo_A320"` el avión 3D vive en Asobo,
- *     este pack es solo texturas.
- *   · **MOD/COCKPIT/SOUND**: NO tiene containers propios. Modifica
- *     archivos del avión base (panel, sonido, lights) y por eso
- *     declara `content_type=AIRCRAFT` con `deps>0` aunque no aporte
- *     avión — esos van a MISC/INSTRUMENT por keyword. */
+ *   · **AIRCRAFT (full aircraft)**: has its own containers under
+ *     `SimObjects/Airplanes/<X>` AND every `base_container` it
+ *     declares points to ONE OF ITS OWN containers (self-contained).
+ *   · **LIVERY**: has its own container WITH `aircraft.cfg` that
+ *     declares a `base_container` pointing to ANOTHER package (not to itself).
+ *     Hint from the official spec: if there is
+ *     `base_container = "..\Asobo_A320"` the 3D aircraft lives in Asobo,
+ *     this pack is just textures.
+ *   · **MOD/COCKPIT/SOUND**: has NO own containers. It modifies
+ *     files of the base aircraft (panel, sound, lights) and so it
+ *     declares `content_type=AIRCRAFT` with `deps>0` even though it adds no
+ *     aircraft — those go to MISC/INSTRUMENT by keyword. */
 export function diagnosePackage(p: CommunityPackage): {
   isLivery: boolean;
   liveryReason: string | null;
@@ -106,8 +106,8 @@ export function diagnosePackage(p: CommunityPackage): {
   const ownSet = new Set(dirs);
   const baseOutside = bases.find((b) => !ownSet.has(b.toLowerCase()));
   const ct = (p.contentType ?? "").toUpperCase().trim();
-  // Señal #1 (la canónica del SDK): aircraft.cfg con base_container
-  // apuntando fuera → livery sí o sí.
+  // Signal #1 (the SDK's canonical one): aircraft.cfg with base_container
+  // pointing outside → livery, no question.
   if (baseOutside) {
     return {
       isLivery: true,
@@ -116,7 +116,7 @@ export function diagnosePackage(p: CommunityPackage): {
       hasOwnAirplane: false,
     };
   }
-  // Señal #2: manifest declara LIVERY explícitamente.
+  // Signal #2: the manifest explicitly declares LIVERY.
   if (["LIVERY", "PAINT", "REPAINT", "PAINTKIT", "TEXTURE"].includes(ct)) {
     return {
       isLivery: true,
@@ -144,21 +144,21 @@ function parseJsonArray(raw: string | undefined): string[] {
 }
 
 export function derivedType(p: CommunityPackage): DerivedType {
-  // (06/11) Lo que dijo el usuario manda sobre lo detectado.
+  // (06/11) What the user said takes precedence over what was detected.
   if (p.userType) return p.userType;
 
   const ct = p.contentType?.toUpperCase().trim() ?? "";
   const hay = `${p.title} ${p.folderName}`;
 
-  // 1) Library packs (AIRAC, night lights, replacements) marcados ya
-  //    por el backend → MISC.
+  // 1) Library packs (AIRAC, night lights, replacements) already marked
+  //    by the backend → MISC.
   if (p.isLibraryPack) return "MISC";
 
-  // 2) UTILITIES por keyword (FSLTL/FS2Crew/AICopilot/Flow/GSX-extras).
-  //    El usuario: "AICopilot FBW A320 debe ser other con tag 3rd party".
+  // 2) UTILITIES by keyword (FSLTL/FS2Crew/AICopilot/Flow/GSX extras).
+  //    The user: "AICopilot FBW A320 must be other with a 3rd party tag".
   if (UTILITY_RE.test(hay)) return "INSTRUMENT";
 
-  // 3) Vehículos no-avión (Library Driveable Car).
+  // 3) Non-aircraft vehicles (Library Driveable Car).
   if (VEHICLE_RE.test(hay)) return "MISC";
 
   // 4) Sonido (BAW soundsets, Boris Audio Works).
@@ -168,9 +168,9 @@ export function derivedType(p: CommunityPackage): DerivedType {
   // 5) SCENERY no-airport → MISC.
   if (ct === "SCENERY") return "MISC";
 
-  // 6) INSTRUMENTS explícitos del manifest. Los manifests reales de MSFS
-  //    usan el plural "INSTRUMENTS" (EFB, gauges); aceptamos ambas formas.
-  //    "TOOL" son companion apps/herramientas (SimBridge de FBW) → Utilities.
+  // 6) Explicit INSTRUMENTS from the manifest. Real MSFS manifests
+  //    use the plural "INSTRUMENTS" (EFB, gauges); we accept both forms.
+  //    "TOOL" are companion apps/tools (FBW's SimBridge) → Utilities.
   if (ct === "INSTRUMENT" || ct === "INSTRUMENTS" || ct === "TOOL")
     return "INSTRUMENT";
 
@@ -178,58 +178,58 @@ export function derivedType(p: CommunityPackage): DerivedType {
   const diag = diagnosePackage(p);
   if (diag.isLivery) return "LIVERY";
 
-  // 8) (v7.2.2) SEÑAL DEFINITIVA DE AVIÓN — `hasFlightModel`: el paquete trae
-  //    su MODELO DE VUELO (flight_model.cfg / .air) en algún container
-  //    SimObjects/Airplanes. Un avión de verdad SIEMPRE lo trae, INCLUSO los
-  //    ENCRIPTADOS (PMDG, Fenix, iniBuilds). Las liveries y los mods NUNCA lo
-  //    traen — heredan el vuelo del avión base, aunque declaren
+  // 8) (v7.2.2) DEFINITIVE AIRCRAFT SIGNAL — `hasFlightModel`: the package ships
+  //    its FLIGHT MODEL (flight_model.cfg / .air) in some
+  //    SimObjects/Airplanes container. A real aircraft ALWAYS has it, EVEN the
+  //    ENCRYPTED ones (PMDG, Fenix, iniBuilds). Liveries and mods NEVER
+  //    have it — they inherit flight from the base aircraft, even if they declare
   //    content_type=AIRCRAFT.
-  //    NO usamos `hasOwnModel` (geometría .gltf): daba FALSOS NEGATIVOS (los
-  //    encriptados no exponen .gltf → borraba PMDG/Fenix de Aircraft) y FALSOS
-  //    POSITIVOS (un mod de CABINA trae geometría de asientos/revistas y un mod
-  //    de luces/HUES referencia el container, sin ser aviones).
+  //    We do NOT use `hasOwnModel` (.gltf geometry): it gave FALSE NEGATIVES (encrypted
+  //    ones do not expose .gltf → it removed PMDG/Fenix from Aircraft) and FALSE
+  //    POSITIVES (a CABIN mod ships seat/magazine geometry and a lights/HUES
+  //    mod references the container, without being aircraft).
   if (ct === "AIRCRAFT") {
-    if (p.hasFlightModel) return "AIRCRAFT"; // trae modelo de vuelo → avión real
-    // content_type=AIRCRAFT SIN modelo de vuelo → NO es un avión: es una livery
-    // o un mod (zHUES cabina, B748-ImproveLights luces, A320 Cabin). Orden:
-    //  1. Señal de LIVERY (aerolínea/matrícula/"livery"; el base_container-fuera
-    //     ya se capturó en el paso 7) → LIVERY. Un repintado "weathered" de
-    //     aerolínea entra acá.
+    if (p.hasFlightModel) return "AIRCRAFT"; // ships a flight model → real aircraft
+    // content_type=AIRCRAFT WITHOUT a flight model → it is NOT an aircraft: it is a livery
+    // or a mod (zHUES cockpit, B748-ImproveLights lights, A320 Cabin). Order:
+    //  1. LIVERY signal (airline/registration/"livery"; the base_container-outside
+    //     was already caught in step 7) → LIVERY. A "weathered" airline
+    //     repaint falls in here.
     if (looksLikeLivery(p)) return "LIVERY";
-    //  2. Todo lo demás que declara AIRCRAFT sin modelo de vuelo es un MOD
-    //     (cabina/luces/texturas) o contenido mal etiquetado → MISC.
+    //  2. Everything else that declares AIRCRAFT without a flight model is a MOD
+    //     (cabin/lights/textures) or mislabeled content → MISC.
     return "MISC";
   }
 
   // 9) Texturas/mods por keyword aunque no declaren AIRCRAFT.
   if (TEXTURE_MOD_RE.test(hay)) return "MISC";
 
-  // 10) Señales textuales de livery (manifest mal declarado).
+  // 10) Textual livery signals (wrongly declared manifest).
   if (looksLikeLivery(p)) return "LIVERY";
 
-  // 11) Sin content_type declarado: si trae su MODELO DE VUELO
-  //     (flight_model.cfg / .air) es un avión de verdad (manifest ausente/
-  //     ilegible pero estructura de avión presente). Ya NO promovemos por
-  //     hasOwnModel (falla en encriptados y en mods de cabina) ni por regex de
-  //     nombre (un título con "A320"/"737" sin vuelo es una livery o un mod).
+  // 11) No content_type declared: if it ships its FLIGHT MODEL
+  //     (flight_model.cfg / .air) it is a real aircraft (manifest missing/
+  //     unreadable but aircraft structure present). We NO longer promote by
+  //     hasOwnModel (fails on encrypted ones and cabin mods) nor by name regex
+  //     (a title with "A320"/"737" without flight is a livery or a mod).
   if (p.hasFlightModel) return "AIRCRAFT";
   if (ct === "MISC") return "MISC";
   return "UNKNOWN";
 }
 
-/** (v4.31.0) ¿Es contenido 3rd-party no estándar? Criterio del
- *  usuario: "addons sin manifest son 3rd party por lógica". Lo
- *  consume la UI para el badge. */
+/** (v4.31.0) Is it non-standard 3rd-party content? The user's
+ *  criterion: "addons without a manifest are 3rd party by logic". The
+ *  UI consumes it for the badge. */
 export function is3rdParty(p: CommunityPackage): boolean {
   return p.hasManifest === false;
 }
 
-/** True si el thumbnail del paquete es probablemente un placeholder
- *  (creator no se molestó en hacer una imagen real). Lo detectamos
- *  por el TÍTULO — si contiene "NTEST", "Template", "Placeholder",
- *  "Generic" o variantes, no vale la pena cargar el thumbnail (es
- *  el mismo PNG gris en todos). Devolvemos true → renderear el
- *  icono de categoría en su lugar. */
+/** True if the package's thumbnail is probably a placeholder
+ *  (the creator did not bother to make a real image). We detect it
+ *  by the TITLE — if it contains "NTEST", "Template", "Placeholder",
+ *  "Generic" or variants, it is not worth loading the thumbnail (it is
+ *  the same grey PNG everywhere). We return true → render the
+ *  category icon instead. */
 export function looksLikePlaceholderTitle(title: string): boolean {
   return /\b(N?TEST|TEMPLATE|PLACEHOLDER|DEFAULT|SAMPLE|EXAMPLE|GENERIC|TEMP|DEV)\b/i.test(
     title,
@@ -237,14 +237,14 @@ export function looksLikePlaceholderTitle(title: string): boolean {
 }
 
 /**
- * Estricto: solo SCENERY, sin fallbacks.
+ * Strict: SCENERY only, no fallbacks.
  */
 export function isScenery(p: CommunityPackage): boolean {
   return (p.contentType ?? "").trim().toUpperCase() === "SCENERY";
 }
 
-/** Detector local de library pack — fallback para modo demo.
- *  El backend (Rust `is_library_pack`) es la fuente de verdad. */
+/** Local library pack detector — fallback for demo mode.
+ *  The backend (Rust `is_library_pack`) is the source of truth. */
 function looksLikeLibraryPack(p: CommunityPackage): boolean {
   const t = `${p.title} ${p.folderName}`.toLowerCase();
   return /\b(librar(?:y|ies)|developers?\s*pack|object\s*pack|asset\s*pack|jetways?|vehicles?|vehicle\s*pack|vegetation|trees?|grass|autogen|landmark\s*pack|asobo\s*objects?|simobjects?|sdk|placeholder|fsdreamteam-gsx|gsx[\s-]*pro|gsx\s*world)\b/i.test(
@@ -253,14 +253,14 @@ function looksLikeLibraryPack(p: CommunityPackage): boolean {
 }
 
 /**
- * SCENERY + aeropuerto real (ICAO en airports + coordenadas) + no es
- * library. Lo que pinta el mapa y la sidebar.
+ * SCENERY + real airport (ICAO in airports + coordinates) + not a
+ * library. What the map and the sidebar draw.
  */
-/** (v5.0.0) Paquete de MUESTRA / plantilla del SDK de MSFS, no un addon
- *  real. El SDK crea proyectos con el autor placeholder "My Company" y un
- *  aeropuerto de ejemplo (p. ej. ICAO ficticio "SIKK" / "Calciolândia").
- *  El usuario suele tener uno olvidado en Community tras usar DevMode.
- *  No debe contar como aeropuerto en el Map ni en el Link Map. */
+/** (v5.0.0) SAMPLE / template package from the MSFS SDK, not a real
+ *  addon. The SDK creates projects with the placeholder author "My Company" and an
+ *  example airport (e.g. fictitious ICAO "SIKK" / "Calciolândia").
+ *  The user often has one forgotten in Community after using DevMode.
+ *  It must not count as an airport in the Map or the Link Map. */
 export function isSdkSamplePackage(p: CommunityPackage): boolean {
   const creator = (p.creator ?? "")
     .toLowerCase()
@@ -279,8 +279,8 @@ export function isAirport(p: CommunityPackage): boolean {
   );
 }
 
-/** Todo lo no-airport (incluyendo SCENERY mods sin ICAO resoluble) →
- *  pestaña Addons. */
+/** Everything non-airport (including SCENERY mods without a resolvable ICAO) →
+ *  Addons tab. */
 export function isAddon(p: CommunityPackage): boolean {
   return !isAirport(p);
 }

@@ -12,15 +12,15 @@ import { useEscapeLayer } from "../lib/escapeLayers";
 import { useUnits } from "../lib/units";
 
 /**
- * (v4.23.0) Modal de VUELO INCOMPLETO — aparece al abrir la app cuando
- * hay vuelos cerrados como 'partial' sin revisar (la PC se apagó / el
- * sim murió a mitad de vuelo y el tracking quedó cortado). Muestra el
- * routemap con el track real recorrido + las métricas (ruta, número de
- * vuelo, callsign, altitud máx, etc.) y pregunta:
- *   · **Mantener** → el vuelo pasa a `completed` y aparece en el
- *     FlightBook con su track parcial.
- *   · **Eliminar** → se borra de la DB.
- * Si hay varios, se revisan uno por uno (contador "1 / N").
+ * (v4.23.0) INCOMPLETE FLIGHT modal — appears on opening the app when
+ * there are closed flights as 'partial' not yet reviewed (the PC turned off / the
+ * sim died mid-flight and the tracking was cut off). Shows the
+ * routemap with the real track flown + the metrics (route, flight
+ * number, callsign, max altitude, etc.) and asks:
+ *   · **Keep** → the flight becomes `completed` and appears in the
+ *     FlightBook with its partial track.
+ *   · **Delete** → it is deleted from the DB.
+ * If there are several, they are reviewed one by one ("1 / N" counter).
  */
 export function IncompleteFlightModal() {
   const [queue, setQueue] = useState<FlightLogEntry[]>([]);
@@ -28,7 +28,7 @@ export function IncompleteFlightModal() {
   // The pilot has to decide: Escape only keeps the dialogs under it open.
   useEscapeLayer(() => {}, queue.length > 0);
 
-  // Carga inicial + recarga cuando el watcher detecta otro huérfano.
+  // Initial load + reload when the watcher detects another orphan.
   useEffect(() => {
     let cancelled = false;
     const load = () => {
@@ -99,7 +99,7 @@ function IncompleteFlightCard({
   const u = useUnits();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Mini-mapa con el track real recorrido (mismo pipeline del routemap).
+  // Mini-map with the real track flown (same routemap pipeline).
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container) return;
@@ -210,7 +210,7 @@ function IncompleteFlightCard({
           )}
         </div>
 
-        {/* Mini routemap con el track recorrido */}
+        {/* Mini routemap with the track flown */}
         <div ref={mapContainerRef} className="h-48 w-full bg-sf-surface" />
 
         {/* Detalle */}

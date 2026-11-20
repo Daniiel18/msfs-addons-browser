@@ -1,14 +1,14 @@
-//! (v8.3 · Etapa 6.2b) Base de aviones y flota real de cada aerolínea.
+//! (v8.3 · Stage 6.2b) Aircraft database and real fleet of each airline.
 //!
-//! - Base: `aircraftDatabase.zip` de OpenSky (2024), bajada UNA vez por PC
-//!   (uso personal; no va en el instalador) y filtrada a aviones de
-//!   transporte (bimotores o más, jet/turbohélice) y de aerolínea. Se mira
-//!   cada 30 días si OpenSky publicó otra versión (Last-Modified).
-//! - Los aviones vistos volando que no están (entregados después) se buscan
-//!   en adsbdb: 1 consulta/s, hasta 300 al día, y se guardan (también los
-//!   desconocidos, para no repetir en 30 días).
-//! - Flota de una aerolínea = aviones que OpenSky la vio volar en 30 días +
-//!   los aviones del usuario con esa aerolínea (aunque no se vean volar).
+//! - Database: OpenSky's `aircraftDatabase.zip` (2024), downloaded ONCE per PC
+//!   (personal use; not in the installer) and filtered to transport
+//!   aircraft (twin-engine or more, jet/turboprop) and airline aircraft. Every
+//!   30 days it checks whether OpenSky published another version (Last-Modified).
+//! - Aircraft seen flying that aren't in it (delivered later) are looked up
+//!   on adsbdb: 1 query/s, up to 300 a day, and stored (unknown ones
+//!   too, so as not to repeat within 30 days).
+//! - An airline's fleet = aircraft OpenSky saw it fly in 30 days +
+//!   the user's aircraft with that airline (even if not seen flying).
 
 use crate::airline_economy::normalize_reg;
 use anyhow::{anyhow, Context, Result};
@@ -27,7 +27,7 @@ const CHECK_EVERY_DAYS: i64 = 30;
 const ADSBDB: &str = "https://api.adsbdb.com/v0/aircraft";
 const ADSBDB_DAILY: i64 = 300;
 const ADSBDB_RETRY_DAYS: i64 = 30;
-/// Ventana de "vistos volando" para la flota.
+/// "Seen flying" window for the fleet.
 const FLEET_DAYS: i64 = 30;
 
 // ───────────────────────────── Filtro del CSV ─────────────────────────────
@@ -48,8 +48,8 @@ fn opt(s: &str) -> Option<String> {
     (!t.is_empty()).then(|| t.to_string())
 }
 
-/// Se guarda si es de aerolínea (operador ICAO) o de transporte
-/// (`icaoaircrafttype` L2J/L3J/L4J/L2T…) y trae matrícula o tipo.
+/// Stored if it is an airline's (ICAO operator) or transport
+/// (`icaoaircrafttype` L2J/L3J/L4J/L2T…) and has a registration or type.
 fn keep_row(icao24: &str, aircraft_type: &str, operator_icao: &str, registration: &str, typecode: &str) -> bool {
     let hex_ok = icao24.len() == 6 && icao24.chars().all(|c| c.is_ascii_hexdigit());
     let t = aircraft_type.as_bytes();
@@ -57,7 +57,7 @@ fn keep_row(icao24: &str, aircraft_type: &str, operator_icao: &str, registration
     hex_ok && (transport || !operator_icao.trim().is_empty()) && (!registration.trim().is_empty() || !typecode.trim().is_empty())
 }
 
-/// Lee el CSV de OpenSky (dentro del zip) y devuelve las filas que interesan.
+/// Reads OpenSky's CSV (inside the zip) and returns the rows of interest.
 fn parse_zip(path: &std::path::Path) -> Result<Vec<DbRow>> {
     let file = std::fs::File::open(path)?;
     let mut zip = zip::ZipArchive::new(file)?;
@@ -106,8 +106,8 @@ async fn opensky_rows(pool: &SqlitePool) -> i64 {
         .unwrap_or(0)
 }
 
-/// Baja la base de OpenSky si falta o si hay versión nueva (mirado cada 30
-/// días). Devuelve cuántos aviones se cargaron, o `None` si no hizo falta.
+/// Downloads the OpenSky database if missing or if there is a new version (checked every 30
+/// days). Returns how many aircraft were loaded, or `None` if it wasn't needed.
 pub async fn ensure_db(pool: &SqlitePool, http: &reqwest::Client) -> Result<Option<usize>> {
     let have = opensky_rows(pool).await > 0;
     let checked_recently = crate::settings_kv::get(pool, KEY_CHECKED)
@@ -148,7 +148,7 @@ pub async fn ensure_db(pool: &SqlitePool, http: &reqwest::Client) -> Result<Opti
     }
 
     let mut tx = pool.begin().await?;
-    // Los de adsbdb (más nuevos) se conservan; los "desconocidos" se reintentan.
+    // The adsbdb ones (newer) are kept; the "unknown" ones are retried.
     sqlx::query("DELETE FROM aircraft_db WHERE source IN ('opensky', 'none')").execute(&mut *tx).await?;
     for r in &rows {
         sqlx::query(
@@ -175,8 +175,8 @@ pub async fn ensure_db(pool: &SqlitePool, http: &reqwest::Client) -> Result<Opti
 
 // ───────────────────────────── adsbdb ─────────────────────────────
 
-/// Extrae (matrícula, tipo ICAO, modelo, operador ICAO, operador) de una
-/// respuesta de adsbdb. `None` si no conoce el avión.
+/// Extracts (registration, ICAO type, model, ICAO operator, operator) from an
+/// adsbdb response. `None` if it doesn't know the aircraft.
 fn parse_adsbdb(body: &str) -> Option<DbRow> {
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     let a = v.get("response")?.get("aircraft")?;
@@ -203,7 +203,7 @@ async fn adsbdb_today(pool: &SqlitePool) -> i64 {
     .unwrap_or(0)
 }
 
-/// Busca en adsbdb los aviones vistos volando que no están en la base.
+/// Looks up on adsbdb the aircraft seen flying that aren't in the database.
 pub async fn enrich_unknown(pool: &SqlitePool, http: &reqwest::Client) -> Result<usize> {
     let budget = ADSBDB_DAILY - adsbdb_today(pool).await;
     if budget <= 0 {
@@ -290,12 +290,12 @@ pub struct FleetAircraft {
     pub registration: Option<String>,
     pub typecode: Option<String>,
     pub model: Option<String>,
-    /// Vuelos reales vistos en los últimos 30 días.
+    /// Real flights seen in the last 30 days.
     pub flights_30d: i64,
-    /// Último aterrizaje visto (Unix, s) y su aeropuerto (si OpenSky lo estimó).
+    /// Last landing seen (Unix, s) and its airport (if OpenSky estimated it).
     pub last_seen: Option<i64>,
     pub last_airport: Option<String>,
-    /// Es un avión del usuario (lo voló con esta aerolínea).
+    /// It is a user aircraft (flew it with this airline).
     pub mine: bool,
 }
 
@@ -304,15 +304,15 @@ pub struct FleetAircraft {
 pub struct AirlineFleet {
     pub airline_icao: String,
     pub aircraft: Vec<FleetAircraft>,
-    /// Aviones vistos volando en 30 días.
+    /// Aircraft seen flying in 30 days.
     pub seen: i64,
-    /// Aviones del usuario en la flota.
+    /// User aircraft in the fleet.
     pub mine: i64,
-    /// Registrados a nombre de la aerolínea (base 2024) sin vuelos vistos.
+    /// Registered in the airline's name (2024 database) with no flights seen.
     pub registered_not_seen: i64,
-    /// Vistos sin matrícula ni tipo conocidos (aún).
+    /// Seen with no known registration or type (yet).
     pub unknown: i64,
-    /// La base de aviones de OpenSky ya está cargada.
+    /// The OpenSky aircraft database is already loaded.
     pub db_ready: bool,
 }
 
@@ -331,7 +331,7 @@ pub async fn fleet(pool: &SqlitePool, airline_icao: &str) -> Result<AirlineFleet
     .bind(since)
     .fetch_all(pool)
     .await?;
-    // Último aeropuerto de cada avión (el del vuelo que terminó más tarde).
+    // Last airport of each aircraft (that of the flight that ended latest).
     let mut last_airport: HashMap<String, (i64, Option<String>)> = HashMap::new();
     for r in sqlx::query(
         "SELECT icao24, last_seen, arr_icao FROM real_flight WHERE airline_icao = ? AND first_seen >= ?",
@@ -347,9 +347,9 @@ pub async fn fleet(pool: &SqlitePool, airline_icao: &str) -> Result<AirlineFleet
             *e = (ls, r.get("arr_icao"));
         }
     }
-    // (6.2d) Tuyos: los que volaste con ella + los de TechLog/pinturas cuyo
-    // operador (base de aviones) es esta aerolínea. Y cualquier avión tuyo que
-    // se vea volando con ella.
+    // (6.2d) Yours: those you flew with it + those from TechLog/liveries whose
+    // operator (aircraft database) is this airline. And any aircraft of yours that
+    // is seen flying with it.
     let mut mine_regs = crate::airline_economy::user_registrations(pool, &icao).await.unwrap_or_default();
     if let Some(by_op) = crate::my_fleet::mine_by_operator(pool).await.unwrap_or_default().remove(&icao) {
         for (reg, a) in by_op {
@@ -384,7 +384,7 @@ pub async fn fleet(pool: &SqlitePool, airline_icao: &str) -> Result<AirlineFleet
         .collect();
     let seen = aircraft.len() as i64;
     let unknown = aircraft.iter().filter(|a| a.registration.is_none() && a.typecode.is_none()).count() as i64;
-    // Los del usuario que no se vieron volar también son de la flota.
+    // The user's aircraft that weren't seen flying are also part of the fleet.
     for (reg, (display, model)) in &mine_regs {
         if !seen_mine.contains(reg) {
             aircraft.push(FleetAircraft {
@@ -421,7 +421,7 @@ pub async fn fleet(pool: &SqlitePool, airline_icao: &str) -> Result<AirlineFleet
     })
 }
 
-/// Estado de la base (para Ajustes).
+/// State of the database (for Settings).
 pub async fn db_status(pool: &SqlitePool) -> (i64, Option<String>, i64) {
     let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM aircraft_db WHERE source IN ('opensky', 'adsbdb')")
         .fetch_one(pool)

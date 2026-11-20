@@ -1,16 +1,16 @@
-//! (v7) **Discord Rich Presence** — muestra en tu perfil de Discord qué estás
-//! haciendo en SimFleet: "EHAM → KJFK · PMDG 737-800" con el cronómetro del
-//! vuelo, o un estado genérico cuando no estás volando.
+//! (v7) **Discord Rich Presence** — shows on your Discord profile what you are
+//! doing in SimFleet: "EHAM → KJFK · PMDG 737-800" with the flight
+//! timer, or a generic status when you are not flying.
 //!
-//! Diseño:
-//!   · Vive en un `std::thread` propio (el cliente de `discord-rich-presence`
-//!     es SÍNCRONO) → no toca el runtime async ni el hilo de UI.
-//!   · Lee el estado en vivo del watcher (`SharedState`) y los ajustes desde
-//!     SQLite en cada tick, así el toggle surte efecto **sin reiniciar**.
-//!   · Respeta el rate-limit de Discord (~1 update/15 s) y sólo envía cuando
-//!     el texto CAMBIA.
-//!   · Si Discord no está abierto, falla en silencio y reintenta más tarde:
-//!     nunca bloquea ni molesta al usuario.
+//! Design:
+//!   · Lives in its own `std::thread` (the `discord-rich-presence` client
+//!     is SYNCHRONOUS) → it does not touch the async runtime or the UI thread.
+//!   · Reads the watcher's live state (`SharedState`) and the settings from
+//!     SQLite on every tick, so the toggle takes effect **without restarting**.
+//!   · Respects Discord's rate limit (~1 update/15 s) and only sends when
+//!     the text CHANGES.
+//!   · If Discord is not open, it fails silently and retries later:
+//!     it never blocks or bothers the user.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -21,27 +21,27 @@ use discord_rich_presence::{
 use sqlx::SqlitePool;
 use tauri::Manager;
 
-/// Cada cuánto miramos el estado (Discord limita ~1 update cada 15 s).
+/// How often we check the state (Discord limits to ~1 update every 15 s).
 const TICK: Duration = Duration::from_secs(15);
-/// Espera antes de reintentar cuando Discord no está disponible.
+/// Wait before retrying when Discord is not available.
 const RETRY: Duration = Duration::from_secs(60);
-/// Clave del asset de imagen grande subido en el portal de Discord.
+/// Key of the large image asset uploaded in the Discord portal.
 const LARGE_IMAGE: &str = "simfleet";
-/// Application ID de SimFleet en el portal de Discord. Va en el código para
-/// que funcione **sin configurar nada** en cualquier PC; el ajuste
-/// `discord_app_id` sigue existiendo por si algún día se quiere sobrescribir.
+/// SimFleet's Application ID in the Discord portal. It lives in code so that
+/// it works **with no configuration** on any PC; the `discord_app_id`
+/// setting still exists in case someone wants to override it someday.
 const DEFAULT_APP_ID: &str = "1531802142648569926";
 
-/// Lo que queremos mostrar en Discord ahora mismo.
+/// What we want to show on Discord right now.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Presence {
     details: String,
     state: String,
-    /// Epoch (s) de inicio, para el cronómetro "hace X min".
+    /// Start epoch (s), for the "X min ago" timer.
     start: Option<i64>,
 }
 
-/// Arranca el hilo del Rich Presence. Idempotente por proceso.
+/// Starts the Rich Presence thread. Idempotent per process.
 pub fn spawn(pool: SqlitePool, app: tauri::AppHandle) {
     std::thread::Builder::new()
         .name("discord-rpc".into())
@@ -59,7 +59,7 @@ fn run(pool: SqlitePool, app: tauri::AppHandle) {
         std::thread::sleep(TICK);
 
         let (enabled, app_id) = read_settings(&pool);
-        // Apagado (o sin App ID) → soltar el cliente y no hacer nada.
+        // Off (or no App ID) → drop the client and do nothing.
         if !enabled || app_id.trim().is_empty() {
             if let Some(mut c) = client.take() {
                 let _ = c.clear_activity();
@@ -68,7 +68,7 @@ fn run(pool: SqlitePool, app: tauri::AppHandle) {
             last = None;
             continue;
         }
-        // Cambió el App ID en Ajustes → reconectar con el nuevo.
+        // App ID changed in Settings → reconnect with the new one.
         if app_id != current_id {
             if let Some(mut c) = client.take() {
                 let _ = c.close();
@@ -76,7 +76,7 @@ fn run(pool: SqlitePool, app: tauri::AppHandle) {
             current_id = app_id.clone();
             last = None;
         }
-        // (Re)conectar, respetando el backoff si Discord no está abierto.
+        // (Re)connect, respecting the backoff if Discord is not open.
         if client.is_none() {
             if SystemTime::now() < next_retry {
                 continue;
@@ -116,7 +116,7 @@ fn run(pool: SqlitePool, app: tauri::AppHandle) {
         match c.set_activity(activity) {
             Ok(()) => last = Some(want),
             Err(e) => {
-                // Discord se cerró → soltar y reintentar más tarde.
+                // Discord closed → drop it and retry later.
                 tracing::debug!(target: "discord", "set_activity falló: {e}");
                 let _ = c.close();
                 client = None;
@@ -127,7 +127,7 @@ fn run(pool: SqlitePool, app: tauri::AppHandle) {
     }
 }
 
-/// Lee el toggle y el App ID de la tabla `settings` (bloqueante, en este hilo).
+/// Reads the toggle and the App ID from the `settings` table (blocking, on this thread).
 fn read_settings(pool: &SqlitePool) -> (bool, String) {
     let fetch = |key: &'static str| -> Option<String> {
         tauri::async_runtime::block_on(async {
@@ -140,14 +140,14 @@ fn read_settings(pool: &SqlitePool) -> (bool, String) {
                 .map(|r| r.0)
         })
     };
-    // (v7) APAGADO por defecto: aunque no pisa la presencia de MSFS (Discord
-    // apila varias actividades), en la fila única de la lista de miembros sólo
-    // se muestra una y el orden no es controlable — el usuario prefiere no
-    // arriesgarse. Se enciende a voluntad desde Ajustes → Discord.
+    // (v7) OFF by default: although it does not overwrite MSFS's presence (Discord
+    // stacks several activities), in the single row of the member list only
+    // one is shown and the order is not controllable — the user prefers not to
+    // risk it. It is turned on at will from Settings → Discord.
     let enabled = fetch("pref_discord_rpc_enabled")
         .map(|v| matches!(v.as_str(), "1" | "true" | "yes"))
         .unwrap_or(false);
-    // El ajuste sólo se usa si el usuario puso uno propio; si no, el del código.
+    // The setting is only used if the user set one of their own; otherwise, the one in the code.
     let app_id = fetch("discord_app_id")
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
@@ -155,7 +155,7 @@ fn read_settings(pool: &SqlitePool) -> (bool, String) {
     (enabled, app_id)
 }
 
-/// Construye el texto a mostrar a partir del estado en vivo del sim.
+/// Builds the text to show from the sim's live state.
 fn build_presence(app: &tauri::AppHandle) -> Presence {
     let status = app
         .try_state::<crate::simconnect_watcher::SharedState>()
@@ -164,12 +164,12 @@ fn build_presence(app: &tauri::AppHandle) -> Presence {
     let Some(st) = status else {
         return idle();
     };
-    // Sin sim abierto → estado genérico.
+    // No sim open → generic status.
     if !st.sim_running {
         return idle();
     }
 
-    // Ruta: origen → destino (del OFP), o el aeropuerto actual como respaldo.
+    // Route: origin → destination (from the OFP), or the current airport as a fallback.
     let route = match (st.origin_icao.as_deref(), st.destination_icao.as_deref()) {
         (Some(o), Some(d)) if !o.is_empty() && !d.is_empty() => format!("{o} → {d}"),
         _ => st
@@ -180,7 +180,7 @@ fn build_presence(app: &tauri::AppHandle) -> Presence {
             .unwrap_or_else(|| crate::tr!("discord.flying")),
     };
 
-    // Avión: título real del sim, o la matrícula/aerolínea como respaldo.
+    // Aircraft: real sim title, or the registration/airline as a fallback.
     let aircraft = st
         .aircraft_title
         .as_deref()
@@ -193,7 +193,7 @@ fn build_presence(app: &tauri::AppHandle) -> Presence {
         .unwrap_or("")
         .to_string();
 
-    // Segunda línea: avión + fase (traducida a algo legible) + altitud.
+    // Second line: aircraft + phase (translated to something readable) + altitude.
     let mut bits: Vec<String> = Vec::new();
     if !aircraft.is_empty() {
         bits.push(aircraft);
@@ -214,7 +214,7 @@ fn build_presence(app: &tauri::AppHandle) -> Presence {
     }
 }
 
-/// Estado cuando no hay sim corriendo.
+/// Status when no sim is running.
 fn idle() -> Presence {
     Presence {
         details: crate::tr!("discord.idleDetails"),
@@ -223,7 +223,7 @@ fn idle() -> Presence {
     }
 }
 
-/// Epoch (s) del inicio del vuelo abierto — alimenta el cronómetro de Discord.
+/// Epoch (s) of the open flight's start — feeds the Discord timer.
 fn open_flight_start(app: &tauri::AppHandle) -> Option<i64> {
     let state = app.try_state::<crate::AppState>()?;
     let pool = state.db.clone();
@@ -245,7 +245,7 @@ fn open_flight_start(app: &tauri::AppHandle) -> Option<i64> {
         .or_else(|| SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs() as i64))
 }
 
-/// Fase del vuelo → texto corto para Discord.
+/// Flight phase → short text for Discord.
 fn phase_text(p: &str) -> String {
     match p {
         "preflight" => crate::tr!("discord.phasePreflight"),

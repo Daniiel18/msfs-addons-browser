@@ -1,12 +1,12 @@
-//! (v6.2.53) Descarga de liveries de flightsim.to con la cuenta del usuario.
+//! (v6.2.53) flightsim.to livery download using the user's account.
 //!
-//! Dos caminos coexisten:
-//!   · `open_livery_browser` — navegador EMBEBIDO (WebviewWindow) a flightsim.to
-//!     con captura de descarga. Salía en blanco; en v6.2.53 probamos el fix de
-//!     desactivar el drag&drop handler (causa conocida de página en blanco en
-//!     WebView2 con multi-webview) + UA de Chrome + logging de navegación.
-//!   · `start_livery_download_watch` — FALLBACK fiable: abre flightsim.to en el
-//!     navegador real y vigila la carpeta de Descargas para auto-instalar.
+//! Two paths coexist:
+//!   · `open_livery_browser` — EMBEDDED browser (WebviewWindow) to flightsim.to
+//!     with download capture. It came up blank; in v6.2.53 we try the fix of
+//!     disabling the drag&drop handler (a known cause of a blank page in
+//!     WebView2 with multi-webview) + Chrome UA + navigation logging.
+//!   · `start_livery_download_watch` — reliable FALLBACK: opens flightsim.to in the
+//!     real browser and watches the Downloads folder to auto-install.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -20,42 +20,42 @@ use crate::download::manager::HosterStatus;
 
 const LIVERY_WIN: &str = "livery-browser";
 
-/// (24/10) La ventana de liveries se cerró con una descarga en curso: está
-/// oculta, bajando, y se cierra de verdad al terminar la última descarga.
+/// (24/10) The liveries window was closed with a download in progress: it is
+/// hidden, downloading, and really closes when the last download finishes.
 static LIVERY_CLOSING: AtomicBool = AtomicBool::new(false);
 
-/// (v7) Carpeta PADRE de extensiones para el WebView (contiene `ublock-lite/`).
-/// La prepara `lib.rs` al arranque (extrae el zip bundleado de uBlock Origin
-/// Lite). Las ventanas de descarga la usan para cargar la extensión y matar
-/// los anuncios de los hosters (mixdrop, etc.). None → no se cargó/extajo.
+/// (v7) PARENT folder of extensions for the WebView (contains `ublock-lite/`).
+/// Prepared by `lib.rs` at startup (extracts the bundled zip of uBlock Origin
+/// Lite). The download windows use it to load the extension and kill
+/// the hosters' ads (mixdrop, etc.). None → not loaded/extracted.
 static UBOL_DIR: OnceLock<PathBuf> = OnceLock::new();
 
-/// Llamado una vez desde `lib.rs` tras extraer la extensión.
+/// Called once from `lib.rs` after extracting the extension.
 pub(crate) fn set_extensions_dir(dir: PathBuf) {
     let _ = UBOL_DIR.set(dir);
 }
 
-/// (v7) Carpeta temporal donde caen las descargas del navegador de HOSTERS
-/// (modsfire, mixdrop, get.php de sceneryaddons…). El frontend la reconoce
-/// (`isEmbeddedDownload`) para auto-instalar + auto-borrar sin preguntar.
+/// (v7) Temporary folder where the HOSTER browser's downloads land
+/// (modsfire, mixdrop, sceneryaddons' get.php…). The frontend recognizes it
+/// (`isEmbeddedDownload`) to auto-install + auto-delete without asking.
 const MIRROR_DL_DIR: &str = "simfleet-mirror-dl";
 
-/// User-Agent de Chrome para el cliente HTTP (`reqwest`) que baja/reanuda el
-/// archivo final — algunos CDN rechazan el UA por defecto de reqwest.
+/// Chrome User-Agent for the HTTP client (`reqwest`) that downloads/resumes the
+/// final file — some CDNs reject reqwest's default UA.
 ///
-/// (v7.4.2) Ya NO se aplica a las ventanas WebView: el UA fijo decía
-/// "Chrome/131" mientras el motor real (WebView2, hoy 155) manda sus Client
-/// Hints con su versión y marca verdaderas. Las verificaciones anti-bot
-/// (Cloudflare Turnstile en mixdrop & co.) ven dos identidades que no cuadran
-/// y rechazan el desafío SIEMPRE, por mucho que el usuario lo resuelva
-/// ("verifica que eres humano" en bucle). Sin override, UA y Client Hints
-/// coinciden (= un Edge normal) y el desafío lo resuelve el usuario sin más.
+/// (v7.4.2) It is NO longer applied to the WebView windows: the fixed UA said
+/// "Chrome/131" while the real engine (WebView2, now 155) sends its Client
+/// Hints with its true version and brand. Anti-bot checks
+/// (Cloudflare Turnstile on mixdrop & co.) see two identities that don't match
+/// and ALWAYS reject the challenge, no matter how much the user solves it
+/// ("verify you are human" in a loop). Without the override, UA and Client Hints
+/// match (= a normal Edge) and the user can solve the challenge normally.
 const CHROME_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
     AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-/// (v7) Driver de la página de flightsim.to (acelera la cuenta atrás de la
-/// descarga). (19/10) A nivel de módulo: lo comparten la ventana de liveries y
-/// el flightsim.to embebido en Explore (`flightsim_embed`).
+/// (v7) Driver of the flightsim.to page (speeds up the download
+/// countdown). (19/10) At module level: shared by the liveries window and
+/// the flightsim.to embedded in Explore (`flightsim_embed`).
 const LIVERY_DRIVER_JS: &str = r#"
 (function(){
   try { window.__simfleetLivery = true; } catch(e){}
@@ -84,7 +84,7 @@ const LIVERY_DRIVER_JS: &str = r#"
 })();
 "#;
 
-/// Navegador embebido de flightsim.to con captura de descarga.
+/// Embedded flightsim.to browser with download capture.
 #[tauri::command]
 pub async fn open_livery_browser(
     app: tauri::AppHandle,
@@ -94,13 +94,13 @@ pub async fn open_livery_browser(
     tracing::info!(target: "livery", "open_livery_browser INICIO → {}", start);
     let parsed: tauri::Url = start.parse().map_err(|e| crate::tr!("livery.invalidUrl", e = e))?;
 
-    // (v6.2.57.2) Ya abierto → NAVEGAR a la nueva URL + mostrar + enfocar. Ahora
-    // el comando es `async`, así que `navigate()` ya no cuelga el hilo UI (fue el
-    // deadlock que arreglamos). Así un 2º badge GSX hace la búsqueda real del
-    // nuevo ICAO en la misma ventana, no sólo focus.
+    // (v6.2.57.2) Already open → NAVIGATE to the new URL + show + focus. Now
+    // the command is `async`, so `navigate()` no longer hangs the UI thread (that was the
+    // deadlock we fixed). That way a 2nd GSX badge does the real search for the
+    // new ICAO in the same window, not just focus.
     if let Some(w) = app.get_webview_window(LIVERY_WIN) {
         tracing::info!(target: "livery", "reabrir: navegar → {}", start);
-        // Si estaba oculta terminando una descarga, vuelve a ser la ventana normal.
+        // If it was hidden finishing a download, it becomes the normal window again.
         LIVERY_CLOSING.store(false, Ordering::SeqCst);
         let _ = w.navigate(parsed);
         let _ = w.show();
@@ -114,68 +114,68 @@ pub async fn open_livery_browser(
     let app_emit = app.clone();
     let dl_dir_cb = dl_dir.clone();
 
-    // (v6.2.60) Última página de archivo de flightsim.to (`/file/<id>` o
-    // `/addon/<id>`) visitada en el embebido. La escribe `on_navigation` y la
-    // lee `on_download` para asociar la descarga a su `file_id` → tracking de
-    // updates del addon una vez instalado.
+    // (v6.2.60) Last flightsim.to file page (`/file/<id>` or
+    // `/addon/<id>`) visited in the embedded one. Written by `on_navigation` and
+    // read by `on_download` to associate the download with its `file_id` → tracking of
+    // addon updates once installed.
     let last_file_page: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let lfp_nav = last_file_page.clone();
     let lfp_dl = last_file_page.clone();
-    // (v8.3) Descargas → jobs del panel de Descargas.
+    // (v8.3) Downloads → jobs of the Downloads panel.
     let url_jobs: ExternalJobs = Arc::new(Mutex::new(HashMap::new()));
     let url_jobs_dl = url_jobs.clone();
-    // Para el botón ✕ del overlay (cerrar la ventana de liveries).
+    // For the overlay's ✕ button (close the liveries window).
     let app_cancel_lv = app.clone();
     let app_close_lv = app.clone();
     let url_jobs_done = url_jobs.clone();
     LIVERY_CLOSING.store(false, Ordering::SeqCst);
 
-    // (v6.2.55) FIX del render en BLANCO: proveer un `initialization_script`
-    // fuerza a Tauri a preparar la tubería de inyección ANTES de navegar.
-    // (v6.2.66) Los anuncios se bloquean a nivel de RED (`install_web_guards`),
-    // NO por CSS/JS (eso congelaba/ennegrecía).
+    // (v6.2.55) FIX for the BLANK render: providing an `initialization_script`
+    // forces Tauri to prepare the injection pipeline BEFORE navigating.
+    // (v6.2.66) Ads are blocked at the NETWORK level (`install_web_guards`),
+    // NOT via CSS/JS (that froze/blackened the page).
     //
-    // (v7, 6.2.82) SALTO de la cuenta atrás de descarga de flightsim.to
-    // ("your download will start in N seconds"), BIEN hecho:
-    //   · ANTES (roto): un MutationObserver clicaba a ciegas cualquier link de
-    //     descarga al ver el texto → a veces bajaba una página intermedia
-    //     'd.php' (zip inválido: "Could not find EOCD"). Eliminado.
-    //   · AHORA: recortamos los timers en rango de cuenta-atrás (500–2000 ms →
-    //     40 ms) para que el contador corra solo y flightsim.to dispare la
-    //     descarga REAL del CDN (que capturamos bien). El override se instala
-    //     DESPUÉS de `load` (+2 s) para NO romper la hidratación/clics (regla
-    //     dura: pisar timers en document-start deja la página sin aceptar
-    //     clics hasta F5). Sólo afecta timers NUEVOS (la cuenta atrás arranca
-    //     al pulsar Download, ya con el override puesto).
-    // (v7) Overlay: en flightsim.to el usuario NAVEGA para buscar, así que el
-    // overlay bloqueante NO va desde el arranque — aparece SÓLO cuando arranca
-    // la descarga (aparece el texto del contador), bloquea ~5 s (cubre la
-    // cuenta atrás acelerada) y se apaga solo para seguir navegando.
+    // (v7, 6.2.82) SKIP of the flightsim.to download countdown
+    // ("your download will start in N seconds"), done RIGHT:
+    //   · BEFORE (broken): a MutationObserver blindly clicked any download link
+    //     on seeing the text → sometimes it downloaded an intermediate 'd.php' page
+    //     (invalid zip: "Could not find EOCD"). Removed.
+    //   · NOW: we trim the timers in the countdown range (500–2000 ms →
+    //     40 ms) so the counter runs on its own and flightsim.to fires the
+    //     REAL CDN download (which we capture properly). The override is installed
+    //     AFTER `load` (+2 s) so as NOT to break hydration/clicks (hard
+    //     rule: overriding timers at document-start leaves the page not accepting
+    //     clicks until F5). It only affects NEW timers (the countdown starts
+    //     on pressing Download, with the override already in place).
+    // (v7) Overlay: on flightsim.to the user NAVIGATES to search, so the
+    // blocking overlay does NOT go from startup — it appears ONLY when
+    // the download starts (the counter text appears), blocks ~5 s (covers the
+    // accelerated countdown) and turns itself off so browsing can continue.
 
-    // Overlay compartido + driver de liveries, con el idioma de la app.
+    // Shared overlay + liveries driver, with the app's language.
     let lang = pref_language(&app).await;
     let livery_init = flightsim_init_script(&lang);
 
     let mut builder = WebviewWindowBuilder::new(&app, LIVERY_WIN, WebviewUrl::External(parsed))
         .initialization_script(livery_init.as_str())
         .title(crate::tr!("livery.windowTitle"))
-        // (v7.1) Ventana FLOTANTE más chica que la principal. Es OWNED de la
-        // ventana `main` (se setea abajo, antes de `build`) → queda SIEMPRE
-        // encima de SimFleet pero NO encima del resto de apps de Windows, así el
-        // usuario puede seguir usando su PC mientras la descarga corre. (Antes
-        // era `always_on_top` = se ponía sobre TODO y bloqueaba el monitor.)
+        // (v7.1) FLOATING window smaller than the main one. It is OWNED by the
+        // `main` window (set below, before `build`) → it stays ALWAYS
+        // on top of SimFleet but NOT on top of the rest of the Windows apps, so the
+        // user can keep using their PC while the download runs. (Before it
+        // was `always_on_top` = it went over EVERYTHING and blocked the monitor.)
         .inner_size(1024.0, 720.0)
         .min_inner_size(820.0, 560.0)
         .center()
         .focused(true)
-        // (v7.4.2) Sin `.user_agent(CHROME_UA)`: ver la nota de `CHROME_UA`.
-        // (v6.2.53) HIPÓTESIS del blanco: el drag&drop handler que Tauri instala
-        // en cada webview rompe el render de WebView2 en algunos sitios. Lo
-        // desactivamos en ESTA ventana (no necesitamos soltar archivos aquí).
+        // (v7.4.2) No `.user_agent(CHROME_UA)`: see the note on `CHROME_UA`.
+        // (v6.2.53) BLANK HYPOTHESIS: the drag&drop handler that Tauri installs
+        // on each webview breaks WebView2's rendering on some sites. We
+        // disable it on THIS window (we don't need to drop files here).
         .disable_drag_drop_handler()
         .on_navigation(move |url| {
             let us = url.as_str();
-            // (v7) Centinela del botón ✕ del overlay → cerrar la ventana.
+            // (v7) Sentinel of the overlay's ✕ button → close the window.
             if us.contains("cancel.simfleet.invalid") {
                 if let Some(w) = app_cancel_lv.get_webview_window(LIVERY_WIN) {
                     let _ = w.close();
@@ -183,8 +183,8 @@ pub async fn open_livery_browser(
                 return false;
             }
             tracing::info!(target: "livery", "webview navega → {}", us);
-            // (v6.2.60) Recordar la última página de archivo de flightsim.to
-            // para asociar la próxima descarga a su file_id.
+            // (v6.2.60) Remember the last flightsim.to file page
+            // to associate the next download with its file_id.
             if crate::flightsim_track::file_id_from_url(us).is_some() {
                 if let Ok(mut g) = lfp_nav.lock() {
                     *g = Some(us.to_string());
@@ -201,10 +201,10 @@ pub async fn open_livery_browser(
         })
         .on_download(move |webview, event| {
             let finished = matches!(event, tauri::webview::DownloadEvent::Finished { .. });
-            // (19/10) Lógica compartida con el flightsim.to embebido en Explore.
+            // (19/10) Logic shared with the flightsim.to embedded in Explore.
             let keep = handle_flightsim_download(&app_emit, &dl_dir_cb, &lfp_dl, &url_jobs_dl, &webview, event);
-            // (24/10) Se había cerrado con la descarga en curso: terminada la
-            // última, se cierra de verdad (fuera de este callback de WebView2).
+            // (24/10) It had been closed with the download in progress: once the
+            // last one finishes, it really closes (outside this WebView2 callback).
             if finished && LIVERY_CLOSING.load(Ordering::SeqCst) && url_jobs_done.lock().unwrap().is_empty() {
                 LIVERY_CLOSING.store(false, Ordering::SeqCst);
                 let app = app_close_lv.clone();
@@ -217,21 +217,21 @@ pub async fn open_livery_browser(
             }
             keep
         });
-    // (v7) uBlock Origin Lite también en la ventana de flightsim.to (misma
-    // extensión; si no cargó, se ignora).
+    // (v7) uBlock Origin Lite also in the flightsim.to window (same
+    // extension; if it didn't load, it is ignored).
     if let Some(dir) = UBOL_DIR.get() {
         builder = builder.browser_extensions_enabled(true).extensions_path(dir);
     }
-    // (v7.1) OWNED de la ventana principal → encima de SimFleet pero NO encima
-    // del resto de apps de Windows (el usuario puede usar su PC mientras baja).
+    // (v7.1) OWNED by the main window → on top of SimFleet but NOT on top
+    // of the rest of the Windows apps (the user can use their PC while it downloads).
     if let Some(main_win) = app.get_webview_window("main") {
         builder = builder.parent(&main_win).map_err(|e| e.to_string())?;
     }
     let win = builder.build().map_err(|e| e.to_string())?;
 
-    // (24/10) Cerrar la ventana con una descarga en curso la dejaba en pausa
-    // para siempre: la descarga es del WebView2 de ESTA ventana. Ahora se oculta
-    // y sigue bajando (con su progreso en Descargas); se cierra sola al acabar.
+    // (24/10) Closing the window with a download in progress left it paused
+    // forever: the download belongs to THIS window's WebView2. Now it is hidden
+    // and keeps downloading (with its progress in Downloads); it closes itself when done.
     {
         let jobs = url_jobs.clone();
         let w = win.clone();
@@ -247,10 +247,10 @@ pub async fn open_livery_browser(
         });
     }
 
-    // (v6.2.66) Ad blocker A NIVEL DE RED: bloquea las peticiones a dominios de
-    // anuncios/tracking (no las oculta con CSS/JS). No toca el DOM ni la
-    // hidratación del SPA — se acabaron los congelamientos y pantallazos negros.
-    // (v7) Liveries sin bloqueo de popups (comportamiento de siempre).
+    // (v6.2.66) Ad blocker AT THE NETWORK LEVEL: blocks requests to
+    // ad/tracking domains (doesn't hide them with CSS/JS). Doesn't touch the DOM or
+    // the SPA's hydration — no more freezes or black screens.
+    // (v7) Liveries without popup blocking (the usual behavior).
     #[cfg(target_os = "windows")]
     {
         install_web_guards(win.as_ref(), false);
@@ -262,13 +262,13 @@ pub async fn open_livery_browser(
     Ok(())
 }
 
-/// (v7) Overlay de SimFleet inyectado en el WebView. Es DOM ADITIVO (un `<div>`
-/// + listener de teclado), NO pisa globales nativos → no dispara el anti-tamper
-/// de los hosters. Expone `window.__sfSet(mode, msg)`:
-///   · `'block'` → tapa toda la pantalla, bloquea clics (spinner "descargando"),
-///     y bloquea F5/Ctrl+R. Los clics PROGRAMÁTICOS (auto-avance) igual pasan.
-///   · `'hint'`  → banner NO bloqueante arriba (ej. "resolvé el captcha").
-///   · `'off'`   → oculto.
+/// (v7) SimFleet overlay injected into the WebView. It is ADDITIVE DOM (a `<div>`
+/// + keyboard listener), it does NOT override native globals → it doesn't trigger the hosters'
+/// anti-tamper. Exposes `window.__sfSet(mode, msg)`:
+///   · `'block'` → covers the whole screen, blocks clicks ("downloading" spinner),
+///     and blocks F5/Ctrl+R. PROGRAMMATIC clicks (auto-advance) still go through.
+///   · `'hint'`  → NON-blocking banner at the top (e.g. "solve the captcha").
+///   · `'off'`   → hidden.
 const OVERLAY_JS: &str = r#"
 (function(){
   if(window.__sfOv) return;
@@ -451,13 +451,13 @@ const OVERLAY_JS: &str = r#"
 })();
 "#;
 
-/// (v7) Driver del navegador de HOSTERS. Decide el modo del overlay por página:
-///   · captcha presente (Turnstile/reCAPTCHA) → `'hint'` "resolvé el captcha"
-///     (NO bloquea, para que el usuario lo resuelva).
-///   · `modsfire.com` sin captcha → `'block'` (ahí corre el auto-avance).
-///   · resto (get.php, mixdrop…) → `'off'` (el usuario interactúa normal).
-/// Además, sólo en `modsfire.com`, auto-avanza el botón de descarga cuando tiene
-/// `href` real (JS aditivo; jamás se saltea un captcha).
+/// (v7) HOSTER browser driver. Decides the overlay mode per page:
+///   · captcha present (Turnstile/reCAPTCHA) → `'hint'` "solve the captcha"
+///     (does NOT block, so the user can solve it).
+///   · `modsfire.com` without captcha → `'block'` (the auto-advance runs there).
+///   · rest (get.php, mixdrop…) → `'off'` (the user interacts normally).
+/// Also, only on `modsfire.com`, it auto-advances the download button when it has
+/// a real `href` (additive JS; it never skips a captcha).
 const HOSTER_DRIVER_JS: &str = r#"
 (function(){
   function host(){ try{return (location.hostname||'').toLowerCase();}catch(e){return '';} }
@@ -547,34 +547,34 @@ const HOSTER_DRIVER_JS: &str = r#"
 })();
 "#;
 
-/// (v7) Navegador embebido GENÉRICO para descargar directo de hosters
-/// (modsfire, mixdrop, `dl.sceneryaddons.org/get.php?hoster=…`) SIN salir de
-/// SimFleet. Reemplaza al viejo "abrir en el navegador del sistema".
+/// (v7) GENERIC embedded browser to download directly from hosters
+/// (modsfire, mixdrop, `dl.sceneryaddons.org/get.php?hoster=…`) WITHOUT leaving
+/// SimFleet. Replaces the old "open in the system browser".
 ///
-/// Monta una ventana WebView2 propia con:
-///   · ad blocker a nivel de red (mismos dominios que liveries + las redes de
-///     popunders de los hosters) → sin anuncios ni "botones de descarga falsos",
-///   · bloqueo de popups/popunders (`install_popup_blocker` + `window.open`
-///     anulado en el init script),
-///   · captura de la descarga a `%TEMP%\simfleet-mirror-dl`.
+/// Mounts its own WebView2 window with:
+///   · network-level ad blocker (same domains as liveries + the hosters'
+///     popunder networks) → no ads or "fake download buttons",
+///   · popup/popunder blocking (`install_popup_blocker` + `window.open`
+///     nulled in the init script),
+///   · download capture to `%TEMP%\simfleet-mirror-dl`.
 ///
-/// Al terminar la descarga emite `embedded-download://finished` con el path;
-/// el instalador de drop (frontend) la recoge, la instala en la Community
-/// correcta y borra el temporal. La ventana se cierra sola al capturar el
-/// archivo. `modsfire` baja casi solo; `mixdrop`/`get.php` pueden pedir un
-/// clic o captcha que el usuario resuelve en la ventana.
-/// (v7) Prefijo JS que le pasa el idioma de la app al overlay. Sólo 'es'/'en';
-/// cualquier otro ('auto'/'') → el overlay cae a `navigator.language`.
-/// (v7.4.2) Envuelve un initialization script para que corra SÓLO en el frame
-/// principal. En Windows, wry inyecta los scripts en TODOS los frames aunque se
-/// pida "main frame only" (doc de wry: "scripts are always added to subframes
-/// regardless of the `for_main_frame_only` option"). Así el overlay, el driver
-/// de hosters y el acelerador de timers de flightsim.to (que pisa
-/// `setTimeout`/`setInterval`) se metían DENTRO del iframe de Cloudflare
-/// Turnstile: le inyectaban nodos, un sondeo cada 400 ms y timers alterados →
-/// Turnstile detectaba la manipulación y respondía "Verification failed" por
-/// mucho que el usuario marcara "soy humano" (mixdrop / get.php / flightsim.to).
-/// (19/10) Idioma de la app (setting `pref_language`), para el overlay.
+/// When the download finishes it emits `embedded-download://finished` with the path;
+/// the drop installer (frontend) picks it up, installs it in the correct
+/// Community and deletes the temp file. The window closes itself on capturing the
+/// file. `modsfire` downloads almost on its own; `mixdrop`/`get.php` may ask for a
+/// click or captcha that the user solves in the window.
+/// (v7) JS prefix that passes the app's language to the overlay. Only 'es'/'en';
+/// anything else ('auto'/'') → the overlay falls back to `navigator.language`.
+/// (v7.4.2) Wraps an initialization script so it runs ONLY in the
+/// main frame. On Windows, wry injects scripts into ALL frames even if
+/// "main frame only" is requested (wry doc: "scripts are always added to subframes
+/// regardless of the `for_main_frame_only` option"). So the overlay, the hoster
+/// driver and the flightsim.to timer accelerator (which overrides
+/// `setTimeout`/`setInterval`) got INSIDE the Cloudflare
+/// Turnstile iframe: they injected nodes, a 400 ms poll and altered timers into it →
+/// Turnstile detected the tampering and answered "Verification failed" no
+/// matter how much the user ticked "I'm human" (mixdrop / get.php / flightsim.to).
+/// (19/10) App language (setting `pref_language`), for the overlay.
 pub(crate) async fn pref_language(app: &tauri::AppHandle) -> String {
     match app.try_state::<crate::AppState>() {
         Some(state) => sqlx::query_as::<_, (String,)>(
@@ -590,8 +590,8 @@ pub(crate) async fn pref_language(app: &tauri::AppHandle) -> String {
     }
 }
 
-/// (19/10) Script de inicio de las páginas de flightsim.to (overlay de
-/// descarga + driver), sólo en el frame principal.
+/// (19/10) Startup script of the flightsim.to pages (download
+/// overlay + driver), main frame only.
 pub(crate) fn flightsim_init_script(lang: &str) -> String {
     top_frame_only(&format!(
         "{}\n{OVERLAY_JS}\n{LIVERY_DRIVER_JS}",
@@ -599,15 +599,15 @@ pub(crate) fn flightsim_init_script(lang: &str) -> String {
     ))
 }
 
-/// (19/10) Carpeta de extensiones (uBlock Origin Lite), si se preparó.
+/// (19/10) Extensions folder (uBlock Origin Lite), if it was prepared.
 pub(crate) fn extensions_dir() -> Option<&'static PathBuf> {
     UBOL_DIR.get()
 }
 
-/// (19/10) Manejo COMPARTIDO de las descargas de flightsim.to (ventana de
-/// liveries y flightsim.to embebido en Explore): las desvía a la carpeta
-/// temporal, pone/quita el overlay, asocia el archivo a su `file_id` de
-/// flightsim.to (tracking de updates) y avisa al front para instalarlo.
+/// (19/10) SHARED handling of flightsim.to downloads (liveries
+/// window and the flightsim.to embedded in Explore): diverts them to the
+/// temp folder, puts/removes the overlay, associates the file with its flightsim.to
+/// `file_id` (update tracking) and notifies the front to install it.
 pub(crate) fn handle_flightsim_download(
     app_emit: &tauri::AppHandle,
     dl_dir: &Path,
@@ -623,19 +623,19 @@ pub(crate) fn handle_flightsim_download(
             let fname = pick_download_name(suggested.as_deref(), &url);
             let target = dl_dir.join(&fname);
             tracing::info!(target: "livery", "descarga interceptada: {} → {}", url, target.display());
-            // (v8.3) SIN overlay bloqueante (antes tapaba la web hasta acabar):
-            // la página sigue usable y la descarga se ve en el panel de
-            // Descargas como un job más, con progreso y "cancelar".
+            // (v8.3) NO blocking overlay (before it covered the web until done):
+            // the page stays usable and the download shows in the
+            // Downloads panel as one more job, with progress and "cancel".
             let id = uuid::Uuid::new_v4().to_string();
-            // (25/10) El CDN de flightsim.to es público y admite reanudar: lo
-            // baja SimFleet (reanuda, reintenta) y la ventana se puede cerrar
-            // sin cortar nada. Si el CDN pidiera la sesión, va por el WebView.
+            // (25/10) The flightsim.to CDN is public and supports resuming: SimFleet
+            // downloads it (resumes, retries) and the window can be closed
+            // without cutting anything. If the CDN asked for the session, it goes through the WebView.
             let direct = is_flightsim_cdn(&url) && !flightsim_webview_only().lock().unwrap().contains(url.as_str());
             if !direct {
                 url_jobs.lock().unwrap().insert(url.to_string(), id.clone());
             }
-            // (25/10) La directa guarda cómo retomarla: se puede pausar y sigue
-            // desde lo ya bajado, también tras reiniciar SimFleet.
+            // (25/10) The direct one saves how to resume it: it can be paused and continues
+            // from what was already downloaded, also after restarting SimFleet.
             let spec = direct.then(|| ResumeSpec::Flightsim {
                 url: url.to_string(),
                 target: target.to_string_lossy().into_owned(),
@@ -664,8 +664,8 @@ pub(crate) fn handle_flightsim_download(
         }
         DownloadEvent::Finished { url, path, success } => {
             tracing::info!(target: "livery", "descarga terminada ok={} url={} path={:?}", success, url, path);
-            // (25/10) Pausada por el usuario: WebView2 la "interrumpe" y wry
-            // avisa como si fallara; al reanudar llega el final de verdad.
+            // (25/10) Paused by the user: WebView2 "interrupts" it and wry
+            // reports it as if it failed; on resuming the real end arrives.
             if !success {
                 let paused = url_jobs
                     .lock()
@@ -699,7 +699,7 @@ pub(crate) fn handle_flightsim_download(
             if success {
                 if let Some(p) = path {
                     let src_url = flightsim_source_page(webview, last_file_page);
-                    // El job ya quedó como bajado arriba.
+                    // The job was already marked as downloaded above.
                     finish_flightsim_file(app_emit, &p, src_url.as_deref(), job.as_deref(), false);
                 }
             }
@@ -709,20 +709,20 @@ pub(crate) fn handle_flightsim_download(
     true
 }
 
-/// (25/10) ¿Es el CDN público de flightsim.to (`cdn.*.flightsim.to`)?
+/// (25/10) Is it the public flightsim.to CDN (`cdn.*.flightsim.to`)?
 fn is_flightsim_cdn(url: &tauri::Url) -> bool {
     url.host_str().is_some_and(|h| h.starts_with("cdn") && h.ends_with(".flightsim.to"))
 }
 
-/// URLs del CDN que pidieron la sesión del navegador: van por el WebView.
+/// CDN URLs that asked for the browser session: they go through the WebView.
 fn flightsim_webview_only() -> &'static Mutex<HashSet<String>> {
     static ONLY: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
     ONLY.get_or_init(Default::default)
 }
 
-/// (v6.2.60) Página de flightsim.to de la que sale una descarga (tracking de
-/// updates del addon): la URL ACTUAL del webview (cubre la navegación SPA,
-/// que no dispara on_navigation) o, si no, la última página de archivo.
+/// (v6.2.60) flightsim.to page a download comes from (addon update
+/// tracking): the webview's CURRENT URL (covers SPA navigation,
+/// which doesn't fire on_navigation) or, failing that, the last file page.
 fn flightsim_source_page(webview: &tauri::Webview, last_file_page: &Arc<Mutex<Option<String>>>) -> Option<String> {
     let live = webview
         .url()
@@ -732,10 +732,10 @@ fn flightsim_source_page(webview: &tauri::Webview, last_file_page: &Arc<Mutex<Op
     live.or_else(|| last_file_page.lock().ok().and_then(|g| g.clone()))
 }
 
-/// Archivo de flightsim.to ya bajado: corrige la extensión por firma (por si
-/// el CDN lo sirve sin nombre), lo asocia a su `file_id` (tracking de
-/// updates) y avisa al front para instalarlo. `job`: el de Descargas, si lo
-/// lleva SimFleet (directa), para marcarlo como bajado.
+/// Already-downloaded flightsim.to file: fixes the extension by signature (in case
+/// the CDN serves it without a name), associates it with its `file_id` (update
+/// tracking) and notifies the front to install it. `job`: the Downloads one, if
+/// SimFleet carries it (direct), to mark it as downloaded.
 fn finish_flightsim_file(app: &tauri::AppHandle, path: &Path, src_url: Option<&str>, job: Option<&str>, mark_done: bool) {
     let fixed = fix_archive_extension(path);
     let ps = fixed.to_string_lossy().to_string();
@@ -753,25 +753,25 @@ fn finish_flightsim_file(app: &tauri::AppHandle, path: &Path, src_url: Option<&s
     let _ = app.emit("livery-download://finished", serde_json::json!({ "path": ps, "job": job }));
 }
 
-/// (v8.3) URL de cada descarga de flightsim.to en curso → id de su job en el
-/// panel de Descargas (lo llenan `handle_flightsim_download` y lo lee
+/// (v8.3) URL of each in-progress flightsim.to download → id of its job in the
+/// Downloads panel (filled by `handle_flightsim_download` and read by
 /// `install_external_job_progress`).
 pub(crate) type ExternalJobs = Arc<Mutex<HashMap<String, String>>>;
 
-/// Jobs de flightsim.to que el usuario canceló desde el panel de Descargas:
-/// su manejador de progreso corta la descarga en el siguiente aviso de bytes.
+/// flightsim.to jobs the user canceled from the Downloads panel:
+/// their progress handler cuts the download at the next bytes notification.
 fn external_cancels() -> &'static Mutex<HashSet<String>> {
     static CANCELS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
     CANCELS.get_or_init(Default::default)
 }
 
-/// (v8.3) Pide cortar la descarga de flightsim.to del job `id` (no-op si no es
-/// una de ellas).
+/// (v8.3) Requests cutting the flightsim.to download of job `id` (no-op if it is not
+/// one of them).
 pub(crate) fn request_external_cancel(id: &str) {
     external_cancels().lock().unwrap().insert(id.to_string());
 }
 
-/// Cuenta al job `id` del panel de Descargas el estado de su descarga.
+/// Reports to the Downloads panel's job `id` the state of its download.
 fn external_job(app: &tauri::AppHandle, id: &str, status: HosterStatus) {
     let Some(state) = app.try_state::<crate::AppState>() else { return };
     let downloads = state.downloads.clone();
@@ -781,9 +781,9 @@ fn external_job(app: &tauri::AppHandle, id: &str, status: HosterStatus) {
     });
 }
 
-/// (v8.3) Progreso de las descargas de flightsim.to (web embebida / ventana de
-/// liveries) → su job del panel de Descargas, como mucho una vez por segundo.
-/// Si el usuario canceló el job, aquí se corta la descarga.
+/// (v8.3) Progress of the flightsim.to downloads (embedded web / liveries
+/// window) → their Downloads panel job, at most once per second.
+/// If the user canceled the job, the download is cut here.
 #[cfg(target_os = "windows")]
 pub(crate) fn install_external_job_progress(
     win: &tauri::Webview,
@@ -795,7 +795,7 @@ pub(crate) fn install_external_job_progress(
         use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_4;
         use webview2_com::{BytesReceivedChangedEventHandler, DownloadStartingEventHandler};
         use windows_core::{Interface, PWSTR};
-        // SAFETY: API COM de WebView2 en el hilo de UI (mismo patrón que
+        // SAFETY: WebView2 COM API on the UI thread (same pattern as
         // `install_download_progress`).
         unsafe {
             let Ok(core) = webview.controller().CoreWebView2() else {
@@ -810,12 +810,12 @@ pub(crate) fn install_external_job_progress(
                 let mut pw = PWSTR::null();
                 op.Uri(&mut pw)?;
                 let uri = webview2_com::take_pwstr(pw);
-                // `handle_flightsim_download` (on_download, que corre antes)
-                // ya registró el job de esta URL.
+                // `handle_flightsim_download` (on_download, which runs earlier)
+                // already registered the job for this URL.
                 let Some(id) = url_jobs.lock().unwrap().get(&uri).cloned() else {
                     return Ok(());
                 };
-                // (25/10) Pausable desde el panel mientras viva.
+                // (25/10) Pausable from the panel while it lives.
                 track_webview_op(&app, &id, &op);
                 let app_state = app.clone();
                 let id_state = id.clone();
@@ -902,8 +902,8 @@ pub(crate) fn open_hoster_download(
         return Ok(());
     }
 
-    // (v7) Lista ORDENADA de URLs: parte 1 (la que abre la ventana) + el resto
-    // (multi-parte de Skybound). Para el caso normal `total == 1`.
+    // (v7) ORDERED list of URLs: part 1 (the one that opens the window) + the rest
+    // (Skybound multi-part). For the normal case `total == 1`.
     let urls: Vec<String> = {
         let mut v = Vec::with_capacity(parts.len() + 1);
         v.push(url.clone());
@@ -913,44 +913,44 @@ pub(crate) fn open_hoster_download(
     let total = urls.len();
     let multipart = total > 1;
 
-    // Carpeta temporal POR JOB (subcarpeta con el label de la ventana): aísla
-    // las partes de otras descargas concurrentes para poder unirlas sin mezclar.
-    // Sigue conteniendo "simfleet-mirror-dl" → el frontend la reconoce y la
-    // purga de arranque la borra recursivamente.
+    // Temporary folder PER JOB (subfolder with the window's label): isolates
+    // the parts from other concurrent downloads so they can be joined without mixing.
+    // It still contains "simfleet-mirror-dl" → the frontend recognizes it and the
+    // startup purge deletes it recursively.
     let dl_dir = hoster_dl_dir(&win_label);
     let _ = std::fs::create_dir_all(&dl_dir);
     let dl_dir_cb = dl_dir.clone();
 
     let app_emit = app.clone();
     let label_close = win_label.clone();
-    // Para el botón ✕ del overlay (cancelar descarga + cerrar la ventana).
+    // For the overlay's ✕ button (cancel download + close the window).
     let app_cancel = app.clone();
     let label_cancel = win_label.clone();
     let dl_dir_cancel = dl_dir.clone();
 
-    // Estado del progreso multi-parte: archivos ya bajados + índice de la parte
-    // en curso. Se comparten con el callback de descarga (todo en el hilo de UI,
-    // pero el `Mutex` mantiene el préstamo simple entre invocaciones del `Fn`).
+    // Multi-part progress state: files already downloaded + index of the part
+    // in progress. Shared with the download callback (all on the UI thread,
+    // but the `Mutex` keeps the borrow simple between invocations of the `Fn`).
     let mp_files: Arc<Mutex<Vec<PathBuf>>> = Arc::new(Mutex::new(Vec::new()));
     let mp_idx: Arc<Mutex<usize>> = Arc::new(Mutex::new(0usize));
     let mp_idx_pl = mp_idx.clone();
     let job_label = win_label.clone();
     let job_idx = mp_idx.clone();
-    // (v8.3) Dominio de la página cargada en la ventana (lo anota on_page_load):
-    // navegar a OTRO dominio desde ella suele ser el enlace de descarga.
+    // (v8.3) Domain of the page loaded in the window (noted by on_page_load):
+    // navigating to ANOTHER domain from it is usually the download link.
     let page_host: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let page_host_pl = page_host.clone();
-    // (v8.3) Reanudaciones automáticas de la descarga de WebView2 (la cuenta
-    // `install_download_job_progress`): un "falló" seguido de una reanudación
-    // no es un fallo.
+    // (v8.3) Automatic resumes of the WebView2 download (counted by
+    // `install_download_job_progress`): a "failed" followed by a resume
+    // is not a failure.
     let resumes: Arc<AtomicU64> = Arc::new(AtomicU64::new(0));
     let resumes_dl = resumes.clone();
     let urls_cb = urls.clone();
-    // (v8.3) URLs directas que reqwest no pudo bajar sin la sesión del
-    // navegador (401/403 al primer intento): se reintentan en el WebView.
+    // (v8.3) Direct URLs that reqwest couldn't download without the browser
+    // session (401/403 on the first attempt): they are retried in the WebView.
     let webview_only: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
-    // (v8.3) Lo necesario para lanzar una descarga por reqwest, compartido por
-    // `on_download` (R2) y `on_navigation` (CDN de VaultDrop).
+    // (v8.3) What is needed to launch a download via reqwest, shared by
+    // `on_download` (R2) and `on_navigation` (VaultDrop CDN).
     let direct = DirectCtx {
         app: app.clone(),
         label: win_label.clone(),
@@ -962,8 +962,8 @@ pub(crate) fn open_hoster_download(
         webview_only: webview_only.clone(),
     };
 
-    // Overlay de SimFleet + driver de hosters (bloqueo/auto-avance/captcha),
-    // con el idioma de la app inyectado.
+    // SimFleet overlay + hoster driver (block/auto-advance/captcha),
+    // with the app's language injected.
     let hoster_init = top_frame_only(&format!(
         "{}\n{OVERLAY_JS}\n{HOSTER_DRIVER_JS}",
         lang_prefix(lang)
@@ -972,25 +972,25 @@ pub(crate) fn open_hoster_download(
     let mut builder = WebviewWindowBuilder::new(app, &win_label, WebviewUrl::External(parsed))
         .initialization_script(hoster_init.as_str())
         .title(title)
-        // (v7.1) Ventana FLOTANTE más chica que la principal. Es OWNED de la
-        // ventana `main` (se setea abajo, antes de `build`) → queda SIEMPRE
-        // encima de SimFleet pero NO encima del resto de apps de Windows, así el
-        // usuario puede seguir usando su PC mientras la descarga corre. (Antes
-        // era `always_on_top` = se ponía sobre TODO y bloqueaba el monitor.)
+        // (v7.1) FLOATING window smaller than the main one. It is OWNED by the
+        // `main` window (set below, before `build`) → it stays ALWAYS
+        // on top of SimFleet but NOT on top of the rest of the Windows apps, so the
+        // user can keep using their PC while the download runs. (Before it
+        // was `always_on_top` = it went over EVERYTHING and blocked the monitor.)
         .inner_size(1024.0, 720.0)
         .min_inner_size(820.0, 560.0)
         .center()
         .focused(true)
-        // (v7) SIN decoraciones → sin botones de minimizar/maximizar/cerrar del
-        // sistema; se maneja como un popout de SimFleet (se cierra con el ✕ del
-        // overlay o solo al terminar).
+        // (v7) NO decorations → no system minimize/maximize/close
+        // buttons; it behaves like a SimFleet popout (closed with the overlay's ✕
+        // or on its own when done).
         .decorations(false)
-        // (v7.4.2) Sin `.user_agent(CHROME_UA)`: con el UA falso la
-        // verificación humana de mixdrop fallaba en bucle (ver `CHROME_UA`).
-        // Mismo fix del render en blanco que en liveries.
+        // (v7.4.2) No `.user_agent(CHROME_UA)`: with the fake UA, mixdrop's
+        // human verification failed in a loop (see `CHROME_UA`).
+        // Same blank-render fix as in liveries.
         .disable_drag_drop_handler()
-        // (v7) Intercepta el centinela del botón ✕: cancela la descarga (borra
-        // el temporal) y cierra la ventana. Además loguea la navegación.
+        // (v7) Intercepts the ✕ button sentinel: cancels the download (deletes
+        // the temp file) and closes the window. Also logs the navigation.
         .on_navigation(move |url| {
             let us = url.as_str();
             if us.contains("cancel.simfleet.invalid") {
@@ -1003,8 +1003,8 @@ pub(crate) fn open_hoster_download(
                 return false;
             }
             tracing::info!(target: "hoster", "webview navega → {}", us);
-            // (25/10) La página de error del CDN de VaultDrop mandó su texto
-            // (ver on_page_load): se enseña en la ventana y en Descargas.
+            // (25/10) The VaultDrop CDN's error page sent its text
+            // (see on_page_load): it is shown in the window and in Downloads.
             if us.contains("msg.simfleet.invalid") {
                 let said = url
                     .query_pairs()
@@ -1016,10 +1016,10 @@ pub(crate) fn open_hoster_download(
                 show_hoster_failure(&app_cancel, &label_cancel, &crate::tr!("livery.hostSaid", msg = said));
                 return false;
             }
-            // (v8.3) Navegar a OTRO dominio desde la página del hoster suele ser
-            // el enlace de descarga, que el servidor tarda en mandar (VaultDrop
-            // 5–15 s) → aviso "la descarga está por empezar" en la página
-            // actual. Si era otra página, ésta la reemplaza y el aviso se va.
+            // (v8.3) Navigating to ANOTHER domain from the hoster page is usually
+            // the download link, which the server takes a while to send (VaultDrop
+            // 5–15 s) → "the download is about to start" notice on the
+            // current page. If it was another page, this one replaces it and the notice goes away.
             let current = page_host.lock().unwrap().clone();
             let target = url.host_str().map(str::to_string);
             if current.is_some() && target.is_some() && current != target {
@@ -1041,9 +1041,9 @@ pub(crate) fn open_hoster_download(
             );
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                 *page_host_pl.lock().unwrap() = payload.url().host_str().map(str::to_string);
-                // (25/10) El enlace final de VaultDrop cargó una página en vez
-                // de bajar el archivo (límite, enlace caducado o ya usado): su
-                // texto vuelve por una navegación centinela.
+                // (25/10) VaultDrop's final link loaded a page instead of
+                // downloading the file (limit, expired or already used link): its
+                // text comes back through a sentinel navigation.
                 if is_vaultdrop_cdn(payload.url()) {
                     let _ = w.eval(
                         "location.href='https://msg.simfleet.invalid/?t='+encodeURIComponent(\
@@ -1051,8 +1051,8 @@ pub(crate) fn open_hoster_download(
                     );
                 }
             }
-            // (v8.3) Multi-parte: "parte X de N" para la pista del driver
-            // (VaultDrop pide un clic del usuario en cada parte).
+            // (v8.3) Multi-part: "part X of N" for the driver's hint
+            // (VaultDrop asks for a user click on each part).
             if multipart && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                 let i = *mp_idx_pl.lock().unwrap();
                 let label = crate::tr!("livery.partOf", i = i + 1, total = total);
@@ -1069,14 +1069,14 @@ pub(crate) fn open_hoster_download(
                     } else {
                         String::new()
                     };
-                    // (v7) La descarga ARRANCÓ → bloqueamos la pantalla + label.
+                    // (v7) The download STARTED → we block the screen + label.
                     let js = format!(
                         "window.__sfPart={part_label:?};window.__sfDownloading=true;\
                          if(window.__sfSet)window.__sfSet('block');"
                     );
                     let _ = webview.eval(&js);
-                    // (v8.3) Y la ventana se QUITA de en medio: sigue bajando
-                    // oculta y el progreso se ve en el panel de Descargas.
+                    // (v8.3) And the window is MOVED out of the way: it keeps downloading
+                    // hidden and the progress shows in the Downloads panel.
                     if let Some(w) = app_emit.get_webview_window(&label_close) {
                         let _ = w.hide();
                     }
@@ -1091,8 +1091,8 @@ pub(crate) fn open_hoster_download(
                         },
                     );
 
-                    // (v8.3) Nombre real que propone el servidor (WebView2 lo
-                    // saca del Content-Disposition), si no, el de la URL.
+                    // (v8.3) Real name proposed by the server (WebView2 takes it
+                    // from the Content-Disposition), otherwise the URL's.
                     let suggested = destination
                         .file_name()
                         .and_then(|n| n.to_str())
@@ -1101,14 +1101,14 @@ pub(crate) fn open_hoster_download(
                     let in_webview = webview_only.lock().unwrap().contains(url.as_str());
 
                     if is_direct_download_url(url.as_str()) && !in_webview {
-                        // (v7) URL DIRECTA (R2 presignada) → la baja `reqwest`
-                        // (reanuda + reintenta): el downloader de WebView2 se
-                        // cuelga en archivos grandes (se cortaba a ~1.5 GB).
-                        // CANCELAMOS la descarga de WebView2 (return false) y la
-                        // hace la tarea async, que al terminar avanza/une.
-                        // Multi-parte: nombre secuencial (unimos por firma/orden).
-                        // 1 archivo: conservamos nombre/extensión reales (así un
-                        // instalador .exe/.msi suelto no se pierde en el join).
+                        // (v7) DIRECT URL (presigned R2) → `reqwest` downloads it
+                        // (resumes + retries): WebView2's downloader hangs on
+                        // large files (it cut off at ~1.5 GB).
+                        // We CANCEL the WebView2 download (return false) and the
+                        // async task does it, which on finishing advances/joins.
+                        // Multi-part: sequential name (we join by signature/order).
+                        // 1 file: we keep the real name/extension (so a loose
+                        // .exe/.msi installer isn't lost in the join).
                         let target = if multipart {
                             dl_dir_cb.join(format!("sf-part-{idx:03}.bin"))
                         } else {
@@ -1125,8 +1125,8 @@ pub(crate) fn open_hoster_download(
                         return false;
                     }
 
-                    // WebView2 (flujo get.php de SceneryAddons/Simplaza): descarga
-                    // nativa como siempre.
+                    // WebView2 (SceneryAddons/Simplaza get.php flow): native
+                    // download as always.
                     let fname = if multipart {
                         format!("sf-part-{idx:03}.bin")
                     } else {
@@ -1146,26 +1146,26 @@ pub(crate) fn open_hoster_download(
                         target: "hoster",
                         "descarga terminada ok={} url={} path={:?}", success, url, path
                     );
-                    // Las URLs directas (R2) las maneja la tarea reqwest —
-                    // ignoramos su Finished (WebView2 la canceló). Salvo las
-                    // que se pasaron al WebView por pedir sesión (v8.3).
+                    // Direct URLs (R2) are handled by the reqwest task —
+                    // we ignore their Finished (WebView2 canceled it). Except the
+                    // ones passed to the WebView for requiring a session (v8.3).
                     if is_direct_download_url(url.as_str())
                         && !webview_only.lock().unwrap().contains(url.as_str())
                     {
                         return true;
                     }
                     if !success {
-                        // No dejamos la ventana colgada: mostramos el fallo.
-                        // (v8.3) Pero wry avisa "falló" en cuanto WebView2
-                        // INTERRUMPE la descarga, y justo después
-                        // `install_download_job_progress` puede reanudarla (el
-                        // CDN de VaultDrop corta archivos grandes): se espera un
-                        // poco y sólo es fallo si no hubo reanudación.
+                        // We don't leave the window hanging: we show the failure.
+                        // (v8.3) But wry reports "failed" as soon as WebView2
+                        // INTERRUPTS the download, and right afterwards
+                        // `install_download_job_progress` may resume it (the
+                        // VaultDrop CDN cuts large files): we wait a
+                        // bit and it's only a failure if there was no resume.
                         let seen = resumes_dl.load(Ordering::SeqCst);
                         let resumes2 = resumes_dl.clone();
                         let app2 = app_emit.clone();
                         let label2 = label_close.clone();
-                        // (25/10) Pausada por el usuario: no es un fallo.
+                        // (25/10) Paused by the user: not a failure.
                         let job_id = label_close.strip_prefix("hoster-dl-").unwrap_or(&label_close).to_string();
                         if webview_paused().lock().unwrap().contains(&job_id) {
                             return true;
@@ -1193,10 +1193,10 @@ pub(crate) fn open_hoster_download(
                             password.as_deref(),
                         );
                     } else {
-                        // Caso normal (1 archivo, flujo get.php): corrige la
-                        // extensión por FIRMA (`d.php.zip` que en realidad es .rar),
-                        // muestra "procesando…" en el overlay y emite {path,
-                        // window, password} para instalar + cerrar la ventana.
+                        // Normal case (1 file, get.php flow): fixes the
+                        // extension by SIGNATURE (a `d.php.zip` that is actually .rar),
+                        // shows "processing…" in the overlay and emits {path,
+                        // window, password} to install + close the window.
                         let fixed = fix_archive_extension(&p);
                         if let Some(w) = app_emit.get_webview_window(&label_close) {
                             let _ = w.eval("if(window.__sfProcessing)window.__sfProcessing();");
@@ -1216,22 +1216,22 @@ pub(crate) fn open_hoster_download(
             }
             true
         });
-    // (v7) uBlock Origin Lite: si la extensión está lista, la cargamos en esta
-    // ventana → mata los anuncios de los hosters (mixdrop, etc.) con EasyList,
-    // mucho mejor que la lista de dominios a mano.
+    // (v7) uBlock Origin Lite: if the extension is ready, we load it in this
+    // window → kills the hosters' ads (mixdrop, etc.) with EasyList,
+    // much better than the hand-made domain list.
     if let Some(dir) = UBOL_DIR.get() {
         builder = builder.browser_extensions_enabled(true).extensions_path(dir);
     }
-    // (v7.1) OWNED de la ventana principal → encima de SimFleet pero NO encima
-    // del resto de apps de Windows (el usuario puede usar su PC mientras baja).
+    // (v7.1) OWNED by the main window → on top of SimFleet but NOT on top
+    // of the rest of the Windows apps (the user can use their PC while it downloads).
     if let Some(main_win) = app.get_webview_window("main") {
         builder = builder.parent(&main_win).map_err(|e| e.to_string())?;
     }
     let win = builder.build().map_err(|e| e.to_string())?;
 
-    // Ad blocker (red) + bloqueo de popups NATIVO + progreso real de descarga.
-    // Best-effort; si falla, la descarga sigue funcionando, sólo que con más
-    // anuncios / sin barra de progreso.
+    // Ad blocker (network) + NATIVE popup blocking + real download progress.
+    // Best-effort; if it fails, the download keeps working, just with more
+    // ads / no progress bar.
     #[cfg(target_os = "windows")]
     {
         install_web_guards(win.as_ref(), true);
@@ -1245,22 +1245,22 @@ pub(crate) fn open_hoster_download(
     Ok(())
 }
 
-/// (v6.2.66 / v7) Guardas de red + ventanas para una ventana WebView2, en UN
-/// solo `with_webview` (evita registrar dos closures COM por separado).
+/// (v6.2.66 / v7) Network + window guards for a WebView2 window, in ONE
+/// `with_webview` (avoids registering two COM closures separately).
 ///
-///   · **Ad blocker (siempre)**: responde 403 a los dominios de anuncios/
-///     tracking/popunders conocidos (`is_ad_url`) + el endpoint de anuncios de
-///     flightsim.to. NO toca el DOM (eso rompía la hidratación); corta la
-///     descarga del anuncio de raíz — así también los "botones de descarga
-///     falsos" y los scripts de popunder ni siquiera cargan.
-///   · **Popup blocker (sólo si `block_new_windows`)**: cancela SIEMPRE la
-///     apertura de ventanas nuevas (`window.open`, `target="_blank"`, los
-///     popunders de los hosters). Si el destino NO es un anuncio, lo navega en
-///     la MISMA ventana (una descarga legítima que abría en pestaña). Es
-///     NATIVO → invisible para el JS de la página, así que no dispara la
-///     detección anti-tamper de modsfire/rapidgator (que dejaba la página en
-///     blanco cuando se pisaba `window.open` desde JS). Liveries lo dejan en
-///     `false` (comportamiento idéntico al de siempre).
+///   · **Ad blocker (always)**: answers 403 to known ad/
+///     tracking/popunder domains (`is_ad_url`) + flightsim.to's ad
+///     endpoint. It does NOT touch the DOM (that broke hydration); it cuts the
+///     ad's download at the root — so the "fake download buttons"
+///     and popunder scripts don't even load.
+///   · **Popup blocker (only if `block_new_windows`)**: ALWAYS cancels the
+///     opening of new windows (`window.open`, `target="_blank"`, the hosters'
+///     popunders). If the destination is NOT an ad, it navigates to it in the
+///     SAME window (a legitimate download that opened in a tab). It is
+///     NATIVE → invisible to the page's JS, so it doesn't trigger the
+///     anti-tamper detection of modsfire/rapidgator (which left the page
+///     blank when `window.open` was overridden from JS). Liveries leave it at
+///     `false` (behavior identical to the usual).
 #[cfg(target_os = "windows")]
 pub(crate) fn install_web_guards(win: &tauri::Webview, block_new_windows: bool) {
     let _ = win.with_webview(move |webview| {
@@ -1269,17 +1269,17 @@ pub(crate) fn install_web_guards(win: &tauri::Webview, block_new_windows: bool) 
         };
         use webview2_com::{NewWindowRequestedEventHandler, WebResourceRequestedEventHandler};
         use windows_core::{w, Interface, PWSTR};
-        // SAFETY: API COM de WebView2 en el hilo de UI (mismo patrón que en
-        // `run()` para desactivar los accelerator keys).
+        // SAFETY: WebView2 COM API on the UI thread (same pattern as in
+        // `run()` to disable the accelerator keys).
         unsafe {
             let controller = webview.controller();
             let Ok(core) = controller.CoreWebView2() else {
                 return;
             };
-            // ── (v7) Ventana de descarga de hosters: desactivar F5/Ctrl+R y el
-            // menú contextual → un refresh/back NO interrumpe el auto-avance ni
-            // el token de descarga (que es de un solo uso). Sólo en hosters
-            // (`block_new_windows`), no en liveries (ahí el usuario navega).
+            // ── (v7) Hoster download window: disable F5/Ctrl+R and the
+            // context menu → a refresh/back does NOT interrupt the auto-advance or
+            // the download token (which is single-use). Only on hosters
+            // (`block_new_windows`), not on liveries (the user navigates there).
             if block_new_windows {
                 if let Ok(settings) = core.Settings() {
                     let _ = settings.SetAreDefaultContextMenusEnabled(false);
@@ -1289,10 +1289,10 @@ pub(crate) fn install_web_guards(win: &tauri::Webview, block_new_windows: bool) 
                 }
             }
             // ── Ad blocker ────────────────────────────────────────────────
-            // (v7.4.2) Filtros SÓLO para los dominios de anuncios. Antes era
-            // `*` → TODAS las peticiones (incluidas las del desafío de
-            // Cloudflare) pasaban por este handler; ahora el resto de la red no
-            // se toca y la página se comporta como en un Edge normal.
+            // (v7.4.2) Filters ONLY for the ad domains. Before it was
+            // `*` → ALL requests (including those of the
+            // Cloudflare challenge) went through this handler; now the rest of the network
+            // is untouched and the page behaves as in a normal Edge.
             for pattern in AD_HOSTS
                 .iter()
                 .map(|h| format!("*{h}*"))
@@ -1335,14 +1335,14 @@ pub(crate) fn install_web_guards(win: &tauri::Webview, block_new_windows: bool) 
             let _ = core.add_WebResourceRequested(&handler, &mut token);
 
             // ── Popup blocker (opt-in) ────────────────────────────────────
-            // Cancela SÓLO las ventanas nuevas hacia dominios de anuncios
-            // (popunders). Las ventanas NO-anuncio se dejan pasar tal cual: si
-            // una descarga legítima abre en pestaña nueva, WebView2 la maneja y
-            // `on_download` la captura igual. (Antes navegábamos la ventana
-            // principal al destino, pero eso perdía el `referer`/sesión y
-            // rompía descargas token-gated como la de modsfire → "no pasa
-            // nada". Los popunders ya se matan además a nivel de red porque sus
-            // scripts (hai8g, xadsmart, …) están en la lista de bloqueo.)
+            // Cancels ONLY new windows to ad domains
+            // (popunders). NON-ad windows are let through as is: if
+            // a legitimate download opens in a new tab, WebView2 handles it and
+            // `on_download` captures it anyway. (Before we navigated the main
+            // window to the destination, but that lost the `referer`/session and
+            // broke token-gated downloads like modsfire's → "nothing
+            // happens". Popunders are also killed at the network level since their
+            // scripts (hai8g, xadsmart, …) are on the block list.)
             if block_new_windows {
                 let popup = NewWindowRequestedEventHandler::create(Box::new(move |_wv, args| {
                     if let Some(args) = args {
@@ -1363,12 +1363,12 @@ pub(crate) fn install_web_guards(win: &tauri::Webview, block_new_windows: bool) 
     });
 }
 
-/// (v7) Progreso REAL de la descarga de WebView2 → lo empuja al overlay
-/// (`window.__sfProgress(pct, "velocidad")`). Se engancha al evento nativo
-/// `DownloadStarting` (que wry ya usa para capturar la descarga) SIN tocar
-/// `Handled`/`ResultFilePath`/`Cancel` — sólo lee la operación y su
-/// `BytesReceivedChanged`. Todo corre en el hilo de UI, así que la velocidad
-/// se calcula con estado capturado (Δbytes/Δt) sin locks. Verificado contra
+/// (v7) REAL progress of the WebView2 download → pushes it to the overlay
+/// (`window.__sfProgress(pct, "speed")`). Hooks into the native
+/// `DownloadStarting` event (which wry already uses to capture the download) WITHOUT touching
+/// `Handled`/`ResultFilePath`/`Cancel` — it only reads the operation and its
+/// `BytesReceivedChanged`. Everything runs on the UI thread, so the speed
+/// is computed with captured state (Δbytes/Δt) without locks. Verified against
 /// webview2-com 0.38.2.
 #[cfg(target_os = "windows")]
 pub(crate) fn install_download_progress(win: &tauri::Webview) {
@@ -1379,7 +1379,7 @@ pub(crate) fn install_download_progress(win: &tauri::Webview) {
         };
         use webview2_com::{BytesReceivedChangedEventHandler, DownloadStartingEventHandler};
         use windows_core::{Interface, HSTRING};
-        // SAFETY: API COM de WebView2 en el hilo de UI (mismo patrón que
+        // SAFETY: WebView2 COM API on the UI thread (same pattern as
         // `install_web_guards`).
         unsafe {
             let controller = webview.controller();
@@ -1389,14 +1389,14 @@ pub(crate) fn install_download_progress(win: &tauri::Webview) {
             let Ok(wv4) = core.cast::<ICoreWebView2_4>() else {
                 return;
             };
-            // Clon del core para llamar ExecuteScript desde el callback de bytes
-            // (robusto ante `sender == None`).
+            // Clone of the core to call ExecuteScript from the bytes callback
+            // (robust against `sender == None`).
             let core_cb: ICoreWebView2 = core.clone();
             let handler = DownloadStartingEventHandler::create(Box::new(move |_wv, args| {
                 let Some(args) = args else { return Ok(()) };
                 let op = args.DownloadOperation()?;
                 let core_js = core_cb.clone();
-                // Estado de velocidad — el closure FnMut lo muta entre ticks.
+                // Speed state — the FnMut closure mutates it between ticks.
                 let mut last_bytes: i64 = 0;
                 let mut last_t = Instant::now();
                 let on_bytes =
@@ -1405,7 +1405,7 @@ pub(crate) fn install_download_progress(win: &tauri::Webview) {
                         let mut received: i64 = 0;
                         op.BytesReceived(&mut received)?;
                         let mut total: i64 = 0;
-                        let _ = op.TotalBytesToReceive(&mut total); // -1/0 si no hay Content-Length
+                        let _ = op.TotalBytesToReceive(&mut total); // -1/0 if there is no Content-Length
                                                                     // Throttle ~4 Hz: no empujamos en cada buffer.
                         let now = Instant::now();
                         let dt = now.duration_since(last_t).as_secs_f64();
@@ -1447,14 +1447,14 @@ pub(crate) fn install_download_progress(win: &tauri::Webview) {
     });
 }
 
-/// (v8.3) Progreso de la descarga de WebView2 de una ventana de HOSTER → job
-/// del panel de Descargas (la ventana se oculta mientras baja). Mismo enganche
-/// que `install_download_progress` (otro handler de `DownloadStarting`), con un
-/// aviso por segundo como mucho. `idx`/`total` dan "parte X de N".
+/// (v8.3) Progress of the WebView2 download of a HOSTER window → Downloads
+/// panel job (the window is hidden while it downloads). Same hook
+/// as `install_download_progress` (another `DownloadStarting` handler), with at
+/// most one notification per second. `idx`/`total` give "part X of N".
 ///
-/// Además REANUDA sola la descarga si WebView2 la interrumpe por red/servidor
-/// y se puede (hasta 5 veces): el CDN de VaultDrop cortó un archivo de 1 GB al
-/// 74 %. Cada reanudación suma en `resumes` (ver `on_download` → Finished).
+/// It also RESUMES the download by itself if WebView2 interrupts it due to network/server
+/// and it can be done (up to 5 times): the VaultDrop CDN cut a 1 GB file
+/// at 74 %. Each resume adds to `resumes` (see `on_download` → Finished).
 #[cfg(target_os = "windows")]
 fn install_download_job_progress(
     win: &tauri::Webview,
@@ -1478,7 +1478,7 @@ fn install_download_job_progress(
         };
         use windows_core::{Interface, BOOL};
         const MAX_RESUMES: u32 = 5;
-        // SAFETY: API COM de WebView2 en el hilo de UI (mismo patrón que
+        // SAFETY: WebView2 COM API on the UI thread (same pattern as
         // `install_download_progress`).
         unsafe {
             let Ok(core) = webview.controller().CoreWebView2() else {
@@ -1492,7 +1492,7 @@ fn install_download_job_progress(
                 let op = args.DownloadOperation()?;
                 let app = app.clone();
                 let label = label.clone();
-                // (25/10) Pausable desde el panel de Descargas mientras viva.
+                // (25/10) Pausable from the Downloads panel while it lives.
                 let job_id = label.strip_prefix("hoster-dl-").unwrap_or(&label).to_string();
                 track_webview_op(&app, &job_id, &op);
                 let app_state = app.clone();
@@ -1600,36 +1600,36 @@ fn fmt_eta(secs: f64) -> String {
     }
 }
 
-/// ¿La URL apunta a un dominio de anuncios/tracking? Lista conservadora: sólo
-/// redes de ads/analytics conocidas + el endpoint de anuncios de flightsim.to.
-/// NO bloquea el contenido/CDN/API propios de flightsim.to.
+/// Does the URL point to an ad/tracking domain? Conservative list: only
+/// known ad/analytics networks + flightsim.to's ad endpoint.
+/// It does NOT block flightsim.to's own content/CDN/API.
 #[cfg(target_os = "windows")]
 fn is_ad_url(url: &str) -> bool {
     let u = url.to_ascii_lowercase();
     if AD_HOSTS.iter().any(|h| u.contains(h)) {
         return true;
     }
-    // Endpoint de anuncios propio de flightsim.to.
+    // flightsim.to's own ad endpoint.
     u.contains(FSTO_ADS_PATH)
 }
 
-/// Endpoint de anuncios propio de flightsim.to (también bloqueado).
+/// flightsim.to's own ad endpoint (also blocked).
 #[cfg(target_os = "windows")]
 const FSTO_ADS_PATH: &str = "flightsim.to/backend/ads/";
 
-/// Dominios de anuncios / tracking / popunders bloqueados en los navegadores
-/// embebidos (ver `install_web_guards`).
+/// Ad / tracking / popunder domains blocked in the embedded
+/// browsers (see `install_web_guards`).
 #[cfg(target_os = "windows")]
 const AD_HOSTS: &[&str] = &[
     "googlesyndication.com",
     "doubleclick.net",
     "googleadservices.com",
     "googletagservices.com",
-    // (v7) OJO: `googletagmanager.com` (gtag) y `google-analytics.com` NO
-    // se bloquean — son ANALYTICS, no anuncios, y algunos hosters
-    // (modsfire: `alt095.js`) llaman `gtag()` sin guardas y REVIENTAN si no
-    // está → el botón de descarga queda muerto y "no pasa nada" al clicar.
-    // Bloquearlos no quita ningún anuncio visible; sí rompe las descargas.
+    // (v7) NOTE: `googletagmanager.com` (gtag) and `google-analytics.com` are NOT
+    // blocked — they are ANALYTICS, not ads, and some hosters
+    // (modsfire: `alt095.js`) call `gtag()` unguarded and BREAK if it
+    // isn't there → the download button goes dead and "nothing happens" on clicking.
+    // Blocking them removes no visible ad; it does break downloads.
     "adservice.google",
     "adnxs.com",
     "amazon-adsystem.com",
@@ -1659,12 +1659,12 @@ const AD_HOSTS: &[&str] = &[
     "indexww.com",
     "adsrvr.org",
     "quantserve.com",
-    // (v7) Redes de popunders / anuncios de los HOSTERS de archivos
-    // (modsfire, mixdrop y similares). Bloquearlas a nivel de red mata
-    // los popunders y los "botones de descarga falsos" de raíz — el
-    // script del anuncio nunca llega a cargar. NINGUNA es un captcha:
-    // reCAPTCHA (google.com/recaptcha, gstatic) y Cloudflare Turnstile
-    // (challenges.cloudflare.com) NO están aquí, así se pueden resolver.
+    // (v7) Popunder / ad networks of the file HOSTERS
+    // (modsfire, mixdrop and similar). Blocking them at the network level kills
+    // the popunders and the "fake download buttons" at the root — the
+    // ad script never gets to load. NONE is a captcha:
+    // reCAPTCHA (google.com/recaptcha, gstatic) and Cloudflare Turnstile
+    // (challenges.cloudflare.com) are NOT here, so they can be solved.
     "hai8g.com",
     "crn77.com",
     "xadsmart.com",
@@ -1689,10 +1689,10 @@ const AD_HOSTS: &[&str] = &[
     "adnium.com",
     "trafficjunky.com",
     "adcash.com",
-    // (v7) Dominios de ENTREGA (delivery/serving) — la clave que faltaba:
-    // mixdrop/hosters NO sirven los popunders desde el dominio de MARCA
-    // (exoclick.com) sino desde estos. Bloquear la marca no bloqueaba el
-    // anuncio. (Verificado en la investigación de adblock.)
+    // (v7) DELIVERY/serving domains — the missing key:
+    // mixdrop/hosters do NOT serve the popunders from the BRAND domain
+    // (exoclick.com) but from these. Blocking the brand didn't block
+    // the ad. (Verified in the adblock research.)
     "realsrv.com",
     "exdynsrv.com",
     "exosrv.com",
@@ -1727,8 +1727,8 @@ const AD_HOSTS: &[&str] = &[
     "media.net",
     "revcontent.com",
     "adspyglass.com",
-    // (v7) Vistos en vivo en mixdrop (los estables; los aleatorios/rotativos
-    // los cubre uBlock Origin Lite con EasyList).
+    // (v7) Seen live on mixdrop (the stable ones; the random/rotating ones
+    // are covered by uBlock Origin Lite with EasyList).
     "network-n.com",
     "work-n.com",
     "btloader.com",
@@ -1748,8 +1748,8 @@ fn download_filename(url: &tauri::Url) -> String {
         .filter(|c| !matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*'))
         .filter(|c| !c.is_control())
         .collect();
-    // Conserva la extensión si es un archivo conocido (comprimido O instalador);
-    // si no hay una clara, asume `.zip`.
+    // Keeps the extension if it is a known file (archive OR installer);
+    // if there isn't a clear one, assumes `.zip`.
     let known_ext = sanitized
         .rsplit('.')
         .next()
@@ -1769,9 +1769,9 @@ fn download_filename(url: &tauri::Url) -> String {
     }
 }
 
-/// (v8.3) Nombre del archivo descargado: el que propone el servidor (WebView2
-/// lo saca del `Content-Disposition`, p.ej. VaultDrop "addon-v1.2-aerohub.7z")
-/// si trae una extensión conocida; si no, el que se deduce de la URL.
+/// (v8.3) Name of the downloaded file: the one the server proposes (WebView2
+/// takes it from the `Content-Disposition`, e.g. VaultDrop "addon-v1.2-aerohub.7z")
+/// if it has a known extension; otherwise, the one deduced from the URL.
 fn pick_download_name(suggested: Option<&str>, url: &tauri::Url) -> String {
     if let Some(s) = suggested {
         let clean: String = s
@@ -1793,25 +1793,25 @@ fn pick_download_name(suggested: Option<&str>, url: &tauri::Url) -> String {
     download_filename(url)
 }
 
-/// (v8.3) Prefijo del error de `fetch_direct_to_file` cuando el servidor
-/// rechaza la descarga sin la sesión del navegador (401/403 al primer intento,
-/// sin bytes): el enlace se reintenta dentro del WebView, que sí la tiene.
+/// (v8.3) Prefix of the `fetch_direct_to_file` error when the server
+/// rejects the download without the browser session (401/403 on the first attempt,
+/// no bytes): the link is retried inside the WebView, which does have it.
 const AUTH_FALLBACK: &str = "AUTH:";
-/// Error de una descarga directa que el usuario canceló.
+/// Error of a direct download that the user canceled.
 const CANCELLED: &str = "cancelado";
-/// (25/10) Error de `fetch_direct_to_file` cuando el usuario la pausó: lo ya
-/// bajado se queda para seguir desde ahí.
+/// (25/10) `fetch_direct_to_file` error when the user paused it: what was already
+/// downloaded stays so it can continue from there.
 const PAUSED: &str = "pausado";
 
-/// (25/10) Descargas directas de SimFleet en pausa: su bucle de bytes para
-/// sin borrar lo ya bajado.
+/// (25/10) SimFleet direct downloads that are paused: their byte loop
+/// stops without deleting what was already downloaded.
 fn direct_pauses() -> &'static Mutex<HashSet<String>> {
     static P: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
     P.get_or_init(Default::default)
 }
 
-/// (25/10) Descargas directas con su tarea viva: no se lanza otra sobre el
-/// mismo archivo hasta que ésta acabe (pausar y reanudar enseguida).
+/// (25/10) Direct downloads with a live task: another one is not launched on the
+/// same file until this one finishes (pause and resume right away).
 fn direct_running() -> &'static Mutex<HashSet<String>> {
     static R: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
     R.get_or_init(Default::default)
@@ -1832,15 +1832,15 @@ impl Drop for RunGuard {
     }
 }
 
-/// (25/10) Cómo retomar una descarga directa de SimFleet: se guarda con su
-/// job (`download_jobs.resume`) para reanudarla tras una pausa, un fallo o un
-/// reinicio, desde lo ya bajado.
+/// (25/10) How to resume a SimFleet direct download: it is saved with its
+/// job (`download_jobs.resume`) to resume it after a pause, a failure or a
+/// restart, from what was already downloaded.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum ResumeSpec {
-    /// Archivo de flightsim.to (web embebida o ventana de liveries).
+    /// flightsim.to file (embedded web or liveries window).
     Flightsim { url: String, target: String, src_url: Option<String> },
-    /// Un archivo de hoster con enlace directo (R2 presignado).
+    /// A hoster file with a direct link (presigned R2).
     HosterFile { url: String, target: String, label: String, password: Option<String> },
 }
 
@@ -1852,12 +1852,12 @@ impl ResumeSpec {
     }
 }
 
-/// (25/10) Archivo parcial de una descarga directa (para no purgarlo).
+/// (25/10) Partial file of a direct download (so it isn't purged).
 pub(crate) fn resume_target(spec_json: &str) -> Option<PathBuf> {
     serde_json::from_str::<ResumeSpec>(spec_json).ok().map(|s| PathBuf::from(s.target()))
 }
 
-/// Guarda en el job `id` cómo retomar su descarga.
+/// Saves in job `id` how to resume its download.
 fn remember_resume(app: &tauri::AppHandle, id: &str, spec: &ResumeSpec) {
     let Some(state) = app.try_state::<crate::AppState>() else { return };
     let downloads = state.downloads.clone();
@@ -1867,14 +1867,14 @@ fn remember_resume(app: &tauri::AppHandle, id: &str, spec: &ResumeSpec) {
     });
 }
 
-/// (25/10) Pausa la descarga directa del job `id` (corta en el siguiente
-/// bloque de bytes; lo bajado se queda).
+/// (25/10) Pauses the direct download of job `id` (cuts at the next
+/// block of bytes; what was downloaded stays).
 pub(crate) fn pause_direct(id: &str) {
     direct_pauses().lock().unwrap().insert(id.to_string());
 }
 
-/// (25/10) Reanuda (o reintenta) la descarga directa del job `id` desde lo
-/// ya bajado. `false` si no se entiende cómo retomarla.
+/// (25/10) Resumes (or retries) the direct download of job `id` from what was
+/// already downloaded. `false` if how to resume it isn't understood.
 pub(crate) fn resume_direct(app: &tauri::AppHandle, id: &str, spec_json: &str) -> bool {
     let Ok(spec) = serde_json::from_str::<ResumeSpec>(spec_json) else { return false };
     direct_pauses().lock().unwrap().remove(id);
@@ -1883,8 +1883,8 @@ pub(crate) fn resume_direct(app: &tauri::AppHandle, id: &str, spec_json: &str) -
     true
 }
 
-/// (25/10) La descarga directa del job `id` ya no se va a retomar (cancelada
-/// o quitada de la lista estando en pausa): fuera lo bajado.
+/// (25/10) The direct download of job `id` will no longer be resumed (canceled
+/// or removed from the list while paused): the downloaded part goes away.
 pub(crate) fn forget_direct(id: &str, spec_json: &str) {
     direct_pauses().lock().unwrap().remove(id);
     if let Ok(spec) = serde_json::from_str::<ResumeSpec>(spec_json) {
@@ -1894,12 +1894,12 @@ pub(crate) fn forget_direct(id: &str, spec_json: &str) {
     }
 }
 
-/// (25/10) Baja (o sigue bajando) una descarga directa de SimFleet y, al
-/// terminar, la manda a instalar como su flujo original. `retry_label`: la
-/// web de flightsim.to desde la que salió, por si el CDN pide la sesión.
+/// (25/10) Downloads (or keeps downloading) a SimFleet direct download and, on
+/// finishing, sends it to install like its original flow. `retry_label`: the
+/// flightsim.to web it came from, in case the CDN asks for the session.
 fn run_direct(app: tauri::AppHandle, id: String, spec: ResumeSpec, retry_label: Option<String>) {
     tauri::async_runtime::spawn(async move {
-        // La tarea anterior sobre el mismo archivo (recién pausada) acaba ya.
+        // The previous task on the same file (just paused) finishes right away.
         let mut gave_up = true;
         for _ in 0..150 {
             if !direct_running().lock().unwrap().contains(&id) {
@@ -1912,7 +1912,7 @@ fn run_direct(app: tauri::AppHandle, id: String, spec: ResumeSpec, retry_label: 
             tracing::warn!(target: "download", "run_direct({}): anterior no terminó en 30s, abortando nueva", id);
             return;
         }
-        // Tras reiniciar, el estado de la app puede no estar listo todavía.
+        // After a restart, the app state may not be ready yet.
         for _ in 0..75 {
             if app.try_state::<crate::AppState>().is_some() {
                 break;
@@ -1947,7 +1947,7 @@ fn run_direct(app: tauri::AppHandle, id: String, spec: ResumeSpec, retry_label: 
                 external_job(&app, &id, HosterStatus::Cancelled);
             }
             (ResumeSpec::Flightsim { .. }, Err(e)) if e.starts_with(AUTH_FALLBACK) => {
-                // Pide la sesión: se reintenta en la ventana (si sigue abierta).
+                // It asks for the session: it is retried in the window (if still open).
                 tracing::warn!(target: "livery", "el CDN pidió la sesión ({e}) → reintento en la ventana");
                 let _ = std::fs::remove_file(&target);
                 flightsim_webview_only().lock().unwrap().insert(url.clone());
@@ -1957,7 +1957,7 @@ fn run_direct(app: tauri::AppHandle, id: String, spec: ResumeSpec, retry_label: 
                 }
             }
             (_, Err(e)) => {
-                // Lo bajado se queda: "Reintentar" sigue desde ahí.
+                // What was downloaded stays: "Retry" continues from there.
                 tracing::warn!(target: "livery", "descarga directa falló: {e}");
                 let msg = match e.strip_prefix(PAGE_ERROR) {
                     Some(said) => crate::tr!("livery.hostSaid", msg = said),
@@ -1969,17 +1969,17 @@ fn run_direct(app: tauri::AppHandle, id: String, spec: ResumeSpec, retry_label: 
     });
 }
 
-// (25/10) Descargas del NAVEGADOR (WebView2) en curso, por job: se pueden
-// pausar y reanudar desde el panel mientras SimFleet siga abierto. Viven en
-// el hilo de UI, como sus eventos.
+// (25/10) In-progress BROWSER (WebView2) downloads, per job: they can be
+// paused and resumed from the panel while SimFleet stays open. They live on
+// the UI thread, like their events.
 #[cfg(target_os = "windows")]
 thread_local! {
     static WEBVIEW_OPS: std::cell::RefCell<HashMap<String, webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2DownloadOperation>> =
         std::cell::RefCell::new(HashMap::new());
 }
 
-/// (25/10) Descargas del navegador pausadas por el usuario: su "falló" (la
-/// interrupción) no es un fallo.
+/// (25/10) Browser downloads paused by the user: their "failed" (the
+/// interruption) is not a failure.
 fn webview_paused() -> &'static Mutex<HashSet<String>> {
     static P: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
     P.get_or_init(Default::default)
@@ -2004,8 +2004,8 @@ fn track_webview_op(
     set_job_pausable(app, id, true);
 }
 
-/// La operación terminó (o se canceló / falló sin remedio): deja de ser
-/// pausable. Una pausa del usuario la mantiene.
+/// The operation finished (or was canceled / failed beyond remedy): it stops being
+/// pausable. A user pause keeps it.
 #[cfg(target_os = "windows")]
 fn webview_op_state_changed(
     app: &tauri::AppHandle,
@@ -2018,7 +2018,7 @@ fn webview_op_state_changed(
         COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED,
     };
     let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
-    // SAFETY: llamado desde su evento COM, en el hilo de UI.
+    // SAFETY: called from its COM event, on the UI thread.
     unsafe {
         let _ = op.State(&mut state);
         let gone = if state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED {
@@ -2044,8 +2044,8 @@ fn webview_op_state_changed(
     }
 }
 
-/// (25/10) Pausa o reanuda la descarga del navegador del job `id`. `false`
-/// si no hay una viva (ya acabó, o se perdió al reiniciar SimFleet).
+/// (25/10) Pauses or resumes the browser download of job `id`. `false`
+/// if there is no live one (it already finished, or was lost on restarting SimFleet).
 pub(crate) async fn set_webview_download_paused(app: &tauri::AppHandle, id: &str, pause: bool) -> bool {
     #[cfg(target_os = "windows")]
     {
@@ -2057,7 +2057,7 @@ pub(crate) async fn set_webview_download_paused(app: &tauri::AppHandle, id: &str
         let posted = app.run_on_main_thread(move || {
             let ok = WEBVIEW_OPS.with(|m| {
                 m.borrow().get(&key).is_some_and(|op| {
-                    // SAFETY: COM de WebView2 en el hilo de UI.
+                    // SAFETY: WebView2 COM on the UI thread.
                     unsafe { if pause { op.Pause() } else { op.Resume() } }.is_ok()
                 })
             });
@@ -2076,12 +2076,12 @@ pub(crate) async fn set_webview_download_paused(app: &tauri::AppHandle, id: &str
     }
 }
 
-/// (25/10) Prefijo del error de `fetch_direct_to_file` cuando el servidor
-/// respondió con una página en vez del archivo; le sigue el texto de la página.
+/// (25/10) Prefix of the `fetch_direct_to_file` error when the server
+/// responded with a page instead of the file; the page's text follows.
 const PAGE_ERROR: &str = "PAGE:";
 
-/// (25/10) Texto visible de una página de error (sin scripts ni estilos), en
-/// una línea y como mucho 300 caracteres.
+/// (25/10) Visible text of an error page (no scripts or styles), on
+/// one line and at most 300 characters.
 fn page_text(html: &str) -> String {
     let doc = scraper::Html::parse_document(html);
     let body = scraper::Selector::parse("body").unwrap();
@@ -2106,13 +2106,13 @@ fn page_text(html: &str) -> String {
     out
 }
 
-/// (v7) Corrige la extensión de un archivo descargado según sus BYTES MÁGICOS
-/// (la firma del contenido), no según la URL. Los hosters sirven el archivo
-/// desde endpoints sin nombre real (modsfire: `d.php?p=<base64>`), así que
-/// `download_filename` lo guarda como `d.php.zip` aunque el contenido sea un
-/// `.rar` → el instalador intenta abrir un rar como zip y falla ("Could not
-/// find EOCD"). Leemos la firma y renombramos a la extensión correcta. Si la
-/// firma no es de un archivo conocido (o falla el rename), se deja igual.
+/// (v7) Fixes the extension of a downloaded file according to its MAGIC BYTES
+/// (the content signature), not the URL. Hosters serve the file
+/// from endpoints without a real name (modsfire: `d.php?p=<base64>`), so
+/// `download_filename` saves it as `d.php.zip` even if the content is a
+/// `.rar` → the installer tries to open a rar as zip and fails ("Could not
+/// find EOCD"). We read the signature and rename to the correct extension. If the
+/// signature isn't a known archive (or the rename fails), it is left as is.
 fn fix_archive_extension(path: &Path) -> PathBuf {
     use std::io::Read;
     let mut buf = [0u8; 8];
@@ -2127,8 +2127,8 @@ fn fix_archive_extension(path: &Path) -> PathBuf {
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    // (v8.3) Un instalador que el servidor ya nombró como tal se deja: un
-    // .msix/.appx empieza por "PK" pero NO hay que extraerlo como .zip.
+    // (v8.3) An installer the server already named as such is left alone: a
+    // .msix/.appx starts with "PK" but must NOT be extracted as .zip.
     if matches!(cur.as_str(), "exe" | "msi" | "msix" | "msixbundle" | "appx") {
         return path.to_path_buf();
     }
@@ -2139,8 +2139,8 @@ fn fix_archive_extension(path: &Path) -> PathBuf {
     } else if buf.starts_with(&[0x37, 0x7A, 0xBC, 0xAF]) {
         "7z"
     } else if buf.starts_with(b"MZ") {
-        // (v8.3) Ejecutable (instalador / app suelta) servido sin nombre real
-        // (`d.php.zip`): como .exe lo trata el instalador (va a una carpeta).
+        // (v8.3) Executable (installer / loose app) served without a real name
+        // (`d.php.zip`): the installer treats it as .exe (goes to a folder).
         "exe"
     } else if buf.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
         "msi"
@@ -2167,15 +2167,15 @@ fn fix_archive_extension(path: &Path) -> PathBuf {
     }
 }
 
-/// (v7) Une las partes de un archivo multi-volumen (Skybound "Part 1/2/…") y
-/// devuelve la ruta lista para instalar. `files` viene en orden de descarga
-/// (parte 1..N). Detecta el tipo por la firma de la parte 1:
-///   · **RAR5** (TODAS las partes empiezan con `Rar!`): es un set de volúmenes.
-///     Renombra a `simfleet-addon.partN.rar` — al extraer la parte 1, `unrar`
-///     encuentra y une los hermanos del mismo directorio solo.
-///   · **resto** (7z/zip byte-split `.001/.002`, o RAR viejo): concatena las
-///     partes EN ORDEN en un único archivo con la extensión correcta.
-/// Con una sola parte, corrige la extensión por firma (igual que el single-file).
+/// (v7) Joins the parts of a multi-volume file (Skybound "Part 1/2/…") and
+/// returns the path ready to install. `files` comes in download order
+/// (part 1..N). Detects the type by the signature of part 1:
+///   · **RAR5** (ALL parts start with `Rar!`): it is a volume set.
+///     Renames to `simfleet-addon.partN.rar` — on extracting part 1, `unrar`
+///     finds and joins the siblings in the same directory on its own.
+///   · **rest** (byte-split 7z/zip `.001/.002`, or old RAR): concatenates the
+///     parts IN ORDER into a single file with the correct extension.
+/// With a single part, it fixes the extension by signature (same as single-file).
 fn join_parts(files: &[PathBuf], dir: &Path) -> std::io::Result<PathBuf> {
     use std::io::{Error, ErrorKind, Read};
     if files.is_empty() {
@@ -2184,7 +2184,7 @@ fn join_parts(files: &[PathBuf], dir: &Path) -> std::io::Result<PathBuf> {
     if files.len() == 1 {
         return Ok(fix_archive_extension(&files[0]));
     }
-    // Firma (primeros 8 bytes) de cada parte.
+    // Signature (first 8 bytes) of each part.
     let mut sigs: Vec<[u8; 8]> = Vec::with_capacity(files.len());
     for f in files {
         let mut buf = [0u8; 8];
@@ -2198,7 +2198,7 @@ fn join_parts(files: &[PathBuf], dir: &Path) -> std::io::Result<PathBuf> {
     }
     let is_rar = |s: &[u8; 8]| s.starts_with(b"Rar!");
 
-    // Caso 1: set de volúmenes RAR5 (todas las partes firmadas `Rar!`).
+    // Case 1: RAR5 volume set (all parts signed `Rar!`).
     if is_rar(&sigs[0]) && sigs.iter().all(is_rar) {
         let mut first = None;
         for (k, f) in files.iter().enumerate() {
@@ -2234,7 +2234,7 @@ fn join_parts(files: &[PathBuf], dir: &Path) -> std::io::Result<PathBuf> {
             std::io::copy(&mut r, &mut w)?;
         }
     }
-    // Borra las partes crudas ya concatenadas.
+    // Deletes the raw parts already concatenated.
     for f in files {
         let _ = std::fs::remove_file(f);
     }
@@ -2243,29 +2243,29 @@ fn join_parts(files: &[PathBuf], dir: &Path) -> std::io::Result<PathBuf> {
         "multi-parte concatenado: {} partes → {}", files.len(), out.display()
     );
     if ext == "bin" {
-        // Firma desconocida → intenta corregir por los bytes del resultado.
+        // Unknown signature → tries to fix by the result's bytes.
         return Ok(fix_archive_extension(&out));
     }
     Ok(out)
 }
 
-/// (v7) ¿La URL resuelta es un enlace DIRECTO (presignado) a un CDN, que
-/// podemos bajar por HTTP sin cookies del navegador? Los hosters (modsfire)
-/// redirigen su `d.php` a una URL presignada de Cloudflare R2
-/// (`…r2.cloudflarestorage.com/…?X-Amz-Signature=…`). Esas se bajan mucho más
-/// fiable con `reqwest` (reanuda + reintenta) que con el downloader de WebView2,
-/// que se cuelga en archivos grandes (bug reportado: se cortaba a ~1.5 GB).
-/// El flujo `get.php` de SceneryAddons/Simplaza NO casa aquí → sigue por
-/// WebView2 (funciona para sus archivos, más chicos).
+/// (v7) Is the resolved URL a DIRECT (presigned) link to a CDN, which
+/// we can download over HTTP without browser cookies? Hosters (modsfire)
+/// redirect their `d.php` to a presigned Cloudflare R2 URL
+/// (`…r2.cloudflarestorage.com/…?X-Amz-Signature=…`). Those download much more
+/// reliably with `reqwest` (resumes + retries) than with WebView2's downloader,
+/// which hangs on large files (reported bug: it cut off at ~1.5 GB).
+/// The `get.php` flow of SceneryAddons/Simplaza does NOT match here → it still goes through
+/// WebView2 (works for their smaller files).
 fn is_direct_download_url(url: &str) -> bool {
     let u = url.to_ascii_lowercase();
     u.contains("x-amz-signature=") || u.contains("r2.cloudflarestorage.com")
 }
 
-/// (v8.3) Lo necesario para lanzar una descarga por `reqwest` desde la ventana
-/// de hoster (URL presignada de R2). OJO: el CDN de VaultDrop NO sirve aquí —
-/// su enlace (`cdn.vaultdrop.workers.dev/dl/<token>`) sólo lo acepta el
-/// navegador que lo pidió (410 a reqwest, verificado en vivo) → WebView2.
+/// (v8.3) What is needed to launch a download via `reqwest` from the hoster
+/// window (presigned R2 URL). NOTE: the VaultDrop CDN does NOT work here —
+/// its link (`cdn.vaultdrop.workers.dev/dl/<token>`) is only accepted by the
+/// browser that requested it (410 to reqwest, verified live) → WebView2.
 #[derive(Clone)]
 struct DirectCtx {
     app: tauri::AppHandle,
@@ -2279,10 +2279,10 @@ struct DirectCtx {
 }
 
 impl DirectCtx {
-    /// Baja `url` a `target` en segundo plano y al terminar avanza a la
-    /// siguiente parte o manda a instalar. `use_server_name`: renombra el
-    /// archivo al nombre del `Content-Disposition` (1 sola parte; las partes
-    /// conservan su nombre secuencial para unirlas).
+    /// Downloads `url` to `target` in the background and on finishing advances to the
+    /// next part or sends it to install. `use_server_name`: renames the
+    /// file to the `Content-Disposition` name (single part only; parts
+    /// keep their sequential name so they can be joined).
     fn spawn(
         &self,
         url: String,
@@ -2291,8 +2291,8 @@ impl DirectCtx {
         use_server_name: bool,
     ) {
         let ctx = self.clone();
-        // (25/10) Un solo archivo: pausable y reanudable (también tras
-        // reiniciar). Las multi-parte siguen sin pausa.
+        // (25/10) A single file: pausable and resumable (also after
+        // restarting). Multi-part ones still have no pause.
         if use_server_name {
             remember_resume(
                 &ctx.app,
@@ -2314,7 +2314,7 @@ impl DirectCtx {
             )
             .await;
             match result {
-                // Pausada desde Descargas: lo bajado se queda; la reanuda run_direct.
+                // Paused from Downloads: what was downloaded stays; run_direct resumes it.
                 Err(e) if e == PAUSED => {}
                 Ok(server_name) => {
                     let target = match server_name.filter(|_| use_server_name) {
@@ -2326,8 +2326,8 @@ impl DirectCtx {
                         ctx.password.as_deref(),
                     );
                 }
-                // El enlace pide la sesión del navegador (cookies) → que lo
-                // baje WebView2: se marca y se vuelve a pedir desde la ventana.
+                // The link asks for the browser session (cookies) → let
+                // WebView2 download it: it is marked and requested again from the window.
                 Err(e) if e.starts_with(AUTH_FALLBACK) => {
                     tracing::warn!(
                         target: "hoster",
@@ -2341,8 +2341,8 @@ impl DirectCtx {
                         let _ = w.navigate(u);
                     }
                 }
-                // (25/10) El servidor mandó una página (límite, enlace caducado…)
-                // en vez del archivo: se enseña lo que dice.
+                // (25/10) The server sent a page (limit, expired link…)
+                // instead of the file: what it says is shown.
                 Err(e) if e.starts_with(PAGE_ERROR) => {
                     let said = e[PAGE_ERROR.len()..].to_string();
                     tracing::warn!(target: "hoster", "el hoster respondió con una página, no con el archivo: {said}");
@@ -2358,16 +2358,16 @@ impl DirectCtx {
     }
 }
 
-/// (25/10) Enlace final de VaultDrop (`cdn.vaultdrop.workers.dev/dl/<token>`).
-/// Sólo lo entrega a su navegador (410 a cualquier otro) y es de un solo uso,
-/// así que lo baja siempre la ventana.
+/// (25/10) VaultDrop's final link (`cdn.vaultdrop.workers.dev/dl/<token>`).
+/// It only delivers to its own browser (410 to anyone else) and is single-use,
+/// so the window always downloads it.
 fn is_vaultdrop_cdn(url: &tauri::Url) -> bool {
     url.host_str().is_some_and(|h| h.ends_with("vaultdrop.workers.dev")) && url.path().starts_with("/dl/")
 }
 
-/// (v8.3) Nombre de archivo de un `Content-Disposition`
+/// (v8.3) File name from a `Content-Disposition`
 /// (`attachment; filename="x.7z"; filename*=UTF-8''x%20y.7z`). `filename*`
-/// (RFC 5987) tiene prioridad.
+/// (RFC 5987) takes priority.
 fn content_disposition_filename(value: &str) -> Option<String> {
     let parts: Vec<&str> = value.split(';').map(str::trim).collect();
     let param = |name: &str| {
@@ -2387,8 +2387,8 @@ fn content_disposition_filename(value: &str) -> Option<String> {
     param("filename").filter(|n| !n.trim().is_empty())
 }
 
-/// Renombra la descarga al nombre que dio el servidor (saneado). Si no se
-/// puede, se queda como estaba (la extensión la corrige luego la firma).
+/// Renames the download to the name the server gave (sanitized). If it
+/// can't be done, it stays as it was (the extension is fixed later by the signature).
 fn rename_to_server_name(target: &Path, server_name: &str) -> PathBuf {
     let clean: String = server_name
         .chars()
@@ -2412,10 +2412,10 @@ fn rename_to_server_name(target: &Path, server_name: &str) -> PathBuf {
     }
 }
 
-/// (v7) Avanza el flujo tras completar UNA parte (venga de reqwest o de
-/// WebView2): guarda el archivo, y o navega a la siguiente parte (el hoster
-/// re-resuelve su URL) o une todas y manda a instalar. Sirve igual para el caso
-/// de 1 sola parte (`urls.len()==1` → une 1 archivo → instala).
+/// (v7) Advances the flow after completing ONE part (whether from reqwest or
+/// WebView2): saves the file, and either navigates to the next part (the hoster
+/// re-resolves its URL) or joins them all and sends to install. Works the same for
+/// the single-part case (`urls.len()==1` → joins 1 file → installs).
 fn advance_after_part(
     target: PathBuf,
     files: &Arc<Mutex<Vec<PathBuf>>>,
@@ -2434,8 +2434,8 @@ fn advance_after_part(
     };
     if done < urls.len() {
         tracing::info!(target: "hoster", "parte {}/{} lista — voy por la siguiente", done, urls.len());
-        // (v8.3) La ventana estaba oculta: vuelve para la siguiente parte (en
-        // VaultDrop hay que pulsar Download otra vez).
+        // (v8.3) The window was hidden: it comes back for the next part (on
+        // VaultDrop you have to press Download again).
         let part = crate::tr!("livery.partOf", i = done + 1, total = urls.len());
         hoster_job(app, win_label, HosterStatus::Waiting(Some(part)));
         if let Some(w) = app.get_webview_window(win_label) {
@@ -2453,8 +2453,8 @@ fn advance_after_part(
         let files_v = files.lock().unwrap().clone();
         match join_parts(&files_v, dir) {
             Ok(out) => {
-                // (v7) Bajó todo → mostramos "procesando archivos…" en el overlay
-                // (el WebView tapa a SimFleet) y mandamos a instalar con la clave.
+                // (v7) Everything downloaded → we show "processing files…" in the overlay
+                // (the WebView covers SimFleet) and send to install with the password.
                 if let Some(w) = app.get_webview_window(win_label) {
                     let _ = w.eval("if(window.__sfProcessing)window.__sfProcessing();");
                 }
@@ -2469,9 +2469,9 @@ fn advance_after_part(
                 );
             }
             Err(e) => {
-                // NO instalamos un fragmento: unir falló → avisamos y NO emitimos
-                // `finished` (si no, el instalador tomaría la parte 1 como el
-                // addon completo).
+                // We do NOT install a fragment: joining failed → we notify and do NOT emit
+                // `finished` (otherwise the installer would take part 1 as the
+                // complete addon).
                 tracing::error!(target: "hoster", "no se pudieron unir {} partes: {e}", files_v.len());
                 show_hoster_failure(
                     app, win_label,
@@ -2482,8 +2482,8 @@ fn advance_after_part(
     }
 }
 
-/// (v7) Muestra un fallo terminal en el overlay del hoster: desbloquea, corta el
-/// auto-avance del driver y deja el mensaje + botón Cancelar.
+/// (v7) Shows a terminal failure in the hoster overlay: unblocks, stops the
+/// driver's auto-advance and leaves the message + Cancel button.
 fn show_hoster_failure(app: &tauri::AppHandle, win_label: &str, msg: &str) {
     hoster_job(app, win_label, HosterStatus::Failed(msg.to_string()));
     if let Some(w) = app.get_webview_window(win_label) {
@@ -2492,20 +2492,20 @@ fn show_hoster_failure(app: &tauri::AppHandle, win_label: &str, msg: &str) {
              if(window.__sfSet)window.__sfSet('hint',{msg:?});"
         );
         let _ = w.eval(&js);
-        // (v8.3) Estaba oculta mientras bajaba: que se vea el fallo.
+        // (v8.3) It was hidden while downloading: let the failure be seen.
         let _ = w.show();
         let _ = w.set_focus();
     }
 }
 
-/// (v8.3) Carpeta temporal de una ventana de hoster (una por descarga). El
-/// gestor la borra al cancelar desde el panel de Descargas.
+/// (v8.3) Temporary folder of a hoster window (one per download). The
+/// manager deletes it when canceling from the Downloads panel.
 pub(crate) fn hoster_dl_dir(label: &str) -> PathBuf {
     std::env::temp_dir().join(MIRROR_DL_DIR).join(label)
 }
 
-/// (v8.3) Cuenta al job de Descargas (`hoster-dl-<job>`) lo que pasa en su
-/// ventana de hoster, que se oculta mientras baja.
+/// (v8.3) Reports to the Downloads job (`hoster-dl-<job>`) what happens in its
+/// hoster window, which is hidden while it downloads.
 fn hoster_job(app: &tauri::AppHandle, win_label: &str, status: HosterStatus) {
     let Some(id) = win_label.strip_prefix("hoster-dl-") else { return };
     let Some(state) = app.try_state::<crate::AppState>() else { return };
@@ -2516,25 +2516,25 @@ fn hoster_job(app: &tauri::AppHandle, win_label: &str, status: HosterStatus) {
     });
 }
 
-/// (v7) Baja una URL DIRECTA (presignada) a un archivo con `reqwest`, con
-/// **reanudación** (HTTP Range) y **reintentos**, empujando el progreso real al
-/// overlay. Es el downloader fiable para archivos grandes de los hosters (el de
-/// WebView2 se cuelga). Aborta si la ventana se cerró (cancelar). `part_label`
-/// se muestra como "parte X de N". (v8.3) Devuelve el nombre de archivo del
-/// `Content-Disposition`, si lo hubo, y cuenta el progreso al panel de Descargas.
-/// (25/10) A quién avisa del progreso una descarga directa y qué la cancela.
+/// (v7) Downloads a DIRECT (presigned) URL to a file with `reqwest`, with
+/// **resume** (HTTP Range) and **retries**, pushing real progress to the
+/// overlay. It is the reliable downloader for large hoster files (WebView2's
+/// hangs). Aborts if the window was closed (cancel). `part_label`
+/// is shown as "part X of N". (v8.3) Returns the file name from the
+/// `Content-Disposition`, if there was one, and reports progress to the Downloads panel.
+/// (25/10) Whom a direct download notifies of progress and what cancels it.
 #[derive(Clone)]
 enum DirectSink {
-    /// Ventana de hoster: progreso en su overlay y en su job; cerrar la
-    /// ventana cancela.
+    /// Hoster window: progress in its overlay and in its job; closing the
+    /// window cancels.
     Hoster { win_label: String, part_label: String },
-    /// Livery de flightsim.to: progreso en su job de Descargas; sólo la
-    /// cancela el botón del panel (la ventana se puede cerrar).
+    /// flightsim.to livery: progress in its Downloads job; only the
+    /// panel's button cancels it (the window can be closed).
     Job { id: String },
 }
 
 impl DirectSink {
-    /// Id del job de Descargas.
+    /// Downloads job id.
     fn id(&self) -> &str {
         match self {
             DirectSink::Hoster { win_label, .. } => win_label.strip_prefix("hoster-dl-").unwrap_or(win_label),
@@ -2542,7 +2542,7 @@ impl DirectSink {
         }
     }
 
-    /// (25/10) ¿Hay que parar? `PAUSED` (se queda lo bajado) o `CANCELLED`.
+    /// (25/10) Do we have to stop? `PAUSED` (what was downloaded stays) or `CANCELLED`.
     fn stop(&self, app: &tauri::AppHandle) -> Option<&'static str> {
         if direct_pauses().lock().unwrap().contains(self.id()) {
             return Some(PAUSED);
@@ -2589,11 +2589,11 @@ async fn fetch_direct_to_file(
     use std::time::Duration;
     use tokio::io::AsyncWriteExt;
     const MAX_ATTEMPTS: u32 = 4;
-    // Sin datos por este lapso → lo tratamos como stall: reintenta (reanuda) y de
-    // paso chequea si el usuario cerró la ventana. Clave para NO colgarse cuando
-    // el CDN acepta la conexión pero deja de mandar bytes (socket vivo, sin EOF).
+    // No data for this span → we treat it as a stall: retry (resume) and
+    // also check whether the user closed the window. Key to NOT hanging when the
+    // CDN accepts the connection but stops sending bytes (live socket, no EOF).
     const STALL_SECS: u64 = 25;
-    // (25/10) Mientras dure, no se lanza otra descarga sobre este archivo.
+    // (25/10) While it lasts, no other download is launched on this file.
     let _running = RunGuard::new(sink.id());
 
     let client = reqwest::Client::builder()
@@ -2605,18 +2605,18 @@ async fn fetch_direct_to_file(
     let mut last_err = String::new();
     let mut server_name: Option<String> = None;
     for attempt in 1..=MAX_ATTEMPTS {
-        // Cancelado (ventana cerrada / botón del panel) antes de (re)empezar.
+        // Canceled (window closed / panel button) before (re)starting.
         if let Some(why) = sink.stop(&app) {
             return Err(why.into());
         }
-        // Reanuda desde lo ya bajado (si quedó algo de un intento previo).
+        // Resumes from what was already downloaded (if something was left from a previous attempt).
         let have = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
         let mut req = client.get(&url);
         if have > 0 {
             req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
         }
-        // send() acotado: si el server acepta la conexión pero nunca manda
-        // headers, no colgamos para siempre.
+        // Bounded send(): if the server accepts the connection but never sends
+        // headers, we don't hang forever.
         let resp = match tokio::time::timeout(Duration::from_secs(45), req.send()).await {
             Ok(Ok(r)) => r,
             Ok(Err(e)) => {
@@ -2638,13 +2638,13 @@ async fn fetch_direct_to_file(
             resp.content_length().map_or("?".to_string(), |l| l.to_string())
         );
         if !status.is_success() {
-            // (v8.3) Rechazo de entrada, sin nada bajado: puede que el enlace
-            // necesite las cookies del navegador → el llamador lo pasa al WebView.
-            // (25/10) 410 de entrada: el CDN sólo sirve a su navegador.
+            // (v8.3) Rejected upfront, with nothing downloaded: the link may
+            // need the browser cookies → the caller passes it to the WebView.
+            // (25/10) 410 upfront: the CDN only serves its own browser.
             if matches!(status.as_u16(), 401 | 403 | 410) && attempt == 1 && have == 0 {
                 return Err(format!("{AUTH_FALLBACK}{status}"));
             }
-            // 403/410 → el enlace presignado expiró (no sirve reintentarlo).
+            // 403/410 → the presigned link expired (retrying is useless).
             if matches!(status.as_u16(), 403 | 410) {
                 return Err(format!("el enlace de descarga expiró (HTTP {status})"));
             }
@@ -2659,8 +2659,8 @@ async fn fetch_direct_to_file(
                 .and_then(|h| h.to_str().ok())
                 .and_then(content_disposition_filename);
         }
-        // (25/10) Una página en vez del archivo (límite, enlace caducado…):
-        // se devuelve su texto para enseñárselo al usuario.
+        // (25/10) A page instead of the file (limit, expired link…):
+        // its text is returned to show it to the user.
         let is_html = resp
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
@@ -2674,7 +2674,7 @@ async fn fetch_direct_to_file(
         let base = if resuming { have } else { 0 };
         let total = resp.content_length().map(|l| base + l).unwrap_or(0);
 
-        // (25/10) La carpeta pudo desaparecer entre una pausa y su reanudación.
+        // (25/10) The folder may have disappeared between a pause and its resume.
         if let Some(parent) = target.parent() {
             let _ = tokio::fs::create_dir_all(parent).await;
         }
@@ -2692,8 +2692,8 @@ async fn fetch_direct_to_file(
         let mut stream = resp.bytes_stream();
         let mut mid_fail = false;
         loop {
-            // Cada chunk con tope de tiempo: si no llega nada en STALL_SECS, o es
-            // un stall (reintenta/reanuda) o el usuario canceló (ventana cerrada).
+            // Each chunk with a time cap: if nothing arrives within STALL_SECS, it is either
+            // a stall (retry/resume) or the user canceled (window closed).
             let chunk = match tokio::time::timeout(Duration::from_secs(STALL_SECS), stream.next()).await {
                 Err(_) => {
                     if let Some(why) = sink.stop(&app) {
@@ -2718,7 +2718,7 @@ async fn fetch_direct_to_file(
             let now = std::time::Instant::now();
             let dt = now.duration_since(last_t).as_secs_f64();
             if dt >= 0.3 {
-                // ¿El usuario canceló? → abortar limpio.
+                // Did the user cancel? → abort cleanly.
                 if let Some(why) = sink.stop(&app) {
                     return Err(why.into());
                 }
@@ -2744,10 +2744,10 @@ async fn fetch_direct_to_file(
         }
         let _ = file.flush().await;
 
-        // Éxito sólo si NO cortó a mitad, bajó ALGO, y (si conocemos el total)
-        // llegó al total. Así un 200 vacío/truncado NO se toma por completo.
+        // Success only if it did NOT cut off midway, downloaded SOMETHING, and (if we know the total)
+        // reached the total. That way an empty/truncated 200 is NOT taken as complete.
         let magic_ok = if total == 0 && downloaded > 4 {
-            // Sin Content-Length → verificar que el archivo empieza con un magic conocido.
+            // No Content-Length → verify the file starts with a known magic.
             let mut buf = [0u8; 4];
             if let Ok(mut f) = tokio::fs::File::open(&target).await {
                 use tokio::io::AsyncReadExt;
@@ -2766,7 +2766,7 @@ async fn fetch_direct_to_file(
             );
             return Ok(server_name);
         }
-        // Cortó a mitad → reintenta (reanudará desde `downloaded`).
+        // Cut off midway → retry (will resume from `downloaded`).
         tracing::warn!(
             target: "hoster",
             "descarga directa cortada ({downloaded} bytes) — reintento {attempt}/{MAX_ATTEMPTS}: {last_err}"
@@ -2777,13 +2777,13 @@ async fn fetch_direct_to_file(
 }
 
 // ===========================================================================
-// Tracking de updates de addons de flightsim.to (v6.2.60)
+// flightsim.to addon update tracking (v6.2.60)
 // ===========================================================================
 
-/// Revisa updates de los addons que descargaste de flightsim.to por el
-/// navegador embebido. Compara el `updatedAt` actual del catálogo contra el
-/// baseline guardado al instalar. Devuelve una entrada por carpeta rastreada
-/// (el front filtra por `hasUpdate`).
+/// Checks for updates of the addons you downloaded from flightsim.to through the
+/// embedded browser. Compares the catalog's current `updatedAt` against the
+/// baseline saved on install. Returns one entry per tracked folder
+/// (the front filters by `hasUpdate`).
 #[tauri::command]
 pub async fn flightsim_check_updates(
     state: tauri::State<'_, crate::AppState>,
@@ -2791,8 +2791,8 @@ pub async fn flightsim_check_updates(
     Ok(crate::flightsim_track::check_updates(&state.db, &state.http).await)
 }
 
-/// Marca un addon de flightsim.to como manejado: avanza su baseline al
-/// `updatedAt` actual para que el badge no reaparezca tras pulsarlo.
+/// Marks a flightsim.to addon as handled: advances its baseline to the
+/// current `updatedAt` so the badge doesn't reappear after pressing it.
 #[tauri::command]
 pub async fn flightsim_ack_update(
     folder_name: String,
@@ -2802,11 +2802,11 @@ pub async fn flightsim_ack_update(
     Ok(())
 }
 
-/// (26/10) Estado de la lectura de la cuenta de flightsim.to (sin red).
+/// (26/10) State of the flightsim.to account read (no network).
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FstoAccountStatus {
-    /// `None`: todavía no se leyó nunca.
+    /// `None`: it has never been read yet.
     pub logged_in: Option<bool>,
     pub checked_at: Option<String>,
     pub updates: usize,
@@ -2822,16 +2822,16 @@ pub async fn fsto_account_status(state: tauri::State<'_, crate::AppState>) -> Re
     })
 }
 
-/// (26/10) Vuelve a leer la cuenta ahora (p. ej. tras iniciar sesión).
+/// (26/10) Reads the account again now (e.g. after signing in).
 #[tauri::command]
 pub async fn fsto_account_refresh(app: tauri::AppHandle, state: tauri::State<'_, crate::AppState>) -> Result<FstoAccountStatus, String> {
     let s = crate::fsto_account::refresh(&app, &state.db).await?;
     Ok(FstoAccountStatus { logged_in: Some(s.logged_in), checked_at: s.checked_at, updates: s.items.len() })
 }
 
-/// (v6.2.74) Compatibilidad 2020/2024 de una descarga del embebido (por su path
-/// temporal → file_id → detail de flightsim.to). None si ese path no vino de una
-/// descarga del embebido asociada a un archivo de flightsim.to.
+/// (v6.2.74) 2020/2024 compatibility of an embedded download (by its temp
+/// path → file_id → flightsim.to detail). None if that path did not come from a
+/// download of the embedded one associated with a flightsim.to file.
 #[tauri::command]
 pub async fn flightsim_download_meta(
     path: String,
@@ -2859,7 +2859,7 @@ fn now_secs() -> u64 {
 mod download_name_tests {
     use super::*;
 
-    /// (25/10) Sólo el enlace final de VaultDrop (para leer su página de error).
+    /// (25/10) Only VaultDrop's final link (to read its error page).
     #[test]
     fn the_vaultdrop_cdn_link_is_recognised() {
         let cdn: tauri::Url = "https://cdn.vaultdrop.workers.dev/dl/VYmIr192iOuwUcDL57sePP".parse().unwrap();
@@ -2869,7 +2869,7 @@ mod download_name_tests {
         assert!(!is_vaultdrop_cdn(&share) && !is_vaultdrop_cdn(&other));
     }
 
-    /// (25/10) De una página de error queda sólo su texto visible.
+    /// (25/10) Of an error page only its visible text remains.
     #[test]
     fn an_error_page_is_read_as_its_visible_text() {
         let html = r#"<html><head><style>.a{color:red}</style><script>var x=1;</script></head>
@@ -2885,7 +2885,7 @@ mod download_name_tests {
             pick_download_name(Some("fenix-navdata-aerohub.7z"), &url),
             "fenix-navdata-aerohub.7z"
         );
-        // Sin extensión conocida (p.ej. sólo la carpeta Downloads) → la de la URL.
+        // No known extension (e.g. only the Downloads folder) → the URL's.
         assert_eq!(pick_download_name(Some("Downloads"), &url), "abc123.zip");
         assert_eq!(pick_download_name(None, &url), "abc123.zip");
     }
@@ -2908,7 +2908,7 @@ mod download_name_tests {
 
     #[test]
     fn vaultdrop_cdn_stays_in_the_webview() {
-        // Su enlace sólo lo acepta el navegador que lo pidió (410 a reqwest).
+        // Its link is only accepted by the browser that requested it (410 to reqwest).
         assert!(!is_direct_download_url("https://cdn.vaultdrop.workers.dev/dl/abc"));
         assert!(is_direct_download_url("https://x.r2.cloudflarestorage.com/f?X-Amz-Signature=1"));
     }

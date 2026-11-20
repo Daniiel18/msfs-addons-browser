@@ -5,10 +5,10 @@ import type { DropInspection, DropItem } from "./types";
 import { useToastStore } from "../stores/useToastStore";
 
 /**
- * (v8.3) Contenido que NO va a MSFS (apps, instaladores, navdata, cracks…):
- * se pide una carpeta, el backend lo extrae ahí (sin abrir los .zip internos)
- * y se abre en el Explorador. Si la descarga trae notas de instalación
- * (aerohub), se muestran en un aviso; si no, basta un toast.
+ * (v8.3) Content that does NOT go to MSFS (apps, installers, navdata, cracks…):
+ * a folder is requested, the backend extracts it there (without opening inner .zip files)
+ * and it is opened in Explorer. If the download brings installation notes
+ * (aerohub), they are shown in a notice; otherwise, a toast is enough.
  */
 
 export const isExternalKind = (kind: string) =>
@@ -28,7 +28,7 @@ function rememberFolder(folder: string) {
   try {
     localStorage.setItem(LAST_FOLDER_KEY, folder);
   } catch {
-    /* sin localStorage: el diálogo abre en la carpeta por defecto */
+    /* no localStorage: the dialog opens in the default folder */
   }
 }
 
@@ -39,7 +39,7 @@ export interface SavedInfo {
   notes: string | null;
 }
 
-/** Aviso "Guardado" con las notas de instalación (lo pinta ExternalSavedDialog). */
+/** "Saved" notice with the installation notes (painted by ExternalSavedDialog). */
 export const useExternalSavedStore = create<{
   info: SavedInfo | null;
   show: (info: SavedInfo) => void;
@@ -50,8 +50,8 @@ export const useExternalSavedStore = create<{
   close: () => set({ info: null }),
 }));
 
-/** Nombre de la carpeta a crear: el del addon (descarga del catálogo) o el del
- *  archivo; el "resto" lleva " (extras)". */
+/** Name of the folder to create: the addon's (catalog download) or the
+ *  file's; the "rest" gets " (extras)". */
 export function externalName(insp: DropInspection, item: DropItem): string {
   const fileStem = (insp.archivePath.split(/[\\/]/).pop() ?? "").replace(/\.[^.]+$/, "");
   if (item.kind === "external_rest") {
@@ -64,8 +64,8 @@ export function openSaved(path: string, isFile: boolean) {
   return api.revealPath(path, isFile).catch(() => {});
 }
 
-/** Pide la carpeta, guarda y la abre. Devuelve `null` si el usuario cerró el
- *  diálogo sin elegir; lanza si el guardado falla (el que llama avisa). */
+/** Asks for the folder, saves and opens it. Returns `null` if the user closed the
+ *  dialog without choosing; throws if saving fails (the caller reports it). */
 export async function saveExternalItem(
   insp: DropInspection,
   item: DropItem,
@@ -83,7 +83,7 @@ export async function saveExternalItem(
   if (info.notes) {
     useExternalSavedStore.getState().show(info);
   } else {
-    // Deja claro que NO se instaló nada (al abrirse el Explorador parecía que sí).
+    // Makes it clear that NOTHING was installed (when Explorer opened it looked like it was).
     useToastStore.getState().push({
       kind: "info",
       title: t("external.saved", { name }),
@@ -95,16 +95,16 @@ export async function saveExternalItem(
   return info;
 }
 
-/** (v7) Traduce sentinelas de error del backend a mensajes legibles.
- *  `NO_SPACE:<needed_bytes>:<free_bytes>` → aviso claro con GB (el addon no
- *  cabía al descomprimirse o guardarse). El resto de errores pasan tal cual. */
+/** (v7) Translates backend error sentinels into readable messages.
+ *  `NO_SPACE:<needed_bytes>:<free_bytes>` → clear notice with GB (the addon did not
+ *  fit when decompressed or saved). Other errors pass through as they are. */
 export function formatDropError(err: string): string {
   const m = err.match(/NO_SPACE:(\d+):(\d+)/);
   if (m) {
     const gb = (b: string) => (Number(b) / 1073741824).toFixed(1);
     const needed = Number(m[1]);
-    // `needed=0` → no se pudo estimar el tamaño (archivo bloqueado/cifrado que
-    // no lista); mensaje genérico sin cifra falsa. Si sí se estimó, la damos.
+    // `needed=0` → the size could not be estimated (locked/encrypted file that
+    // does not list); generic message with no false figure. If it was estimated, we give it.
     if (needed > 0) {
       return t("drop.no_space", { needed: gb(m[1]), free: gb(m[2]) });
     }

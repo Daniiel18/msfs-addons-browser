@@ -1,57 +1,57 @@
-//! Lector del **menú in-sim de GSX** para rellenar el gate cuando un
-//! aeropuerto no tiene perfil de GSX.
+//! Reader of **GSX's in-sim menu** to fill in the gate when an
+//! airport has no GSX profile.
 //!
-//! ## Cómo expone GSX el gate (verificado en el JS del panel)
+//! ## How GSX exposes the gate (verified in the panel's JS)
 //!
-//! GSX escribe su menú a un archivo de texto plano en disco:
+//! GSX writes its menu to a plain text file on disk:
 //!
 //! ```text
 //! <FSDT root>\MSFS\fsdreamteam-gsx-pro\html_ui\InGamePanels\FSDT_GSX_Panel\menu
 //! ```
 //!
-//! (ruta vía registro `HKCU\Software\Fsdreamteam\root`). **Línea 0 = el
-//! título** del menú; líneas 1..N = las opciones.
+//! (path via the registry `HKCU\Software\Fsdreamteam\root`). **Line 0 = the
+//! menu's title**; lines 1..N = the options.
 //!
-//! PERO desde GSX Pro ~4.0.x el **gate ya NO está en ese archivo**. El
-//! título (línea 0) es solo "Activate Services at \<aeropuerto\>", y el
-//! gate ("Gate B 14") viaja en un **slot de string aparte codificado en
-//! LVars** (`L:FSDT_GSX_MENU_SUBTITLE_*`), que NUNCA toca el disco — GSX
-//! lo hizo a propósito para que las herramientas que parsean `./menu`
-//! sigan viendo un título de una sola línea.
+//! BUT since GSX Pro ~4.0.x the **gate is NO LONGER in that file**. The
+//! title (line 0) is just "Activate Services at \<airport\>", and the
+//! gate ("Gate B 14") travels in a **separate string slot encoded in
+//! LVars** (`L:FSDT_GSX_MENU_SUBTITLE_*`), which NEVER touches the disk — GSX
+//! did this on purpose so that tools that parse `./menu`
+//! keep seeing a single-line title.
 //!
-//! Por eso aquí combinamos dos fuentes:
-//!   · **archivo `menu`** → el TÍTULO, que dice QUÉ menú está abierto
-//!     (solo nos interesa el principal: "Activate Services at …").
-//!   · **subtítulo (LVar)** → el GATE, leído/decodificado por
+//! That is why here we combine two sources:
+//!   · **`menu` file** → the TITLE, which says WHICH menu is open
+//!     (we are only interested in the main one: "Activate Services at …").
+//!   · **subtitle (LVar)** → the GATE, read/decoded by
 //!     [`crate::sim_lvars`] straight through SimConnect and passed to
 //!     [`gate_from_menu`].
 //!
-//! El archivo solo tiene contenido mientras el menú de GSX está abierto;
-//! el watcher lo lee mientras el avión está parado en tierra.
+//! The file only has content while GSX's menu is open;
+//! the watcher reads it while the aircraft is stopped on the ground.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-/// Ruta relativa (desde el root de FSDT) del archivo de menú de GSX.
+/// Relative path (from FSDT's root) of GSX's menu file.
 const MENU_REL: &str =
     r"MSFS\fsdreamteam-gsx-pro\html_ui\InGamePanels\FSDT_GSX_Panel\menu";
 
-/// Prefijo (en minúsculas) del título del menú **principal** de GSX — el
-/// único cuyo subtítulo es el gate al que el avión está asignado. Otros
-/// menús ("Select Position at…", pushback, operador) tienen otro
-/// subtítulo y NO deben rellenar el gate.
+/// Prefix (lowercase) of the title of GSX's **main** menu — the
+/// only one whose subtitle is the gate the aircraft is assigned to. Other
+/// menus ("Select Position at…", pushback, operator) have a different
+/// subtitle and must NOT fill in the gate.
 const TITLE_PREFIX: &str = "activate services at";
 
-/// Palabras-tipo de posición de MSFS/GSX. El nombre de gate/parking
-/// contiene una de éstas como token. Valida que el subtítulo sea de
-/// verdad una posición y no otra cosa.
+/// MSFS/GSX position type words. The gate/parking name
+/// contains one of these as a token. It validates that the subtitle is
+/// really a position and not something else.
 const POSITION_KEYWORDS: &[&str] = &[
     "gate", "ramp", "parking", "stand", "apron", "dock", "cargo", "remote",
     "hangar", "mil", "military", "fuel", "pad", "tie", "vehicle",
 ];
 
-/// Resuelve **una sola vez** la ruta al archivo `menu` de GSX vía el
-/// registro de Windows. Cacheada en un `OnceLock`.
+/// Resolves **only once** the path to GSX's `menu` file via the Windows
+/// registry. Cached in a `OnceLock`.
 fn menu_path() -> Option<&'static PathBuf> {
     static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
     PATH.get_or_init(resolve_menu_path).as_ref()
@@ -63,7 +63,7 @@ fn resolve_menu_path() -> Option<PathBuf> {
     use winreg::RegKey;
 
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    // El instalador de FSDT guarda el root en HKCU\Software\Fsdreamteam\root.
+    // FSDT's installer stores the root in HKCU\Software\Fsdreamteam\root.
     let key = match hkcu.open_subkey(r"Software\Fsdreamteam") {
         Ok(k) => k,
         Err(_) => {
@@ -96,11 +96,11 @@ fn resolve_menu_path() -> Option<PathBuf> {
     None
 }
 
-/// Lee la **primera línea** (título) del archivo de menú de GSX. `None`
-/// si GSX no está / el menú está cerrado (archivo vacío).
+/// Reads the **first line** (title) of GSX's menu file. `None`
+/// if GSX is not there / the menu is closed (empty file).
 pub fn read_title() -> Option<String> {
     let path = menu_path()?;
-    // Lectura barata: el archivo son unos cientos de bytes.
+    // Cheap read: the file is a few hundred bytes.
     let content = std::fs::read_to_string(path).ok()?;
     let title = content.lines().next()?.trim().to_string();
     if title.is_empty() {
@@ -110,16 +110,16 @@ pub fn read_title() -> Option<String> {
     }
 }
 
-/// ¿El título corresponde al menú principal ("Activate Services at …")?
+/// Does the title correspond to the main menu ("Activate Services at …")?
 pub fn is_services_menu(title: &str) -> bool {
     title.trim().to_lowercase().starts_with(TITLE_PREFIX)
 }
 
-/// Combina título (archivo) + subtítulo (LVar) → nombre de gate.
+/// Combines title (file) + subtitle (LVar) → gate name.
 ///
-/// Devuelve `Some("Gate B 14")` SOLO si el menú abierto es el principal
-/// ("Activate Services at …") y el subtítulo parece una posición. `None`
-/// en cualquier otro caso (menú cerrado, otro menú, subtítulo no-posición).
+/// Returns `Some("Gate B 14")` ONLY if the open menu is the main one
+/// ("Activate Services at …") and the subtitle looks like a position. `None`
+/// in any other case (menu closed, another menu, non-position subtitle).
 pub fn gate_from_menu(subtitle: Option<&str>) -> Option<String> {
     let subtitle = subtitle?;
     let title = read_title()?;
@@ -129,9 +129,9 @@ pub fn gate_from_menu(subtitle: Option<&str>) -> Option<String> {
     clean_position(subtitle)
 }
 
-/// Normaliza y valida un string como nombre de posición de GSX. Colapsa
-/// espacios, descarta vacíos / demasiado largos, y exige que contenga una
-/// palabra-tipo de posición conocida. `pub(crate)` para testearlo.
+/// Normalizes and validates a string as a GSX position name. It collapses
+/// spaces, discards empty / too-long ones, and requires it to contain a known
+/// position type word. `pub(crate)` so it can be tested.
 pub(crate) fn clean_position(raw: &str) -> Option<String> {
     let cleaned = raw.split_whitespace().collect::<Vec<_>>().join(" ");
     if cleaned.is_empty() || cleaned.len() > 40 {
@@ -143,7 +143,7 @@ pub(crate) fn clean_position(raw: &str) -> Option<String> {
     Some(cleaned)
 }
 
-/// ¿El token (limpio de puntuación) es una palabra-tipo de posición?
+/// Is the token (stripped of punctuation) a position type word?
 fn is_position_keyword(tok: &str) -> bool {
     let tl = tok
         .trim_matches(|c: char| !c.is_alphanumeric())
@@ -185,7 +185,7 @@ mod tests {
 
     #[test]
     fn rejects_non_position_subtitle() {
-        // Subtítulos que NO son una posición (otro menú) → None.
+        // Subtitles that are NOT a position (another menu) → None.
         assert_eq!(clean_position("Lufthansa"), None);
         assert_eq!(clean_position("Boeing 737"), None);
         assert_eq!(clean_position(""), None);

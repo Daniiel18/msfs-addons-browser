@@ -1,12 +1,12 @@
-//! (15/11) CDU de los PMDG 737 y 777 por su SDK oficial (viene con el avión,
-//! en `Documentation/SDK`): cada CDU publica su pantalla en un área de datos de
-//! cliente de SimConnect y sus teclas se pulsan con eventos `#<id>`.
+//! (15/11) CDU of the PMDG 737 and 777 through their official SDK (it ships with the aircraft,
+//! in `Documentation/SDK`): each CDU publishes its screen in a SimConnect
+//! client data area and its keys are pressed with `#<id>` events.
 //!
-//! El avión sólo publica la pantalla con `EnableCDUBroadcast.<n>=1` en la
-//! sección `[SDK]` de su `737_Options.ini` / `777_Options.ini`.
+//! The aircraft only publishes the screen with `EnableCDUBroadcast.<n>=1` in the
+//! `[SDK]` section of its `737_Options.ini` / `777_Options.ini`.
 //!
-//! Conexión propia y corta: se abre para una tarea y se cierra. No toca la del
-//! watcher.
+//! Own short connection: opened for one task and closed. It does not touch the
+//! watcher's.
 
 #![cfg(target_os = "windows")]
 
@@ -24,7 +24,7 @@ const EVENT_BASE: sc::DWORD = 0x5044_1000;
 const THIRD_PARTY_EVENT_ID_MIN: sc::DWORD = 0x0001_1000;
 const MOUSE_FLAG_LEFTSINGLE: sc::DWORD = 0x2000_0000;
 const MOUSE_FLAG_LEFTRELEASE: sc::DWORD = 0x0002_0000;
-/// `SIMCONNECT_CLIENT_DATA_PERIOD_VISUAL_FRAME` + `…_REQUEST_FLAG_CHANGED`, como el ejemplo de PMDG.
+/// `SIMCONNECT_CLIENT_DATA_PERIOD_VISUAL_FRAME` + `…_REQUEST_FLAG_CHANGED`, like PMDG's example.
 const PERIOD_VISUAL_FRAME: sc::DWORD = 2;
 const FLAG_CHANGED: sc::DWORD = 1;
 
@@ -37,7 +37,7 @@ pub enum Model {
 }
 
 impl Model {
-    /// Por el título del avión cargado ("PMDG 737-800 …", "PMDG 777F …").
+    /// By the loaded aircraft's title ("PMDG 737-800 …", "PMDG 777F …").
     pub fn of_title(title: &str) -> Option<Model> {
         let t = title.to_lowercase();
         if !t.contains("pmdg") {
@@ -52,7 +52,7 @@ impl Model {
         }
     }
 
-    /// Nombre, id e id de definición del área de pantalla de la CDU `cdu`.
+    /// Name, id and definition id of the screen area of CDU `cdu`.
     fn area(self, cdu: u8) -> Option<(&'static str, sc::DWORD, sc::DWORD)> {
         Some(match (self, cdu) {
             (Model::Ng3, 0) => ("PMDG_NG3_CDU_0", 0x4E47_3335, 0x4E47_3338),
@@ -64,7 +64,7 @@ impl Model {
         })
     }
 
-    /// Evento de la tecla L1 de la CDU `cdu`; las demás teclas van a continuación.
+    /// Event of CDU `cdu`'s L1 key; the other keys follow.
     fn l1(self, cdu: u8) -> sc::DWORD {
         THIRD_PARTY_EVENT_ID_MIN
             + match (self, cdu) {
@@ -76,9 +76,9 @@ impl Model {
             }
     }
 
-    /// Posición de una tecla respecto a L1: "L1"…"L6", "R1"…"R6", "MENU",
-    /// "EXEC", "PREV", "NEXT", "INIT_REF", "CLR", "DEL", una letra, una cifra,
-    /// ".", "/", " " o "+-".
+    /// Position of a key relative to L1: "L1"…"L6", "R1"…"R6", "MENU",
+    /// "EXEC", "PREV", "NEXT", "INIT_REF", "CLR", "DEL", a letter, a digit,
+    /// ".", "/", " " or "+-".
     fn key_offset(self, key: &str) -> Option<sc::DWORD> {
         struct Layout {
             menu: u32,
@@ -146,7 +146,7 @@ impl Model {
     }
 }
 
-/// Una CDU abierta: se lee su pantalla y se pulsan sus teclas.
+/// An open CDU: its screen is read and its keys are pressed.
 pub struct Cdu {
     lib: SimConnectLib,
     handle: sc::HANDLE,
@@ -180,7 +180,7 @@ impl Cdu {
         Ok(Cdu { lib, handle, model, cdu, screen: None, mapped: HashSet::new() })
     }
 
-    /// Atiende lo que haya llegado del simulador. `true` si trajo pantalla nueva.
+    /// Handles whatever has arrived from the simulator. `true` if it brought a new screen.
     fn pump(&mut self) -> bool {
         let mut fresh = false;
         loop {
@@ -194,7 +194,7 @@ impl Cdu {
             if id == sc::SIMCONNECT_RECV_ID_EXCEPTION {
                 let e = data as *const sc::SIMCONNECT_RECV_EXCEPTION;
                 let code = unsafe { std::ptr::addr_of!((*e).dwException).read_unaligned() };
-                // Lo normal mientras el avión carga: su área de la CDU aún no existe.
+                // Normal while the aircraft loads: its CDU area does not exist yet.
                 tracing::debug!(target: "pmdg", "SimConnect rechazó una petición de la CDU (excepción {code})");
             }
             if id != sc::SIMCONNECT_RECV_ID_CLIENT_DATA {
@@ -215,9 +215,9 @@ impl Cdu {
         }
     }
 
-    /// Espera a que la pantalla cambie (o llegue la primera) y a que se asiente.
-    /// Si algo de la pantalla no para de cambiar (un parpadeo), se da por
-    /// asentada al cabo de `SETTLE_MAX`: sin ese tope la espera no acababa.
+    /// Waits for the screen to change (or the first one to arrive) and to settle.
+    /// If something on the screen never stops changing (a blink), it is considered
+    /// settled after `SETTLE_MAX`: without that cap the wait never ended.
     pub fn wait_change(&mut self, timeout: Duration) -> bool {
         const SETTLE_MAX: Duration = Duration::from_millis(1500);
         let start = Instant::now();
@@ -247,7 +247,7 @@ impl Cdu {
             let name = sc::cstr(&format!("#{}", self.model.l1(self.cdu) + offset));
             unsafe { map_event(self.handle, local, name.as_ptr()) };
         }
-        // Pulsar y soltar, como el ejemplo de PMDG.
+        // Press and release, like PMDG's example.
         for flag in [MOUSE_FLAG_LEFTSINGLE, MOUSE_FLAG_LEFTRELEASE] {
             let hr = unsafe {
                 transmit(
@@ -294,7 +294,7 @@ impl Drop for Cdu {
     }
 }
 
-/// Pulsa `keys` una a una y devuelve la pantalla inicial y la que deja cada tecla.
+/// Presses `keys` one by one and returns the initial screen and the one each key leaves.
 pub fn probe(model: Model, cdu: u8, keys: &[String]) -> Result<Vec<Screen>> {
     let mut c = Cdu::open(model, cdu)?;
     let mut out = vec![c.screen()?];

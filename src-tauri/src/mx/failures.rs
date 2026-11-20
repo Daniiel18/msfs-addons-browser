@@ -1,18 +1,18 @@
-//! (14/11) Fallos en el avión desde el Tech Log propio de SimFleet.
+//! (14/11) Failures on the aircraft from SimFleet's own Tech Log.
 //!
-//! Sin TechLog instalado, el Tech Log de SimFleet deja de ser «solo registro»
-//! para el Fenix A320: cada pieza fallada o degradada pone su fallo en el
-//! avión, y repararla lo quita.
+//! Without TechLog installed, SimFleet's Tech Log stops being "record only"
+//! for the Fenix A320: each failed or degraded part puts its failure on the
+//! aircraft, and repairing it removes it.
 //!
-//!   · Qué toca tener activo: `wanted` — pieza `Failed` → su `failure` del
-//!     catálogo; `Degraded` → sus `degraded`. Un defecto diferido sigue
-//!     puesto: diferir es volar con el equipo inoperativo.
-//!   · Qué puso SimFleet: `mx_applied_failure`. Sólo eso se quita; un fallo
-//!     que el piloto active a mano en el avión no se toca.
-//!   · Cómo se pone: `Transport`. El Fenix, por la pasarela local de su EFB
-//!     (`localhost:8083`), la misma que usa su página de fallos.
+//!   · What must be active: `wanted` — `Failed` part → its catalog `failure`;
+//!     `Degraded` → its `degraded`. A deferred defect stays
+//!     set: deferring is flying with the equipment inoperative.
+//!   · What SimFleet set: `mx_applied_failure`. Only that is removed; a failure
+//!     the pilot activates by hand on the aircraft is not touched.
+//!   · How it is set: `Transport`. The Fenix, through its EFB's local
+//!     gateway (`localhost:8083`), the same one its failures page uses.
 //!
-//! Con TechLog instalado o abierto manda TechLog: aquí no se escribe nada.
+//! With TechLog installed or open, TechLog is in charge: nothing is written here.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,7 +31,7 @@ use super::catalog::{catalog, detect_profile, Family};
 use crate::airline_economy::normalize_reg;
 use crate::techlog::TlSource;
 
-/// Avión del simulador en el que SimFleet sabe poner fallos.
+/// Simulator aircraft on which SimFleet knows how to set failures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Target {
     Fenix,
@@ -51,11 +51,11 @@ impl Target {
             Target::Pmdg777 => "pmdg777",
         }
     }
-    /// Por el título del avión cargado ("FenixA320 CFM SL", "Fenix A321 - …",
-    /// "PMDG 737-800 …"). El 737 base de PMDG no lleva su nombre ("737-800
-    /// PAX SSW HD"): vale cualquier 737 NG que no sea el MAX de iFly, y si no
-    /// es un PMDG su CDU no contesta y no se hace nada. Igual con el 777, que
-    /// en MSFS sólo hace PMDG ("777F", "PMDG 777-300ER …").
+    /// By the loaded aircraft's title ("FenixA320 CFM SL", "Fenix A321 - …",
+    /// "PMDG 737-800 …"). PMDG's base 737 doesn't carry its name ("737-800
+    /// PAX SSW HD"): any NG 737 that isn't iFly's MAX qualifies, and if it
+    /// isn't a PMDG its CDU doesn't answer and nothing is done. Same with the 777, which
+    /// in MSFS only PMDG makes ("777F", "PMDG 777-300ER …").
     pub fn of_title(title: &str) -> Option<Target> {
         let t = title.to_lowercase();
         let p = detect_profile(&[Some(title)]);
@@ -81,7 +81,7 @@ impl Target {
     }
 }
 
-/// Un fallo que el Tech Log pide tener activo en el avión.
+/// A failure the Tech Log asks to have active on the aircraft.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Want {
     pub failure_id: String,
@@ -91,8 +91,8 @@ pub struct Want {
     pub level: String,
 }
 
-/// Fallos que piden las piezas falladas o degradadas de `reg`. Vacío si el
-/// avión no está en el Tech Log o no es de la familia de `target`.
+/// Failures requested by the failed or degraded parts of `reg`. Empty if the
+/// aircraft isn't in the Tech Log or isn't of the `target` family.
 pub async fn wanted(pool: &SqlitePool, reg: &str, target: Target) -> Result<Vec<Want>> {
     let family: Option<String> = sqlx::query_scalar("SELECT family FROM mx_airframe WHERE registration = ?1")
         .bind(reg)
@@ -124,13 +124,13 @@ pub async fn wanted(pool: &SqlitePool, reg: &str, target: Target) -> Result<Vec<
             if breaks_our_cdu(target, &failure_id) {
                 continue;
             }
-            // Las falladas van primero: si dos piezas piden el mismo fallo, gana la fallada.
+            // The failed ones go first: if two parts ask for the same failure, the failed one wins.
             if !out.iter().any(|w| w.failure_id == failure_id) {
                 out.push(Want { failure_id, key: key.clone(), pos: pos.clone(), level: level.clone() });
             }
         }
     }
-    // (16/11) Degradadas que se han caído un rato en su momento de estrés.
+    // (16/11) Degraded ones that have dropped out for a while at their moment of stress.
     for (failure_id, key, pos) in super::live::pulses(reg) {
         if !breaks_our_cdu(target, &failure_id) && !out.iter().any(|w| w.failure_id == failure_id) {
             out.push(Want { failure_id, key, pos, level: "Pulse".into() });
@@ -168,7 +168,7 @@ fn find_actual<'a>(actual: &'a HashMap<String, Actual>, id: &str) -> Option<&'a 
     })
 }
 
-/// Un fallo del avión, tal como lo da el propio avión.
+/// An aircraft failure, as the aircraft itself gives it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Actual {
     pub id: String,
@@ -176,26 +176,26 @@ pub struct Actual {
     pub failed: bool,
 }
 
-/// Cómo se leen y se ponen los fallos en un avión.
+/// How failures are read and set on an aircraft.
 #[async_trait]
 pub trait Transport: Send + Sync {
-    /// Fallos del avión. El Fenix los da todos con su estado; el PMDG, sólo
-    /// los activos (`lists_all` falso).
+    /// Aircraft failures. The Fenix gives them all with their state; the PMDG, only
+    /// the active ones (`lists_all` false).
     async fn list(&self) -> Result<Vec<Actual>>;
     fn lists_all(&self) -> bool {
         true
     }
-    /// ¿Leer el avión no le cuesta nada al piloto? El PMDG se lee pulsando
-    /// teclas en una CDU: sólo se toca cuando hay algo que cambiar.
+    /// Does reading the aircraft cost the pilot nothing? The PMDG is read by pressing
+    /// keys on a CDU: it is only touched when there is something to change.
     fn reads_freely(&self) -> bool {
         true
     }
-    /// Pone o quita el fallo. Devuelve cómo quedó, o `None` si el avión no lo tiene.
+    /// Sets or removes the failure. Returns how it ended up, or `None` if the aircraft doesn't have it.
     async fn set(&self, failure: &Actual, failed: bool) -> Result<Option<bool>>;
 }
 
-/// Pasarela local del Fenix (la de su EFB): `GET /failures/manual` da todos
-/// sus fallos y `POST /failures/saveManual` guarda uno.
+/// Fenix local gateway (its EFB's): `GET /failures/manual` gives all
+/// its failures and `POST /failures/saveManual` saves one.
 pub struct FenixGateway {
     base: String,
     http: reqwest::Client,
@@ -303,8 +303,8 @@ impl Transport for FenixGateway {
     }
 }
 
-/// PMDG 737: sus fallos se ponen pulsando teclas en una CDU (`pmdg`), la del
-/// copiloto para no ocupar la del piloto. Sin energía en esa CDU, se espera.
+/// PMDG 737: its failures are set by pressing keys on a CDU (`pmdg`), the
+/// first officer's so as not to occupy the pilot's. With no power on that CDU, it waits.
 #[cfg(target_os = "windows")]
 pub struct PmdgCdu {
     model: crate::pmdg_cdu::Model,
@@ -317,7 +317,7 @@ impl PmdgCdu {
         Self { model: crate::pmdg_cdu::Model::Ng3, cdu: 1 }
     }
 
-    /// La CDU derecha del 777 (tiene tres: izquierda 0, derecha 1, central 2).
+    /// The 777's right CDU (it has three: left 0, right 1, center 2).
     pub fn b777() -> Self {
         Self { model: crate::pmdg_cdu::Model::B777, cdu: 1 }
     }
@@ -335,7 +335,7 @@ impl PmdgCdu {
     }
 }
 
-/// Nombre de un fallo de PMDG sin su grupo ("PNEUMATIC|PACK R" → "PACK R").
+/// Name of a PMDG failure without its group ("PNEUMATIC|PACK R" → "PACK R").
 fn pmdg_title(id: &str) -> String {
     id.split_once('|').map_or(id, |(_, item)| item).to_string()
 }
@@ -370,7 +370,7 @@ const UNSUPPORTED: &str = "Unsupported";
 /// read too early), it is still SimFleet's on the next pass, never the pilot's.
 const PENDING: &str = "Pending";
 
-/// Un fallo que SimFleet tiene puesto en el avión.
+/// A failure SimFleet has set on the aircraft.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Applied {
@@ -440,26 +440,26 @@ async fn ledger(pool: &SqlitePool, target: Target) -> Result<Vec<Applied>> {
         .collect())
 }
 
-/// Lo que cambió una pasada en el avión.
+/// What one pass changed on the aircraft.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Outcome {
-    /// Títulos de los fallos puestos.
+    /// Titles of the failures set.
     pub set: Vec<String>,
-    /// Títulos de los fallos quitados.
+    /// Titles of the failures removed.
     pub cleared: Vec<String>,
-    /// Fallos del catálogo que este avión no tiene.
+    /// Catalog failures this aircraft doesn't have.
     pub unknown: Vec<String>,
 }
 
-/// Deja en el avión los fallos que pide el Tech Log de `reg`: quita los que
-/// puso SimFleet y ya no tocan (pieza reparada, otro avión, función apagada)
-/// y pone los que faltan. Con `on` en falso sólo quita. Sin `verify`, un
-/// avión que cuesta leer no se toca si lo puesto ya es lo pedido.
+/// Leaves on the aircraft the failures the Tech Log of `reg` asks for: removes those
+/// SimFleet set that no longer apply (repaired part, another aircraft, feature off)
+/// and sets the missing ones. With `on` false it only removes. Without `verify`, an
+/// aircraft that is costly to read isn't touched if what is set is already what's asked.
 pub async fn reconcile(pool: &SqlitePool, t: &dyn Transport, target: Target, reg: &str, on: bool, verify: bool) -> Result<Outcome> {
     let wants = if on && !reg.is_empty() { wanted(pool, reg, target).await? } else { Vec::new() };
     let applied = ledger(pool, target).await?;
     let mut out = Outcome::default();
-    // Avión sano y nada puesto: ni se le pregunta.
+    // Healthy aircraft and nothing set: it isn't even queried.
     if wants.is_empty() && applied.is_empty() {
         return Ok(out);
     }
@@ -521,7 +521,7 @@ pub async fn reconcile(pool: &SqlitePool, t: &dyn Transport, target: Target, reg
             }
             // Known missing on a PMDG: tried again only when the aircraft is checked on load.
             None if known_missing && !verify => continue,
-            // El avión sólo lista los activos: éste no lo está.
+            // The aircraft only lists the active ones: this one isn't.
             None => Actual { id: w.failure_id.clone(), title: pmdg_title(&w.failure_id), failed: false },
         };
         if a.failed {
@@ -554,8 +554,8 @@ pub async fn reconcile(pool: &SqlitePool, t: &dyn Transport, target: Target, reg
     Ok(out)
 }
 
-/// Fallos que SimFleet tiene puestos por cada pieza de `reg`: (clave,
-/// posición) → nombres del fallo en el avión.
+/// Failures SimFleet has set for each part of `reg`: (key,
+/// position) → failure names on the aircraft.
 pub async fn applied_by_part(pool: &SqlitePool, reg: &str) -> HashMap<(String, String), String> {
     let rows = sqlx::query(
         "SELECT component_key, position, title, failure_id FROM mx_applied_failure
@@ -577,12 +577,12 @@ pub async fn applied_by_part(pool: &SqlitePool, reg: &str) -> HashMap<(String, S
 }
 
 // ---------------------------------------------------------------------------
-// Ajuste y quién manda
+// Setting and who is in charge
 // ---------------------------------------------------------------------------
 
 const SETTING: &str = "mx_failures";
 
-/// Encendido salvo que el usuario lo apague.
+/// On unless the user turns it off.
 pub async fn enabled(pool: &SqlitePool) -> bool {
     sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?1")
         .bind(SETTING)
@@ -599,7 +599,7 @@ pub async fn set_enabled(pool: &SqlitePool, on: bool) -> Result<()> {
     Ok(())
 }
 
-/// ¿Hay un TechLog abierto en este PC? Por nombre de proceso, sin tocar su puerto.
+/// Is a TechLog open on this PC? By process name, without touching its port.
 fn techlog_open() -> bool {
     use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
     let mut sys = System::new();
@@ -610,7 +610,7 @@ fn techlog_open() -> bool {
     })
 }
 
-/// TechLog instalado para ese avión, o abierto: manda él.
+/// TechLog installed for that aircraft, or open: it is in charge.
 async fn techlog_rules(target: Target) -> bool {
     if crate::techlog::install_dir(target.techlog()).is_some() {
         return true;
@@ -619,33 +619,33 @@ async fn techlog_rules(target: Target) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Avión cargado y pasada periódica
+// Loaded aircraft and periodic pass
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
 struct Loaded {
     title: String,
-    /// Normalizada; vacía si el avión no trae matrícula.
+    /// Normalized; empty if the aircraft has no registration.
     reg: String,
     seen: Instant,
 }
 
 static LOADED: Mutex<Option<Loaded>> = Mutex::new(None);
 static DIRTY: AtomicBool = AtomicBool::new(false);
-/// Estado de la última pasada, para la interfaz.
+/// State of the last pass, for the interface.
 static STATE: Mutex<&'static str> = Mutex::new("idle");
-/// Por qué no se llegó al avión en la última pasada.
+/// Why the aircraft was not reached in the last pass.
 static LAST_ERROR: Mutex<Option<String>> = Mutex::new(None);
-/// Ya se pidió en esta sesión aceptar la EULA de PMDG.
+/// Accepting PMDG's EULA has already been requested in this session.
 static EULA_ASKED: AtomicBool = AtomicBool::new(false);
 
-/// Sin noticias del avión en este tiempo, ya no está cargado.
+/// With no news from the aircraft in this time, it is no longer loaded.
 const LOADED_TTL: Duration = Duration::from_secs(20);
-/// Repaso aunque nada haya cambiado (el piloto pudo quitar un fallo en el EFB).
+/// Review even if nothing changed (the pilot may have removed a failure in the EFB).
 const RECHECK: Duration = Duration::from_secs(30);
 const RETRY: Duration = Duration::from_secs(15);
 
-/// El watcher ve el avión cargado (cada segundo).
+/// The watcher sees the loaded aircraft (every second).
 pub fn aircraft_seen(title: Option<&str>, registration: Option<&str>) {
     let Some(title) = title.map(str::trim).filter(|t| !t.is_empty()) else { return };
     let reg = registration.map(normalize_reg).unwrap_or_default();
@@ -656,17 +656,17 @@ pub fn aircraft_seen(title: Option<&str>, registration: Option<&str>) {
     }
 }
 
-/// El watcher perdió el simulador.
+/// The watcher lost the simulator.
 pub fn disconnected() {
     *LOADED.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-/// Algo cambió en el Tech Log (vuelo cerrado, reparación, ajuste).
+/// Something changed in the Tech Log (flight closed, repair, adjustment).
 pub fn changed() {
     DIRTY.store(true, Ordering::Relaxed);
 }
 
-/// Avión compatible cargado: (destino, matrícula, título).
+/// Compatible aircraft loaded: (target, registration, title).
 fn loaded_target() -> Option<(Target, String, String)> {
     let g = LOADED.lock().unwrap_or_else(|e| e.into_inner());
     let l = g.as_ref().filter(|l| l.seen.elapsed() < LOADED_TTL)?;
@@ -711,7 +711,7 @@ fn report(app: &AppHandle, reg: &str, o: &Outcome) {
     }
 }
 
-/// Transporte del avión cargado. The test environment works on its own test
+/// Transport of the loaded aircraft. The test environment works on its own test
 /// database, so it reaches a real aircraft only when asked to
 /// (`SIMFLEET_FAILURES_REAL`); a fake Fenix gateway is always fine.
 fn transport(target: Target) -> Option<Box<dyn Transport>> {
@@ -726,8 +726,8 @@ fn transport(target: Target) -> Option<Box<dyn Transport>> {
     }
 }
 
-/// Activa la pantalla de la CDU del copiloto en las opciones de los PMDG
-/// (con el simulador cerrado, EULA aceptada, función encendida y sin TechLog).
+/// Turns on the co-pilot CDU screen in the PMDG options
+/// (with the simulator closed, EULA accepted, feature on and no TechLog).
 async fn prepare_pmdg_options(app: &AppHandle, pool: &SqlitePool) {
     if crate::techlog::install_dir(TlSource::Pmdg).is_some()
         || !enabled(pool).await
@@ -747,11 +747,11 @@ async fn prepare_pmdg_options(app: &AppHandle, pool: &SqlitePool) {
     }
 }
 
-/// Mientras haya un avión compatible cargado, mantiene sus fallos al día.
+/// While a compatible aircraft is loaded, keeps its failures up to date.
 pub fn spawn(app: AppHandle, pool: SqlitePool) {
     tauri::async_runtime::spawn(async move {
         let mut done: Option<(String, Instant)> = None;
-        // Avión cuyo estado real ya se comprobó desde que se cargó.
+        // Aircraft whose real state has already been checked since it was loaded.
         let mut verified: Option<String> = None;
         let mut not_before = Instant::now();
         let mut options_checked: Option<Instant> = None;
@@ -764,8 +764,8 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
                 done = None;
                 verified = None;
                 set_state("idle");
-                // Sin avión cargado (y con el simulador cerrado): activar la CDU
-                // en las opciones de los PMDG, como mucho una vez por minuto.
+                // No aircraft loaded (and with the simulator closed): turn on the CDU
+                // in the PMDG options, at most once a minute.
                 if options_checked.is_none_or(|at| at.elapsed() >= Duration::from_secs(60)) {
                     options_checked = Some(Instant::now());
                     prepare_pmdg_options(&app, &pool).await;
@@ -804,7 +804,7 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
                 set_state("techlog");
                 continue;
             }
-            // Dado de alta como genérico sin saber qué avión era: ahora se sabe.
+            // Registered as generic without knowing which aircraft it was: now it is known.
             match super::store::adopt_family(&pool, &reg, &title).await {
                 Ok(true) => {
                     let _ = app.emit("mx://changed", 0);
@@ -813,7 +813,7 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
                 Err(e) => tracing::warn!(target: "mx", "{reg}: no pude reclasificarlo: {e:#}"),
             }
             let on = enabled(&pool).await;
-            // PMDG: sin aceptar su EULA no se usa su SDK (ni para leer la CDU).
+            // PMDG: without accepting its EULA its SDK isn't used (not even to read the CDU).
             if target != Target::Fenix && super::pmdg_setup::eula_accepted_at(&pool).await.is_none() {
                 DIRTY.store(false, Ordering::Relaxed);
                 done = Some((key, Instant::now()));
@@ -848,7 +848,7 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
                     report(&app, &reg, &o);
                 }
                 Err(e) => {
-                    // Lo normal: el avión aún está cargando, o su CDU no tiene energía.
+                    // The normal case: the aircraft is still loading, or its CDU has no power.
                     tracing::debug!(target: "mx", "{reg}: fallos en el avión sin aplicar todavía: {e:#}");
                     DIRTY.store(true, Ordering::Relaxed);
                     not_before = Instant::now() + RETRY;
@@ -860,20 +860,20 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
     });
 }
 
-/// Estado para la interfaz.
+/// State for the interface.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FailuresStatus {
     pub enabled: bool,
-    /// "idle" (sin avión compatible) | "techlog" (manda TechLog) | "active" |
-    /// "off" | "unreachable" (el avión no responde aún).
+    /// "idle" (no compatible aircraft) | "techlog" (TechLog is in charge) | "active" |
+    /// "off" | "unreachable" (the aircraft doesn't respond yet).
     pub state: String,
-    /// Matrícula del avión compatible cargado.
+    /// Registration of the compatible loaded aircraft.
     pub registration: Option<String>,
     pub applied: Vec<Applied>,
-    /// Con "unreachable": por qué (p. ej. «la CDU no tiene energía»).
+    /// With "unreachable": why (e.g. «the CDU has no power»).
     pub detail: Option<String>,
-    /// Cuándo se aceptó la EULA de PMDG (sin ella no se tocan los PMDG).
+    /// When PMDG's EULA was accepted (without it PMDG aircraft are not touched).
     pub pmdg_eula: Option<String>,
 }
 
@@ -897,7 +897,7 @@ pub async fn status(pool: &SqlitePool) -> FailuresStatus {
 mod tests {
     use super::*;
 
-    /// Avión de mentira: recuerda qué fallos tiene y qué le mandaron.
+    /// Fake aircraft: remembers which failures it has and what it was sent.
     #[derive(Default)]
     struct FakeAircraft {
         failed: Mutex<HashMap<String, bool>>,
@@ -1028,7 +1028,7 @@ mod tests {
         .unwrap();
     }
 
-    /// El fallo y los degradados que el catálogo da a una pieza del A320.
+    /// The failure and the degraded ones the catalog gives to an A320 part.
     fn ids(key: &str, pos: &str) -> (String, Vec<String>) {
         let def = catalog(Family::A320).component(key).unwrap_or_else(|| panic!("pieza {key}"));
         (def.failure_id(pos).unwrap_or_else(|| panic!("{key} sin fallo")), def.degraded_ids(pos))
@@ -1039,7 +1039,7 @@ mod tests {
         for t in ["FenixA321 CFM SL TC", "Fenix A320 - Air France 'Modern' F-GKXZ (2025)", "FenixA319 IAE SL SD", "Fenix A319 CFM Delta N320NB"] {
             assert_eq!(Target::of_title(t), Some(Target::Fenix), "{t}");
         }
-        // El 737 base de PMDG no dice «PMDG» en su título.
+        // PMDG's base 737 doesn't say «PMDG» in its title.
         for t in ["PMDG 737-800 Transavia (PH-HXB)", "737-800 PAX SSW HD", "PMDG 737-900ER DAL (N827DN - C.E.Woolman)", "Boeing 737-8Q8(WL)", "Boeing 737-78J(WL)"] {
             assert_eq!(Target::of_title(t), Some(Target::Pmdg737), "{t}");
         }
@@ -1055,7 +1055,7 @@ mod tests {
         }
     }
 
-    /// El PMDG por su CDU (de mentira, con las páginas del avión real).
+    /// The PMDG through its CDU (fake, with the real aircraft's pages).
     struct FakePmdg(Mutex<crate::mx::pmdg::tests::FakeCdu>);
 
     impl FakePmdg {
@@ -1092,13 +1092,13 @@ mod tests {
     async fn the_pmdg_gets_its_failures_through_the_cdu_and_is_only_touched_when_needed() {
         let pool = db().await;
         let plane = FakePmdg(Mutex::new(crate::mx::pmdg::tests::FakeCdu::new()));
-        // Uno puesto a mano por el piloto.
+        // One set by hand by the pilot.
         plane.0.lock().unwrap().active.push("MISCELLANEOUS|TCAS FAIL".into());
         airframe(&pool, "N737", "b737").await;
         let bleed = catalog(Family::B737).component("PACK_REG").unwrap().failure_id("1").unwrap();
         assert_eq!(bleed, "PNEUMATIC|ENG1 BLEED OVER TEMP");
 
-        // Avión sano: ni se abre la CDU.
+        // Healthy aircraft: the CDU isn't even opened.
         reconcile(&pool, &plane, Target::Pmdg737, "N737", true, true).await.unwrap();
         assert!(plane.keys().is_empty());
 
@@ -1108,16 +1108,16 @@ mod tests {
         assert_eq!(plane.active(), vec!["MISCELLANEOUS|TCAS FAIL".to_string(), bleed.clone()]);
         assert!(plane.keys().contains(&"EXEC".to_string()));
 
-        // Ya puesto: los repasos no tocan la CDU…
+        // Already set: the reviews don't touch the CDU…
         let o = reconcile(&pool, &plane, Target::Pmdg737, "N737", true, false).await.unwrap();
         assert_eq!(o, Outcome::default());
         assert!(plane.keys().is_empty(), "no se toca la CDU si no hay nada que cambiar");
-        // …salvo la comprobación al cargar el avión, que lee y no cambia nada.
+        // …except the check on loading the aircraft, which reads and changes nothing.
         reconcile(&pool, &plane, Target::Pmdg737, "N737", true, true).await.unwrap();
         let keys = plane.keys();
         assert!(!keys.is_empty() && !keys.contains(&"EXEC".to_string()), "{keys:?}");
 
-        // Reparada: se quita; el del piloto sigue.
+        // Repaired: removed; the pilot's one stays.
         part(&pool, "N737", "PACK_REG", "1", "Ok").await;
         let o = reconcile(&pool, &plane, Target::Pmdg737, "N737", true, false).await.unwrap();
         assert_eq!(o.cleared, vec!["ENG1 BLEED OVER TEMP".to_string()]);
@@ -1178,7 +1178,7 @@ mod tests {
         assert!(parse_fenix_list(&json!({"error": "starting"})).is_empty());
     }
 
-    /// Las piezas del A320 que más se usan en estas pruebas tienen su fallo.
+    /// The A320 parts most used in these tests have their failure.
     #[test]
     fn the_a320_catalogue_names_its_failures() {
         let cat = catalog(Family::A320);
@@ -1198,7 +1198,7 @@ mod tests {
         let degraded = catalog(Family::A320).components.iter().find(|c| c.degraded.as_ref().is_some_and(|d| !d.is_empty())).unwrap();
         let dpos = degraded.positions_or_single()[0].clone();
         part(&pool, "ECTST", &degraded.key, &dpos, "Degraded").await;
-        // Una pieza de cabina sin fallo en el avión no pide nada.
+        // A cabin part without a failure on the aircraft asks for nothing.
         part(&pool, "ECTST", "COFFEE_MAKER", "", "Failed").await;
 
         let w = wanted(&pool, "ECTST", Target::Fenix).await.unwrap();
@@ -1208,7 +1208,7 @@ mod tests {
         assert_eq!(w[0].level, "Failed");
         assert_eq!(w[1].level, "Degraded");
 
-        // Otra familia (un 737 con la misma matrícula en el Tech Log) no pide fallos del Fenix.
+        // Another family (a 737 with the same registration in the Tech Log) doesn't ask for Fenix failures.
         airframe(&pool, "N737", "b737").await;
         part(&pool, "N737", "PACK_REG", "1", "Failed").await;
         assert!(wanted(&pool, "N737", Target::Fenix).await.unwrap().is_empty());
@@ -1221,11 +1221,11 @@ mod tests {
         let (pack1, _) = ids("PACK_REG", "1");
         let (pack2, _) = ids("PACK_REG", "2");
         let plane = FakeAircraft::with(&[&pack1, &pack2, "F_MANUAL"]);
-        plane.fail("F_MANUAL"); // lo puso el piloto en el EFB
+        plane.fail("F_MANUAL"); // the pilot set it in the EFB
         airframe(&pool, "ECTST", "a320").await;
         part(&pool, "ECTST", "PACK_REG", "1", "Failed").await;
 
-        // Al cargar el avión: se pone el fallo de la pieza rota.
+        // On loading the aircraft: the broken part's failure is set.
         let o = reconcile(&pool, &plane, Target::Fenix, "ECTST", true, true).await.unwrap();
         assert_eq!(o.set, vec![format!("Title of {pack1}")]);
         assert!(o.cleared.is_empty());
@@ -1233,17 +1233,17 @@ mod tests {
         assert_eq!(plane.calls(), vec![(pack1.clone(), true)]);
         assert_eq!(applied_by_part(&pool, "ECTST").await.get(&("PACK_REG".into(), "1".into())), Some(&format!("Title of {pack1}")));
 
-        // Segunda pasada sin cambios: no se manda nada.
+        // Second pass without changes: nothing is sent.
         let o = reconcile(&pool, &plane, Target::Fenix, "ECTST", true, true).await.unwrap();
         assert_eq!(o, Outcome::default());
         assert!(plane.calls().is_empty());
 
-        // El piloto lo quita en el EFB con la pieza aún rota: vuelve a ponerse.
+        // The pilot removes it in the EFB with the part still broken: it is set again.
         plane.failed.lock().unwrap().insert(pack1.clone(), false);
         let o = reconcile(&pool, &plane, Target::Fenix, "ECTST", true, true).await.unwrap();
         assert_eq!(o.set.len(), 1);
 
-        // Reparada: se quita del avión; el fallo manual sigue.
+        // Repaired: removed from the aircraft; the manual failure stays.
         part(&pool, "ECTST", "PACK_REG", "1", "Ok").await;
         let o = reconcile(&pool, &plane, Target::Fenix, "ECTST", true, true).await.unwrap();
         assert_eq!(o.cleared, vec![format!("Title of {pack1}")]);
@@ -1265,16 +1265,16 @@ mod tests {
         reconcile(&pool, &plane, Target::Fenix, "AAA", true, true).await.unwrap();
         assert_eq!(plane.active(), vec![pack1.clone()]);
 
-        // Se carga el otro avión: fuera lo de AAA, dentro lo de BBB.
+        // The other aircraft is loaded: AAA's out, BBB's in.
         let o = reconcile(&pool, &plane, Target::Fenix, "BBB", true, true).await.unwrap();
         assert_eq!((o.set.len(), o.cleared.len()), (1, 1));
         assert_eq!(plane.active(), vec![pack2.clone()]);
 
-        // Un Fenix sin matrícula o sin Tech Log no hereda fallos de otro.
+        // A Fenix without registration or without a Tech Log doesn't inherit failures from another.
         reconcile(&pool, &plane, Target::Fenix, "", true, true).await.unwrap();
         assert!(plane.active().is_empty());
 
-        // Apagar la función quita lo puesto.
+        // Turning the feature off removes what was set.
         reconcile(&pool, &plane, Target::Fenix, "BBB", true, true).await.unwrap();
         assert_eq!(plane.active(), vec![pack2.clone()]);
         let o = reconcile(&pool, &plane, Target::Fenix, "BBB", false, true).await.unwrap();
@@ -1461,8 +1461,8 @@ mod tests {
         assert!(fenix_body(&b, c.get("B"), true)["failureCondition"].is_null());
     }
 
-    /// Pasarela del Fenix de mentira: mismas rutas y mismo JSON que la real.
-    /// Devuelve su URL base; `seen` guarda cada petición ("POST /ruta cuerpo").
+    /// Fake Fenix gateway: same routes and same JSON as the real one.
+    /// Returns its base URL; `seen` stores each request ("POST /path body").
     async fn fake_fenix(failed: std::sync::Arc<Mutex<HashMap<String, bool>>>, seen: std::sync::Arc<Mutex<Vec<String>>>) -> String {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1522,7 +1522,7 @@ mod tests {
         format!("http://{addr}/fenix")
     }
 
-    /// De punta a punta por HTTP, con las rutas y el JSON del Fenix real.
+    /// End to end over HTTP, with the real Fenix's routes and JSON.
     #[tokio::test]
     async fn the_fenix_gateway_is_driven_as_its_own_efb_does() {
         let pool = db().await;
@@ -1532,7 +1532,7 @@ mod tests {
         let fenix = FenixGateway::at(&fake_fenix(failed.clone(), seen.clone()).await);
         airframe(&pool, "ECTST", "a320").await;
 
-        // Avión sano y nada puesto: ni una petición.
+        // Healthy aircraft and nothing set: not a single request.
         reconcile(&pool, &fenix, Target::Fenix, "ECTST", true, true).await.unwrap();
         assert!(seen.lock().unwrap().is_empty());
 
@@ -1556,7 +1556,7 @@ mod tests {
         assert!(!failed.lock().unwrap()[&pack1]);
         assert!(failed.lock().unwrap()["F_MANUAL"], "el fallo manual no se toca");
 
-        // Pasarela caída (avión cargando): error, y nada se da por puesto.
+        // Gateway down (aircraft loading): error, and nothing is assumed set.
         part(&pool, "ECTST", "PACK_REG", "1", "Failed").await;
         let down = FenixGateway::at("http://127.0.0.1:9/fenix");
         assert!(reconcile(&pool, &down, Target::Fenix, "ECTST", true, true).await.is_err());

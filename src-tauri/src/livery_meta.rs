@@ -1,26 +1,26 @@
-//! (v4.23.0) Extracción INTELIGENTE de aerolínea y matrícula desde los
-//! metadatos de la livery.
+//! (v4.23.0) SMART extraction of airline and registration from the
+//! livery's metadata.
 //!
-//! Problema (reportado por el usuario con el A320 FBW "LATAM PR-XBD"):
-//! los creadores de liveries rellenan `atc.cfg` con valores random —
-//! `ATC AIRLINE` suele traer el nombre del DESARROLLADOR ("Fly By Wire",
-//! "Fenix") y `ATC ID` basura ("'", "ASOBO-AI"). Sin embargo el TITLE de
-//! la livery casi siempre contiene la aerolínea y la matrícula reales:
+//! Problem (reported by the user with the FBW A320 "LATAM PR-XBD"):
+//! livery creators fill `atc.cfg` with random values —
+//! `ATC AIRLINE` often carries the DEVELOPER's name ("Fly By Wire",
+//! "Fenix") and `ATC ID` garbage ("'", "ASOBO-AI"). However, the livery's
+//! TITLE almost always contains the real airline and registration:
 //! "Airbus A320 Neo (FBW) LATAM PR-XBD - Combustível do Futuro".
 //!
-//! Estrategia:
-//!   · `smart_registration`: valida el ATC ID contra los formatos
-//!     reales de matrícula (XX-YYY, N-numbers, etc.); si es basura,
-//!     la extrae del TITLE por regex.
-//!   · `smart_airline`: descarta nombres de desarrolladores conocidos
-//!     y, en ese caso, busca una aerolínea real en el TITLE contra un
-//!     diccionario curado (~90 aerolíneas).
+//! Strategy:
+//!   · `smart_registration`: validates the ATC ID against real
+//!     registration formats (XX-YYY, N-numbers, etc.); if it is garbage,
+//!     it extracts it from the TITLE by regex.
+//!   · `smart_airline`: discards known developer names
+//!     and, in that case, looks for a real airline in the TITLE against a
+//!     curated dictionary (~90 airlines).
 
 use once_cell::sync::Lazy;
 use regex::Regex;
 
-/// Marcas/desarrolladores que NO son aerolíneas — si `ATC AIRLINE`
-/// matchea una de estas, el valor se considera placeholder.
+/// Brands/developers that are NOT airlines — if `ATC AIRLINE`
+/// matches one of these, the value is considered a placeholder.
 const DEV_BRANDS: &[&str] = &[
     "FLYBYWIRE", "FLY BY WIRE", "FBW", "FENIX", "PMDG", "ASOBO",
     "MICROSOFT", "INIBUILDS", "INI BUILDS", "AEROSOFT", "HEADWIND",
@@ -30,9 +30,9 @@ const DEV_BRANDS: &[&str] = &[
     "LVFR", "BLACKSQUARE", "BLACK SQUARE",
 ];
 
-/// Diccionario de aerolíneas: (keyword en MAYÚSCULAS para buscar en el
-/// title, nombre display). Keywords distintivos — multi-palabra o
-/// marcas inequívocas — para evitar falsos positivos.
+/// Airline dictionary: (UPPERCASE keyword to search in the
+/// title, display name). Distinctive keywords — multi-word or
+/// unmistakable brands — to avoid false positives.
 const AIRLINES: &[(&str, &str)] = &[
     ("LATAM", "LATAM"),
     ("CITILINK", "Citilink"),
@@ -140,8 +140,8 @@ const AIRLINES: &[(&str, &str)] = &[
     ("TUI", "TUI"),
 ];
 
-/// Regex de matrícula: `PR-XBD`, `PK-GQN`, `D-AIZA`, `CC-BAW`,
-/// `HK-5123`, `N123AB`, `N45DX`… Grupo 1 = la matrícula.
+/// Registration regex: `PR-XBD`, `PK-GQN`, `D-AIZA`, `CC-BAW`,
+/// `HK-5123`, `N123AB`, `N45DX`… Group 1 = the registration.
 static REG_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"\b([A-Z]{1,2}-[A-Z0-9]{2,5}|N[0-9]{1,5}[A-Z]{0,2})\b").unwrap()
 });
@@ -151,18 +151,18 @@ fn is_dev_brand(s: &str) -> bool {
     DEV_BRANDS.iter().any(|b| up == *b || up.contains(b))
 }
 
-/// ¿El string parece una matrícula real?
+/// Does the string look like a real registration?
 fn looks_like_registration(s: &str) -> bool {
     let t = s.trim();
-    // Match COMPLETO contra el patrón (no substring).
+    // FULL match against the pattern (not a substring).
     REG_RE
         .find(t)
         .map(|m| m.start() == 0 && m.end() == t.len())
         .unwrap_or(false)
 }
 
-/// Matrícula final: el ATC ID si es válido; si es basura, la primera
-/// matrícula reconocible dentro del TITLE; si no hay, None.
+/// Final registration: the ATC ID if valid; if it is garbage, the first
+/// recognizable registration within the TITLE; if there is none, None.
 pub fn smart_registration(
     raw_reg: Option<&str>,
     title: Option<&str>,
@@ -179,10 +179,10 @@ pub fn smart_registration(
         .map(|m| m.as_str().to_string())
 }
 
-/// Aerolínea final: el ATC AIRLINE si NO es un desarrollador conocido y
-/// tiene contenido; si es placeholder, la primera aerolínea del
-/// diccionario que aparezca en el TITLE; si no, el raw original (mejor
-/// algo que nada).
+/// Final airline: the ATC AIRLINE if it is NOT a known developer and
+/// has content; if it is a placeholder, the first airline from the
+/// dictionary that appears in the TITLE; otherwise, the original raw value (better
+/// something than nothing).
 pub fn smart_airline(
     raw_airline: Option<&str>,
     title: Option<&str>,

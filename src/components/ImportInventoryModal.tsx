@@ -16,28 +16,28 @@ import { t } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * (v1.1.4) Modal para importar un inventario exportado y elegir
- * qué descargar. El usuario pidió: tras formatear el PC, importa
- * el inventario y selecciona los addons que quiere re-instalar.
+ * (v1.1.4) Modal to import an exported inventory and choose
+ * what to download. The user asked: after formatting the PC, import
+ * the inventory and select the addons they want to reinstall.
  *
- * Flujo:
- *   1. Lee el archivo (CSV/TXT/JSON) y extrae títulos/ICAOs/desarrolladores.
- *   2. Para cada item, busca en SceneryAddons y Simplaza el match
- *      más cercano (por ICAO si existe, sino por título).
- *   3. Lista los matches agrupados por categoría (Aeropuertos /
- *      Aviones / Otros) con checkbox para seleccionar.
- *   4. "Continuar" muestra los métodos de descarga disponibles y
- *      añade todo a la cola.
+ * Flow:
+ *   1. Reads the file (CSV/TXT/JSON) and extracts titles/ICAOs/developers.
+ *   2. For each item, searches SceneryAddons and Simplaza for the closest
+ *      match (by ICAO if present, otherwise by title).
+ *   3. Lists the matches grouped by category (Airports /
+ *      Aircraft / Others) with a checkbox to select.
+ *   4. "Continue" shows the available download methods and
+ *      adds everything to the queue.
  *
- * Limitaciones:
- *   · El match no es exacto; el usuario puede destildar items que
- *     no coincidan.
- *   · Si la búsqueda devuelve 0 resultados para un item, se muestra
- *     en gris como "No encontrado".
+ * Limitations:
+ *   · The match is not exact; the user can uncheck items that
+ *     do not match.
+ *   · If the search returns 0 results for an item, it is shown
+ *     in gray as "Not found".
  */
 
 interface InventoryItem {
-  /** Nombre original tal como aparece en el export. */
+  /** Original name as it appears in the export. */
   rawTitle: string;
   icao?: string;
   developer?: string;
@@ -46,11 +46,11 @@ interface InventoryItem {
 
 interface ResolvedItem {
   raw: InventoryItem;
-  /** Mejor match encontrado en la búsqueda. null si no se halló. */
+  /** Best match found in the search. null if none was found. */
   match: Addon | null;
-  /** Otros resultados que el usuario puede preferir. */
+  /** Other results the user may prefer. */
   alternatives: Addon[];
-  /** Estado de la resolución. */
+  /** Resolution state. */
   status: "pending" | "resolving" | "resolved" | "not_found" | "error";
 }
 
@@ -96,10 +96,10 @@ export function ImportInventoryModal({ path, onClose }: Props) {
         }));
         setItems(initial);
         setResolving(true);
-        // Resolver de a uno para no inundar la red. Cada item tarda
-        // ~300-800ms; con 30 items eso es ~10-25s. No bloqueamos
-        // el render porque los items van apareciendo conforme se
-        // resuelven.
+        // Resolve one at a time so as not to flood the network. Each item takes
+        // ~300-800ms; with 30 items that is ~10-25s. We don't block
+        // the render because the items appear as they
+        // get resolved.
         for (let i = 0; i < initial.length; i++) {
           if (cancelled) return;
           const item = initial[i];
@@ -178,7 +178,7 @@ export function ImportInventoryModal({ path, onClose }: Props) {
       const it = items[i];
       const match = it.match;
       if (!match) continue;
-      // Tomamos el primer método disponible (preferencia torrent → mirror).
+      // We take the first available method (preference torrent → mirror).
       const method =
         match.downloadMethods.find((m) => m.kind === "torrent") ??
         match.downloadMethods[0];
@@ -403,8 +403,8 @@ function categorize(it: ResolvedItem): CategoryKey {
 }
 
 async function readFile(path: string): Promise<string> {
-  // (v1.1.4) Lee del backend Rust via comando IPC para no añadir la
-  // dep `@tauri-apps/plugin-fs` (que pesa ~50KB de JS por sólo esto).
+  // (v1.1.4) Reads from the Rust backend via an IPC command so as not to add the
+  // `@tauri-apps/plugin-fs` dep (which weighs ~50KB of JS for just this).
   return await api.readTextFile(path);
 }
 
@@ -474,7 +474,7 @@ function parseTxt(content: string): InventoryItem[] {
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith("#"))
     .map((line): InventoryItem => {
-      // Buscar un ICAO de 4 letras al inicio.
+      // Look for a 4-letter ICAO at the start.
       const m = line.match(/^([A-Z]{4})\b/);
       return {
         rawTitle: line,

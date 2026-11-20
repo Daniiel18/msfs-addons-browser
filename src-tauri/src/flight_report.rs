@@ -1,35 +1,35 @@
-//! (v4.19.0) **Log por vuelo** — un archivo de texto único por cada
-//! vuelo terminado, con TODAS las métricas crudas (track sample a
-//! sample: luces, flaps, gear, velocidades, fases…) más el resultado
-//! de la Flight Evaluation, para auditar si el evaluador está haciendo
-//! bien su trabajo (pedido del usuario).
+//! (v4.19.0) **Per-flight log** — a single text file for each
+//! finished flight, with ALL the raw metrics (track sample by
+//! sample: lights, flaps, gear, speeds, phases…) plus the result
+//! of the Flight Evaluation, to audit whether the evaluator is doing
+//! its job well (the user's request).
 //!
-//! Nombre del archivo: `{ORIGEN}-{DESTINO}-{CALLSIGN}.log` (ejemplo del
-//! usuario: `MDSD-KFLL-JBU7877.log`). Si el callsign no existe se usa
-//! flight_number y como último recurso `FLIGHT<id>`. Si ya existe un
-//! archivo con ese nombre de OTRO vuelo (misma ruta + callsign volada
-//! dos veces), se sufija `-<id>` para mantener un log único por vuelo;
-//! re-evaluar el MISMO vuelo sobreescribe su propio archivo.
+//! File name: `{ORIGIN}-{DESTINATION}-{CALLSIGN}.log` (the user's
+//! example: `MDSD-KFLL-JBU7877.log`). If the callsign does not exist, flight_number
+//! is used and as a last resort `FLIGHT<id>`. If a file with that name
+//! already exists from ANOTHER flight (same route + callsign flown
+//! twice), `-<id>` is appended to keep a unique log per flight;
+//! re-evaluating the SAME flight overwrites its own file.
 //!
-//! Ubicación: `<data>/logs/flights/` — junto a los `simfleet.*.log`.
+//! Location: `<data>/logs/flights/` — alongside the `simfleet.*.log` files.
 //!
-//! Solo LEE de la DB (load_context) y escribe el archivo: no toca el
-//! flujo de finish_flight ni la captura de FPM/touchdown.
+//! It only READS from the DB (load_context) and writes the file: it does not touch the
+//! finish_flight flow nor the FPM/touchdown capture.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use crate::scoring::{load_context, FlightContext, ScoreReport, TrackSample};
 
-/// Marca en la primera línea del archivo — sirve para reconocer si un
-/// archivo existente pertenece a este mismo vuelo (→ sobreescribir) o a
-/// otro con el mismo nombre (→ sufijar).
+/// Mark on the file's first line — it serves to recognize whether an
+/// existing file belongs to this same flight (→ overwrite) or to
+/// another with the same name (→ append a suffix).
 fn header_marker(flight_id: i64) -> String {
     format!("# SimFleet Flight Report — flight #{flight_id}")
 }
 
-/// Sanitiza un componente del nombre: solo ASCII alfanumérico, en
-/// mayúsculas. Evita `/ \ : * ? " < > |` y espacios.
+/// Sanitizes a name component: only alphanumeric ASCII, in
+/// uppercase. It avoids `/ \ : * ? " < > |` and spaces.
 fn clean(part: &str) -> String {
     part.chars()
         .filter(|c| c.is_ascii_alphanumeric())
@@ -65,15 +65,15 @@ fn base_name(ctx: &FlightContext) -> String {
     format!("{orig}-{dest}-{ident}")
 }
 
-/// Resuelve la ruta final del archivo manejando colisiones de nombre
-/// entre vuelos distintos.
+/// Resolves the file's final path handling name collisions
+/// between different flights.
 fn resolve_path(dir: &Path, ctx: &FlightContext) -> PathBuf {
     let base = base_name(ctx);
     let candidate = dir.join(format!("{base}.log"));
     if !candidate.exists() {
         return candidate;
     }
-    // ¿El archivo existente es de ESTE vuelo? (re-score → sobreescribir).
+    // Does the existing file belong to THIS flight? (re-score → overwrite).
     let marker = header_marker(ctx.flight_id);
     if let Ok(text) = std::fs::read_to_string(&candidate) {
         if text.lines().next() == Some(marker.as_str()) {
@@ -132,7 +132,7 @@ fn sample_line(s: &TrackSample) -> String {
     )
 }
 
-/// Escribe el reporte completo del vuelo. Devuelve la ruta escrita.
+/// Writes the flight's full report. Returns the path written.
 pub async fn write_flight_report(
     pool: &sqlx::SqlitePool,
     flight_id: i64,

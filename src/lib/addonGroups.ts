@@ -2,7 +2,7 @@ import { canonDev } from "./addonMatch";
 import { getActiveLocale, t } from "./i18n";
 import type { CommunityPackage } from "./types";
 
-/** (06/11) Filtros y grupos de Instalados y del Mapa de escenarios. */
+/** (06/11) Filters and groups of Installed and of the Scenery Map. */
 
 export interface PackageGroup<T> {
   key: string;
@@ -18,9 +18,9 @@ export interface FilterOption {
 const STUDIO_WORDS = /(studios|studio|simulations|simulation|designs|design|development|team)+$/;
 
 /**
- * Un creador con varias grafías cuenta una vez: «SayIntentions.AI» y
- * «SayIntentionsAI», «MK-STUDIOS» y «mkstudios». Sin creador en el manifest
- * queda la casa del nombre de la carpeta.
+ * A creator with several spellings counts once: «SayIntentions.AI» and
+ * «SayIntentionsAI», «MK-STUDIOS» and «mkstudios». With no creator in the manifest
+ * the house from the folder name remains.
  */
 export function creatorKey(p: CommunityPackage): string {
   const name = canonDev(p.creator);
@@ -29,13 +29,13 @@ export function creatorKey(p: CommunityPackage): string {
   return short.length >= 4 ? short : name;
 }
 
-/** Un addon firmado por otro también es de la casa que lleva en la carpeta. */
+/** An addon signed by another is also from the house its folder carries. */
 export const matchesCreator = (p: CommunityPackage, key: string): boolean =>
   creatorKey(p) === key || canonDev(p.folderName).startsWith(key);
 
 const byLabel = (a: FilterOption, b: FilterOption) => a.label.localeCompare(b.label);
 
-/** Nombre de cada creador: su grafía más repetida. */
+/** Name of each creator: its most repeated spelling. */
 function creatorNames(packages: CommunityPackage[]): Map<string, string> {
   const seen = new Map<string, Map<string, number>>();
   for (const p of packages) {
@@ -78,7 +78,7 @@ export function tagOptions(packages: CommunityPackage[]): FilterOption[] {
   return [...count].map(([value, n]) => ({ value, label: `${value} (${n})` })).sort(byLabel);
 }
 
-/** Grupos con nombre primero; lo que no tiene dato, al final. */
+/** Named groups first; what has no data, last. */
 export function groupItems<T>(
   items: T[],
   keyOf: (item: T) => string,
@@ -111,7 +111,7 @@ export function groupByCreator<T>(
 const monthName = (key: string) =>
   new Date(`${key}-15T12:00:00Z`).toLocaleDateString(getActiveLocale(), { month: "long", year: "numeric" });
 
-/** Por mes de la última actualización, lo más nuevo primero. */
+/** By month of last update, newest first. */
 export function groupByMonth<T>(items: T[], packageOf: (item: T) => CommunityPackage): PackageGroup<T>[] {
   return groupItems(items, (item) => packageOf(item).lastUpdate?.slice(0, 7) ?? "", monthName, t("addons.group.no_date")).sort(
     (a, b) => Number(!a.key) - Number(!b.key) || b.key.localeCompare(a.key),
@@ -131,6 +131,6 @@ export function saveChoice(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
   } catch {
-    // Sin almacenamiento, vale para esta sesión.
+    // Without storage, it holds for this session.
   }
 }

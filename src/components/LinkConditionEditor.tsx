@@ -11,7 +11,7 @@ const FIELDS: { key: keyof LinkConditions; example: string }[] = [
   { key: "airline", example: "WJA, AVA" },
 ];
 
-/** (05/11) En qué vuelos vale un enlace manual del Link Map. */
+/** (05/11) In which flights a manual Link Map link applies. */
 export function LinkConditionEditor({
   link,
   onSaved,

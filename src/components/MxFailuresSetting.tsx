@@ -7,9 +7,9 @@ import type { MxFailuresStatus } from "../lib/types";
 import { useToastStore } from "../stores/useToastStore";
 import { PMDG_EULA_EVENT } from "./PmdgEulaModal";
 
-/** (14/11) Fallos en el avión desde el Tech Log de SimFleet: sin TechLog, una
- *  pieza fallada o degradada pone su fallo en el Fenix y repararla lo quita.
- *  Apagarlo quita los que SimFleet haya puesto. */
+/** (14/11) Failures on the aircraft from SimFleet's Tech Log: without TechLog, a
+ *  failed or degraded part puts its failure on the Fenix and repairing it removes it.
+ *  Turning it off removes the ones SimFleet put. */
 export function MxFailuresSetting() {
   const [status, setStatus] = useState<MxFailuresStatus | null>(null);
   const [busy, setBusy] = useState(false);
@@ -24,7 +24,7 @@ export function MxFailuresSetting() {
         })
         .catch(() => undefined);
     void load();
-    // Un fallo puesto o quitado mientras Ajustes está abierto se ve al momento.
+    // A failure set or removed while Settings is open shows up immediately.
     const off = isTauri ? listen("mx://changed", () => void load()) : null;
     return () => {
       alive = false;
@@ -83,7 +83,7 @@ export function MxFailuresSetting() {
           />
         </div>
       </button>
-      {/* (16/11) EULA de PMDG: sin aceptarla no se tocan los PMDG. */}
+      {/* (16/11) PMDG EULA: without accepting it PMDG aircraft are not touched. */}
       {status && (
         <div className="mt-2 flex items-center justify-between gap-2 border-t border-sf-border/60 pt-2 text-[11px]">
           <span className="text-sf-muted">

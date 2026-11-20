@@ -2,13 +2,13 @@ import { create } from "zustand";
 import { api, isTauri, type MaintAlert } from "../lib/tauri";
 
 /**
- * (v6.2.19) Alertas de mantenimiento para la campanita: aviones con algún
- * componente >=75% de desgaste. Se refrescan al arrancar y cada vez que el
- * flight log cambia (aterrizaste → el desgaste subió).
+ * (v6.2.19) Maintenance alerts for the bell: aircraft with some
+ * component >=75% worn. They are refreshed at startup and every time the
+ * flight log changes (you landed → wear went up).
  *
- * Descartes: por matrícula+componente en localStorage, guardando el desgaste
- * al descartar — la alerta REAPARECE si el desgaste sube >=5 puntos más (o si
- * el usuario hace el servicio y el componente vuelve a acumular).
+ * Dismissals: by registration+component in localStorage, saving the wear
+ * at dismissal; the alert REAPPEARS if the wear rises >=5 more points (or if
+ * the user does the service and the component starts accumulating again).
  */
 
 const DISMISS_KEY = "simfleet.maint.dismissed.v1";
@@ -39,13 +39,13 @@ function alertKey(a: MaintAlert): string {
 interface MaintAlertsState {
   alerts: MaintAlert[];
   dismissed: DismissMap;
-  /** Alertas visibles (no descartadas, o cuyo desgaste creció tras descartar). */
+  /** Visible alerts (not dismissed, or whose wear grew after dismissal). */
   visible: () => MaintAlert[];
   refresh: () => Promise<void>;
   dismiss: (a: MaintAlert) => void;
-  /** (8.4.x) Descarta de una vez todos los avisos de mantenimiento/Tech Log. */
+  /** (8.4.x) Dismisses all the maintenance/Tech Log notices at once. */
   dismissAll: (list: MaintAlert[]) => void;
-  /** Arranca el ciclo: fetch inicial + re-fetch en cada cambio del flight log. */
+  /** Starts the cycle: initial fetch + re-fetch on every flight log change. */
   start: () => void;
 }
 
@@ -92,7 +92,7 @@ export const useMaintAlertsStore = create<MaintAlertsState>((set, get) => ({
     if (!isTauri) return;
     void import("@tauri-apps/api/event").then(({ listen }) => {
       void listen("flightlog://changed", () => void get().refresh());
-      // (19/10) Los avisos salen del Tech Log (SimFleet y Fenix/PMDG).
+      // (19/10) The notices come from the Tech Log (SimFleet and Fenix/PMDG).
       void listen("mx://changed", () => void get().refresh());
       void listen("techlog://changed", () => void get().refresh());
     });

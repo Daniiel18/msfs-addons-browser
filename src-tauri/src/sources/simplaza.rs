@@ -98,8 +98,8 @@ fn extract_hoster(href: &str) -> Option<String> {
         .map(|(_, v)| v.into_owned())
 }
 
-/// Extrae tokens "relevantes" para matching laxo: alfanuméricos
-/// de >=3 chars + prefijos de tokens compuestos.
+/// Extracts "relevant" tokens for loose matching: alphanumerics
+/// of >=3 chars + prefixes of compound tokens.
 ///
 ///   "A32NX"     → ["a32nx", "a32"]
 ///   "B737-800"  → ["b737", "800", "b737-800"]
@@ -107,23 +107,23 @@ fn extract_hoster(href: &str) -> Option<String> {
 ///   "iniBuilds" → ["inibuilds"]
 ///   "Fenix"     → ["fenix"]
 ///
-/// Permite que "A32NX" matchee "Airbus A320 Liveries" (comparten
-/// el token "a32"). Llamado UNA vez por search query, no por
-/// resultado, así que tamaño O(longitud del query).
+/// Lets "A32NX" match "Airbus A320 Liveries" (they share
+/// the token "a32"). Called ONCE per search query, not per
+/// result, so the size is O(query length).
 fn extract_relevance_tokens(q_lower: &str) -> Vec<String> {
     let mut tokens: Vec<String> = Vec::new();
     // 1) Token raw como vino.
     if q_lower.len() >= 3 {
         tokens.push(q_lower.to_string());
     }
-    // 2) Sub-tokens alfanuméricos separados por no-alfa.
+    // 2) Alphanumeric sub-tokens separated by non-alpha.
     for tok in q_lower.split(|c: char| !c.is_alphanumeric()) {
         if tok.len() >= 3 {
             tokens.push(tok.to_string());
         }
     }
-    // 3) Prefijos alfa+digit (ej. "A32NX" → "a32").
-    // Buscamos secuencias de [letters][digits] sin separador.
+    // 3) Alpha+digit prefixes (e.g. "A32NX" → "a32").
+    // We look for sequences of [letters][digits] without a separator.
     let chars: Vec<char> = q_lower.chars().collect();
     let mut i = 0;
     while i < chars.len() {
@@ -132,8 +132,8 @@ fn extract_relevance_tokens(q_lower: &str) -> Vec<String> {
             while j < chars.len() && chars[j].is_alphabetic() {
                 j += 1;
             }
-            // Ahora chars[i..j] son letras. Si lo que sigue son
-            // dígitos, capturamos `letras+dígitos` como prefijo.
+            // Now chars[i..j] are letters. If what follows are
+            // digits, we capture `letters+digits` as a prefix.
             if j < chars.len() && chars[j].is_ascii_digit() {
                 let mut k = j;
                 while k < chars.len() && chars[k].is_ascii_digit() {
@@ -300,21 +300,21 @@ impl Source for SimplazaSource {
         tracing::info!("simplaza: parsed {} raw entries", entries.len());
 
         let q_lower = q.to_lowercase();
-        // Tokens del query (alfanuméricos ≥3 chars). Para "A32NX"
-        // extrae ["a32nx", "a32", "nx"]. Para "iniBuilds" extrae
-        // ["inibuilds"]. Esto sirve para el filtro relajado abajo.
+        // Query tokens (alphanumerics ≥3 chars). For "A32NX"
+        // it extracts ["a32nx", "a32", "nx"]. For "iniBuilds" it extracts
+        // ["inibuilds"]. This serves the relaxed filter below.
         let q_tokens = extract_relevance_tokens(&q_lower);
 
-        // First pass: filter by relevance — el v0.1.15 era demasiado
-        // estricto (exigía substring exacto en título o developer).
-        // Eso rechazaba "Airbus A320 Neo" cuando el query era
-        // "A32NX" (no contiene "A32NX" pero sí "A32"). El log del
-        // usuario mostraba `parsed 30 raw → 0 candidates` por esto.
+        // First pass: filter by relevance — v0.1.15 was too
+        // strict (it required an exact substring in title or developer).
+        // That rejected "Airbus A320 Neo" when the query was
+        // "A32NX" (it doesn't contain "A32NX" but does contain "A32"). The user's log
+        // showed `parsed 30 raw → 0 candidates` because of this.
         //
-        // v0.1.16: aceptamos si el título O el developer contienen
-        // el query completo, O al menos un token alfanumérico del
-        // query con >=3 chars. Eso da match para A32NX↔A320 y para
-        // queries genéricos como "PMDG" ↔ "PMDG 737 NGX Liveries Pack".
+        // v0.1.16: we accept if the title OR the developer contains
+        // the full query, OR at least one alphanumeric token of the
+        // query with >=3 chars. That matches A32NX↔A320 and generic
+        // queries like "PMDG" ↔ "PMDG 737 NGX Liveries Pack".
         let relevant: Vec<_> = entries
             .into_iter()
             .filter_map(
@@ -398,8 +398,8 @@ impl Source for SimplazaSource {
     }
 
     async fn browse(&self, page: usize) -> Result<BrowsePage, SourceError> {
-        // Simplaza también es WordPress: `/page/N/` para páginas
-        // siguientes, `/` para la home. Misma estrategia que
+        // Simplaza is also WordPress: `/page/N/` for following
+        // pages, `/` for the home. Same strategy as
         // SceneryAddons.
         let url = if page <= 1 {
             format!("{}/", BASE)
@@ -460,11 +460,11 @@ impl Source for SimplazaSource {
     }
 }
 
-/// (v7.4.2) Simulador de un post de Simplaza según su TÍTULO. Simplaza
-/// clasifica todo bajo `msfs-2020-*` y sólo algunos títulos dicen
-/// "[MSFS 2024]" o "MSFS 2020/2024". Un año suelto NO cuenta: "v2024.10.31"
-/// es una versión (REX, Parallel 42…), no el simulador — por eso exigimos el
-/// prefijo "MSFS" o el par "2020/2024".
+/// (v7.4.2) Simulator of a Simplaza post according to its TITLE. Simplaza
+/// classifies everything under `msfs-2020-*` and only some titles say
+/// "[MSFS 2024]" or "MSFS 2020/2024". A bare year does NOT count: "v2024.10.31"
+/// is a version (REX, Parallel 42…), not the simulator — that's why we require the
+/// "MSFS" prefix or the "2020/2024" pair.
 fn simulator_from_title(title: &str) -> &'static str {
     static RE_2024: once_cell::sync::Lazy<regex::Regex> =
         once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?i)\bmsfs\s*2024\b").unwrap());
@@ -482,10 +482,10 @@ fn simulator_from_title(title: &str) -> &'static str {
     }
 }
 
-/// (v7.4.2) ¿Se muestra este post con la versión de MSFS elegida? En MSFS
-/// 2024 se ve TODO el catálogo (los addons de 2020 suelen funcionar en 2024 y
-/// Simplaza casi no etiqueta los de 2024 — decisión del usuario); en 2020 se
-/// ocultan los marcados sólo para 2024.
+/// (v7.4.2) Is this post shown with the chosen MSFS version? In MSFS
+/// 2024 the WHOLE catalog is shown (2020 addons usually work in 2024 and
+/// Simplaza barely labels the 2024 ones — user's decision); in 2020 those
+/// marked 2024-only are hidden.
 fn visible_for_selected_sim(title: &str) -> bool {
     crate::sim::is_2024() || simulator_from_title(title) != "MSFS 2024"
 }
@@ -508,7 +508,7 @@ mod sim_label_tests {
         assert_eq!(simulator_from_title("LIMC Milan Malpensa Airport (Merged) v3.5.0 [MSFS 2024]"), "MSFS 2024");
         assert_eq!(simulator_from_title("Some Airport v1.0 [MSFS 2020/2024]"), "MSFS 2020/2024");
         assert_eq!(simulator_from_title("Pack for MSFS 2020 & 2024"), "MSFS 2020/2024");
-        // Un año en la VERSIÓN no es el simulador.
+        // A year in the VERSION is not the simulator.
         assert_eq!(simulator_from_title("Parallel 42 – Flow Pro v2024.44.4.14"), "MSFS 2020");
         assert_eq!(simulator_from_title("Flysimware – Learjet 35A v1.8.6"), "MSFS 2020");
     }

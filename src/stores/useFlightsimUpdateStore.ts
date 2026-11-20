@@ -5,25 +5,25 @@ import type { FlightsimUpdate } from "../lib/types";
 import { useCommunityStore } from "./useCommunityStore";
 
 /**
- * (v6.2.60) Updates de addons descargados de flightsim.to por el navegador
- * embebido. Forward-only y FIABLE: al instalar guardamos el `file_id` +
- * `updatedAt` (baseline) en el backend; aquí sólo pedimos el resultado del
- * chequeo (compara el updatedAt actual contra el baseline). Indexado por
- * `folderName` (= carpeta de Community) para casar el badge en AddonsView.
+ * (v6.2.60) Updates of addons downloaded from flightsim.to via the embedded
+ * browser. Forward-only and RELIABLE: when installing we save the `file_id` +
+ * `updatedAt` (baseline) in the backend; here we only request the check's
+ * result (it compares the current updatedAt against the baseline). Indexed by
+ * `folderName` (= Community folder) to match the badge in AddonsView.
  *
- * Se refresca en el bootstrap de la app y tras instalar algo del embebido.
+ * It is refreshed in the app bootstrap and after installing something from the embedded browser.
  */
 interface FlightsimUpdateState {
-  /** folderName → info de update, SÓLO los que tienen `hasUpdate`. */
+  /** folderName → update info, ONLY those with `hasUpdate`. */
   updates: Map<string, FlightsimUpdate>;
-  /** (v6.2.72) TODOS los addons rastreados de flightsim.to (con o sin update)
-   *  — alimenta el "Centro de flightsim.to" dentro de Addons. */
+  /** (v6.2.72) ALL the tracked flightsim.to addons (with or without an update)
+   *  feeds the "flightsim.to Center" inside Addons. */
   tracked: FlightsimUpdate[];
-  /** (v6.2.75) folderName → imagen de flightsim.to (para card/modal en Addons). */
+  /** (v6.2.75) folderName → flightsim.to image (for card/modal in Addons). */
   thumbs: Map<string, string>;
   refreshUpdates: () => Promise<void>;
-  /** Marca un addon como manejado: quita el badge al instante y avanza el
-   *  baseline en el backend (se llama al pulsar el badge). */
+  /** Marks an addon as handled: removes the badge instantly and advances the
+   *  baseline in the backend (called when the badge is pressed). */
   ackUpdate: (folderName: string) => void;
 }
 
@@ -52,10 +52,10 @@ export const useFlightsimUpdateStore = create<FlightsimUpdateState>((set, get) =
   },
 }));
 
-/** (v6.2.63) Sólo las de addons AÚN instalados (defensivo: cubre la
- *  desinstalación manual fuera de la app; la de la app ya borra el
- *  rastreo). (25/10) Una sola lista para la campanita, el modal de updates
- *  y la cuenta de Inicio. */
+/** (v6.2.63) Only those of addons STILL installed (defensive: it covers
+ *  manual uninstalls outside the app; the app's own uninstall already deletes
+ *  the tracking). (25/10) A single list for the bell, the updates modal
+ *  and the Home count. */
 export function useInstalledFlightsimUpdates(): FlightsimUpdate[] {
   const map = useFlightsimUpdateStore((s) => s.updates);
   const packages = useCommunityStore((s) => s.packages);

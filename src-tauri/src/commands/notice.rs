@@ -1,8 +1,8 @@
-//! (23/10) Aviso de escritorio con el diseño de SimFleet (ver `desktop_notice`).
+//! (23/10) Desktop notice with SimFleet's design (see `desktop_notice`).
 
-/// Muestra un aviso en la esquina de la pantalla. `kind`: "info" | "success" | "error".
-/// `anchor: "app"` lo pone en la esquina de la ventana de SimFleet (p. ej. para
-/// que se vea encima de flightsim.to); si no, en la del monitor.
+/// Shows a notice in the corner of the screen. `kind`: "info" | "success" | "error".
+/// `anchor: "app"` puts it in the corner of the SimFleet window (e.g. so that
+/// it shows above flightsim.to); otherwise, in the monitor's.
 #[tauri::command]
 pub async fn desktop_notice(
     app: tauri::AppHandle,

@@ -2,11 +2,11 @@ import { t } from "./i18n";
 import type { LaunchDetectedApp, LaunchSequence, LaunchStep } from "./types";
 
 /**
- * (02/11) Etapa 6 — secuencia de arranque: ayudas puras del front.
+ * (02/11) Stage 6 — startup sequence: pure front-end helpers.
  */
 
-/** Secuencia para el avión del OFP: la que tiene ese tipo; si no, la «por
- *  defecto»; si no, la primera. */
+/** Sequence for the OFP's aircraft: the one with that type; if none, the
+ *  «default» one; if none, the first. */
 export function pickSequence(
   sequences: LaunchSequence[],
   aircraftIcao: string | null | undefined,
@@ -50,7 +50,7 @@ export const stepFromApp = (a: LaunchDetectedApp): LaunchStep => ({
 
 export const simStep = (): LaunchStep => ({ ...base("sim", "MSFS", ""), waitSeconds: 3 });
 
-/** Nombre de un .exe o carpeta elegidos a mano. */
+/** Name of an .exe or folder chosen by hand. */
 function leafName(path: string): string {
   const leaf = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   return leaf.replace(/\.(exe|bat|cmd|ps1)$/i, "");
@@ -65,12 +65,12 @@ export function webStep(url: string): LaunchStep {
   try {
     name = new URL(url).hostname.replace(/^www\./, "");
   } catch {
-    /* el back lo valida */
+    /* the back end validates it */
   }
   return base("web", name, url);
 }
 
-/** ¿Dirección web válida para un paso? */
+/** Is it a valid web address for a step? */
 export function isWebUrl(u: string): boolean {
   try {
     const p = new URL(u.trim());
@@ -80,7 +80,7 @@ export function isWebUrl(u: string): boolean {
   }
 }
 
-/** Texto de un error del back (`not_found`, `uac_cancelled`, `failed:…`). */
+/** Text of a back-end error (`not_found`, `uac_cancelled`, `failed:…`). */
 export function launchError(code: string | null | undefined): string {
   if (!code) return "";
   const known = [
@@ -100,7 +100,7 @@ export function launchError(code: string | null | undefined): string {
     "one_sim",
     "too_many_steps",
   ];
-  // `script_failed:<código>:<lo último que escribió>`.
+  // `script_failed:<code>:<last thing it wrote>`.
   const failed = /^script_failed:(-?\d+):([\s\S]*)$/.exec(code);
   if (failed) {
     return [t("launch.err.script_failed", { code: failed[1] }), failed[2]].filter(Boolean).join(" · ");
@@ -110,7 +110,7 @@ export function launchError(code: string | null | undefined): string {
   return code.startsWith("failed:") ? code.slice("failed:".length) : code;
 }
 
-/** Texto corto de la espera antes de un paso. */
+/** Short text of the wait before a step. */
 export function waitLabel(step: Pick<LaunchStep, "wait" | "waitSeconds">, first: boolean): string {
   if (step.wait === "menu") return t("launch.wait.menu");
   if (step.wait === "loaded") return t("launch.wait.loaded");

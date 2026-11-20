@@ -60,14 +60,14 @@ const usdFull = new Intl.NumberFormat("en-US", {
 });
 const intFmt = new Intl.NumberFormat("en-US");
 
-/** Compacto con signo para resultados (ej. +$3.2M, -$420.0K). */
+/** Compact with sign for results (e.g. +$3.2M, -$420.0K). */
 function fmtSigned(n: number): string {
   const s = usdCompact.format(Math.abs(n));
   return n < 0 ? `−${s}` : `+${s}`;
 }
 
-/** (v8.3) Totales de la aerolínea: tus vuelos + los reales (OpenSky);
- *  pasajeros (del OFP en los tuyos, estimados en los reales) y carga en kg. */
+/** (v8.3) Airline totals: your flights + the real ones (OpenSky);
+ *  passengers (from the OFP for yours, estimated for the real ones) and cargo in kg. */
 function totals(led: AirlineLedger) {
   return {
     flights: led.flights + (led.autoFlights ?? 0),
@@ -81,12 +81,12 @@ function fmtCargo(kg: number): string {
   return `${intFmt.format(Math.round(kg / 1000))} t`;
 }
 
-/** Margen neto en % (neto / ingresos). 0 si no facturó. */
+/** Net margin in % (net / revenue). 0 if there was no revenue. */
 function marginPct(led: AirlineLedger): number {
   return led.revenue > 0 ? (led.net / led.revenue) * 100 : 0;
 }
 
-/** Estilo del badge de posición en el ranking (oro/plata/bronce + resto). */
+/** Style of the ranking's position badge (gold/silver/bronze + the rest). */
 function rankBadge(rank: number): { background: string; color: string } {
   if (rank === 1) return { background: "#fbbf24", color: "#1c1917" };
   if (rank === 2) return { background: "#c4c4c8", color: "#1c1c1e" };
@@ -94,7 +94,7 @@ function rankBadge(rank: number): { background: string; color: string } {
   return { background: "#3a3a3c", color: "#c4c4c8" };
 }
 
-/** Color + etiqueta de satisfacción (0-100). La marca el FPM de aterrizaje. */
+/** Satisfaction color + label (0-100). It is set by the landing FPM. */
 function satTier(sat: number): { color: string; label: string } {
   if (sat >= 90) return { color: "#22c55e", label: t("economy.sat.excellent") };
   if (sat >= 75) return { color: "#84cc16", label: t("economy.sat.good") };
@@ -102,7 +102,7 @@ function satTier(sat: number): { color: string; label: string } {
   return { color: "#ef4444", label: t("economy.sat.poor") };
 }
 
-/** Tipo de aerolínea para el badge (carga / low-cost / tradicional). */
+/** Airline type for the badge (cargo / low-cost / traditional). */
 function airlineKind(led: AirlineLedger): { label: string; color: string } {
   if (led.cargo) return { label: t("economy.badge.cargo"), color: "#fb923c" };
   if (led.lowcost) return { label: t("economy.badge.lowcost"), color: "#fbbf24" };
@@ -118,24 +118,24 @@ const COST_COLORS = {
   fees: "#7a7a80",
   // (v8.3) Traslados (vuelos de posicionamiento).
   ferry: "#0ea5e9",
-  // (v8.3 · 6.2c) Costos fijos de la flota (operación autónoma).
+  // (v8.3 · 6.2c) Fixed fleet costs (autonomous operation).
   fixed: "#e11d48",
 };
 
 type SortKey = "net" | "balance" | "satisfaction";
 
-// ──────────────────────────────── vista raíz ─────────────────────────────────
+// ──────────────────────────────── root view ─────────────────────────────────
 
 /**
- * (v6.2.3) Estado de carga de Finance — antes era un texto plano "Cargando…".
- * Ahora una barra de progreso INDETERMINADA en color de marca + skeletons de las
- * tarjetas de aerolínea, acorde al dashboard financiero (recompute-on-query
- * puede tardar un instante con muchos vuelos).
+ * (v6.2.3) Finance loading state — before it was plain text "Loading…".
+ * Now an INDETERMINATE progress bar in the brand color + skeletons of the
+ * airline cards, in keeping with the financial dashboard (recompute-on-query
+ * can take a moment with many flights).
  */
 function EconomyLoading() {
   return (
     <div className="space-y-4">
-      {/* Barra indeterminada: un haz de marca recorriendo la pista. */}
+      {/* Indeterminate bar: a brand beam running along the track. */}
       <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-sf-raised">
         <motion.div
           className="absolute inset-y-0 w-1/3 rounded-full bg-gradient-to-r from-transparent via-brand-400 to-transparent"
@@ -147,7 +147,7 @@ function EconomyLoading() {
         <Wallet className="h-4 w-4 animate-pulse text-brand-400" />
         {t("economy.loading")}
       </div>
-      {/* Skeletons de las tarjetas de aerolínea. */}
+      {/* Skeletons of the airline cards. */}
       <div className="space-y-2.5">
         {[0, 1, 2, 3].map((i) => (
           <div
@@ -190,8 +190,8 @@ export function EconomyView() {
     void load();
   }, [load]);
 
-  // (v6.2.18) Si el flight log cambia (p.ej. borras un vuelo, que ahora
-  // borra también sus cargos), recargamos el ledger sin salir de la vista.
+  // (v6.2.18) If the flight log changes (e.g. you delete a flight, which now
+  // also deletes its charges), we reload the ledger without leaving the view.
   useEffect(() => {
     if (!isTauri) return;
     let un: (() => void) | null = null;
@@ -291,7 +291,7 @@ function Overview({
       <GlobalSummary list={list} />
       {list.length >= 2 && <RankingStrip list={list} onSelect={onSelect} />}
 
-      {/* (03/11) Una fila por aerolínea; la lista se desplaza por dentro. */}
+      {/* (03/11) One row per airline; the list scrolls inside. */}
       <section className="flex min-h-[220px] flex-1 flex-col overflow-hidden rounded-2xl border border-sf-border bg-sf-surface">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-sf-border px-3 py-2">
         <span className="text-xs font-semibold text-sf-text">
@@ -343,9 +343,9 @@ function Overview({
   );
 }
 
-/** (Rediseño F4) Resumen global: suma de todas tus aerolíneas (ingresos,
- *  costes, resultado, saldo) + desglose de costes por categoría. Todo sale
- *  del mismo ledger que las tarjetas; no hay datos nuevos. */
+/** (Redesign F4) Global summary: sum of all your airlines (revenue,
+ *  costs, result, balance) + cost breakdown by category. Everything comes
+ *  from the same ledger as the cards; there is no new data. */
 function GlobalSummary({ list }: { list: AirlineLedger[] }) {
   const [breakdown, setBreakdown] = useState(false);
   const s = useMemo(() => {
@@ -482,7 +482,7 @@ function SummaryKpi({
   label: string;
   value: string;
   hint?: string;
-  /** La cifra exacta (al pasar el ratón). */
+  /** The exact figure (on mouse hover). */
   title?: string;
   valueClass?: string;
 }) {
@@ -502,8 +502,8 @@ function SummaryKpi({
   );
 }
 
-/** (v6.1) Ranking entre tus aerolíneas: líderes por resultado, margen y
- *  satisfacción. Cada tarjeta lleva a su aerolínea. */
+/** (v6.1) Ranking among your airlines: leaders by result, margin and
+ *  satisfaction. Each card leads to its airline. */
 function RankingStrip({
   list,
   onSelect,
@@ -592,11 +592,11 @@ function RankingStrip({
   );
 }
 
-/** Columnas de la tabla de aerolíneas (cabecera y filas, alineadas). */
+/** Columns of the airlines table (header and rows, aligned). */
 const AIRLINE_COLS =
   "grid grid-cols-[1.75rem_minmax(0,1.7fr)_5.5rem_6.5rem_minmax(0,1fr)_4.25rem_5.5rem_3.75rem] items-center gap-3";
 
-/** (03/11) Una fila por aerolínea: lo mismo que tenía su tarjeta. */
+/** (03/11) One row per airline: the same as its card had. */
 function AirlineRow({
   led,
   rank,
@@ -655,7 +655,7 @@ function AirlineRow({
           />
         </span>
       </span>
-      {/* (v8.3) Totales: tus vuelos + reales; carga en las de carga. */}
+      {/* (v8.3) Totals: your flights + real ones; cargo for the cargo ones. */}
       <span className="truncate text-right text-xs tabular-nums text-sf-muted" title={t("economy.card.flights_hint")}>
         {intFmt.format(tot.flights)}
       </span>
@@ -691,11 +691,11 @@ function AirlineDetail({
   const [modal, setModal] = useState<"maintenance" | "services" | null>(null);
   const [maintReg, setMaintReg] = useState<string | null>(null);
   const [curveVer, setCurveVer] = useState(0);
-  // (v8.3 · Etapa 6.2b) Pestañas del detalle: resumen económico / flota real.
-  // (03/11) Cuentas: la curva, los ingresos y los costes, aparte.
+  // (v8.3 · Stage 6.2b) Detail tabs: economic summary / real fleet.
+  // (03/11) Accounts: the curve, revenue and costs, separate.
   const [tab, setTab] = useState<"summary" | "accounts" | "fleet">("summary");
 
-  // Si venimos del Hangar con una matrícula, abre directo el mantenimiento.
+  // If we come from the Hangar with a registration, open maintenance directly.
   useEffect(() => {
     if (initialMaintReg) {
       setMaintReg(initialMaintReg);
@@ -777,7 +777,7 @@ function AirlineDetail({
         </span>
       </div>
 
-      {/* (v8.3) Pestañas: Resumen | Flota */}
+      {/* (v8.3) Tabs: Summary | Fleet */}
       <div className="flex shrink-0 gap-1 rounded-xl border border-sf-border bg-sf-surface p-1">
         {(["summary", "accounts", "fleet"] as const).map((k) => (
           <button
@@ -798,7 +798,7 @@ function AirlineDetail({
       {tab === "fleet" && <FleetPanel icao={led.icao} />}
       {tab === "summary" && (
       <>
-      {/* (v6.1) Gestión de la aerolínea — el ecosistema */}
+      {/* (v6.1) Airline management — the ecosystem */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <button
           onClick={() => setModal("maintenance")}
@@ -910,7 +910,7 @@ function AirlineDetail({
           value={usdCompact.format(led.fleetValue)}
           hint={t("economy.kpi.fleet.hint", { n: String(led.fleetSize) })}
         />
-        {/* Satisfacción del pasajero: la octava cifra. */}
+        {/* Passenger satisfaction: the eighth figure. */}
         <Kpi
           icon={<Smile className="h-4 w-4" />}
           label={t("economy.kpi.satisfaction")}
@@ -927,13 +927,13 @@ function AirlineDetail({
         />
       </div>
 
-      {/* (v8.3 · 6.2c) Operación autónoma con vuelos reales (OpenSky). */}
+      {/* (v8.3 · 6.2c) Autonomous operation with real flights (OpenSky). */}
       {led.icao && <AutoOpsCard led={led} />}
       </>
       )}
       {tab === "accounts" && (
       <>
-      {/* Histórico del saldo (banco a lo largo del tiempo) */}
+      {/* Balance history (bank over time) */}
       <BalanceHistoryCard led={led} version={curveVer} />
 
       {/* Ingresos vs Costes */}
@@ -967,15 +967,15 @@ function AirlineDetail({
           onChanged={onChanged}
         />
       )}
-      {/* (v6.1) Servicios a bordo ahora son AUTOMÁTICOS por tipo de aerolínea
-          (ver auto_services en el backend) — sin gestión manual. */}
+      {/* (v6.1) In-flight services are now AUTOMATIC by airline type
+          (see auto_services in the backend) — no manual management. */}
     </div>
   );
 }
 
-/** (v8.3 · Etapa 6.2c) Resumen de la operación autónoma: vuelos reales que
- *  OpenSky vio de la aerolínea (días UTC completos), su neto y los costos
- *  fijos de la flota. Ya están sumados en el saldo y en el desglose. */
+/** (v8.3 · Stage 6.2c) Summary of the autonomous operation: real flights that
+ *  OpenSky saw for the airline (full UTC days), their net and the fleet's
+ *  fixed costs. They are already added into the balance and the breakdown. */
 function AutoOpsCard({ led }: { led: AirlineLedger }) {
   const days = led.autoDays ?? 0;
   const net = (led.autoRevenue ?? 0) - (led.autoCosts ?? 0);
@@ -1024,7 +1024,7 @@ function AutoOpsCard({ led }: { led: AirlineLedger }) {
   );
 }
 
-/** (v6.1) Curva del saldo ("banco") a lo largo del tiempo, vuelo a vuelo. */
+/** (v6.1) Balance ("bank") curve over time, flight by flight. */
 function BalanceHistoryCard({ led, version = 0 }: { led: AirlineLedger; version?: number }) {
   const [pts, setPts] = useState<BalancePoint[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1050,7 +1050,7 @@ function BalanceHistoryCard({ led, version = 0 }: { led: AirlineLedger; version?
           month: "short",
           day: "numeric",
         }),
-        // (v8.3) Con la operación real por hora, el tooltip lleva la hora.
+        // (v8.3) With the real operation by hour, the tooltip carries the hour.
         timeLabel: new Date(p.t).toLocaleString(undefined, {
           month: "short",
           day: "numeric",
@@ -1065,20 +1065,20 @@ function BalanceHistoryCard({ led, version = 0 }: { led: AirlineLedger; version?
   const stroke = positive ? "#34d399" : "#f87171";
   const gradId = `bal-${led.key.replace(/[^a-z0-9]/gi, "")}`;
 
-  // El valor base (miles de millones) eclipsa las variaciones por vuelo: zoom
-  // al rango real de datos. (v8.3) La curva es el saldo SIN compras de aviones
-  // (`operating`): cada vuelo la mueve; las compras van como puntos rojos.
+  // The base value (billions) overshadows the per-flight variations: zoom
+  // to the real range of the data. (v8.3) The curve is the balance WITHOUT aircraft purchases
+  // (`operating`): each flight moves it; purchases go as red dots.
   const domain = useMemo<[number, number]>(() => {
     if (data.length < 2) return [0, 1];
     const vals = data.map((d) => d.operating).concat(led.valuation);
     const lo = Math.min(...vals);
     const hi = Math.max(...vals);
-    // Margen proporcional al rango REAL (no al saldo, que lo aplastaría).
+    // Margin proportional to the REAL range (not to the balance, which would flatten it).
     const pad = Math.max((hi - lo) * 0.15, 1_000);
     return [lo - pad, hi + pad];
   }, [data, led.valuation]);
-  // (v8.3) Si el rango es chico frente al saldo, el eje muestra la diferencia
-  // con el valor inicial ("+$2.1M") en vez de "$32B" repetido.
+  // (v8.3) If the range is small compared to the balance, the axis shows the difference
+  // from the initial value ("+$2.1M") instead of a repeated "$32B".
   const relativeAxis = domain[1] - domain[0] < Math.abs(led.valuation) * 0.05;
   const tickFmt = (v: number) =>
     relativeAxis ? fmtSigned(v - led.valuation) : usdCompact.format(v);
@@ -1182,7 +1182,7 @@ function BalanceTooltip({ active, payload }: any) {
   );
 }
 
-/** (v8.3) Marca roja en la curva para las compras de aviones (el resto sin punto). */
+/** (v8.3) Red mark on the curve for aircraft purchases (the rest without a dot). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function PurchaseDot(props: any) {
   const { cx, cy, payload, index } = props;
@@ -1305,7 +1305,7 @@ function BreakdownCard({
   );
 }
 
-// ──────────────────────── Modal de gestión (ecosistema) ──────────────────────
+// ──────────────────────── Management modal (ecosystem) ──────────────────────
 
 type ServiceKey =
   | "snacks"
@@ -1329,8 +1329,8 @@ const SERVICES: Array<{
   { key: "extraBaggage", icon: <Luggage className="h-4 w-4" />, labelKey: "economy.svc.baggage", perPax: "+$5" },
 ];
 
-/** (v6.1) Servicios que ofrece AUTOMÁTICAMENTE la aerolínea según su tipo —
- *  espejo de `auto_services` en el backend. Solo-lectura (ya no se gestiona). */
+/** (v6.1) Services the airline offers AUTOMATICALLY according to its type —
+ *  mirror of `auto_services` in the backend. Read-only (no longer managed). */
 function autoServiceKeys(led: AirlineLedger): string[] {
   if (led.cargo) return [];
   if (led.lowcost)

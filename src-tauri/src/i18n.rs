@@ -1,19 +1,19 @@
-//! (v7.1) i18n de BACKEND.
+//! (v7.1) BACKEND i18n.
 //!
-//! El backend no puede llamar al `t()` del frontend, así que los mensajes
-//! user-facing que devuelve (errores de comando, `DownloadJob.message/error`,
-//! payloads de eventos) salían SIEMPRE en español → un usuario con la app en
-//! inglés veía español. Esta capa resuelve eso: un locale cacheado en memoria
-//! + un diccionario `(key, es, en)`.
+//! The backend cannot call the frontend's `t()`, so the user-facing
+//! messages it returns (command errors, `DownloadJob.message/error`,
+//! event payloads) ALWAYS came out in Spanish → a user with the app in
+//! English saw Spanish. This layer fixes that: an in-memory cached locale
+//! + a `(key, es, en)` dictionary.
 //!
-//! El locale lo empuja el FRONTEND (que ya resuelve "auto" vía navigator) con
-//! el comando `set_backend_locale` en el bootstrap y al cambiar idioma. Hasta
-//! que llega, el default es Español — el mismo comportamiento de siempre.
+//! The locale is pushed by the FRONTEND (which already resolves "auto" via navigator) with
+//! the `set_backend_locale` command at bootstrap and when the language changes. Until
+//! it arrives, the default is Spanish: the same behavior as always.
 //!
-//! Uso:
+//! Usage:
 //! ```ignore
 //! anyhow::bail!("{}", crate::tr!("install.no_file", path = path.display()));
-//! let msg = crate::tr!("dl.mgr_unavailable"); // sin args
+//! let msg = crate::tr!("dl.mgr_unavailable"); // no args
 //! ```
 
 use std::collections::HashMap;
@@ -27,8 +27,8 @@ pub enum Lang {
 
 static LOCALE: RwLock<Lang> = RwLock::new(Lang::Es);
 
-/// Fija el locale del backend. `code` viene del frontend ("es"/"en"); cualquier
-/// otra cosa cae a Español.
+/// Sets the backend locale. `code` comes from the frontend ("es"/"en"); anything
+/// else falls back to Spanish.
 pub fn set_locale(code: &str) {
     let lang = if code.eq_ignore_ascii_case("en") {
         Lang::En
@@ -44,8 +44,8 @@ pub fn current() -> Lang {
     LOCALE.read().map(|g| *g).unwrap_or(Lang::Es)
 }
 
-/// Traduce `key` al locale activo. Devuelve la `key` cruda si no está en el
-/// diccionario (así una clave rota se nota en vez de crashear).
+/// Translates `key` to the active locale. Returns the raw `key` if it is not in the
+/// dictionary (so a broken key is noticed instead of crashing).
 pub fn tr(key: &str) -> String {
     match dict().get(key) {
         Some((es, en)) => match current() {
@@ -62,8 +62,8 @@ fn dict() -> &'static HashMap<&'static str, (&'static str, &'static str)> {
     M.get_or_init(|| ENTRIES.iter().map(|(k, es, en)| (*k, (*es, *en))).collect())
 }
 
-/// Macro de traducción con interpolación por nombre. `crate::tr!("k")` o
-/// `crate::tr!("k", nombre = valor)` → reemplaza `{nombre}` en la plantilla.
+/// Translation macro with interpolation by name. `crate::tr!("k")` or
+/// `crate::tr!("k", name = value)` → replaces `{name}` in the template.
 #[macro_export]
 macro_rules! tr {
     ($key:expr) => { $crate::i18n::tr($key) };
@@ -74,8 +74,8 @@ macro_rules! tr {
     }};
 }
 
-// (key, es, en). Las plantillas usan `{nombre}` para los args de `tr!`.
-// Poblado por la limpieza de i18n de backend (v7.1).
+// (key, es, en). The templates use `{name}` for the `tr!` args.
+// Populated by the backend i18n cleanup (v7.1).
 #[rustfmt::skip]
 static ENTRIES: &[(&str, &str, &str)] = &[
     ("pilot.guest", "Piloto", "Pilot"),

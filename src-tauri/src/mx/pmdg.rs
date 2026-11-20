@@ -1,41 +1,41 @@
-//! (16/11) Fallos del PMDG por las páginas FAILURES de su CDU.
+//! (16/11) PMDG failures via the FAILURES pages of its CDU.
 //!
-//! El PMDG sólo deja poner fallos desde la CDU: MENU → PMDG SETUP → AIRCRAFT →
-//! FAILURES → grupo → PROGRAMMED → fallo → ACTIVE YES/NO → **EXEC** (sin EXEC
-//! el cambio se pierde; mientras está pendiente, L6 es `<ERASE`). Los activos
-//! salen en FAILURES → `<ACTIVE: n` → FAILED ITEMS, cada uno bajo su grupo.
-//! El ID de un fallo es `GRUPO|NOMBRE`, tal como lo escriben esas páginas.
+//! PMDG only lets you set failures from the CDU: MENU → PMDG SETUP → AIRCRAFT →
+//! FAILURES → group → PROGRAMMED → failure → ACTIVE YES/NO → **EXEC** (without EXEC
+//! the change is lost; while it is pending, L6 is `<ERASE`). The active ones
+//! appear in FAILURES → `<ACTIVE: n` → FAILED ITEMS, each one under its group.
+//! A failure's ID is `GROUP|NAME`, as those pages write it.
 //!
-//! Aquí va la navegación, que sólo necesita leer la pantalla y pulsar teclas
-//! (`CduPort`); la conexión real con el avión está en `pmdg_cdu`.
+//! The navigation goes here, which only needs to read the screen and press keys
+//! (`CduPort`); the real connection to the aircraft is in `pmdg_cdu`.
 
 use anyhow::{anyhow, bail, Result};
 use serde::Serialize;
 
 pub const COLUMNS: usize = 24;
 pub const ROWS: usize = 14;
-/// `PMDG_*_CDU_Screen`: 24×14 celdas de 3 bytes (símbolo, color, banderas) y `Powered`.
+/// `PMDG_*_CDU_Screen`: 24×14 cells of 3 bytes (symbol, color, flags) and `Powered`.
 pub const SCREEN_BYTES: usize = COLUMNS * ROWS * 3 + 1;
 
-/// Fila de cada tecla de línea (L1…L6 / R1…R6).
+/// Row of each line key (L1…L6 / R1…R6).
 const KEY_ROWS: [usize; 6] = [2, 4, 6, 8, 10, 12];
-/// Bandera de celda: letra pequeña.
+/// Cell flag: small letter.
 const SMALL: u32 = 1;
 
-/// Pantalla de una CDU: texto, color y banderas de cada celda.
+/// Screen of a CDU: text, color and flags of each cell.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Screen {
-    /// 14 líneas de 24 caracteres.
+    /// 14 lines of 24 characters.
     pub lines: Vec<String>,
-    /// Color de cada celda: 0 blanco, 1 cian, 2 verde, 3 magenta, 4 ámbar, 5 rojo.
+    /// Color of each cell: 0 white, 1 cyan, 2 green, 3 magenta, 4 amber, 5 red.
     pub colors: Vec<String>,
-    /// Banderas de cada celda: 1 letra pequeña, 2 vídeo inverso, 4 atenuada.
+    /// Flags of each cell: 1 small letter, 2 inverse video, 4 dimmed.
     pub flags: Vec<String>,
     pub powered: bool,
 }
 
 impl Screen {
-    /// El SDK guarda las celdas por columnas: `Cells[columna][fila]`.
+    /// The SDK stores the cells by columns: `Cells[column][row]`.
     pub fn from_bytes(b: &[u8]) -> Screen {
         let cell = |col: usize, row: usize, i: usize| b[(col * ROWS + row) * 3 + i];
         let symbol = |s: u8| match s {
@@ -58,8 +58,8 @@ impl Screen {
         Screen { lines, colors, flags, powered: b[COLUMNS * ROWS * 3] != 0 }
     }
 
-    /// «2/4» al final del título: (texto delante, página, páginas). En el 777
-    /// va pegado al nombre si no cabe con espacio («AIR CONDITIONING1/5»).
+    /// «2/4» at the end of the title: (text before, page, pages). On the 777 it
+    /// is stuck to the name if there is no room for a space («AIR CONDITIONING1/5»).
     fn page_mark(&self) -> Option<(&str, usize, usize)> {
         let t = self.lines[0].trim();
         let (head, n) = t.rsplit_once('/')?;
@@ -69,7 +69,7 @@ impl Screen {
         Some((&head[..head.len() - digits], page, total))
     }
 
-    /// Título de la página, sin su «2/4».
+    /// Page title, without its «2/4».
     fn title(&self) -> String {
         match self.page_mark() {
             Some((head, _, _)) => head.trim().to_string(),
@@ -77,12 +77,12 @@ impl Screen {
         }
     }
 
-    /// Página en la que está (1 si no tiene «n/m»).
+    /// Page it is on (1 if it has no «n/m»).
     fn page(&self) -> usize {
         self.page_mark().map_or(1, |(_, p, _)| p)
     }
 
-    /// Cuántas páginas tiene («2/4» → 4).
+    /// How many pages it has («2/4» → 4).
     fn pages(&self) -> usize {
         self.page_mark().map_or(1, |(_, _, n)| n)
     }
@@ -114,8 +114,8 @@ impl Screen {
             .map(|i| format!("R{}", i + 1))
     }
 
-    /// En la página de un fallo, ¿está ACTIVE en YES? La opción elegida va en
-    /// letra grande y la otra en pequeña.
+    /// On a failure's page, is it ACTIVE set to YES? The chosen option is in
+    /// large letters and the other in small ones.
     fn active(&self) -> Result<bool> {
         let row = (1..ROWS)
             .find(|r| self.lines[*r - 1].trim() == "ACTIVE" && self.lines[*r].contains("YES"))
@@ -137,11 +137,11 @@ impl Screen {
     }
 }
 
-/// Lo que la navegación necesita de una CDU.
+/// What the navigation needs from a CDU.
 pub trait CduPort {
     /// Pantalla actual.
     fn screen(&mut self) -> Result<Screen>;
-    /// Pulsa una tecla y devuelve la pantalla que deja.
+    /// Presses a key and returns the screen it leaves.
     fn press(&mut self, key: &str) -> Result<Screen>;
 }
 
@@ -238,7 +238,7 @@ fn give_back(port: &mut dyn CduPort, start: &Screen) -> Result<()> {
 fn open_failures(port: &mut dyn CduPort) -> Result<Screen> {
     let s = port.press("MENU")?;
     expect(&s, |t| t == "MENU", "MENU")?;
-    // 737: «PMDG» encima y «SETUP>» debajo; 777: «PMDG SETUP>» en una línea.
+    // 737: «PMDG» on top and «SETUP>» below; 777: «PMDG SETUP>» on one line.
     let key = s.right_key(|t| t.ends_with("SETUP")).ok_or_else(|| anyhow!("MENU sin PMDG SETUP"))?;
     let s = port.press(&key)?;
     expect(&s, |t| t == "PMDG SETUP", "PMDG SETUP")?;
@@ -257,7 +257,7 @@ fn open_failures(port: &mut dyn CduPort) -> Result<Screen> {
     Ok(s)
 }
 
-/// Busca en una lista de varias páginas la tecla de `name`. Deja la CDU en su página.
+/// Searches a multi-page list for the key of `name`. Leaves the CDU on its page.
 fn find_in_pages(port: &mut dyn CduPort, mut s: Screen, name: &str) -> Result<Option<String>> {
     let pages = s.pages();
     for page in 0..pages {
@@ -271,7 +271,7 @@ fn find_in_pages(port: &mut dyn CduPort, mut s: Screen, name: &str) -> Result<Op
     Ok(None)
 }
 
-/// Fallos activos en el avión (`GRUPO|NOMBRE`). The CDU is given back to the
+/// Active failures on the aircraft (`GROUP|NAME`). The CDU is given back to the
 /// page the pilot had, also when reading fails half-way.
 pub fn active(port: &mut dyn CduPort) -> Result<Vec<String>> {
     let start = borrow(port)?;
@@ -299,7 +299,7 @@ fn read_failed(port: &mut dyn CduPort, s: Screen) -> Result<Vec<String>> {
         for page in 0..pages {
             for row in &KEY_ROWS[..5] {
                 let Some(item) = s.left(*row) else { continue };
-                // El grupo va en letra pequeña sobre el fallo.
+                // The group goes in small letters above the failure.
                 let label = s.lines[*row - 1].trim();
                 if !label.is_empty() {
                     group = label.to_string();
@@ -314,7 +314,7 @@ fn read_failed(port: &mut dyn CduPort, s: Screen) -> Result<Vec<String>> {
     Ok(out)
 }
 
-/// Pone (`on`) o quita el fallo `id`. `None` si el avión no tiene ese fallo.
+/// Sets (`on`) or clears failure `id`. `None` if the aircraft does not have that failure.
 /// The CDU is given back to the page the pilot had, also on errors.
 pub fn set(port: &mut dyn CduPort, id: &str, on: bool) -> Result<Option<bool>> {
     let (group, item) = id.split_once('|').ok_or_else(|| anyhow!("fallo de PMDG sin grupo: {id}"))?;
@@ -342,7 +342,7 @@ fn toggle(port: &mut dyn CduPort, s: Screen, group: &str, item: &str, on: bool) 
         return Ok(None);
     };
     let mut s = port.press(&key)?;
-    // Un nombre largo puede salir recortado en el título o en la lista.
+    // A long name may come out truncated in the title or in the list.
     expect(&s, |t| t == item || t.starts_with(item) || item.starts_with(t), item)?;
     if s.active()? != on {
         s = port.press("L1")?;
@@ -350,7 +350,7 @@ fn toggle(port: &mut dyn CduPort, s: Screen, group: &str, item: &str, on: bool) 
             bail!("la CDU no cambió ACTIVE en «{item}»");
         }
         s = port.press("EXEC")?;
-        // Confirmado: L6 vuelve a ser RETURN (pendiente sería ERASE).
+        // Confirmed: L6 goes back to being RETURN (pending would be ERASE).
         if s.left(KEY_ROWS[5]).as_deref() != Some("RETURN") || s.active()? != on {
             bail!("EXEC no confirmó «{item}»");
         }
@@ -363,8 +363,8 @@ pub(crate) mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
-    /// CDU de mentira con las páginas FAILURES de un PMDG 737, tal como las
-    /// pinta el avión real (textos, letra pequeña y EXEC para confirmar).
+    /// Fake CDU with the FAILURES pages of a PMDG 737, as the
+    /// real aircraft draws them (texts, small letters and EXEC to confirm).
     pub(crate) struct FakeCdu {
         pub groups: BTreeMap<String, Vec<String>>,
         pub active: Vec<String>,
@@ -380,7 +380,7 @@ pub(crate) mod tests {
         /// AIRCRAFT without its FAILURES line: navigation fails half-way.
         pub broken: bool,
         page: Page,
-        /// Cambio de ACTIVE sin confirmar con EXEC.
+        /// ACTIVE change not confirmed with EXEC.
         pending: Option<bool>,
     }
 
@@ -432,7 +432,7 @@ pub(crate) mod tests {
         }
 
         fn render(&self) -> Screen {
-            /// Lienzo de la pantalla: texto y banderas.
+            /// Screen canvas: text and flags.
             struct Canvas(Vec<Vec<char>>, Vec<Vec<char>>);
             impl Canvas {
                 fn put(&mut self, row: usize, col: usize, text: &str, small: bool) {
@@ -522,7 +522,7 @@ pub(crate) mod tests {
                     let yes = self.pending.unwrap_or_else(|| self.is_active(g, it));
                     c.title(it, None);
                     c.put(1, 0, " ACTIVE", true);
-                    // La opción elegida va grande; la otra y las flechas, pequeñas.
+                    // The chosen option is large; the other one and the arrows, small.
                     c.put(2, 0, "<", false);
                     c.put(2, 1, "YES", !yes);
                     c.put(2, 4, "←→", true);
@@ -613,7 +613,7 @@ pub(crate) mod tests {
                     }
                     Page::Item(g, it)
                 }
-                // Con un cambio pendiente, L6 es ERASE: lo descarta y se queda.
+                // With a pending change, L6 is ERASE: it discards it and stays.
                 (Page::Item(g, it), "L6") if self.pending.is_some() => {
                     self.pending = None;
                     Page::Item(g, it)
@@ -643,7 +643,7 @@ pub(crate) mod tests {
         let mut cdu = FakeCdu::new();
         assert!(active(&mut cdu).unwrap().is_empty());
 
-        // Grupo en la 2ª página de FAILURES y fallo en la 2ª de su lista.
+        // Group on page 2 of FAILURES and failure on page 2 of its list.
         assert_eq!(set(&mut cdu, "PNEUMATIC|PACK R", true).unwrap(), Some(true));
         assert_eq!(cdu.active, vec!["PNEUMATIC|PACK R".to_string()]);
         assert!(cdu.keys.contains(&"EXEC".to_string()));
@@ -655,7 +655,7 @@ pub(crate) mod tests {
         now.sort();
         assert_eq!(now, vec!["MISCELLANEOUS|WX RADAR SYS FAIL".to_string(), "PNEUMATIC|PACK R".to_string()]);
 
-        // Ya activo: no se toca ACTIVE ni se pulsa EXEC.
+        // Already active: ACTIVE is not touched and EXEC is not pressed.
         cdu.keys.clear();
         assert_eq!(set(&mut cdu, "PNEUMATIC|PACK R", true).unwrap(), Some(true));
         assert!(!cdu.keys.contains(&"EXEC".to_string()));
@@ -750,7 +750,7 @@ pub(crate) mod tests {
         assert_eq!(s.left_key(|t| t == "AUTOMATIC FLIGHT").as_deref(), Some("L4"));
     }
 
-    /// En el 777 el «1/5» va pegado al nombre del grupo si no cabe con espacio.
+    /// On the 777 the «1/5» is stuck to the group name if there is no room for a space.
     #[test]
     fn a_page_number_glued_to_the_title_is_still_read() {
         let screen = |first: &str| {

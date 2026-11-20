@@ -15,8 +15,8 @@ import type {
 import { useToastStore } from "./useToastStore";
 
 /**
- * (02/11) Etapa 6 — secuencias de arranque: lista, apps del PC, el simulador
- * y la secuencia en marcha (`launch://progress`).
+ * (02/11) Stage 6: startup sequences: list, PC apps, the simulator
+ * and the running sequence (`launch://progress`).
  */
 interface LaunchState {
   sequences: LaunchSequence[];
@@ -25,20 +25,20 @@ interface LaunchState {
   run: LaunchRun | null;
   loaded: boolean;
   editorOpen: boolean;
-  /** Secuencia a mostrar al abrir el editor. */
+  /** Sequence to show when opening the editor. */
   editorFocus: number | null;
-  /** Elegida a mano para un tipo de avión (sólo esta sesión). */
+  /** Chosen by hand for an aircraft type (this session only). */
   chosen: { aircraft: string; id: number } | null;
-  /** (07/11) Scripts que piden permiso y qué hacer al darlo. */
+  /** (07/11) Scripts that ask for permission and what to do once it is granted. */
   scriptAsk: { scripts: LaunchScriptPermission[]; retry: () => void } | null;
   allowScripts: () => Promise<void>;
   denyScripts: () => void;
   load: () => Promise<void>;
   loadApps: () => Promise<void>;
-  /** Guarda y devuelve el id guardado (null si falló). */
+  /** Saves and returns the saved id (null if it failed). */
   save: (seq: LaunchSequence) => Promise<number | null>;
   remove: (id: number) => Promise<void>;
-  /** `changes`: addons ya confirmados, que se aplican antes de abrir nada. */
+  /** `changes`: already confirmed addons, applied before opening anything. */
   launch: (id: number, testAll?: boolean, changes?: DispatchChanges) => Promise<void>;
   cancel: () => Promise<void>;
   skipWait: () => Promise<void>;
@@ -52,7 +52,7 @@ interface LaunchState {
 const toastError = (title: string, e: unknown) =>
   useToastStore.getState().push({ kind: "error", title, message: launchError(String(e).replace(/^Error:\s*/, "")) });
 
-/** Un script sin permiso: se pregunta y, al darlo, se repite lo que pediste. */
+/** A script without permission: it asks and, once granted, what you requested is repeated. */
 async function askScripts(e: unknown, steps: LaunchStep[], retry: () => void): Promise<boolean> {
   if (!String(e).includes("script_permission")) return false;
   const scripts = await api.launchScriptsPending(steps).catch(() => []);
@@ -128,7 +128,7 @@ export const useLaunchStore = create<LaunchState>((set, get) => ({
   async launch(id, testAll = false, changes) {
     try {
       const run = await api.launchRun(id, testAll, changes);
-      // Los avisos de progreso pueden llegar antes que esta respuesta.
+      // Progress notices can arrive before this response.
       if (get().run?.runId !== run.runId) set({ run });
     } catch (e) {
       const steps = get().sequences.find((s) => s.id === id)?.steps ?? [];
@@ -170,7 +170,7 @@ export const useLaunchStore = create<LaunchState>((set, get) => ({
 }));
 
 let wired = false;
-/** Carga inicial + escucha de la secuencia en marcha (una sola vez). */
+/** Initial load + listening for the running sequence (only once). */
 export function initLaunchSync() {
   if (wired) return;
   wired = true;
@@ -179,13 +179,13 @@ export function initLaunchSync() {
   void api.launchStatus().then((run) => run?.state === "running" && useLaunchStore.setState({ run }));
   void listen<LaunchRun>("launch://progress", (e) => {
     const run = e.payload;
-    // Una que el usuario ya cerró no vuelve a aparecer por un aviso tardío.
+    // One the user already closed does not reappear because of a late notice.
     const cur = useLaunchStore.getState().run;
     if (!cur && run.state !== "running") return;
     useLaunchStore.setState({ run });
   });
-  // Al salir del simulador se cerraron las apps marcadas. (05/11) Solo cuenta
-  // lo que se cerró de verdad; lo que siguió abierto tiene su propio aviso.
+  // On exiting the simulator the marked apps were closed. (05/11) Only what was
+  // really closed counts; what stayed open has its own notice.
   void listen<{ closed: string[]; open: string[] }>("launch://closed", (e) => {
     const { closed = [], open = [] } = e.payload ?? {};
     if (closed.length > 0) {

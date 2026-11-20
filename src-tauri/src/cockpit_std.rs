@@ -1,13 +1,13 @@
-//! (02/11) Etapa 5b — Cockpit del Tech Log propio (aviones sin Fenix/PMDG
-//! TechLog): perfiles de los interruptores ESTÁNDAR del simulador. El
-//! watcher los lee cada segundo por SimConnect (`on_snapshot`) y manda las
-//! órdenes de la cola (`take_queue`) como eventos estándar. Los aviones con
-//! sistemas propios (FlyByWire, iniBuilds, iFly…) pueden no responder a
-//! algunos: decisión del usuario, avisada en la propuesta.
+//! (02/11) Stage 5b: Cockpit of the own Tech Log (aircraft without Fenix/PMDG
+//! TechLog): profiles of the simulator's STANDARD switches. The
+//! watcher reads them every second via SimConnect (`on_snapshot`) and sends the
+//! queued orders (`take_queue`) as standard events. Aircraft with
+//! their own systems (FlyByWire, iniBuilds, iFly…) may not respond to
+//! some: user's decision, flagged in the proposal.
 //!
-//! «Restaurar al cargar en frío y oscuro»: cuando el avión acaba de cargarse
-//! (3 min) en tierra, con freno de parking y motores apagados, se pone UNA vez
-//! su perfil «al cargar» (o el elegido si está marcado «restaurar al cargar»).
+//! «Restore on cold and dark load»: when the aircraft has just been loaded
+//! (3 min) on the ground, with the parking brake and engines off, its «on load»
+//! profile is applied ONCE (or the chosen one if marked «restore on load»).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,16 +25,16 @@ use crate::techlog_pages::{
     TlCockpitZone,
 };
 
-/// Cómo se mueve un interruptor.
+/// How a switch moves.
 #[derive(Debug, Clone, Copy)]
 pub enum Set {
-    /// Evento que recibe el valor (0/1).
+    /// Event that receives the value (0/1).
     Value(&'static str),
-    /// Evento que alterna: sólo se manda si el valor real es otro.
+    /// Toggle event: only sent if the real value is different.
     Toggle(&'static str),
     /// APU: arrancar / apagar.
     Apu,
-    /// Código del transpondedor (BCD16).
+    /// Transponder code (BCD16).
     Xpdr,
 }
 
@@ -43,7 +43,7 @@ pub struct Switch {
     pub id: &'static str,
     pub zone: &'static str,
     pub panel: &'static str,
-    /// Nombre (inglés, como en la cabina); el front lo traduce por `id`.
+    /// Name (English, as in the cockpit); the front end translates it by `id`.
     pub name: &'static str,
     pub var: &'static str,
     pub unit: &'static str,
@@ -54,7 +54,7 @@ const fn sw(id: &'static str, zone: &'static str, panel: &'static str, name: &'s
     Switch { id, zone, panel, name, var, unit: "bool", set }
 }
 
-/// Los cuatro grupos elegidos por el usuario.
+/// The four groups chosen by the user.
 pub const SWITCHES: &[Switch] = &[
     sw("LIGHT_NAV", "overhead", "lights", "NAV", "LIGHT NAV", Set::Value("NAV_LIGHTS_SET")),
     sw("LIGHT_BEACON", "overhead", "lights", "BEACON", "LIGHT BEACON", Set::Value("BEACON_LIGHTS_SET")),
@@ -79,14 +79,14 @@ pub const SWITCHES: &[Switch] = &[
     Switch { id: "XPDR_CODE", zone: "pedestal", panel: "xpdr", name: "XPDR", var: "TRANSPONDER CODE:1", unit: "Bco16", set: Set::Xpdr },
 ];
 
-/// Después de los interruptores, lo que hace falta para «frío y oscuro».
+/// After the switches, what is needed for «cold and dark».
 pub const DETECT: &[(&str, &str)] = &[
     ("SIM ON GROUND", "bool"),
     ("GENERAL ENG COMBUSTION:1", "bool"),
     ("GENERAL ENG COMBUSTION:2", "bool"),
 ];
 
-/// Variables a pedir al simulador, en orden (interruptores + detección).
+/// Variables to request from the simulator, in order (switches + detection).
 pub fn sim_vars() -> Vec<(&'static str, &'static str)> {
     SWITCHES.iter().map(|s| (s.var, s.unit)).chain(DETECT.iter().copied()).collect()
 }
@@ -103,13 +103,13 @@ fn dec_to_bcd(v: f64) -> u32 {
 }
 
 // ---------------------------------------------------------------------------
-// Estado compartido con el watcher
+// State shared with the watcher
 // ---------------------------------------------------------------------------
 
 struct Live {
     at: Instant,
     at_utc: DateTime<Utc>,
-    /// Un valor por interruptor (el transpondedor ya en decimal).
+    /// One value per switch (the transponder already in decimal).
     values: Vec<f64>,
 }
 
@@ -118,7 +118,7 @@ fn live() -> &'static Mutex<Option<Live>> {
     L.get_or_init(|| Mutex::new(None))
 }
 
-/// (matrícula normalizada del avión cargado, desde cuándo).
+/// (normalized registration of the loaded aircraft, since when).
 fn aircraft() -> &'static Mutex<Option<(String, Instant)>> {
     static A: OnceLock<Mutex<Option<(String, Instant)>>> = OnceLock::new();
     A.get_or_init(|| Mutex::new(None))
@@ -138,12 +138,12 @@ fn applied_for() -> &'static Mutex<Option<String>> {
 
 static POOL: OnceLock<SqlitePool> = OnceLock::new();
 
-/// Al arrancar: la base para el perfil automático.
+/// At startup: the basis for the automatic profile.
 pub fn init(pool: SqlitePool) {
     let _ = POOL.set(pool);
 }
 
-/// El watcher conoce la matrícula del avión cargado.
+/// The watcher knows the registration of the loaded aircraft.
 pub fn set_aircraft(registration: Option<String>) {
     let reg = registration.map(|r| normalize_reg(&r)).filter(|r| !r.is_empty());
     let mut a = aircraft().lock().unwrap_or_else(|e| e.into_inner());
@@ -153,7 +153,7 @@ pub fn set_aircraft(registration: Option<String>) {
     }
 }
 
-/// El watcher perdió el simulador.
+/// The watcher lost the simulator.
 pub fn disconnected() {
     *live().lock().unwrap_or_else(|e| e.into_inner()) = None;
     *aircraft().lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -161,12 +161,12 @@ pub fn disconnected() {
     queue().lock().unwrap_or_else(|e| e.into_inner()).clear();
 }
 
-/// Órdenes pendientes para el simulador (las vacía).
+/// Pending orders for the simulator (it empties them).
 pub fn take_queue() -> Vec<(&'static str, u32)> {
     std::mem::take(&mut *queue().lock().unwrap_or_else(|e| e.into_inner()))
 }
 
-/// Lectura de cada segundo: interruptores y luego `DETECT`.
+/// Reading every second: switches and then `DETECT`.
 pub fn on_snapshot(raw: &[f64]) {
     if raw.len() < SWITCHES.len() + DETECT.len() {
         return;
@@ -182,7 +182,7 @@ pub fn on_snapshot(raw: &[f64]) {
     let brake = index_of("PARKING_BRAKE").map(|i| values[i] >= 0.5).unwrap_or(false);
     *live().lock().unwrap_or_else(|e| e.into_inner()) = Some(Live { at: Instant::now(), at_utc: Utc::now(), values });
 
-    // «Frío y oscuro» recién cargado: una vez por carga.
+    // Freshly loaded «cold and dark»: once per load.
     let loaded = aircraft().lock().unwrap_or_else(|e| e.into_inner()).clone();
     let Some((reg, since)) = loaded else { return };
     if since.elapsed() > Duration::from_secs(180) || !(on_ground && engines_off && brake) {
@@ -211,7 +211,7 @@ fn index_of(id: &str) -> Option<usize> {
     SWITCHES.iter().position(|s| s.id == id)
 }
 
-/// Valores en vivo si el avión cargado es esta matrícula (lectura < 5 s).
+/// Live values if the loaded aircraft is this registration (reading < 5 s).
 fn live_for(reg: &str) -> Option<(DateTime<Utc>, Vec<f64>)> {
     let a = aircraft().lock().unwrap_or_else(|e| e.into_inner()).clone();
     if a.map(|(r, _)| r).as_deref() != Some(reg) {
@@ -223,7 +223,7 @@ fn live_for(reg: &str) -> Option<(DateTime<Utc>, Vec<f64>)> {
         .map(|l| (l.at_utc, l.values.clone()))
 }
 
-/// Orden para llevar un interruptor de `now` a `target`.
+/// Order to take a switch from `now` to `target`.
 fn command(s: &Switch, now: Option<f64>, target: f64) -> Option<(&'static str, u32)> {
     if now.is_some_and(|v| (v - target).abs() < 0.5) {
         return None;
@@ -309,7 +309,7 @@ async fn save_state(pool: &SqlitePool, reg: &str, st: &State) -> Result<()> {
     Ok(())
 }
 
-/// Aeropuerto donde está el avión (el último del FlightBook con esa matrícula).
+/// Airport where the aircraft is (the latest in the FlightBook with that registration).
 async fn airport_of(pool: &SqlitePool, reg: &str) -> Option<String> {
     let rows: Vec<(Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT aircraft_registration, destination_icao FROM flight_log
@@ -323,7 +323,7 @@ async fn airport_of(pool: &SqlitePool, reg: &str) -> Option<String> {
         .and_then(|(_, icao)| icao)
 }
 
-/// Órdenes para poner un perfil (sólo los interruptores que entran y difieren).
+/// Orders to set a profile (only the switches that are included and differ).
 fn restore_commands(p: &Profile, st: &State, live: Option<&[f64]>, only_panel: Option<&str>) -> Vec<(&'static str, u32)> {
     SWITCHES
         .iter()
@@ -352,7 +352,7 @@ async fn apply_on_load(pool: &SqlitePool, reg: &str) -> Result<Option<(String, u
 }
 
 // ---------------------------------------------------------------------------
-// Página y órdenes (mismos tipos que el Cockpit de TechLog)
+// Page and orders (same types as TechLog's Cockpit)
 // ---------------------------------------------------------------------------
 
 pub async fn page(pool: &SqlitePool, registration: &str) -> Result<TlCockpitPage> {
@@ -415,8 +415,8 @@ pub async fn page(pool: &SqlitePool, registration: &str) -> Result<TlCockpitPage
     })
 }
 
-/// Órdenes del Cockpit propio. Los textos de vuelta son códigos que el front
-/// traduce (`cockpit.std.*`).
+/// Orders of the own Cockpit. The return texts are codes that the front end
+/// translates (`cockpit.std.*`).
 pub async fn action(pool: &SqlitePool, req: TlCockpitRequest) -> Result<TlActionResult> {
     let reg = normalize_reg(&req.registration);
     let mut st = state(pool, &reg).await?;
@@ -518,7 +518,7 @@ pub async fn action(pool: &SqlitePool, req: TlCockpitRequest) -> Result<TlAction
                     save_state(pool, &reg, &st).await?;
                 }
                 "profileAuto" => {
-                    // Sólo uno «al cargar» por avión.
+                    // Only one «on load» per aircraft.
                     let on = !all.iter().any(|x| x.id == p && x.auto);
                     sqlx::query("UPDATE cockpit_std_profile SET auto = 0 WHERE registration = ?1")
                         .bind(&reg)

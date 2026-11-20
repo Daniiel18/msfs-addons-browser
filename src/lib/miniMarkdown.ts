@@ -1,7 +1,7 @@
 /**
- * (07/11) Etapa F — Markdown de los manuales de addons, sin dependencias.
- * Convierte el texto en bloques; la vista los pinta como elementos de React y
- * nunca inserta HTML del archivo. Lo que no reconoce queda como texto.
+ * (07/11) Stage F — Markdown for addon manuals, dependency-free.
+ * It converts the text into blocks; the view paints them as React elements and
+ * never inserts HTML from the file. What it does not recognize stays as text.
  */
 
 export type MdInline =
@@ -81,7 +81,7 @@ export function parseMarkdown(source: string): MdBlock[] {
       blocks.push({ t: "hr" });
       continue;
     }
-    // Las tablas no se dibujan: en monoespaciado se siguen leyendo.
+    // Tables are not drawn: in monospace they can still be read.
     if (trimmed.startsWith("|")) {
       flush();
       const table: string[] = [];

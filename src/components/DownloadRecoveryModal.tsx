@@ -7,11 +7,11 @@ import type { DownloadMethod } from "../lib/types";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
- * (v7.1) Modal de recuperación tras un fallo de descarga por TORRENT (sin seeds
- * o timeout). Se abre solo (lo dispara `useDownloadsStore.reconcile`) y reofrece
- * los mirrors del addon para que el usuario no quede en un callejón sin salida.
- * El botón de torrent aparece EN GRIS; al clickearlo explica por qué. Abajo hay
- * un "Reintentar torrent". Los mirrors arrancan el flujo normal.
+ * (v7.1) Recovery modal after a TORRENT download failure (no seeds
+ * or timeout). It opens by itself (triggered by `useDownloadsStore.reconcile`) and re-offers
+ * the addon's mirrors so the user isn't left in a dead end.
+ * The torrent button appears GRAYED OUT; clicking it explains why. Below there is
+ * a "Retry torrent". The mirrors start the normal flow.
  */
 export function DownloadRecoveryModal() {
   const recovery = useDownloadsStore((s) => s.recovery);

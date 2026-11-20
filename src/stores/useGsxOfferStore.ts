@@ -4,16 +4,16 @@ import { useCommunityStore } from "./useCommunityStore";
 import type { GsxProfile } from "../lib/types";
 
 /**
- * (v6.2.64) Oferta de perfiles GSX al instalar un escenario de aeropuerto.
+ * (v6.2.64) Offer of GSX profiles when installing an airport scenery.
  *
- * Cuando aparece una carpeta NUEVA en Community con ICAO (un escenario recién
- * instalado), consultamos flightsim.to por perfiles GSX de ese aeropuerto y, si
- * hay, mostramos un modal con nombre, imagen, descargas y estrellas. El clic
- * abre esa página en el embebido para descargar (los perfiles GSX no se pueden
- * bajar headless por el Cloudflare de flightsim.to).
+ * When a NEW folder with an ICAO appears in Community (a freshly installed
+ * scenery), we query flightsim.to for GSX profiles of that airport and, if
+ * there are any, we show a modal with name, image, downloads and stars. The click
+ * opens that page in the embedded browser to download (GSX profiles cannot be
+ * downloaded headless because of flightsim.to's Cloudflare).
  *
- * Mecánica igual que [[useFpsNoticesStore]]: mapa de carpetas conocidas
- * persistido; la primera vez SIEMBRA sin ofrecer (lo ya instalado no es nuevo).
+ * Same mechanics as [[useFpsNoticesStore]]: persisted map of known folders;
+ * the first time it SEEDS without offering (what is already installed is not new).
  */
 
 const KNOWN_KEY = "simfleet.gsxoffer.known.v1";
@@ -21,7 +21,7 @@ const KNOWN_KEY = "simfleet.gsxoffer.known.v1";
 export interface GsxOffer {
   icao: string;
   airportTitle: string;
-  /** Desarrollador del escenario instalado — para marcar el perfil compatible. */
+  /** Developer of the installed scenery, to mark the compatible profile. */
   sceneryCreator: string | null;
   profiles: GsxProfile[];
 }
@@ -29,16 +29,16 @@ export interface GsxOffer {
 interface GsxOfferState {
   /** Oferta actualmente abierta en el modal (o null). */
   offer: GsxOffer | null;
-  /** Ofertas cerradas SIN seleccionar perfil → quedan como aviso en la campana
-   *  hasta que el usuario las abra o las descarte. */
+  /** Offers closed WITHOUT selecting a profile → they stay as a notice in the bell
+   *  until the user opens or dismisses them. */
   pending: GsxOffer[];
-  /** Cerrar el modal SIN seleccionar (X o clic fuera): lo pasa a `pending`. */
+  /** Close the modal WITHOUT selecting (X or click outside): it moves it to `pending`. */
   dismissToPending: () => void;
-  /** Cerrar tras seleccionar un perfil: NO deja aviso en la campana. */
+  /** Close after selecting a profile: it does NOT leave a notice in the bell. */
   closeSelected: () => void;
-  /** Reabrir una oferta pendiente desde la campana. */
+  /** Reopen a pending offer from the bell. */
   reopen: (icao: string) => void;
-  /** Descartar el aviso pendiente de la campana (sin abrirlo). */
+  /** Dismiss the bell's pending notice (without opening it). */
   clearPending: (icao: string) => void;
   start: () => void;
 }
@@ -103,15 +103,15 @@ export const useGsxOfferStore = create<GsxOfferState>((set, get) => ({
       try {
         let known = loadKnown();
         if (known == null) {
-          // Primera vez: sembrar todo lo instalado, sin ofrecer nada.
+          // First time: seed everything installed, offering nothing.
           const seeded: Record<string, true> = {};
           for (const p of pkgs) if (p.folderName) seeded[p.folderName] = true;
           saveKnown(seeded);
           return;
         }
-        // (v6.2.68) PODAR: quitar de `known` las carpetas que ya NO están
-        // instaladas. Así, si el usuario desinstala y REINSTALA un escenario,
-        // vuelve a contar como nuevo → el modal reaparece.
+        // (v6.2.68) PRUNE: remove from `known` the folders that are NO longer
+        // installed. This way, if the user uninstalls and REINSTALLS a scenery,
+        // it counts as new again → the modal reappears.
         const currentFolders = new Set(pkgs.map((p) => p.folderName));
         let pruned = false;
         for (const f of Object.keys(known)) {
@@ -121,19 +121,19 @@ export const useGsxOfferStore = create<GsxOfferState>((set, get) => ({
           }
         }
         if (pruned) saveKnown(known);
-        // Carpetas nuevas con ICAO = escenarios de aeropuerto recién instalados.
+        // New folders with an ICAO = freshly installed airport sceneries.
         const fresh = pkgs.filter(
           (p) => p.folderName && !known![p.folderName] && p.icao,
         );
-        // Registrar TODAS las nuevas (con o sin ICAO) para no re-procesarlas.
+        // Register ALL the new ones (with or without ICAO) so as not to reprocess them.
         if (pkgs.some((p) => p.folderName && !known![p.folderName])) {
           const next = { ...known };
           for (const p of pkgs) if (p.folderName) next[p.folderName] = true;
           saveKnown(next);
         }
         if (fresh.length === 0 || get().offer) return;
-        // Mostramos el modal SIEMPRE para el primer escenario nuevo con ICAO,
-        // tenga o no perfiles GSX (si no hay, el modal lo indica).
+        // We ALWAYS show the modal for the first new scenery with an ICAO,
+        // whether or not it has GSX profiles (if there are none, the modal says so).
         const p = fresh[0];
         const icao = (p.icao || "").toUpperCase();
         if (!icao) return;
