@@ -41,7 +41,7 @@ pub struct AiracUpdateInfo {
     pub next_effective_date: String,
 }
 
-/// Ancla: AIRAC 2301 efectivo 2023-01-26.
+/// Anchor: AIRAC 2301, effective 2023-01-26.
 fn anchor() -> NaiveDate {
     NaiveDate::from_ymd_opt(2023, 1, 26).unwrap()
 }

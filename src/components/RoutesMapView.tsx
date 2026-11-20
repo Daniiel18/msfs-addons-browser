@@ -522,7 +522,7 @@ export function RoutesMapView({
     const ensureGlobe = () => {
       try {
         map.setProjection({ type: "globe" });
-        tracingLog("globe projection aplicada OK");
+        tracingLog("globe projection applied OK");
       } catch (e) {
         console.warn("globe projection failed:", e);
       }
@@ -1535,7 +1535,7 @@ export function RoutesMapView({
     const airline: AirportCardAirline = {
       key,
       icao: selectedAirline.icao,
-      // El nombre limpio ("Delta Air Lines", no "DAL (N374DA)").
+      // The clean name ("Delta Air Lines", not "DAL (N374DA)").
       name: icaoToName(selectedAirline.icao) ?? selectedAirline.name,
       flightIds: flights.map((e) => e.id),
       registrations: [
@@ -2495,7 +2495,7 @@ function LiveFlightPanel({
     <div
       className={`absolute ${positionClass} z-10 w-[300px] rounded-xl border border-sf-border/80 bg-sf-bg/90 p-3 shadow-2xl ring-1 ring-sf-border/70 backdrop-blur`}
     >
-      {/* Botonera ⌖ ^ X */}
+      {/* Button bar ⌖ ^ X */}
       <div className="absolute right-2 top-2 flex items-center gap-1">
         <button
           onClick={onCenter}

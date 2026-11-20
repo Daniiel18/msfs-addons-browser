@@ -800,7 +800,7 @@ fn read_varint(data: &[u8], pos: usize) -> Option<(u64, usize)> {
         }
         shift += 7;
         if shift > 63 {
-            return None; // varint malformado
+            return None; // malformed varint
         }
     }
     None

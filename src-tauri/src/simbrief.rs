@@ -459,7 +459,7 @@ pub async fn score_simbrief_candidates(
         .filter(|s| !s.is_empty());
     let fuel_loaded_kg: Option<f64> = fuel_loaded_lb.map(|lb| lb * 0.4535924);
 
-    // Score cada candidato.
+    // Score each candidate.
     let mut scored: Vec<ScoredOfp> = Vec::with_capacity(rows.len());
     for ofp in rows.into_iter() {
         // (v5.2.6) The registration is NO LONGER a definitive discard. Before

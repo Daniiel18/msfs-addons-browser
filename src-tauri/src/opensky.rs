@@ -231,7 +231,7 @@ async fn token(http: &reqwest::Client) -> Result<String> {
         // The request body is never logged (it carries the secret).
         return Err(anyhow!("{}", crate::tr!("opensky.keysRejected", status = status)));
     }
-    let t: TokenResp = serde_json::from_str(&body).context("respuesta de token ilegible")?;
+    let t: TokenResp = serde_json::from_str(&body).context("unreadable token response")?;
     let ttl = Duration::from_secs(if t.expires_in > 0 { t.expires_in } else { 1_800 });
     if let Ok(mut g) = token_cell().lock() {
         *g = Some((t.access_token.clone(), Instant::now() + ttl));
@@ -307,7 +307,7 @@ async fn fetch_window(http: &reqwest::Client, begin: i64, end: i64) -> Result<Wi
         }
         let body = resp.text().await.map_err(|e| FetchError::Other(e.into()))?;
         let flights: Vec<OsFlight> =
-            serde_json::from_str(&body).map_err(|e| FetchError::Other(anyhow!("respuesta ilegible: {e}")))?;
+            serde_json::from_str(&body).map_err(|e| FetchError::Other(anyhow!("unreadable response: {e}")))?;
         return Ok(WindowResp { flights, remaining });
     }
     Err(FetchError::Other(anyhow!("{}", crate::tr!("opensky.tokenRejected"))))
@@ -609,12 +609,12 @@ async fn sync_inner(pool: &SqlitePool, http: &reqwest::Client) -> Result<SyncRep
                 continue;
             }
             Err(FetchError::RateLimited(retry)) => {
-                tracing::warn!(target: "opensky", "cuota de OpenSky agotada (reintentar en {retry:?} s)");
+                tracing::warn!(target: "opensky", "OpenSky quota exhausted (retry in {retry:?} s)");
                 report.stopped = Some("rate_limited".into());
                 break;
             }
             Err(FetchError::Other(e)) => {
-                tracing::warn!(target: "opensky", "ventana {begin}: {e:#}");
+                tracing::warn!(target: "opensky", "window {begin}: {e:#}");
                 record_window(pool, begin, "error", 0, 0, 0, None, Some(format!("{e:#}"))).await?;
                 report.stopped = Some(format!("{e:#}"));
                 break;
@@ -880,7 +880,7 @@ mod tests {
         let set: HashSet<String> = ["WJA", "JBU"].iter().map(|s| s.to_string()).collect();
         assert_eq!(airline_of("WJA650  ", &set).as_deref(), Some("WJA"));
         assert_eq!(airline_of("jbu1234", &set).as_deref(), Some("JBU"));
-        assert_eq!(airline_of("DAL115", &set), None, "not in Finanzas");
+        assert_eq!(airline_of("DAL115", &set), None, "not in Finance");
         assert_eq!(airline_of("N657JB", &set), None, "registration");
         assert_eq!(airline_of("WJA", &set), None, "no number");
         assert_eq!(airline_of("WJAX12", &set), None);

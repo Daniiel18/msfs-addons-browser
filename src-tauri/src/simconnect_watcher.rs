@@ -1032,7 +1032,7 @@ mod windows_simconnect {
                 Err(e) => {
                     tracing::info!(
                         target: "simconnect",
-                        "SimConnect.dll no disponible — fallback a process+SimBrief: {e:#}"
+                        "SimConnect.dll not available — falling back to process+SimBrief: {e:#}"
                     );
                     return;
                 }
@@ -1203,14 +1203,14 @@ mod windows_simconnect {
             )
         };
         if !sc::succeeded(hr) {
-            anyhow::bail!("SimConnect_Open falló (HRESULT 0x{:08x})", hr);
+            anyhow::bail!("SimConnect_Open failed (HRESULT 0x{:08x})", hr);
         }
         if handle.is_null() {
-            anyhow::bail!("SimConnect_Open devolvió handle nulo");
+            anyhow::bail!("SimConnect_Open returned a null handle");
         }
-        tracing::info!(target: "simconnect", "Open OK — conectado a MSFS");
+        tracing::info!(target: "simconnect", "Open OK — connected to MSFS");
 
-        // Cleanup garantizado al salir.
+        // Cleanup guaranteed on exit.
         struct Guard<'a> {
             lib: &'a sc::SimConnectLib,
             handle: sc::HANDLE,
@@ -1403,7 +1403,7 @@ mod windows_simconnect {
             };
             note_sent(lib, handle, &format!("AddToDataDefinition[AIRCRAFT] '{name}'"));
             if !sc::succeeded(hr) {
-                anyhow::bail!("AddToDataDefinition '{}' falló (0x{:08x})", name, hr);
+                anyhow::bail!("AddToDataDefinition '{}' failed (0x{:08x})", name, hr);
             }
         }
         tracing::info!(
@@ -1434,7 +1434,7 @@ mod windows_simconnect {
         };
         note_sent(lib, handle, "RequestDataOnSimObject[AIRCRAFT]");
         if !sc::succeeded(hr) {
-            anyhow::bail!("RequestDataOnSimObject falló (0x{:08x})", hr);
+            anyhow::bail!("RequestDataOnSimObject failed (0x{:08x})", hr);
         }
 
         // (v3.5.0) Aircraft meta strings — TITLE, ATC TYPE,
@@ -2235,7 +2235,7 @@ mod windows_simconnect {
         if let Some(open) = restore_result {
             tracing::info!(
                 target: "simconnect",
-                "RESTAURANDO vuelo abierto id={} origen={:?} (started_at={})",
+                "RESTORING open flight id={} origin={:?} (started_at={})",
                 open.id,
                 open.origin_icao,
                 open.started_at
@@ -2409,7 +2409,7 @@ mod windows_simconnect {
                                 }
                                 tracing::info!(
                                     target: "simconnect",
-                                    "sim DESPAUSADO — esta pausa {}s, total acumulado {}s (contado={})",
+                                    "sim UNPAUSED — this pause {}s, accumulated total {}s (counted={})",
                                     secs,
                                     paused_seconds_total,
                                     has_flight
@@ -2780,7 +2780,7 @@ mod windows_simconnect {
                         // (dictionary of ~90 airlines + registration regex).
                         let raw_airline = read_cstr(&meta.atc_airline);
                         let raw_reg = read_cstr(&meta.atc_id);
-                        // (19/10) Tech Log: perfil (familia/variante/motor).
+                        // (19/10) Tech Log: profile (family/variant/engine).
                         crate::mx::recorder::set_aircraft(title.clone(), atc_type.clone());
                         // (21/10) FlyByWire? Its parking brake goes through its own variable.
                         {
@@ -2976,7 +2976,7 @@ mod windows_simconnect {
                                             &pool_c, rid,
                                         ),
                                     );
-                                    // (19/10) Tech Log: aplica lo registrado.
+                                    // (19/10) Tech Log: applies what was recorded.
                                     rt.block_on(crate::mx::flight_closed(&pool_c, &app_c, rid, None));
                                     let _ = app_c.emit("flightlog://changed", ());
                                     let _ = app_c.emit("flightlog://incomplete", ());
@@ -3410,7 +3410,7 @@ mod windows_simconnect {
                             p.airport_lon = Some(lon);
                             tracing::debug!(
                                 target: "simconnect",
-                                "RECV_FACILITY_DATA req={} AIRPORT centro=({:.4},{:.4})",
+                                "RECV_FACILITY_DATA req={} AIRPORT center=({:.4},{:.4})",
                                 req_id, lat, lon
                             );
                         }
@@ -3418,7 +3418,7 @@ mod windows_simconnect {
                         // Layout TAXI_PARKING en nuestra def (v3.4.5):
                         //   [u32 TYPE] [u32 NAME] [u32 NUMBER] [u32 SUFFIX]
                         //   [f64 BIAS_X] [f64 BIAS_Y]
-                        // unaligned reads — los bytes son packed(4).
+                        // unaligned reads — the bytes are packed(4).
                         let type_id = unsafe {
                             std::ptr::read_unaligned(base as *const u32)
                         };
@@ -3497,7 +3497,7 @@ mod windows_simconnect {
                                 std::mem::size_of::<sc::SIMCONNECT_RECV_CLIENT_DATA>() - 4,
                             )
                         };
-                        // Dump 128 bytes — hex en bloques de 16
+                        // Dump 128 bytes — hex in blocks of 16
                         let mut all_hex = String::with_capacity(300);
                         let mut all_ascii = String::with_capacity(140);
                         let mut nonzero = 0_usize;
@@ -4257,7 +4257,7 @@ mod windows_simconnect {
                             Ok(id) => {
                                 tracing::info!(
                                     target: "simconnect",
-                                    "OFF (fallback sin OUT) — flight_log id={} en ({:.4}, {:.4})",
+                                    "OFF (fallback without OUT) — flight_log id={} at ({:.4}, {:.4})",
                                     id, lat_c, lon_c
                                 );
                                 crate::mx::recorder::flight_opened(id);
@@ -4304,7 +4304,7 @@ mod windows_simconnect {
                                     Ok(_) => {
                                         tracing::info!(
                                             target: "simconnect",
-                                            "BLOCK-OUT tras restore — flight_log id={} cerrado como PARTIAL (max_alt > 0)",
+                                            "BLOCK-OUT after restore — flight_log id={} closed as PARTIAL (max_alt > 0)",
                                             id
                                         );
                                         let _ = app_c.emit("flightlog://changed", ());
@@ -4454,7 +4454,7 @@ mod windows_simconnect {
                     // that one; the following ones are re-approaches.
                     tracing::info!(
                         target: "simconnect",
-                        "TOUCH-AND-GO — fpm conservado, vuelo sigue abierto"
+                        "TOUCH-AND-GO — fpm kept, flight stays open"
                     );
                     *idle_ticks_in_landed = 0;
                 }
@@ -4531,7 +4531,7 @@ mod windows_simconnect {
                                 Ok(()) => {
                                     tracing::info!(
                                         target: "simconnect",
-                                        "VUELO CERRADO ({}) — flight_log id={} en ({:.4}, {:.4}) max_alt={:?}ft landing_fpm={:?} max_gs={:?}kt max_tas={:?}kt",
+                                        "FLIGHT CLOSED ({}) — flight_log id={} at ({:.4}, {:.4}) max_alt={:?}ft landing_fpm={:?} max_gs={:?}kt max_tas={:?}kt",
                                         reason_c,
                                         id,
                                         lat_c,
@@ -5186,7 +5186,7 @@ mod windows_simconnect {
         let Some(icao) = icao_opt else {
             tracing::debug!(
                 target: "simconnect",
-                "request_gate_facility ({}): sin aeropuerto cercano a ({:.4}, {:.4}); skip",
+                "request_gate_facility ({}): no airport near ({:.4}, {:.4}); skip",
                 role, player_lat, player_lon
             );
             return;
@@ -5260,12 +5260,12 @@ mod windows_simconnect {
         // nothing — confirmed by the user. This NEVER overwrites
         // a GSX gate because the INI has priority and already did `return`.
         if let Some(gate) = menu_gate {
-            apply_gate(gate.to_string(), "GSX menú");
+            apply_gate(gate.to_string(), "GSX menu");
             return;
         }
 
         log_gate_outcome_once(&format!(
-            "gate {} {}: sin perfil GSX ni menú GSX abierto → gate vacío (editable a mano)",
+            "gate {} {}: no GSX profile and no GSX menu open → empty gate (editable by hand)",
             role, icao
         ));
     }
@@ -5348,14 +5348,14 @@ mod windows_simconnect {
             if still_valid {
                 tracing::info!(
                     target: "simbrief",
-                    "linked ofp_id={} validado para flight_id={} — manteniendo link",
+                    "linked ofp_id={} validated for flight_id={} — keeping link",
                     linked_ofp_id, flight_id
                 );
                 return;
             }
             tracing::warn!(
                 target: "simbrief",
-                "linked ofp_id={} no pasa scoring actual para flight_id={} — desligando",
+                "linked ofp_id={} does not pass current scoring for flight_id={} — unlinking",
                 linked_ofp_id, flight_id
             );
             let _ = sqlx::query(
@@ -5654,7 +5654,7 @@ mod windows_simconnect {
             crate::simbrief::MatchResult::NoMatch => {
                 tracing::info!(
                     target: "simbrief",
-                    "NO MATCH para flight_id={} icao={} reg_sim={:?} ac_sim={:?} — VA meta queda NULL",
+                    "NO MATCH for flight_id={} icao={} reg_sim={:?} ac_sim={:?} — VA meta stays NULL",
                     flight_id, icao, aircraft_reg_from_db, aircraft_atc_from_db
                 );
             }
@@ -5744,7 +5744,7 @@ mod windows_simconnect {
         let name = picked.display_name();
         tracing::info!(
             target: "simconnect",
-            "gate request {} ({}) → \"{}\" (parking #{} entre {} candidates)",
+            "gate request {} ({}) → \"{}\" (parking #{} among {} candidates)",
             pending.airport_icao,
             pending.role,
             name,

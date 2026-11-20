@@ -218,7 +218,7 @@ export function PerformanceModal({
     const v = t(k);
     return v === k ? o.label || o.category : v;
   };
-  // Un swap (p. ej. High→Medium) tiene ops en ambas direcciones.
+  // A swap (e.g. High→Medium) has ops in both directions.
   const isSwap = (o: PerfOption) =>
     o.ops.some((op) => op.activeWhenApplied) &&
     o.ops.some((op) => !op.activeWhenApplied);

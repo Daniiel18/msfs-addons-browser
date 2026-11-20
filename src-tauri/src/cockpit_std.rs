@@ -201,7 +201,7 @@ pub fn on_snapshot(raw: &[f64]) {
         match apply_on_load(&pool, &reg).await {
             Ok(Some((name, n))) => tracing::info!(target: "cockpit", "{reg}: profile «{name}» applied on cold-and-dark load ({n} switches)"),
             Ok(None) => {}
-            Err(e) => tracing::warn!(target: "cockpit", "{reg}: perfil al cargar: {e:#}"),
+            Err(e) => tracing::warn!(target: "cockpit", "{reg}: profile on load: {e:#}"),
         }
         APPLYING.store(false, Ordering::Relaxed);
     });
@@ -460,7 +460,7 @@ pub async fn action(pool: &SqlitePool, req: TlCockpitRequest) -> Result<TlAction
                 .execute(pool)
                 .await?
                 .last_insert_rowid(),
-                _ => return Err(anyhow!("falta el nombre del perfil")),
+                _ => return Err(anyhow!("missing profile name")),
             };
             st.profile_id = Some(id);
             save_state(pool, &reg, &st).await?;
@@ -476,14 +476,14 @@ pub async fn action(pool: &SqlitePool, req: TlCockpitRequest) -> Result<TlAction
             let cmds = restore_commands(p, &st, Some(&live), req.id.as_deref().filter(|i| !i.is_empty()));
             let n = cmds.len();
             queue().lock().unwrap_or_else(|e| e.into_inner()).extend(cmds);
-            tracing::info!(target: "cockpit", "{reg}: restaurar «{}» → {n} interruptores", p.name);
+            tracing::info!(target: "cockpit", "{reg}: restore «{}» → {n} switches", p.name);
             ok(format!("moved:{n}"))
         }
         "set" => {
             let live = need_live()?;
             let id = req.id.clone().unwrap_or_default();
-            let i = index_of(&id).ok_or_else(|| anyhow!("mando desconocido: {id}"))?;
-            let value = req.value.ok_or_else(|| anyhow!("falta el valor"))?;
+            let i = index_of(&id).ok_or_else(|| anyhow!("unknown control: {id}"))?;
+            let value = req.value.ok_or_else(|| anyhow!("missing value"))?;
             if let Some(cmd) = command(&SWITCHES[i], live.get(i).copied(), value) {
                 queue().lock().unwrap_or_else(|e| e.into_inner()).push(cmd);
             }
@@ -492,7 +492,7 @@ pub async fn action(pool: &SqlitePool, req: TlCockpitRequest) -> Result<TlAction
         "keep" => {
             let id = req.id.clone().unwrap_or_default();
             if index_of(&id).is_none() {
-                return Err(anyhow!("mando desconocido: {id}"));
+                return Err(anyhow!("unknown control: {id}"));
             }
             if req.keep.unwrap_or(true) {
                 st.skip.remove(&id);
@@ -508,7 +508,7 @@ pub async fn action(pool: &SqlitePool, req: TlCockpitRequest) -> Result<TlAction
             ok(String::new())
         }
         "select" | "profileAuto" | "rename" | "delete" => {
-            let p = req.profile.ok_or_else(|| anyhow!("falta el perfil"))?;
+            let p = req.profile.ok_or_else(|| anyhow!("missing profile"))?;
             if !all.iter().any(|x| x.id == p) {
                 return Err(anyhow!("no_profile"));
             }
@@ -529,7 +529,7 @@ pub async fn action(pool: &SqlitePool, req: TlCockpitRequest) -> Result<TlAction
                     }
                 }
                 "rename" => {
-                    let n = name.ok_or_else(|| anyhow!("falta el nombre del perfil"))?;
+                    let n = name.ok_or_else(|| anyhow!("missing profile name"))?;
                     sqlx::query("UPDATE cockpit_std_profile SET name = ?2 WHERE id = ?1").bind(p).bind(n).execute(pool).await?;
                 }
                 _ => {
@@ -542,7 +542,7 @@ pub async fn action(pool: &SqlitePool, req: TlCockpitRequest) -> Result<TlAction
             }
             ok(String::new())
         }
-        other => Err(anyhow!("acción desconocida: {other}")),
+        other => Err(anyhow!("unknown action: {other}")),
     }
 }
 

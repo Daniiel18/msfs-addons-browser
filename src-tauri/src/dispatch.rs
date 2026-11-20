@@ -324,7 +324,7 @@ pub async fn liveries(pool: &SqlitePool) -> Result<Vec<LiveryEntry>> {
 
 pub async fn set_mode(pool: &SqlitePool, mode: &str, set_id: Option<i64>) -> Result<()> {
     if !matches!(mode, "just" | "add" | "focus" | "set") {
-        bail!("modo desconocido: {mode}");
+        bail!("unknown mode: {mode}");
     }
     crate::settings_kv::set(pool, KEY_MODE, mode).await?;
     match set_id {
@@ -516,7 +516,7 @@ pub fn ensure_restore_watch(app: AppHandle, pool: SqlitePool) {
             } else if seen {
                 gone += 1;
                 if gone >= 2 {
-                    tracing::info!(target: "dispatch", "simulador cerrado: se ofrece restaurar {id}");
+                    tracing::info!(target: "dispatch", "simulator closed: offering to restore {id}");
                     let _ = app.emit("dispatch://sim-closed", id);
                     crate::desktop_notice::show(
                         &app,
@@ -690,7 +690,7 @@ mod tests {
             let ch = DispatchChanges {
                 on: vec!["b".into()],
                 off: vec!["a".into()],
-                restore_name: Some(format!("punto {n}")),
+                restore_name: Some(format!("point {n}")),
                 mark_pending: false,
                 clear_pending: false,
                 active_set: None,
@@ -700,7 +700,7 @@ mod tests {
         }
         let st = state(&pool).await.unwrap();
         assert_eq!(st.sets.len(), MAX_RESTORE_POINTS as usize);
-        assert_eq!(st.sets[0].name, "punto 7");
+        assert_eq!(st.sets[0].name, "point 7");
     }
 
     #[tokio::test]

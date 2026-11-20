@@ -135,7 +135,7 @@ export function AddonsView() {
   );
   const ackFlightsimUpdate = useFlightsimUpdateStore((s) => s.ackUpdate);
   const openFlightsimUpdate = (u: FlightsimUpdate) => {
-    ackFlightsimUpdate(u.folderName); // limpia el badge + avanza baseline
+    ackFlightsimUpdate(u.folderName); // clears the badge + moves the baseline forward
     openInFlightsimTab(u.link); // (26/10) its page in the Browse flightsim.to tab
   };
   const scanning = useCommunityStore((s) => s.scanning);
@@ -1218,7 +1218,7 @@ function LiveryCard({
 }
 
 // ----------------------------------------------------------------------------
-// Subcomponentes
+// Subcomponents
 // ----------------------------------------------------------------------------
 
 function CardsGrid({

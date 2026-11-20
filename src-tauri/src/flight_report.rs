@@ -149,7 +149,7 @@ pub async fn write_flight_report(
     let _ = writeln!(out, "{}", header_marker(flight_id));
     let _ = writeln!(
         out,
-        "# Generado: {}",
+        "# Generated: {}",
         chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ")
     );
     let _ = writeln!(out, "{}", "=".repeat(78));
@@ -161,27 +161,27 @@ pub async fn write_flight_report(
     );
     let _ = writeln!(
         out,
-        "Vuelo:       callsign={} flight_number={} airline={}",
+        "Flight:      callsign={} flight_number={} airline={}",
         ctx.callsign.as_deref().unwrap_or("-"),
         ctx.flight_number.as_deref().unwrap_or("-"),
         ctx.airline_icao.as_deref().unwrap_or("-"),
     );
     let _ = writeln!(
         out,
-        "Aeronave:    {} ({})",
+        "Aircraft:    {} ({})",
         ctx.aircraft_atc_type.as_deref().unwrap_or("-"),
         ctx.aircraft_title.as_deref().unwrap_or("-"),
     );
     let _ = writeln!(
         out,
-        "Tiempos:     started={} ended={} flight_time_s={}",
+        "Times:       started={} ended={} flight_time_s={}",
         ctx.started_at,
         ctx.ended_at.as_deref().unwrap_or("-"),
         opt_i64(ctx.flight_time_s),
     );
     let _ = writeln!(
         out,
-        "Métricas:    distance_nm={} max_alt_ft={} max_gs_kt={} landing_fpm={}",
+        "Metrics:     distance_nm={} max_alt_ft={} max_gs_kt={} landing_fpm={}",
         ctx.distance_nm
             .map(|d| format!("{d:.0}"))
             .unwrap_or_else(|| "-".into()),
@@ -191,12 +191,12 @@ pub async fn write_flight_report(
     );
     let _ = writeln!(
         out,
-        "Estado:      {} · arrival_gate={}",
+        "Status:      {} · arrival_gate={}",
         ctx.status,
         ctx.arrival_gate.as_deref().unwrap_or("-"),
     );
 
-    // ---- Fases ------------------------------------------------------
+    // ---- Phases -----------------------------------------------------
     let _ = writeln!(out, "\n## FASES ({} registradas)", ctx.phases.len());
     for p in &ctx.phases {
         let _ = writeln!(
@@ -204,7 +204,7 @@ pub async fn write_flight_report(
             "  {:<16} {} -> {}",
             p.phase,
             p.entered_at,
-            p.exited_at.as_deref().unwrap_or("(abierta)"),
+            p.exited_at.as_deref().unwrap_or("(open)"),
         );
     }
 
@@ -235,7 +235,7 @@ pub async fn write_flight_report(
     // ---- Track sample a sample --------------------------------------
     let _ = writeln!(
         out,
-        "\n## TRACK ({} samples — luces: 1=on 0=off '-'=sin dato)",
+        "\n## TRACK ({} samples — lights: 1=on 0=off '-'=no data)",
         ctx.track.len()
     );
     for s in &ctx.track {

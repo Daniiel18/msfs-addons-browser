@@ -152,7 +152,7 @@ export function makeUnits(p: UnitPrefs): Units {
 }
 
 // ────────────────────────────────────────────────────────────────────
-// Hook reactivo
+// Reactive hook
 // ────────────────────────────────────────────────────────────────────
 
 /** Returns the formatters bound to the CURRENT units.

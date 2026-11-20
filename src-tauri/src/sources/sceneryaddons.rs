@@ -72,7 +72,7 @@ impl SceneryAddonsSource {
 
             out.push(DownloadMethod { kind, name, url, parts: Vec::new(), password: None });
         }
-        // (v7) Prioriza modsfire/mixdrop (que funcionan) y esconde rapidgator.
+        // (v7) Prefer modsfire/mixdrop (they work) and hide rapidgator.
         super::prioritize_methods(out)
     }
 }

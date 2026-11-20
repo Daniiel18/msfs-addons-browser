@@ -77,7 +77,7 @@ pub struct VasFlightSummary {
     pub aircraft_icao_type: Option<String>,
     /// Long name (e.g. "Airbus A330-941" — with sub-variant)
     pub aircraft_long_name: Option<String>,
-    /// Nombre corto (ej. "Airbus A330-900neo")
+    /// Short name (e.g. "Airbus A330-900neo")
     pub aircraft_short_name: Option<String>,
     pub departure_gate: Option<String>,
     pub arrival_gate: Option<String>,

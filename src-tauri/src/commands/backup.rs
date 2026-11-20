@@ -152,7 +152,7 @@ fn zip_directory(src: &Path, dest: &Path) -> anyhow::Result<u64> {
                 Err(e) => {
                     tracing::warn!(
                         target: "backup",
-                        "archivo bloqueado/ilegible saltado: {} ({e})",
+                        "locked/unreadable file skipped: {} ({e})",
                         path.display()
                     );
                     skipped += 1;

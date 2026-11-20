@@ -160,7 +160,7 @@ function buildSteps(): TourStep[] {
       body: t("tour.settings_cloud.body"),
       placement: "right",
     },
-    // 11 — Cierre (centrado, cerramos el modal).
+    // 11 — Closing (centred; the modal closes).
     {
       openSettings: false,
       title: t("tour.finish.title"),

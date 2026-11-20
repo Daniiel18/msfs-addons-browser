@@ -423,18 +423,18 @@ mod tests {
         let (Ok(path), Ok(reg)) = (std::env::var("OWN_DB"), std::env::var("OWN_REG")) else { return };
         let pool = SqlitePool::connect(&format!("sqlite:{path}")).await.unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
-        let page = own_flights(&pool, &reg, 20).await.unwrap().expect("vuelos");
+        let page = own_flights(&pool, &reg, 20).await.unwrap().expect("flights");
         for f in page.flights.iter().take(5) {
             println!(
                 "#{} {:?}→{:?} block {:?} air {:?} score {:?} pax {:?} warn {} eff {} landing {:?}",
                 f.id, f.from, f.to, f.block_min, f.air_min, f.score, f.pax, f.warnings, f.effects, f.landing.as_ref().and_then(|l| l.vs_fpm)
             );
         }
-        let first = page.flights.iter().find(|f| f.status == "closed").expect("uno cerrado");
-        let d = own_flight_detail(&pool, &reg, first.id).await.unwrap().expect("detalle");
+        let first = page.flights.iter().find(|f| f.status == "closed").expect("a closed one");
+        let d = own_flight_detail(&pool, &reg, first.id).await.unwrap().expect("detail");
         let rep = d.report.as_ref().map(|r| (r.health_before, r.health_after, r.groups.len(), r.aged_most.len(), r.crossed.len()));
         println!(
-            "detalle #{}: {} eventos ({} fases), {} efectos, {} desgastes, informe {:?}, traza {:?}, despegue {}, tomas {}, combustible {:?}, reglas {}",
+            "detail #{}: {} events ({} phases), {} effects, {} wear entries, report {:?}, track {:?}, takeoff {}, landings {}, fuel {:?}, rules {}",
             first.id,
             d.events.len(),
             d.events.iter().filter(|e| e.kind == "PHASE").count(),
@@ -447,15 +447,15 @@ mod tests {
             d.fuel_burn_kg,
             d.score_items.len()
         );
-        println!("despegue {:?}", d.takeoff);
-        println!("toma {:?}", d.landings.first());
+        println!("takeoff {:?}", d.takeoff);
+        println!("landing {:?}", d.landings.first());
         assert!(d.track.as_ref().is_none_or(|t| t.rows.len() <= TRACK_MAX_ROWS + 1));
 
         let cabin = own_cabin(&pool, &reg).await;
-        let plan = cabin.plan.expect("cabina");
+        let plan = cabin.plan.expect("cabin");
         let worst = plan.seats.iter().filter_map(|s| s.worst_remaining_pct).fold(100.0f64, f64::min);
         println!(
-            "cabina: {} filas {} · {} asientos ({} bloqueados) · peor {:.1}% · {} equipos · ej. {:?}",
+            "cabin: {} rows {} · {} seats ({} blocked) · worst {:.1}% · {} fittings · e.g. {:?}",
             plan.rows,
             plan.letters,
             plan.seats.len(),
@@ -464,6 +464,6 @@ mod tests {
             plan.fittings.len(),
             plan.fittings.first().map(|f| (&f.name, f.remaining_pct, &f.basis))
         );
-        println!("asientos: {:?}", own_seat_info(&pool, &reg).await.unwrap().map(|i| (i.total, i.blocked.len())));
+        println!("seats: {:?}", own_seat_info(&pool, &reg).await.unwrap().map(|i| (i.total, i.blocked.len())));
     }
 }

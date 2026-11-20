@@ -136,7 +136,7 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
     let installs = repo::catalog_installs(pool).await.unwrap_or_default();
     let history = InstallHistory::load(pool).await;
     tracing::info!(
-        "compute_available: {} filas del JOIN community↔addons↔airports, {} dismissed",
+        "compute_available: {} rows from the community↔addons↔airports JOIN, {} dismissed",
         candidates.len(),
         dismissed.len()
     );
@@ -325,7 +325,7 @@ pub async fn record_installed_packages(pool: &SqlitePool, addon_id: &str, source
             continue;
         };
         match repo::record_catalog_install(pool, folder, addon_id, source, &version).await {
-            Ok(()) => tracing::info!("updates: {folder} instalado desde SimFleet ({addon_id} v{version})"),
+            Ok(()) => tracing::info!("updates: {folder} installed from SimFleet ({addon_id} v{version})"),
             Err(e) => tracing::warn!("updates: could not record the installation of {folder}: {e:#}"),
         }
     }
@@ -654,7 +654,7 @@ pub async fn refresh_for_installed(
 
     summary.elapsed_ms = started.elapsed().as_millis();
     tracing::info!(
-        "updates: refresh terminado en {}ms — {} OK, {} fail, {} skipped, {} addons vistos",
+        "updates: refresh finished in {}ms — {} OK, {} fail, {} skipped, {} addons seen",
         summary.elapsed_ms,
         summary.queries_run - summary.queries_failed,
         summary.queries_failed,
@@ -852,7 +852,7 @@ fn is_newer(latest: &str, installed: &str) -> bool {
     // semver. This avoids the "1.0.0 → 2026.01.03" bug.
     if !versions_have_compatible_shape(l, i) {
         tracing::debug!(
-            "is_newer: shapes incompatibles '{}' vs '{}' — no se considera update",
+            "is_newer: incompatible shapes '{}' vs '{}' — not considered an update",
             l, i
         );
         return false;
@@ -1092,7 +1092,7 @@ mod tests {
     fn date_versions_with_leading_zeros_parse() {
         // Bug reported by a user: catalog "v2026.01.03" must be
         // parsed as Version{2026, 1, 3} and NOT fall back to lex.
-        let v = parse_lenient("2026.01.03").expect("debe parsear");
+        let v = parse_lenient("2026.01.03").expect("must parse");
         assert_eq!(v.major, 2026);
         assert_eq!(v.minor, 1);
         assert_eq!(v.patch, 3);

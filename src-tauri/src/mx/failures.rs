@@ -277,7 +277,7 @@ impl Transport for FenixGateway {
             .await?;
         let list = parse_fenix_list(&v);
         if list.is_empty() {
-            return Err(anyhow!("el Fenix no devolvió su lista de fallos"));
+            return Err(anyhow!("the Fenix did not return its failure list"));
         }
         *self.conditions.lock().unwrap_or_else(|e| e.into_inner()) = fenix_conditions(&v);
         Ok(list)
@@ -299,7 +299,7 @@ impl Transport for FenixGateway {
         v.get("failed")
             .and_then(Value::as_bool)
             .map(Some)
-            .ok_or_else(|| anyhow!("el Fenix no confirmó el fallo {}", failure.id))
+            .ok_or_else(|| anyhow!("the Fenix did not confirm failure {}", failure.id))
     }
 }
 
@@ -492,9 +492,9 @@ pub async fn reconcile(pool: &SqlitePool, t: &dyn Transport, target: Target, reg
                 let ours = Actual { id: e.failure_id.clone(), ..a.clone() };
                 match t.set(&ours, false).await? {
                     Some(false) => out.cleared.push(a.title.clone()),
-                    Some(true) => return Err(anyhow!("el avión no quitó el fallo {}", e.failure_id)),
+                    Some(true) => return Err(anyhow!("the aircraft did not clear failure {}", e.failure_id)),
                     // The row stays, so the next pass tries again.
-                    None => return Err(anyhow!("el avión no encontró el fallo {} para quitarlo", e.failure_id)),
+                    None => return Err(anyhow!("the aircraft did not find failure {} to clear it", e.failure_id)),
                 }
             }
         }
@@ -538,7 +538,7 @@ pub async fn reconcile(pool: &SqlitePool, t: &dyn Transport, target: Target, reg
                 record(pool, target, reg, w, &w.level, Some(&a.title)).await?;
             }
             // The row stays pending (SimFleet's), so the next pass checks again.
-            Some(false) => return Err(anyhow!("el avión no aceptó el fallo {}", a.id)),
+            Some(false) => return Err(anyhow!("the aircraft did not accept failure {}", a.id)),
             None => match mine.filter(|e| e.owned() && e.level != PENDING) {
                 // The aircraft lacks it, but SimFleet had it confirmed: never given up.
                 Some(before) => record(pool, target, reg, w, &before.level, Some(&a.title)).await?,
@@ -1030,7 +1030,7 @@ mod tests {
 
     /// The failure and the degraded ones the catalog gives to an A320 part.
     fn ids(key: &str, pos: &str) -> (String, Vec<String>) {
-        let def = catalog(Family::A320).component(key).unwrap_or_else(|| panic!("pieza {key}"));
+        let def = catalog(Family::A320).component(key).unwrap_or_else(|| panic!("part {key}"));
         (def.failure_id(pos).unwrap_or_else(|| panic!("{key} without failure")), def.degraded_ids(pos))
     }
 

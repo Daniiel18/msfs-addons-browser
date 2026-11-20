@@ -22,7 +22,7 @@ export function AddonFallbackArt({
     <div
       className={`relative flex h-full w-full items-center justify-center overflow-hidden bg-gradient-to-br ${tone.bg}`}
     >
-      {/* Resplandor radial sutil — da profundidad al fondo. */}
+      {/* Subtle radial glow — gives the background depth. */}
       <div className={`pointer-events-none absolute inset-0 ${tone.glow}`} />
       {/* Aircraft silhouette: inline SVG, full-width. We make it run from
    edge to edge so it feels like an image, not an icon. */}

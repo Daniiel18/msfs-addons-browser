@@ -147,7 +147,7 @@ export function LandingOsd() {
               boxShadow: `0 6px 16px rgba(0,0,0,0.5), 0 0 10px ${g.color}40`,
             }}
           >
-            {/* Cabecera: LANDING + grado (centrado) */}
+            {/* Header: LANDING + grade (centred) */}
             <div className="flex items-center justify-center gap-2">
               <PlaneLanding className="h-4 w-4" style={{ color: g.color }} />
               <span className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-300">
@@ -166,7 +166,7 @@ export function LandingOsd() {
               )}
             </div>
 
-            {/* FPM grande + G */}
+            {/* Large FPM + G */}
             <div className="mt-1.5 flex items-baseline justify-center gap-2">
               <span
                 className="text-5xl font-extrabold leading-none"

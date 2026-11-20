@@ -28,7 +28,7 @@ interface FerryState {
   cancelReservation: (id: number) => Promise<void>;
 }
 
-/** Igual que `airline_economy::normalize_reg` en Rust. */
+/** Same as `airline_economy::normalize_reg` in Rust. */
 export function normalizeFerryReg(reg: string): string {
   return reg.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
 }

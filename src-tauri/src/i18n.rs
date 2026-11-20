@@ -539,4 +539,10 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("backup.txt.header", "Generado: {date}\nTotal: {n} paquetes", "Generated: {date}\nTotal: {n} packages"),
     ("backup.txt.entry", "    Folder:   {folder}\n    Creator:  {creator}\n    Tipo:     {kind}\n    Versión:  {version}\n    ICAO:     {icao}\n    Tamaño:   {size}\n    Modific.: {modified}", "    Folder:   {folder}\n    Creator:  {creator}\n    Type:     {kind}\n    Version:  {version}\n    ICAO:     {icao}\n    Size:     {size}\n    Modified: {modified}"),
     ("backup.txt.unknown", "(desconocido)", "(unknown)"),
+    ("mx.cdu.noPower", "la CDU no tiene energía", "the CDU has no power"),
+    ("mx.cdu.scratchpad", "la CDU tiene texto o un mensaje en el bloc de notas («{pad}»); se espera a que quede libre", "the CDU has text or a message in the scratchpad («{pad}»); waiting for it to be clear"),
+    ("mx.cdu.modPending", "la CDU tiene una modificación pendiente («{title}»); se espera a que se ejecute o se borre", "the CDU has a pending route modification («{title}»); waiting for it to be executed or erased"),
+    ("mx.cdu.unconfirmed", "la CDU tiene un cambio sin confirmar («{title}»); se espera a que se confirme o se borre", "the CDU has an unconfirmed change («{title}»); waiting for it to be confirmed or erased"),
+    ("mx.cdu.noBroadcast", "la CDU {cdu} no publica su pantalla: falta EnableCDUBroadcast.{cdu}=1 en las opciones del avión, o no hay un PMDG cargado", "CDU {cdu} does not publish its screen: EnableCDUBroadcast.{cdu}=1 is missing from the aircraft options, or no PMDG is loaded"),
+    ("adr.task.description", "SimFleet: solo cierra los procesos de AMD Adrenalin cuando su arreglo para MSFS tiene que corregir algo (AMD solo deja cerrar su servicio con permisos de administrador). No tiene disparadores: la lanza SimFleet.", "SimFleet: only closes AMD Adrenalin's processes when its MSFS fix has to correct something (AMD only lets its service be closed with administrator rights). It has no triggers: SimFleet starts it."),
 ];

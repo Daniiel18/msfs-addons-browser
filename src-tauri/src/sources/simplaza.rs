@@ -112,7 +112,7 @@ fn extract_hoster(href: &str) -> Option<String> {
 /// result, so the size is O(query length).
 fn extract_relevance_tokens(q_lower: &str) -> Vec<String> {
     let mut tokens: Vec<String> = Vec::new();
-    // 1) Token raw como vino.
+    // 1) The raw token, as it came.
     if q_lower.len() >= 3 {
         tokens.push(q_lower.to_string());
     }

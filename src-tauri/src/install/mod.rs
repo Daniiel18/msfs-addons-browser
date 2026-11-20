@@ -307,7 +307,7 @@ pub fn recover_interrupted(community: &Path) {
                 remove_path(&entry.path())
             };
             if let Err(e) = done {
-                tracing::warn!("install: no pude recuperar {}: {e}", target.display());
+                tracing::warn!("install: could not recover {}: {e}", target.display());
             }
         }
     }
@@ -627,7 +627,7 @@ fn extract_rar(archive: &Path, dest: &Path, password: Option<&str>) -> anyhow::R
             let dir = dest.join(&filename);
             if let Err(e) = fs::create_dir_all(&dir) {
                 tracing::warn!(
-                    "install: no se pudo crear subdirectorio {}: {}",
+                    "install: could not create subdirectory {}: {}",
                     dir.display(),
                     e
                 );
@@ -833,7 +833,7 @@ mod place_tests {
         assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "the link remains");
         assert_eq!(read(&link), "nuevo");
         assert_eq!(read(&real), "nuevo");
-        assert!(!real.join("solo-viejo.txt").exists(), "no queda la copia vieja");
+        assert!(!real.join("solo-viejo.txt").exists(), "no old copy left");
         assert!(!library.join(WORK_DIR).exists());
         assert!(!community.join(WORK_DIR).exists());
     }

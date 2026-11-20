@@ -1373,7 +1373,7 @@ let demoLaunchSequences: LaunchSequence[] = [
   },
   {
     id: 2,
-    name: "Por defecto",
+    name: "Default",
     aircraft: [],
     isDefault: true,
     steps: [
@@ -1668,7 +1668,7 @@ const demoApi: Api = {
     return [];
   },
   async forgetInstall() {
-    // no-op en demo
+    // no-op in the demo
   },
 
   async gsxLookup(icao) {
@@ -1735,7 +1735,7 @@ const demoApi: Api = {
     };
   },
   async mxAction() {
-    return { ok: true, message: "Demo: en la app real esto lo registra SimFleet." };
+    return { ok: true, message: "Demo: in the real app, SimFleet records this." };
   },
   async mxFlight(flightId: number) {
     // (26/10) Demo: SimFleet Tech Log record of a flight.
@@ -1776,7 +1776,7 @@ const demoApi: Api = {
   },
   async adrenalinSetEnabled() {},
   async adrenalinRunNow(): Promise<AdrenalinRun> {
-    throw new Error("Solo en la app de escritorio");
+    throw new Error("Only in the desktop app");
   },
   async adrenalinSaveProfile(): Promise<[boolean, AdrenalinLine[]]> {
     return [false, []];
@@ -1830,10 +1830,10 @@ const demoApi: Api = {
     return {
       live: true,
       groups: [
-        g("Aceite de motor", [["Cantidad 1", 17.2, "qt", 1], ["Cantidad 2", 16.8, "qt", 1], ["Presión 1", 42, "psi", 0], ["Presión 2", 41, "psi", 0], ["Temperatura 1", 88, "°C", 0], ["Temperatura 2", 90, "°C", 0]]),
-        g("Motores", [["Vibración 1", 0.6, "", 1], ["Vibración 2", 0.7, "", 1], ["Límite N1 ascenso", 89.1, "%", 1], ["Límite N1 TOGA", 95.4, "%", 1], ["Límite N1 FLEX", 91.0, "%", 1]]),
-        g("Hidráulica", [["Presión verde", 3008, "psi", 0], ["Presión azul", 2995, "psi", 0], ["Presión amarilla", 3011, "psi", 0], ["Cantidad verde", 14.1, "L", 1], ["Cantidad azul", 6.4, "L", 1], ["Cantidad amarilla", 12.3, "L", 1]]),
-        g("Eléctrico y aire", [["Batería 1", 25.9, "V", 1], ["Batería 2", 26.1, "V", 1], ["Presión de cabina", 14.69, "psi", 2], ["Diferencial de cabina", 0, "psi", 2], ["Aire de cabina de mando", 22, "°C", 0]]),
+        g("Engine oil", [["Quantity 1", 17.2, "qt", 1], ["Quantity 2", 16.8, "qt", 1], ["Pressure 1", 42, "psi", 0], ["Pressure 2", 41, "psi", 0], ["Temperature 1", 88, "°C", 0], ["Temperature 2", 90, "°C", 0]]),
+        g("Engines", [["Vibration 1", 0.6, "", 1], ["Vibration 2", 0.7, "", 1], ["N1 limit climb", 89.1, "%", 1], ["N1 limit TOGA", 95.4, "%", 1], ["N1 limit FLEX", 91.0, "%", 1]]),
+        g("Hydraulics", [["Green pressure", 3008, "psi", 0], ["Blue pressure", 2995, "psi", 0], ["Yellow pressure", 3011, "psi", 0], ["Green quantity", 14.1, "L", 1], ["Blue quantity", 6.4, "L", 1], ["Yellow quantity", 12.3, "L", 1]]),
+        g("Electrical and air", [["Battery 1", 25.9, "V", 1], ["Battery 2", 26.1, "V", 1], ["Cabin pressure", 14.69, "psi", 2], ["Cabin differential", 0, "psi", 2], ["Cockpit air", 22, "°C", 0]]),
       ],
     };
   },
@@ -1999,7 +1999,7 @@ const demoApi: Api = {
     return "opened";
   },
   async gsxAirportParkings(icao: string) {
-    // (26/10) Demo: unos gates con `airlinecodes` (ICAO, IATA y handling).
+    // (26/10) Demo: a few gates with `airlinecodes` (ICAO, IATA and handling).
     const at = (i: number): [number, number] => [51.1315 + i * 0.0006, -114.0106 + i * 0.0004];
     const gate = (name: string, i: number, airlines: string[], kind: GsxParking["kind"] = "gate") => {
       const [lat, lon] = at(i);
@@ -2066,7 +2066,7 @@ const demoApi: Api = {
     };
   },
   async readTextFile(_path) {
-    throw new Error("readTextFile no disponible en modo demo");
+    throw new Error("readTextFile not available in demo mode");
   },
   async cloudGetConfig() {
     return {
@@ -2106,9 +2106,9 @@ const demoApi: Api = {
       overallOk: false,
       steps: [
         {
-          name: "Modo demo",
+          name: "Demo mode",
           ok: false,
-          detail: "No disponible fuera de Tauri.",
+          detail: "Not available outside Tauri.",
         },
       ],
       hint: null,
@@ -2182,7 +2182,7 @@ const demoApi: Api = {
       releaseUrl: "https://github.com/Daniiel18/SimFleet/releases/latest",
       assetUrl: null,
       notesMarkdown:
-        "## What's new\n\n- **GSX integration**: badge en cada resultado con perfil disponible.\n- **World map**: vista de mundo con clustering verde.\n- Fix de varios crashes al cancelar torrents.\n",
+        "## What's new\n\n- **GSX integration**: badge on every result with an available profile.\n- **World map**: world view with green clustering.\n- Fixed several crashes when cancelling torrents.\n",
       publishedAt: new Date().toISOString(),
     };
   },
@@ -2343,7 +2343,7 @@ const demoApi: Api = {
   },
   async listAvailableUpdates() {
     await sleep(150);
-    // En demo simulamos que MDSD tiene update disponible.
+    // The demo pretends MDSD has an update available.
     return [
       {
         folderName: "bravoairspace-airport-mdsd-las-americas",
@@ -2461,8 +2461,8 @@ const demoApi: Api = {
     return {
       sourceUrl: pageUrl,
       lines: [
-        "v2.4.0 — Demo changelog: nuevas texturas y fix de glide path.",
-        "v2.3.5 — Demo: corregido cabe en MSFS 2024.",
+        "v2.4.0 — Demo changelog: new textures and glide path fix.",
+        "v2.3.5 — Demo: fixed fit in MSFS 2024.",
       ],
     };
   },
@@ -2930,14 +2930,14 @@ const demoApi: Api = {
       balance: bal,
       operating: op,
       delta: 0,
-      label: "Inicio",
+      label: "Start",
       kind: "start",
     });
     for (let i = 0; i < n; i++) {
       const t = new Date(now - (n - i) * 3 * dayMs).toISOString();
       if (i < led.fleetSize) {
         bal -= purchase;
-        pts.push({ t, balance: bal, operating: op, delta: -purchase, label: "Compra de avión", kind: "purchase" });
+        pts.push({ t, balance: bal, operating: op, delta: -purchase, label: "Aircraft purchase", kind: "purchase" });
       }
       const delta = avgNet * (0.6 + rnd() * 0.8);
       bal += delta;

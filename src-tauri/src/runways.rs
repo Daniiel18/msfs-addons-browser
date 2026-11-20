@@ -154,7 +154,7 @@ pub async fn ensure_dataset(pool: &SqlitePool, http: &reqwest::Client) -> anyhow
     if !needs_refresh(pool).await {
         return Ok(());
     }
-    tracing::info!(target: "airports", "descargando pistas de {SOURCE_URL}");
+    tracing::info!(target: "airports", "downloading runways from {SOURCE_URL}");
     let body = http
         .get(SOURCE_URL)
         .timeout(Duration::from_secs(90))
@@ -165,7 +165,7 @@ pub async fn ensure_dataset(pool: &SqlitePool, http: &reqwest::Client) -> anyhow
         .await?;
     let rows = parse_csv(&body);
     persist(pool, &rows).await?;
-    tracing::info!(target: "airports", "pistas guardadas: {}", rows.len());
+    tracing::info!(target: "airports", "runways saved: {}", rows.len());
     Ok(())
 }
 

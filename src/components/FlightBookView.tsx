@@ -1227,7 +1227,7 @@ function SelectedFlightPanel({
             onClose={() => setFull(false)}
           >
             <div className="grid items-start gap-3" style={{ gridTemplateColumns: "1fr 280px" }}>
-              {/* ── COLUMNA IZQUIERDA: ruta + datos operativos ── */}
+              {/* ── LEFT COLUMN: route + operational data ── */}
               <div className="space-y-3">
                 <DetailBlock title={t("fb.block.route")} icon="route">
                   <BlockRow label={t("fb.route.origin")} value={
@@ -1444,8 +1444,8 @@ function formatTime(iso: string): string {
 // RoutesMapView's LiveFlightPanel shows the active flight in more
 // detail; the overlay is left for the selected flight's detail.
 
-// (v3.3.0) `Metric` legacy component eliminado — DetailBlock +
-// BlockRow lo reemplazan completamente.
+// (v3.3.0) `Metric` legacy component removed — DetailBlock +
+// BlockRow replace it completely.
 
 // (v4.19.0) `PreflightCard` ("ON GROUND · PRE-FLIGHT") removed:
 // user feedback: the map overlay only shows the selected
@@ -2173,8 +2173,8 @@ function shortGate(gate: string): string {
   return `${lat},${lon}`;
 }
 
-/** (v3.6.0 Phase H — Epic E) Clase Tailwind del badge de grade en
- *  la sidebar. Grade A verde, B sky, C amber, D orange, F rose. */
+/** (v3.6.0 Phase H — Epic E) Tailwind class of the grade badge in
+ *  the sidebar. Grade A green, B sky, C amber, D orange, F rose. */
 function gradeBadgeClass(grade: string): string {
   switch (grade) {
     case "A":

@@ -137,7 +137,7 @@ pub async fn gsx_list_installed_icaos() -> Result<Vec<String>, String> {
                 continue;
             }
 
-            // Camino 1 — prefijo del nombre. `MHTG-pdqiuo.ini` → MHTG.
+            // Method 1 — name prefix. `MHTG-pdqiuo.ini` → MHTG.
             if let Some(icao) = leading_icao_from_filename(stem) {
                 out.insert(icao);
                 continue;
@@ -785,7 +785,7 @@ mod local_profile_tests {
 
     #[test]
     fn short_names_and_the_icao_do_not_count() {
-        assert_eq!(named_dev("kjfk-abc-test", "KJFK", &devs(&["ABC"])), None, "demasiado corto");
+        assert_eq!(named_dev("kjfk-abc-test", "KJFK", &devs(&["ABC"])), None, "too short");
         assert_eq!(named_dev("orbx-profile", "ORBX", &devs(&["Orbx"])), None, "the ICAO at the start does not count");
     }
 

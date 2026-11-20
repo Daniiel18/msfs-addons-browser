@@ -105,7 +105,7 @@ pub(crate) mod tests {
         let aerosoft = Path::new(r"B:\Aerosoft One Library\Add-ons\as1\gameDirectory~Community\aerosoft-x");
         assert!(is_managed("aerosoft-x", aerosoft));
         assert!(is_managed("orbx-airport-essa", Path::new(r"C:\Orbx\Library\orbx-airport-essa")));
-        assert!(is_managed("acme-airport", Path::new(r"B:\Otra\carpeta")), "otro nombre");
+        assert!(is_managed("acme-airport", Path::new(r"B:\Otra\carpeta")), "different name");
     }
 
     #[test]

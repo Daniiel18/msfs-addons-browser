@@ -454,7 +454,7 @@ impl Session {
         let eng = cat.engine(&engine);
         let common = cat.limits.common.clone();
 
-        // --- Contadores ---------------------------------------------------
+        // --- Counters -----------------------------------------------------
         let h = dt / 3600.0;
         self.rec.block_h += h;
         if self.airborne {
@@ -934,7 +934,7 @@ mod tests {
             m.step(&s, &x, 0.25);
         }
         let hot = m.hottest();
-        assert!(hot > 150.0 && hot < 600.0, "freno a {hot:.0} °C");
+        assert!(hot > 150.0 && hot < 600.0, "brake at {hot:.0} °C");
         // The inboard ones heat up somewhat more.
         assert!(m.temp_c[1] > m.temp_c[0]);
         // Half an hour in flight with the gear up: it cools towards the OAT.

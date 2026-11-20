@@ -67,7 +67,7 @@ use std::path::{Path, PathBuf};
 /// A parking listed in an airport's INI.
 #[derive(Debug, Clone)]
 pub struct GsxParking {
-    /// Nombre legible — "A10", "D1A", "NE Parking 7", "Ramp 5".
+    /// Readable name — "A10", "D1A", "NE Parking 7", "Ramp 5".
     pub name: String,
     pub lat: f64,
     pub lon: f64,
@@ -351,7 +351,7 @@ fn format_section_header_to_name(section: &str) -> Option<String> {
             }
             format!("{}{}", letter.to_uppercase(), ns.to_uppercase())
         }
-        // "gate <num>" (sin letra) → "Gate 12"
+        // "gate <num>" (no letter) → "Gate 12"
         ["gate", num] => {
             let n = strip_mars(num);
             if n.is_empty() {
@@ -569,7 +569,7 @@ mod tests {
         );
         assert_eq!(parse_pos_value("33.6"), None);
         assert_eq!(parse_pos_value(""), None);
-        assert_eq!(parse_pos_value("999 999"), None); // fuera de rango
+        assert_eq!(parse_pos_value("999 999"), None); // out of range
     }
 
     #[test]

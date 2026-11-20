@@ -130,7 +130,7 @@ pub fn build_offer_for_paths(install_paths: &[String]) -> Option<CrossLinkOffer>
             if other_is_2020 && is_msfs2024_native_pkg(p) {
                 tracing::info!(
                     target: "cross_link",
-                    "omito cross-link a 2020 de paquete nativo 2024: {}",
+                    "skipping cross-link to 2020 for native 2024 package: {}",
                     p
                 );
                 return None;

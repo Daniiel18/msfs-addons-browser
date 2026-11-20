@@ -752,7 +752,7 @@ async fn create_sync_file(
     let file: DriveFile = resp.json().await?;
     crate::success!(
         target: "cloud_sync",
-        "Snapshot creado en Drive (file {})",
+        "Snapshot created on Drive (file {})",
         sanitize_id(&file.id)
     );
     Ok(file.id)
@@ -790,7 +790,7 @@ async fn update_sync_file(
     crate::diagnostics::note_cloud_upload(total);
     crate::success!(
         target: "cloud_sync",
-        "Snapshot actualizado en Drive (file {})",
+        "Snapshot updated on Drive (file {})",
         sanitize_id(file_id)
     );
     Ok(())
@@ -1435,7 +1435,7 @@ async fn restore_snapshot(pool: &SqlitePool, snap: &Snapshot) -> anyhow::Result<
         if closed.rows_affected() > 0 {
             tracing::info!(
                 target: "cloud",
-                "restore cleanup: auto-cerrados {} vuelos phantom (sin last_position)",
+                "restore cleanup: auto-closed {} phantom flights (no last_position)",
                 closed.rows_affected()
             );
         }
@@ -2105,7 +2105,7 @@ pub async fn upload_all(
 ) -> anyhow::Result<UploadReport> {
     // (v7 fix, race) Serializes with the other RMW operations on the cloud snapshot.
     let _cloud_guard = CLOUD_LOCK.lock().await;
-    tracing::info!(target: "cloud", "upload_all: merge incremental local → nube…");
+    tracing::info!(target: "cloud", "upload_all: incremental merge local → cloud…");
     // (v6.2.16) Marks the "cloud" subsystem as busy for the duration of the
     // upload — the Diagnostics panel shows it live. The guard guarantees
     // the reset even if we exit through an error (`?`).
@@ -2161,11 +2161,11 @@ pub async fn upload_all(
     let payload = serde_json::to_string(&merged)?;
     tracing::info!(
         target: "cloud",
-        "upload_all: merge listo — +{} vuelos nuevos (+{} tracks), −{} borrados · libro {} · nube ahora {} vuelos · JSON {:.1} MB (gz)",
+        "upload_all: merge done — +{} new flights (+{} tracks), −{} deleted · ledger {} · cloud now {} flights · JSON {:.1} MB (gz)",
         report.uploaded_flights,
         report.uploaded_tracks,
         removed_flights,
-        if ledger_changed { "actualizado" } else { "no changes" },
+        if ledger_changed { "updated" } else { "no changes" },
         merged.flight_log.len(),
         payload.len() as f64 / 1_048_576.0,
     );
@@ -2183,7 +2183,7 @@ pub async fn upload_all(
     .await?;
     tracing::info!(
         target: "cloud",
-        "upload OK · +{} flights nuevos, +{} tracks",
+        "upload OK · +{} new flights, +{} tracks",
         report.uploaded_flights, report.uploaded_tracks,
     );
     Ok(report)
@@ -3011,8 +3011,8 @@ mod download_merge_tests {
         let snap = snapshot(vec![
             flight(157, "2026-06-18T22:50:04Z", 18.4, 1604, Some("DAL"), Some("384")),
             flight(158, "2026-06-18T23:58:38Z", 42.3, 22232, Some("DAL"), Some("384")),
-            flight(157, "2026-06-18T22:50:04Z", 18.4, 1604, Some("DAL"), Some("384")), // repetido
-            flight(169, "2026-06-27T16:08:52Z", 29.9, 120, Some("DAL"), Some("1069")), // choca con local
+            flight(157, "2026-06-18T22:50:04Z", 18.4, 1604, Some("DAL"), Some("384")), // repeated
+            flight(169, "2026-06-27T16:08:52Z", 29.9, 120, Some("DAL"), Some("1069")), // clashes with the local one
             flight(200, "2026-07-01T10:00:00Z", 10.0, 3600, None, None),
         ]);
         let report = merge_remote_snapshot(&pool, &snap).await.expect("la bajada no debe abortar");
@@ -3075,11 +3075,11 @@ mod download_merge_tests {
         let r = merge_remote_snapshot(&pool, &snap).await.expect("merge of the real snapshot");
         let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM flight_log").fetch_one(&pool).await.unwrap();
         println!(
-            "snapshot real: cloud={} nuevos={} omitidos={} tracks={} · vuelos en DB {} → {}",
+            "real snapshot: cloud={} new={} skipped={} tracks={} · flights in DB {} → {}",
             r.cloud_flights, r.new_flights, r.skipped_existing, r.new_tracks, before, after
         );
         let again = merge_remote_snapshot(&pool, &snap).await.unwrap();
-        println!("segunda bajada: nuevos={}", again.new_flights);
+        println!("second download: new={}", again.new_flights);
         assert_eq!(again.new_flights, 0);
         // And the auto-sync path with an empty DB (restore by id).
         let empty = mem_pool().await;
@@ -3186,17 +3186,17 @@ mod ledger_cloud_tests {
         assert_eq!(cloud1.ledger.airframes.len(), 1);
         assert_eq!(cloud1.ledger.mx_flights.len(), 2);
         assert_eq!(cloud1.ledger.maintenance_log.len(), 2);
-        assert!(!merge_for_upload(&a, via_cloud(&cloud1)).await.unwrap().changed, "A sin cambios no re-sube");
+        assert!(!merge_for_upload(&a, via_cloud(&cloud1)).await.unwrap().changed, "unchanged A does not re-upload");
 
         // PC B (new): receives flights, Tech Log, charges and policy.
         let b = pc().await;
         restore_snapshot(&b, &cloud1).await.unwrap();
         assert_eq!(count(&b, "SELECT COUNT(*) FROM flight_log").await, 2);
         assert_eq!(count(&b, "SELECT COUNT(*) FROM mx_flight").await, 2);
-        assert_eq!(techlog(&b).await, techlog(&a).await, "mismo Tech Log en las dos PCs");
+        assert_eq!(techlog(&b).await, techlog(&a).await, "same Tech Log on both PCs");
         assert_eq!(count(&b, "SELECT COUNT(*) FROM maintenance_log").await, 2);
         assert_eq!(count(&b, "SELECT maintenance_level FROM airline_policy WHERE airline_key = 'IBE'").await, 2);
-        assert!(!merge_for_upload(&b, via_cloud(&cloud1)).await.unwrap().changed, "B sin cambios no re-sube");
+        assert!(!merge_for_upload(&b, via_cloud(&cloud1)).await.unwrap().changed, "unchanged B does not re-upload");
 
         // A deletes flight 1 (and a double charge): the cloud loses them.
         let before_f1 = techlog(&a).await;
@@ -3226,11 +3226,11 @@ mod ledger_cloud_tests {
         // And it does not come back: not on downloading again, not on uploading from B, not from the old cloud.
         let again = merge_remote_snapshot(&b, &cloud2).await.unwrap();
         assert_eq!((again.new_flights, again.deleted_flights), (0, 0));
-        assert!(!merge_for_upload(&b, via_cloud(&cloud2)).await.unwrap().changed, "B sin cambios no re-sube");
+        assert!(!merge_for_upload(&b, via_cloud(&cloud2)).await.unwrap().changed, "unchanged B does not re-upload");
         let stale = merge_for_upload(&b, via_cloud(&cloud1)).await.unwrap();
         assert_eq!(stale.snapshot.flight_log.len(), 1, "an old cloud (another version) does not resurrect it");
         let old = merge_remote_snapshot(&b, &cloud1).await.unwrap();
-        assert_eq!(old.new_flights, 0, "bajar una nube vieja tampoco");
+        assert_eq!(old.new_flights, 0, "nor does downloading an old cloud");
     }
 
     /// With a real COPY (does not run by default):
@@ -3251,12 +3251,12 @@ mod ledger_cloud_tests {
             l.policies.len(), l.ferries.len(), l.reservations.len(), l.auto_daily.len(), l.settings.len()
         );
         println!(
-            "JSON: libro {:.0} KB · snapshot entero {:.1} MB · borrados {}",
+            "JSON: ledger {:.0} KB · whole snapshot {:.1} MB · deleted {}",
             serde_json::to_string(&up.snapshot.ledger).unwrap().len() as f64 / 1024.0,
             serde_json::to_string(&up.snapshot).unwrap().len() as f64 / 1_048_576.0,
             up.snapshot.deleted.len()
         );
-        assert!(!merge_for_upload(&a, via_cloud(&up.snapshot)).await.unwrap().changed, "sin cambios no re-sube");
+        assert!(!merge_for_upload(&a, via_cloud(&up.snapshot)).await.unwrap().changed, "no changes, no re-upload");
 
         let cloud = via_cloud(&up.snapshot);
         let b = pc().await;
@@ -3272,7 +3272,7 @@ mod ledger_cloud_tests {
             ("P&L", "SELECT COUNT(*) FROM flight_pnl"),
         ] {
             let (x, y) = (count(&a, sql).await, count(&b, sql).await);
-            println!("{what:>22}: original {x:>6} · PC nueva {y:>6}");
+            println!("{what:>22}: original {x:>6} · new PC {y:>6}");
         }
         // P&L differences per flight (stable key: each PC has its own ids).
         let pnl = |pool: SqlitePool| async move {
@@ -3296,15 +3296,15 @@ mod ledger_cloud_tests {
             };
             for (f, v) in x.as_object().unwrap() {
                 if y.get(f) != Some(v) && !matches!(f.as_str(), "flightId" | "createdAt" | "computedAt") {
-                    println!("{k:?} · {f}: original {v} · PC nueva {}", y.get(f).unwrap_or(&serde_json::Value::Null));
+                    println!("{k:?} · {f}: original {v} · new PC {}", y.get(f).unwrap_or(&serde_json::Value::Null));
                     diffs += 1;
                 }
             }
         }
-        println!("diferencias de P&L: {diffs}");
+        println!("P&L differences: {diffs}");
         let money = "SELECT CAST(ROUND(SUM(net)) AS INTEGER) FROM flight_pnl";
-        println!("{:>22}: original {:>6} · PC nueva {:>6}", "net of flights (USD)", count(&a, money).await, count(&b, money).await);
-        assert!(!merge_for_upload(&b, via_cloud(&cloud)).await.unwrap().changed, "la PC nueva no re-sube");
+        println!("{:>22}: original {:>6} · new PC {:>6}", "net of flights (USD)", count(&a, money).await, count(&b, money).await);
+        assert!(!merge_for_upload(&b, via_cloud(&cloud)).await.unwrap().changed, "the new PC does not re-upload");
     }
 
     /// Deleted and then reimported on purpose: it comes back on all PCs.

@@ -22,7 +22,7 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
             tracing::error!("db: pool connect_with failed: {e:#}");
             e
         })?;
-    tracing::info!("db: pool conectado, corriendo migraciones…");
+    tracing::info!("db: pool connected, running migrations…");
 
     // Applied migrations whose checksum changed only with the line endings
     // (Git's autocrlf, v3.7.1: "migration 1 was previously applied but has
@@ -66,7 +66,7 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
     // this a failure propagated silently (the `?` kills Tauri's setup
     // without us seeing what happened).
     match migrator.run(&pool).await {
-        Ok(()) => tracing::info!("db: migraciones aplicadas OK"),
+        Ok(()) => tracing::info!("db: migrations applied OK"),
         Err(e) => {
             // The interface has not sent its language yet: both languages.
             use crate::i18n::{tr_in, Lang};
@@ -189,7 +189,7 @@ async fn log_db_diagnostics(pool: &SqlitePool) -> anyhow::Result<()> {
             .fetch_one(pool)
             .await
             .unwrap_or(-1);
-        tracing::info!("db diag: {} → {} filas", table, n);
+        tracing::info!("db diag: {} → {} rows", table, n);
     }
     let top: Vec<(i64, i64)> = sqlx::query_as(
         "SELECT flight_id, COUNT(*) c FROM flight_log_track GROUP BY flight_id ORDER BY c DESC LIMIT 5",
@@ -198,7 +198,7 @@ async fn log_db_diagnostics(pool: &SqlitePool) -> anyhow::Result<()> {
     .await
     .unwrap_or_default();
     for (fid, c) in top {
-        tracing::info!("db diag: vuelo {} → {} track points", fid, c);
+        tracing::info!("db diag: flight {} → {} track points", fid, c);
     }
     // Sample of timestamps — needed to know the exact format
     // BEFORE any time-based pruning (avoids deleting what should not be).
@@ -231,7 +231,7 @@ async fn vacuum_if_bloated(pool: &SqlitePool) -> anyhow::Result<()> {
             THRESHOLD_PAGES
         );
         sqlx::query("VACUUM").execute(pool).await?;
-        tracing::info!("db: VACUUM completado");
+        tracing::info!("db: VACUUM completed");
     }
     Ok(())
 }
@@ -332,8 +332,8 @@ pub mod repo {
                 icao = excluded.icao,
                 simulator = excluded.simulator,
                 page_url = excluded.page_url,
-                -- (02/11) Cuándo cambió la versión (los valores de la derecha
-                -- son los de antes de este UPDATE).
+                -- (02/11) When the version changed (the values on the right
+                -- are the ones from before this UPDATE).
                 version_seen_at = CASE WHEN addons.version IS NOT excluded.version
                                        THEN datetime('now') ELSE addons.version_seen_at END,
                 released_at = COALESCE(excluded.released_at, addons.released_at),
@@ -662,7 +662,7 @@ pub mod repo {
     /// (04/11) Saves or, without stars, removes an addon's rating.
     pub async fn set_addon_rating(pool: &SqlitePool, folder: &str, stars: Option<i64>) -> anyhow::Result<()> {
         match stars {
-            Some(n) if !(1..=5).contains(&n) => anyhow::bail!("valoración fuera de rango: {n}"),
+            Some(n) if !(1..=5).contains(&n) => anyhow::bail!("rating out of range: {n}"),
             Some(n) => {
                 sqlx::query(
                     r#"INSERT INTO addon_rating (folder_name, stars) VALUES (?1, ?2)
@@ -1212,11 +1212,11 @@ pub mod repo {
               AND UPPER(cp.content_type) = 'SCENERY'
               AND cp.creator IS NOT NULL AND cp.creator <> ''
               AND a.developer IS NOT NULL AND a.developer <> ''
-              -- (v4.16.3) El match creator↔developer se hace en RUST
-              -- (compute_available) normalizando a solo alfanuméricos —
-              -- robusto ante guiones Unicode (catálogo "MK–STUDIOS" en-dash
-              -- vs manifest "MK-STUDIOS" ASCII), que el INSTR de SQL no
-              -- cazaba. Aquí solo exigimos que ambos campos no estén vacíos.
+              -- (v4.16.3) The creator↔developer match is done in RUST
+              -- (compute_available), normalized to alphanumerics only —
+              -- robust against Unicode dashes (catalogue "MK–STUDIOS" en dash
+              -- vs manifest "MK-STUDIOS" ASCII), which SQL's INSTR missed.
+              -- Here we only require both fields to be non-empty.
             "#,
             sim_filter
         );
@@ -1289,18 +1289,18 @@ pub mod repo {
             INNER JOIN addons a ON
               cp.creator IS NOT NULL AND cp.creator <> ''
               AND a.developer IS NOT NULL AND a.developer <> ''
-              -- (v4.16.3) El match creator↔developer se hace en RUST
-              -- (compute_available), robusto ante guiones Unicode. Aquí
-              -- solo exigimos no-vacío + el match de modelo/título de abajo.
+              -- (v4.16.3) The creator↔developer match is done in RUST
+              -- (compute_available), robust against Unicode dashes. Here we
+              -- only require non-empty fields + the model/title match below.
               AND (
                 INSTR(LOWER(a.name), LOWER(cp.title)) > 0
                 OR INSTR(LOWER(cp.title), LOWER(a.name)) > 0
-                -- Shared aircraft-model token. SQLite GLOB es
-                -- limitado pero suficiente para los modelos más
-                -- comunes que actualizan: A3xx, A350, 737/738/739,
-                -- 747, 777, etc. La idea: ambos lados contienen
-                -- el mismo patrón. Ej. cp.title="iniBuilds A350-900"
-                -- y a.name="Airbus A350" comparten "a350".
+                -- Shared aircraft-model token. SQLite GLOB is
+                -- limited but enough for the most common models
+                -- that get updates: A3xx, A350, 737/738/739,
+                -- 747, 777, etc. The idea: both sides contain
+                -- the same pattern. E.g. cp.title="iniBuilds A350-900"
+                -- and a.name="Airbus A350" share "a350".
                 OR (LOWER(cp.title) GLOB '*a350*' AND LOWER(a.name) GLOB '*a350*')
                 OR (LOWER(cp.title) GLOB '*a330*' AND LOWER(a.name) GLOB '*a330*')
                 OR (LOWER(cp.title) GLOB '*a320*' AND LOWER(a.name) GLOB '*a320*')
@@ -1314,8 +1314,8 @@ pub mod repo {
                 OR (LOWER(cp.title) GLOB '*747-8*' AND LOWER(a.name) GLOB '*747-8*')
                 OR (LOWER(cp.title) GLOB '*777-200*' AND LOWER(a.name) GLOB '*777-200*')
                 OR (LOWER(cp.title) GLOB '*777-300*' AND LOWER(a.name) GLOB '*777-300*')
-                -- (25/10) El carguero: PMDG lo llama "777F" en el manifest y
-                -- aerohub "Boeing 777-Freighter".
+                -- (25/10) The freighter: PMDG calls it "777F" in the manifest
+                -- and aerohub "Boeing 777-Freighter".
                 OR ((LOWER(cp.title) GLOB '*777f*' OR LOWER(cp.title) GLOB '*777*freighter*') AND (LOWER(a.name) GLOB '*777f*' OR LOWER(a.name) GLOB '*777*freighter*'))
                 OR (LOWER(cp.title) GLOB '*cessna*172*' AND LOWER(a.name) GLOB '*cessna*172*')
                 OR (LOWER(cp.title) GLOB '*787-8*' AND LOWER(a.name) GLOB '*787-8*')
@@ -1332,8 +1332,8 @@ pub mod repo {
                 'preset', 'presets', 'config', 'configs', 'profile', 'profiles'
               )
               AND (
-                -- Caso A: el usuario instaló este addon vía nuestra
-                -- app (fuerte señal — addon_id linkado).
+                -- Case A: the user installed this addon through our
+                -- app (strong signal — addon_id linked).
                 EXISTS (
                   SELECT 1 FROM installed_addons ia
                   WHERE ia.addon_id = a.id
@@ -1344,15 +1344,15 @@ pub mod repo {
                     )
                 )
                 OR
-                -- Caso B: no hay link explícito, exigimos varios
-                -- chequeos antes de creernos el match heurístico.
-                -- El match puede venir por substring (variantes de
-                -- nombre cortas) o por shared aircraft-model token
-                -- (ej. "iniBuilds A350-900" ↔ "Airbus A350", que no
-                -- comparten substring pero sí familia de avión).
-                -- En ambos sub-casos exigimos AUSENCIA de palabras
-                -- de categoría (livery/sound/etc) en a.name para
-                -- evitar matches livery→aircraft.
+                -- Case B: no explicit link, so several checks are
+                -- required before trusting the heuristic match.
+                -- The match can come from a substring (short name
+                -- variants) or from a shared aircraft-model token
+                -- (e.g. "iniBuilds A350-900" ↔ "Airbus A350", which
+                -- share no substring but the aircraft family).
+                -- In both sub-cases we require the ABSENCE of
+                -- category words (livery/sound/etc) in a.name to
+                -- avoid livery→aircraft matches.
                 (
                   -- Sub-caso B.1: substring + token overlap >= 60%.
                   -- Evita matches "Boeing 737-600" (14 chars) con
@@ -1367,11 +1367,11 @@ pub mod repo {
                     AND LENGTH(a.name) * 100 / NULLIF(LENGTH(cp.title), 0) >= 60
                   )
                   OR
-                  -- Sub-caso B.2 (v0.1.18): shared aircraft-model
-                  -- token. El JOIN ya aceptó por GLOB pero el WHERE
-                  -- v0.1.17 rechazaba porque ninguno era substring
-                  -- del otro. Bug reportado: "iniBuilds A350-900"
-                  -- vs "Airbus A350" no aparecía como update.
+                  -- Sub-case B.2 (v0.1.18): shared aircraft-model
+                  -- token. The JOIN already accepted it by GLOB but the
+                  -- v0.1.17 WHERE rejected it because neither was a
+                  -- substring of the other. Reported bug: "iniBuilds
+                  -- A350-900" vs "Airbus A350" did not show as an update.
                   (LOWER(cp.title) GLOB '*a350*' AND LOWER(a.name) GLOB '*a350*')
                   OR (LOWER(cp.title) GLOB '*a330*' AND LOWER(a.name) GLOB '*a330*')
                   OR (LOWER(cp.title) GLOB '*a320*' AND LOWER(a.name) GLOB '*a320*')
@@ -1385,8 +1385,8 @@ pub mod repo {
                   OR (LOWER(cp.title) GLOB '*747-8*' AND LOWER(a.name) GLOB '*747-8*')
                   OR (LOWER(cp.title) GLOB '*777-200*' AND LOWER(a.name) GLOB '*777-200*')
                   OR (LOWER(cp.title) GLOB '*777-300*' AND LOWER(a.name) GLOB '*777-300*')
-                  -- (25/10) El carguero: PMDG lo llama "777F" en el manifest y
-                  -- aerohub "Boeing 777-Freighter".
+                  -- (25/10) The freighter: PMDG calls it "777F" in the manifest
+                  -- and aerohub "Boeing 777-Freighter".
                   OR ((LOWER(cp.title) GLOB '*777f*' OR LOWER(cp.title) GLOB '*777*freighter*') AND (LOWER(a.name) GLOB '*777f*' OR LOWER(a.name) GLOB '*777*freighter*'))
                   OR (LOWER(cp.title) GLOB '*cessna*172*' AND LOWER(a.name) GLOB '*cessna*172*')
                   OR (LOWER(cp.title) GLOB '*787-8*' AND LOWER(a.name) GLOB '*787-8*')
@@ -1394,9 +1394,9 @@ pub mod repo {
                   OR (LOWER(cp.title) GLOB '*787-10*' AND LOWER(a.name) GLOB '*787-10*')
                 )
                 AND
-                -- Absence de tokens categoría en el nombre del
-                -- catálogo (livery/sound/preset/mod/paint/etc).
-                -- Si el catálogo es eso, NO aplica este caso B.
+                -- Absence of category tokens in the catalogue
+                -- name (livery/sound/preset/mod/paint/etc).
+                -- If the catalogue entry is one of those, case B does NOT apply.
                 NOT (
                   LOWER(a.name) LIKE '%liveries%'
                   OR LOWER(a.name) LIKE '%livery%'

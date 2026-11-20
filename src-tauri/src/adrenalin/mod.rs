@@ -41,7 +41,7 @@ use tauri::{AppHandle, Emitter};
 
 use report::{Kind, Line, Report};
 
-/// Simuladores de Steam soportados: (nombre, Steam ID, ejecutable).
+/// Supported Steam simulators: (name, Steam ID, executable).
 pub const KNOWN_SIMS: [(&str, i64, &str); 2] = [
     ("Microsoft Flight Simulator 2024", 2537590, "FlightSimulator2024.exe"),
     ("Microsoft Flight Simulator (2020)", 1250410, "FlightSimulator.exe"),

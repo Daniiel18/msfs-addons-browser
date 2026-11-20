@@ -96,7 +96,7 @@ pub struct FlightLogEntry {
     /// (v3.6.0) Maximum possible score (the sum of `points_max` of
     /// all the rules evaluated for this flight).
     pub score_max: Option<i64>,
-    /// (v3.6.0) Grade derivada — 'A' (95-100%), 'B' (85-95%),
+    /// (v3.6.0) Derived grade — 'A' (95-100%), 'B' (85-95%),
     /// 'C' (70-85%), 'D' (50-70%), 'F' (<50%).
     pub score_grade: Option<String>,
     /// (v4.0.0 P7.6b iter 3) Bounce flag — `true` if the aircraft
@@ -166,7 +166,7 @@ pub async fn start_flight(
     // debug_seed_flight_log command or manual calls).
     if nearest.is_none() && is_limbo(lat, lon) {
         anyhow::bail!(
-            "posición de carga ({lat:.4}, {lon:.4}) sin airport cercano — probablemente MSFS aún cargando el escenario, vuelo no creado"
+            "load position ({lat:.4}, {lon:.4}) with no nearby airport — MSFS probably still loading the scenery, flight not created"
         );
     }
     let started_at = chrono::Utc::now()
@@ -1175,7 +1175,7 @@ pub async fn insert_track_point_full_at(
     .bind(pt.baro_hpa)
     .bind(pt.visibility_m)
     .bind(pt.precip_state)
-    // (v3.19.0 P7.9c) Nubes reales — 4 binds.
+    // (v3.19.0 P7.9c) Real clouds — 4 binds.
     .bind(pt.cloud_cover_pct)
     .bind(pt.cloud_low_pct)
     .bind(pt.cloud_mid_pct)
@@ -1330,7 +1330,7 @@ pub async fn delete_entry(pool: &SqlitePool, id: i64) -> anyhow::Result<()> {
 /// don't come back down and are deleted on the other PCs). Call BEFORE deleting them.
 async fn note_deleted(pool: &SqlitePool, ids: &[i64]) {
     if let Err(e) = crate::ledger_sync::record_flights_deleted(pool, ids).await {
-        tracing::warn!(target: "cloud", "anotar vuelos borrados: {e:#}");
+        tracing::warn!(target: "cloud", "noting deleted flights: {e:#}");
     }
 }
 
@@ -1340,11 +1340,11 @@ async fn note_deleted(pool: &SqlitePool, ids: &[i64]) {
 /// recalculated without them (P&L, GSX lines, automatic ferries).
 pub async fn cascade_after_delete(pool: &SqlitePool) {
     if let Err(e) = crate::mx::store::revert_orphans(pool).await {
-        tracing::warn!(target: "mx", "revertir Tech Log de vuelos borrados: {e:#}");
+        tracing::warn!(target: "mx", "reverting Tech Log of deleted flights: {e:#}");
     }
     let _ = purge_orphan_pnl(pool).await;
     if let Err(e) = crate::airline_economy::recompute(pool).await {
-        tracing::warn!(target: "economy", "recalcular tras borrar vuelos: {e:#}");
+        tracing::warn!(target: "economy", "recalculating after deleting flights: {e:#}");
     }
 }
 
@@ -1446,7 +1446,7 @@ pub struct HangarAircraft {
 pub struct HangarAirport {
     pub icao: String,
     pub name: Option<String>,
-    /// Veces visitado (como origen o destino).
+    /// Times visited (as origin or destination).
     pub visits: i64,
 }
 
@@ -1713,11 +1713,11 @@ pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalyti
         last_flight_at: Option<String>,
         last_icao: Option<String>,
         last_airport_name: Option<String>,
-        recent: Vec<HangarLanding>, // newest-first, capado a 10
+        recent: Vec<HangarLanding>, // newest-first, capped at 10
     }
 
     let mut by_ac: HashMap<String, Acc> = HashMap::new();
-    // icao -> (nombre, visitas)
+    // icao -> (name, visits)
     let mut airports: HashMap<String, (Option<String>, i64)> = HashMap::new();
     // (v6.1 #29) Aggregates for the "no selection" view.
     // destination icao -> (name, visits)

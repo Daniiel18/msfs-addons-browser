@@ -50,10 +50,10 @@ fn load() -> anyhow::Result<Api> {
     let path = system.join("System32").join("winsqlite3.dll");
     // SAFETY: system library; each symbol is declared with its sqlite3.h signature.
     unsafe {
-        let lib = libloading::Library::new(&path).with_context(|| format!("no se pudo cargar {}", path.display()))?;
+        let lib = libloading::Library::new(&path).with_context(|| format!("could not load {}", path.display()))?;
         macro_rules! sym {
             ($name:literal) => {
-                *lib.get(concat!($name, "\0").as_bytes()).with_context(|| format!("falta {} en winsqlite3", $name))?
+                *lib.get(concat!($name, "\0").as_bytes()).with_context(|| format!("{} missing from winsqlite3", $name))?
             };
         }
         Ok(Api {
@@ -88,14 +88,14 @@ impl Sqlite {
     /// Opens a database that already exists (never creates it).
     pub fn open(path: &Path) -> anyhow::Result<Self> {
         let api = api()?;
-        let c = CString::new(path.to_string_lossy().as_bytes()).context("ruta con un carácter nulo")?;
+        let c = CString::new(path.to_string_lossy().as_bytes()).context("path contains a null character")?;
         let mut db: Db = std::ptr::null_mut();
         // SAFETY: `c` lives for the duration of the call; `db` is filled in by SQLite.
         let rc = unsafe { (api.open_v2)(c.as_ptr(), &mut db, SQLITE_OPEN_READWRITE, std::ptr::null()) };
         let me = Sqlite { api, db };
         if rc != SQLITE_OK {
-            let detail = if db.is_null() { format!("código {rc}") } else { me.error() };
-            bail!("no se pudo abrir {}: {detail}", path.display());
+            let detail = if db.is_null() { format!("code {rc}") } else { me.error() };
+            bail!("could not open {}: {detail}", path.display());
         }
         Ok(me)
     }

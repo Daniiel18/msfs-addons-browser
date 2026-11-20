@@ -46,7 +46,7 @@ pub async fn install_archive(
                     e.to_string()
                 })?
                 .ok_or_else(|| {
-                    tracing::error!(target: "install", "Community folder no detectada");
+                    tracing::error!(target: "install", "Community folder not detected");
                     crate::tr!("installCmd.communityNotDetected")
                 })?
                 .path,

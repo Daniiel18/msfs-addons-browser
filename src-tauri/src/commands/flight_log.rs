@@ -194,7 +194,7 @@ pub async fn update_flight_log_entry(
         let pool = state.db.clone();
         tokio::spawn(async move {
             if let Err(e) = crate::airline_economy::recompute(&pool).await {
-                tracing::warn!(target: "economy", "recompute tras editar vuelo: {e:#}");
+                tracing::warn!(target: "economy", "recompute after editing flight: {e:#}");
             }
         });
     }

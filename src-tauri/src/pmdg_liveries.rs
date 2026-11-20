@@ -61,7 +61,7 @@ pub struct PmdgLivery {
     pub variation: Option<String>,
     /// `atc_id` — registro / tail number (ej. "N12345", "G-VIIA").
     pub tail_number: Option<String>,
-    /// `atc_airline` — operador en plain text (ej. "United Airlines").
+    /// `atc_airline` — operator in plain text (e.g. "United Airlines").
     pub airline: Option<String>,
     /// `texture`: livery subfolder inside the package.
     pub texture: Option<String>,
@@ -103,7 +103,7 @@ pub fn scan_pmdg_liveries(community_path: &Path) -> anyhow::Result<Vec<PmdgLiver
     let mut liveries = Vec::new();
     if !community_path.is_dir() {
         anyhow::bail!(
-            "Community no es un directorio: {}",
+            "Community is not a directory: {}",
             community_path.display()
         );
     }
@@ -190,7 +190,7 @@ pub fn scan_pmdg_liveries(community_path: &Path) -> anyhow::Result<Vec<PmdgLiver
 
     tracing::info!(
         target: "aircraft_liveries",
-        "scan completo: {} liveries de aircraft addons encontradas en {}",
+        "scan complete: {} aircraft addon liveries found in {}",
         liveries.len(),
         community_path.display()
     );

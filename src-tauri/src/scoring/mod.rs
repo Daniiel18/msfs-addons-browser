@@ -757,7 +757,7 @@ async fn capture_metar_for_flight(
     .await?;
     tracing::info!(
         target: "scoring",
-        "METAR real capturado y persistido para flight {}",
+        "real METAR captured and persisted for flight {}",
         flight_id
     );
     Ok(())
@@ -838,7 +838,7 @@ pub async fn finalize_after_finish(
         if let Err(e) = capture_metar_for_flight(&pool_c, &state.http, flight_id).await {
             tracing::debug!(
                 target: "scoring",
-                "capture_metar({}) omitido: {:#}", flight_id, e
+                "capture_metar({}) skipped: {:#}", flight_id, e
             );
         }
         // (v7.4.2) Without a Drive session (never connected, disconnected or expired
@@ -850,7 +850,7 @@ pub async fn finalize_after_finish(
             _ => {
                 tracing::debug!(
                     target: "scoring",
-                    "auto-upload omitido: Google Drive no conectado"
+                    "auto-upload skipped: Google Drive not connected"
                 );
                 return;
             }
@@ -922,6 +922,6 @@ mod tests {
             .await
             .unwrap();
         let n = rescore_all_if_needed(&pool).await.unwrap();
-        println!("recalculados: {n}");
+        println!("recalculated: {n}");
     }
 }

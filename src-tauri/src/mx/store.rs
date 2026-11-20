@@ -54,7 +54,7 @@ const DEGRADED_AT_PCT: f64 = 15.0;
 const STRESS_MARGIN_PCT: f64 = 3.0;
 
 // ---------------------------------------------------------------------------
-// Modelo
+// Model
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -617,7 +617,7 @@ async fn raise(
     .execute(pool)
     .await?
     .last_insert_rowid();
-    tracing::info!(target: "mx", "{reg}: defecto abierto {mel} ({category}) — {title}");
+    tracing::info!(target: "mx", "{reg}: defect opened {mel} ({category}) — {title}");
     Ok(Some(id))
 }
 
@@ -1095,7 +1095,7 @@ pub async fn live_evaluate(pool: &SqlitePool, rec: &FlightRecord) -> Result<Live
             severity: "Warning".into(),
             text: format!("{} failed: {why}", def.name_for(&c.pos)),
         });
-        tracing::info!(target: "mx", "{reg}: en vuelo, {} falla ({why})", def.name_for(&c.pos));
+        tracing::info!(target: "mx", "{reg}: in flight, {} failed ({why})", def.name_for(&c.pos));
     }
     for (idx, c) in comps.iter().enumerate() {
         if failures.iter().any(|(i, _)| *i == idx) {
@@ -1114,7 +1114,7 @@ pub async fn live_evaluate(pool: &SqlitePool, rec: &FlightRecord) -> Result<Live
         out.changes.push(super::recorder::LiveChange { id: c.id, status_before: c.status.clone(), defect_before: c.defect_id });
         undo_parts.push(live_part_undo(&stored[idx], "Degraded", defect));
         degraded_now.push(idx);
-        tracing::info!(target: "mx", "{reg}: en vuelo, {} degradada ({rem:.0} %)", def.name_for(&c.pos));
+        tracing::info!(target: "mx", "{reg}: in flight, {} degraded ({rem:.0} %)", def.name_for(&c.pos));
     }
 
     if !undo_parts.is_empty() {
@@ -1209,7 +1209,7 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
         }
     }
 
-    // 1) Contadores.
+    // 1) Counters.
     let seats = cat.seats(&a.variant);
     let pax = (seats * 0.8).round();
     add_counters(&mut a.counters, &rec, pax, &mut wear);
@@ -1257,7 +1257,7 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
     // 4) Normal tire and brake wear (TechLog's WearRules).
     landing_wear(&rec, &mut comps, cat, &r, &mut wear);
 
-    // 5) Consumibles.
+    // 5) Consumables.
     for cdef in &cat.consumables {
         for pos in cdef.positions_or_single() {
             let basis = match cdef.usage_basis.as_deref() {
@@ -1908,7 +1908,7 @@ async fn fix_defect(pool: &SqlitePool, a: &Airframe, id: i64, how: &str) -> Resu
         .bind(&a.reg)
         .fetch_optional(pool)
         .await?
-        .ok_or_else(|| anyhow!("defecto no encontrado"))?;
+        .ok_or_else(|| anyhow!("defect not found"))?;
     let comp_key: Option<String> = row.try_get("component_key").ok().flatten();
     let pos: Option<String> = row.try_get("position").ok().flatten();
     let mel: Option<String> = row.try_get("mel_id").ok().flatten();
@@ -1969,7 +1969,7 @@ async fn defer_defect(pool: &SqlitePool, a: &Airframe, id: i64) -> Result<bool> 
 
 async fn service(pool: &SqlitePool, a: &mut Airframe, kind: &str) -> Result<f64> {
     let key = kind.split(':').next().unwrap_or(kind);
-    let cdef = a.cat().consumable(key).ok_or_else(|| anyhow!("consumible desconocido"))?;
+    let cdef = a.cat().consumable(key).ok_or_else(|| anyhow!("unknown consumable"))?;
     let cap = cdef.capacity(&a.engine);
     let before = a.consumables.get(kind).copied().unwrap_or(if cdef.fills { 0.0 } else { cap });
     let after = if cdef.fills { 0.0 } else { cap };
@@ -1988,7 +1988,7 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
     let mut a = ensure_airframe(pool, &reg, None, None).await?;
     let cat = a.cat();
     let r = rates(pool).await;
-    let id = || req.id.ok_or_else(|| anyhow!("falta id"));
+    let id = || req.id.ok_or_else(|| anyhow!("missing id"));
     let (ok, message) = match req.action.as_str() {
         "fix" => {
             let cost = fix_defect(pool, &a, id()?, "fixed by the pilot").await?;
@@ -2037,7 +2037,7 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
             }
         }
         "service" => {
-            let kind = req.key.clone().ok_or_else(|| anyhow!("falta el servicio"))?;
+            let kind = req.key.clone().ok_or_else(|| anyhow!("missing service"))?;
             let cost = service(pool, &mut a, &kind).await?;
             // (8.4.x) If GSX already charged this service on this turnaround, the Tech
             // Log one is refunded immediately (and this is reported).
@@ -2059,7 +2059,7 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
             }
         }
         "check" => {
-            let key = req.key.clone().ok_or_else(|| anyhow!("falta el check"))?;
+            let key = req.key.clone().ok_or_else(|| anyhow!("missing check"))?;
             let cost = perform_check(pool, &a, &key).await?;
             (true, format!("{key} check done ({cost:.0} USD)."))
         }
@@ -2087,7 +2087,7 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
             }
             (true, format!("Maintenance done ({total:.0} USD)."))
         }
-        other => return Err(anyhow!("acción desconocida: {other}")),
+        other => return Err(anyhow!("unknown action: {other}")),
     };
     tracing::info!(target: "mx", "{reg} {}: ok={ok} {message}", req.action);
     Ok(TlActionResult { ok, message, queued: false })
@@ -2646,7 +2646,7 @@ pub async fn set_wear_rates(pool: &SqlitePool, life: f64, cabin: f64) -> Result<
     }
     crate::settings_kv::set(pool, "mx_wear_rate", &new.life.to_string()).await?;
     crate::settings_kv::set(pool, "mx_cabin_wear_rate", &new.cabin.to_string()).await?;
-    tracing::info!(target: "mx", "ritmo de desgaste: piezas ×{} · cabina ×{}", new.life, new.cabin);
+    tracing::info!(target: "mx", "wear rate: parts ×{} · cabin ×{}", new.life, new.cabin);
     Ok(())
 }
 
@@ -2922,8 +2922,8 @@ mod tests {
         for ((r, a1), a2) in reverted.iter().zip(&after1).zip(&after2) {
             // final wear = flight 2's alone (fresh → +flight 2).
             let expected = (a2.1 - a1.1).max(0.0);
-            assert!((r.1 - expected).abs() < 1e-6, "pieza {}: {} vs {}", r.0, r.1, expected);
-            assert_eq!(r.3, "Ok", "pieza {} sigue {}", r.0, r.3);
+            assert!((r.1 - expected).abs() < 1e-6, "part {}: {} vs {}", r.0, r.1, expected);
+            assert_eq!(r.3, "Ok", "part {} is still {}", r.0, r.3);
         }
         // Seats: their initial wear plus flight 2's remains.
         let seats1 = seat_wears(pool.clone()).await;
@@ -2944,7 +2944,7 @@ mod tests {
         assert!(wears(pool.clone()).await.iter().all(|r| r.1.abs() < 1e-6 && r.3 == "Ok"));
         // And the seats, exactly as they started.
         for (s0, s) in seats0.iter().zip(seat_wears(pool.clone()).await.iter()) {
-            assert!((s0.1 - s.1).abs() < 1e-6, "asiento {}: {} vs {}", s.0, s.1, s0.1);
+            assert!((s0.1 - s.1).abs() < 1e-6, "seat {}: {} vs {}", s.0, s.1, s0.1);
         }
     }
 

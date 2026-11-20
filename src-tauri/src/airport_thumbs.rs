@@ -81,7 +81,7 @@ pub async fn fetch_missing(
             Ok(Some(bytes)) => {
                 let out = root.join("simfleet-thumbnail.jpg");
                 if let Err(e) = std::fs::write(&out, &bytes) {
-                    tracing::debug!(target: "scan", "thumbs: no pude escribir {}: {e}", out.display());
+                    tracing::debug!(target: "scan", "thumbs: could not write {}: {e}", out.display());
                 } else {
                     tracing::info!(
                         target: "scan",
@@ -315,7 +315,7 @@ async fn fetch_sized(
             continue;
         }
         let bytes = img.bytes().await?;
-        // Caps defensivos: ni iconitos (<5 KB) ni murales (>4 MB).
+        // Defensive caps: no tiny icons (<5 KB) and no huge images (>4 MB).
         if bytes.len() < 5 * 1024 || bytes.len() > 4 * 1024 * 1024 {
             continue;
         }

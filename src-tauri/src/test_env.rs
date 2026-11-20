@@ -38,9 +38,9 @@ pub const AUTOSTART_NAME: &str = "SimFleet Pruebas";
 /// DB name (same one `db::init` uses).
 const DB_FILE: &str = "msfs-addons.db";
 
-const MARKER_TEXT: &str = "Este directorio pertenece al ENTORNO DE PRUEBAS de SimFleet.\r\n\
-La instancia principal (instalada) se niega a abrirlo, y la de pruebas solo\r\n\
-escribe aquí. Puedes borrarlo entero para empezar las pruebas desde cero.\r\n";
+const MARKER_TEXT: &str = "This folder belongs to SimFleet's TEST ENVIRONMENT.\r\n\
+The main (installed) instance refuses to open it, and the test one only\r\n\
+writes here. You can delete it entirely to start testing from scratch.\r\n";
 
 /// `true` if this process is the test instance.
 pub fn is_active() -> bool {
@@ -152,24 +152,24 @@ pub fn data_dir() -> anyhow::Result<PathBuf> {
         Some(p) if !p.is_empty() => PathBuf::from(p),
         _ => {
             let local = std::env::var_os("LOCALAPPDATA")
-                .context("LOCALAPPDATA no disponible para el entorno de pruebas")?;
+                .context("LOCALAPPDATA not available for the test environment")?;
             PathBuf::from(local).join("SimFleet-Pruebas").join("data")
         }
     };
     std::fs::create_dir_all(&dir)
-        .with_context(|| format!("no se pudo crear el dir de pruebas {}", dir.display()))?;
+        .with_context(|| format!("could not create the test dir {}", dir.display()))?;
     let marker = dir.join(MARKER_FILE);
     if !marker.is_file() {
         if dir.join(DB_FILE).exists() {
             bail!(
-                "ENTORNO DE PRUEBAS: {} ya contiene una base de datos que NO es de \
-                 pruebas (falta {}). Me niego a usarla para no pisar datos reales.",
+                "TEST ENVIRONMENT: {} already contains a database that is NOT a test \
+                 one ({} is missing). Refusing to use it so as not to overwrite real data.",
                 dir.display(),
                 MARKER_FILE
             );
         }
         std::fs::write(&marker, MARKER_TEXT)
-            .with_context(|| format!("no se pudo marcar {}", dir.display()))?;
+            .with_context(|| format!("could not mark {}", dir.display()))?;
     }
     Ok(dir)
 }
@@ -178,8 +178,8 @@ pub fn data_dir() -> anyhow::Result<PathBuf> {
 pub fn ensure_not_test_dir(dir: &Path) -> anyhow::Result<()> {
     if dir.join(MARKER_FILE).exists() {
         bail!(
-            "{} es un dir del ENTORNO DE PRUEBAS ({}). La instancia principal no \
-             lo abre para no mezclar datos de pruebas con los reales.",
+            "{} is a TEST ENVIRONMENT dir ({}). The main instance does not \
+             open it so as not to mix test data with real data.",
             dir.display(),
             MARKER_FILE
         );

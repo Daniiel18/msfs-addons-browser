@@ -119,7 +119,7 @@ impl Screen {
     fn active(&self) -> Result<bool> {
         let row = (1..ROWS)
             .find(|r| self.lines[*r - 1].trim() == "ACTIVE" && self.lines[*r].contains("YES"))
-            .ok_or_else(|| anyhow!("la página «{}» no tiene ACTIVE", self.title()))?;
+            .ok_or_else(|| anyhow!("page «{}» has no ACTIVE", self.title()))?;
         let text: Vec<char> = self.lines[row].chars().collect();
         let flags: Vec<char> = self.flags[row].chars().collect();
         let find = |word: &str| {
@@ -132,7 +132,7 @@ impl Screen {
         match (small(yes), small(no)) {
             (Some(false), Some(true)) => Ok(true),
             (Some(true), Some(false)) => Ok(false),
-            _ => bail!("no se entiende ACTIVE en «{}»", self.title()),
+            _ => bail!("ACTIVE not understood in «{}»", self.title()),
         }
     }
 }
@@ -149,7 +149,7 @@ fn expect(s: &Screen, ok: impl Fn(&str) -> bool, what: &str) -> Result<()> {
     if ok(&s.title()) {
         Ok(())
     } else {
-        bail!("la CDU no abrió {what}: está en «{}»", s.title())
+        bail!("the CDU did not open {what}: it is on «{}»", s.title())
     }
 }
 
@@ -162,19 +162,19 @@ const SCRATCHPAD: usize = ROWS - 1;
 /// Messages are user-facing (Settings shows why failures are not applied yet).
 fn check_free(s: &Screen) -> Result<()> {
     if !s.powered {
-        bail!("la CDU no tiene energía");
+        bail!("{}", crate::tr!("mx.cdu.noPower"));
     }
     let pad = s.lines[SCRATCHPAD].trim();
     if !pad.is_empty() {
-        bail!("la CDU tiene texto o un mensaje en el bloc de notas («{pad}»); se espera a que quede libre");
+        bail!("{}", crate::tr!("mx.cdu.scratchpad", pad = pad));
     }
     let title = s.title();
     if title.starts_with("MOD ") {
-        bail!("la CDU tiene una modificación pendiente («{title}»); se espera a que se ejecute o se borre");
+        bail!("{}", crate::tr!("mx.cdu.modPending", title = title));
     }
     // A failure change the pilot left without EXEC: MENU would throw it away.
     if s.left(KEY_ROWS[5]).as_deref() == Some("ERASE") {
-        bail!("la CDU tiene un cambio sin confirmar («{title}»); se espera a que se confirme o se borre");
+        bail!("{}", crate::tr!("mx.cdu.unconfirmed", title = title));
     }
     Ok(())
 }
@@ -239,13 +239,13 @@ fn open_failures(port: &mut dyn CduPort) -> Result<Screen> {
     let s = port.press("MENU")?;
     expect(&s, |t| t == "MENU", "MENU")?;
     // 737: «PMDG» on top and «SETUP>» below; 777: «PMDG SETUP>» on one line.
-    let key = s.right_key(|t| t.ends_with("SETUP")).ok_or_else(|| anyhow!("MENU sin PMDG SETUP"))?;
+    let key = s.right_key(|t| t.ends_with("SETUP")).ok_or_else(|| anyhow!("MENU without PMDG SETUP"))?;
     let s = port.press(&key)?;
     expect(&s, |t| t == "PMDG SETUP", "PMDG SETUP")?;
-    let key = s.left_key(|t| t == "AIRCRAFT").ok_or_else(|| anyhow!("PMDG SETUP sin AIRCRAFT"))?;
+    let key = s.left_key(|t| t == "AIRCRAFT").ok_or_else(|| anyhow!("PMDG SETUP without AIRCRAFT"))?;
     let s = port.press(&key)?;
     expect(&s, |t| t.ends_with("AIRCRAFT"), "AIRCRAFT")?;
-    let key = s.left_key(|t| t == "FAILURES").ok_or_else(|| anyhow!("AIRCRAFT sin FAILURES"))?;
+    let key = s.left_key(|t| t == "FAILURES").ok_or_else(|| anyhow!("AIRCRAFT without FAILURES"))?;
     let mut s = port.press(&key)?;
     expect(&s, |t| t == "FAILURES", "FAILURES")?;
     for _ in 0..s.pages() {
@@ -288,7 +288,7 @@ pub fn active(port: &mut dyn CduPort) -> Result<Vec<String>> {
 fn read_failed(port: &mut dyn CduPort, s: Screen) -> Result<Vec<String>> {
     let row = s.left(KEY_ROWS[0]).unwrap_or_default();
     if !row.starts_with("ACTIVE") {
-        bail!("FAILURES sin su línea ACTIVE");
+        bail!("FAILURES without its ACTIVE line");
     }
     let mut out = Vec::new();
     if !row.contains("NONE") {
@@ -317,7 +317,7 @@ fn read_failed(port: &mut dyn CduPort, s: Screen) -> Result<Vec<String>> {
 /// Sets (`on`) or clears failure `id`. `None` if the aircraft does not have that failure.
 /// The CDU is given back to the page the pilot had, also on errors.
 pub fn set(port: &mut dyn CduPort, id: &str, on: bool) -> Result<Option<bool>> {
-    let (group, item) = id.split_once('|').ok_or_else(|| anyhow!("fallo de PMDG sin grupo: {id}"))?;
+    let (group, item) = id.split_once('|').ok_or_else(|| anyhow!("PMDG failure without a group: {id}"))?;
     let start = borrow(port)?;
     let result = match open_failures(port) {
         Ok(s) => toggle(port, s, group, item, on),
@@ -335,7 +335,7 @@ fn toggle(port: &mut dyn CduPort, s: Screen, group: &str, item: &str, on: bool) 
     };
     let s = port.press(&key)?;
     expect(&s, |t| t == group, group)?;
-    let key = s.left_key(|t| t == "PROGRAMMED").ok_or_else(|| anyhow!("{group} sin PROGRAMMED"))?;
+    let key = s.left_key(|t| t == "PROGRAMMED").ok_or_else(|| anyhow!("{group} without PROGRAMMED"))?;
     let s = port.press(&key)?;
     expect(&s, |t| t == group, group)?;
     let Some(key) = find_in_pages(port, s, item)? else {
@@ -347,12 +347,12 @@ fn toggle(port: &mut dyn CduPort, s: Screen, group: &str, item: &str, on: bool) 
     if s.active()? != on {
         s = port.press("L1")?;
         if s.active()? != on {
-            bail!("la CDU no cambió ACTIVE en «{item}»");
+            bail!("the CDU did not change ACTIVE on «{item}»");
         }
         s = port.press("EXEC")?;
         // Confirmed: L6 goes back to being RETURN (pending would be ERASE).
         if s.left(KEY_ROWS[5]).as_deref() != Some("RETURN") || s.active()? != on {
-            bail!("EXEC no confirmó «{item}»");
+            bail!("EXEC did not confirm «{item}»");
         }
     }
     Ok(Some(on))

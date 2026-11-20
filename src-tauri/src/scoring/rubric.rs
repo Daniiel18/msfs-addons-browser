@@ -626,7 +626,7 @@ pub static RULES: &[Rule] = &[
 ];
 
 // =============================================================================
-// Helpers — constructores de ScoreItem
+// Helpers — ScoreItem constructors
 // =============================================================================
 
 fn pass(rule: &Rule, evidence: serde_json::Value) -> ScoreItem {
@@ -989,7 +989,7 @@ where
 }
 
 // =============================================================================
-// Evaluadores — GENERAL
+// Evaluators — GENERAL
 // =============================================================================
 
 fn eval_pitch_up_limit(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
@@ -1126,7 +1126,7 @@ fn eval_max_service_ceiling(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 // =============================================================================
-// Evaluadores — PRE-DEPARTURE
+// Evaluators — PRE-DEPARTURE
 // =============================================================================
 
 fn eval_predep_parking_brake(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
@@ -1269,7 +1269,7 @@ fn eval_predep_ample_time(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 // =============================================================================
-// Evaluadores — PUSHBACK
+// Evaluators — PUSHBACK
 // =============================================================================
 
 fn eval_pushback_nav_light(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
@@ -1315,7 +1315,7 @@ fn eval_pushback_doors_closed(_ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 // =============================================================================
-// Evaluadores — TAXI-OUT
+// Evaluators — TAXI-OUT
 // =============================================================================
 
 fn eval_taxi_out_speed(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
@@ -1453,7 +1453,7 @@ fn eval_taxi_out_nav_light(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 // =============================================================================
-// Evaluadores — TAKE-OFF
+// Evaluators — TAKE-OFF
 // =============================================================================
 
 fn eval_takeoff_landing_light(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
@@ -1510,7 +1510,7 @@ fn eval_takeoff_pitch_limit(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 // =============================================================================
-// Evaluadores — TAKE-OFF ACCELERATION (0..1000 ft AGL)
+// Evaluators — TAKE-OFF ACCELERATION (0..1000 ft AGL)
 // =============================================================================
 
 fn eval_takeoff_accel_gear_up(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
@@ -1561,7 +1561,7 @@ fn eval_takeoff_accel_ias_limit(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 // =============================================================================
-// Evaluadores — INITIAL CLIMB (1000..10000 ft)
+// Evaluators — INITIAL CLIMB (1000..10000 ft)
 // =============================================================================
 
 fn eval_initial_climb_flaps_retracted(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
@@ -1642,7 +1642,7 @@ fn eval_initial_climb_landing_light_off(ctx: &FlightContext, rule: &Rule) -> Sco
 }
 
 // =============================================================================
-// Evaluadores — CRUISE (above 10k ft)
+// Evaluators — CRUISE (above 10k ft)
 // =============================================================================
 
 fn eval_cruise_gear_up(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
@@ -1715,7 +1715,7 @@ fn eval_cruise_doors_closed(_ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 // =============================================================================
-// Evaluadores — INITIAL APPROACH (1800..10000 ft)
+// Evaluators — INITIAL APPROACH (1800..10000 ft)
 // =============================================================================
 
 fn eval_initial_approach_pitch_limit(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
@@ -1805,7 +1805,7 @@ fn eval_initial_approach_landing_light(ctx: &FlightContext, rule: &Rule) -> Scor
 }
 
 // =============================================================================
-// Evaluadores — FINAL APPROACH (below 1800 ft AGL)
+// Evaluators — FINAL APPROACH (below 1800 ft AGL)
 // =============================================================================
 
 fn eval_final_approach_pitch_limit(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
@@ -1927,7 +1927,7 @@ fn eval_final_approach_ias_limit(ctx: &FlightContext, rule: &Rule) -> ScoreItem 
 }
 
 // =============================================================================
-// Evaluadores — LANDING (touchdown)
+// Evaluators — LANDING (touchdown)
 // =============================================================================
 
 fn eval_landing_smooth(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
@@ -2084,7 +2084,7 @@ fn eval_predep_dispatch_ok(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 // =============================================================================
-// Evaluadores — TAXI-IN
+// Evaluators — TAXI-IN
 // =============================================================================
 
 fn eval_taxi_in_landing_light_off(ctx: &FlightContext, rule: &Rule) -> ScoreItem {

@@ -1435,7 +1435,7 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
             }
         }
         if seeded > 0 {
-            tracing::info!(target: "scan", "auto-link: {} enlaces nuevos sembrados", seeded);
+            tracing::info!(target: "scan", "auto-link: {} new links seeded", seeded);
         }
     }
 
@@ -1484,7 +1484,7 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
                 .await?;
             tracing::info!(
                 target: "scan",
-                "icao rescatado para '{}': {} (substring validado contra airports)",
+                "icao recovered for '{}': {} (substring validated against airports)",
                 folder, icao
             );
         }
@@ -1752,10 +1752,10 @@ pub fn is_library_pack(title: &str, folder_name: &str) -> bool {
               enhancements? | enhanced |
               excludes? | excluder | merge | aerials? | ortho | mesh | photogrammetry |
               city\s*pack | citypack | static\s*aircraft |
-              # v4.26.0 - GSX y sus packs de reemplazo NO son aeropuertos.
-              # El rescue de prefijos validaba FSDR -fsdreamteam- contra
-              # Desroches Airport y GSX Pro aparecia en el mapa; los
-              # z-fsdreamteam-gsx-x de HAECO/CASL/catering igual.
+              # v4.26.0 - GSX and its replacement packs are NOT airports.
+              # The prefix rescue validated FSDR -fsdreamteam- against
+              # Desroches Airport and GSX Pro showed up on the map; the
+              # z-fsdreamteam-gsx-x of HAECO/CASL/catering did too.
               fsdreamteam-gsx | gsx[\s-]*pro | gsx\s*world
             )\b",
         )
@@ -1786,7 +1786,7 @@ async fn smart_rescue_icao(
     folder: &str,
     title: Option<&str>,
 ) -> Option<String> {
-    // (1) Sufijo ICAO con ciudad pegada delante.
+    // (1) ICAO suffix with the city glued in front.
     let lower = folder.to_lowercase();
     let alpha: String = lower.chars().filter(|c| c.is_ascii_alphabetic()).collect();
     if alpha.len() >= 6 {
@@ -1937,7 +1937,7 @@ async fn rescue_embedded_icao(pool: &SqlitePool, text: &str) -> Option<String> {
     if let Some((_, w)) = hits.iter().find(|(i, _)| i + 4 == bytes.len()) {
         return Some(w.clone());
     }
-    // 2. Prefijo exacto (`sumu-montevideo` → SUMU).
+    // 2. Exact prefix (`sumu-montevideo` → SUMU).
     if let Some((_, w)) = hits.iter().find(|(i, _)| *i == 0) {
         return Some(w.clone());
     }
@@ -1959,7 +1959,7 @@ mod tests {
         let mut out = Vec::new();
         let cfg = ["[GENERAL]", "name = \"A\"", "atc_id = \"X-AAAA\"", "[FLTSIM]", "atc_id = \"Y-BBBB\""];
         parse_fenix_livery_cfg(&cfg.join("\n"), "X", &mut out);
-        assert_eq!(out[0].registration.as_deref(), Some("Y-BBBB"), "manda [FLTSIM]");
+        assert_eq!(out[0].registration.as_deref(), Some("Y-BBBB"), "[FLTSIM] takes precedence");
     }
 
     /// Enabling and disabling renames `layout.json`: the date must not change.
@@ -2150,7 +2150,7 @@ mod tests {
     fn icao_extraction_word_boundary() {
         assert_eq!(extract_icao("MDSD Las Americas"), Some("MDSD".to_string()));
         assert_eq!(extract_icao("bravoairspace-mdsd"), Some("MDSD".to_string()));
-        // 5 letras consecutivas no machean ICAO de 4
+        // 5 consecutive letters don't match a 4-letter ICAO
         assert_eq!(extract_icao("MDSDX International"), None);
         assert_eq!(extract_icao("a320 livery"), None);
     }

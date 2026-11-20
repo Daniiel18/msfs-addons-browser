@@ -113,7 +113,7 @@ export function findInstalled(
 
   let exactMatch: CommunityPackage | undefined;
 
-  // Camino A — ICAO + creator
+  // Method A — ICAO + creator
   if (addon.icao) {
     const target = addon.icao.toUpperCase();
     const sameIcao = packages.filter(

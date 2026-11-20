@@ -240,7 +240,7 @@ export function HangarView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col pb-1">
-      {/* ── Cabecera ───────────────────────────────────────────── */}
+      {/* ── Header ─────────────────────────────────────────────── */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-sf-text">
@@ -271,7 +271,7 @@ export function HangarView() {
         </div>
       </div>
 
-      {/* ── Cuerpo maestro/detalle ─────────────────────────────── */}
+      {/* ── Master/detail body ─────────────────────────────────── */}
       <div className="mt-3 grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] gap-3 md:grid-cols-[280px_minmax(0,1fr)] lg:grid-cols-[300px_minmax(0,1fr)]">
         {/* Fleet: the list scrolls inside its panel. */}
         <section className="flex min-h-0 flex-col rounded-2xl border border-sf-border bg-sf-surface p-3">
@@ -1365,7 +1365,7 @@ function EngineDiagram({ tel }: { tel: FlightTelemetry }) {
                 Q300 ${cy - fanR * 0.96} 210 ${cy - fanR * 1.05} Z`}
             fill="#a1a1a6" fillOpacity="0.16" stroke="#a1a1a6" strokeOpacity="0.55" strokeWidth="1.5"
           />
-          {/* Labio del inlet */}
+          {/* Inlet lip */}
           <path d={`M60 ${cy - fanR * 1.12} Q44 ${cy} 60 ${cy + fanR * 1.12}`} fill="none" stroke="url(#engMetal)" strokeWidth="6" strokeLinecap="round" />
 
           {/* Spinner + Fan (disco de canto) */}
@@ -1785,13 +1785,13 @@ function FlightMapSvg({ flights }: { flights: FlightLogEntry[] }) {
         </clipPath>
       </defs>
       <rect x="0" y="0" width={W} height={H} rx="8" fill="#cfe2f3" />
-      {/* Continentes */}
+      {/* Continents */}
       <g clipPath="url(#mapClip)">
         {landPaths.map((d, i) => (
           <path key={i} d={d} fill="#e7ecd6" stroke="#bcc8a2" strokeWidth="0.6" fillRule="evenodd" />
         ))}
       </g>
-      {/* Graticula */}
+      {/* Graticule */}
       {Array.from({ length: 7 }, (_, i) => {
         const x = (W / 6) * i;
         const y = (H / 6) * i;
@@ -1866,7 +1866,7 @@ function AircraftReportModal({
         onClick={(e) => e.stopPropagation()}
         className="hangar-print-area w-full max-w-3xl rounded-2xl bg-white p-8 text-slate-900 shadow-2xl"
       >
-        {/* Encabezado */}
+        {/* Header */}
         <div className="flex items-center justify-between border-b-2 border-sf-border pb-4">
           <div className="flex items-center gap-3">
             <AirlineLogo icao={ac.airlineIcao} name={ac.airlineName} size={40} />

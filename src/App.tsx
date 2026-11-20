@@ -1194,7 +1194,7 @@ export default function App() {
 
       <DownloadsPanel open={isPanelOpen} onClose={() => setPanelOpen(false)} />
 
-      {/* (v6.2.27 / R4) Paleta de comandos global — Ctrl/Cmd+K. */}
+      {/* (v6.2.27 / R4) Global command palette — Ctrl/Cmd+K. */}
       <CommandPalette onOpenSettings={openSettings} />
       {/* (v6.2.34) "Ready to fly?" pre-flight — auto-alert for the day's OFP. */}
       <PreflightHost />

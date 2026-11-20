@@ -230,7 +230,7 @@ export function PreflightModal({ onClose }: Props) {
           onClick={(e) => e.stopPropagation()}
           className="relative flex max-h-[calc(100vh-3rem)] w-[min(760px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-sf-border bg-sf-bg shadow-2xl ring-1 ring-sf-border"
         >
-          {/* Header con veredicto */}
+          {/* Header with the verdict */}
           <header
             className={`flex items-center gap-3 border-b border-sf-border px-5 py-3.5 ${
               ready

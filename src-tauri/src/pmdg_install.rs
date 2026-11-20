@@ -307,7 +307,7 @@ pub fn install_livery(livery_dir: &Path, community: &Path) -> anyhow::Result<Pat
     let _ = std::fs::remove_dir_all(&backup);
     tracing::info!(
         target: "drop",
-        "livery instalada: {} → {}",
+        "livery installed: {} → {}",
         info.name, target.display()
     );
     Ok(pkg)
@@ -382,7 +382,7 @@ pub fn regenerate_layout(pkg_dir: &Path) -> anyhow::Result<()> {
     std::fs::write(pkg_dir.join("layout.json"), json)?;
     tracing::info!(
         target: "drop",
-        "layout.json regenerado: {} ({} archivos)",
+        "layout.json regenerated: {} ({} files)",
         pkg_dir.display(), layout.content.len()
     );
     Ok(())
@@ -607,7 +607,7 @@ mod tests {
         std::fs::write(liv.join("options.ini"), "[Displays]\nPFD_x=1\n").unwrap();
 
         let found = find_liveries(&tmp);
-        assert_eq!(found.len(), 1, "debe detectar 1 livery");
+        assert_eq!(found.len(), 1, "should detect 1 livery");
         let info = &found[0];
         assert_eq!(info.ac_type, AcType::Pmdg);
         assert_eq!(info.ac_key, "PMDG 777F");

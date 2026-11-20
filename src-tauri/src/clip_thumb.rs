@@ -65,7 +65,7 @@ fn from_windows(clip: &Path) -> anyhow::Result<(Vec<u8>, String)> {
         let file = crate::clip_trim::storage_file(clip)?;
         let thumb = file.GetThumbnailAsyncOverloadDefaultOptions(ThumbnailMode::VideosView, SIZE)?.get()?;
         if thumb.Type()? != ThumbnailType::Image {
-            return Err(anyhow!("Windows sólo da el icono del archivo, no un fotograma"));
+            return Err(anyhow!("Windows only gives the file icon, not a frame"));
         }
         let stream: IRandomAccessStream = thumb.cast()?;
         match to_jpeg(&stream) {
@@ -91,7 +91,7 @@ pub fn data_url(dir: &Path, id: &str, clip: &Path) -> anyhow::Result<String> {
     let (bytes, mime) = match cached(dir, id) {
         Some(p) => (std::fs::read(&p)?, mime_of(&p).to_string()),
         None => {
-            let (bytes, mime) = from_windows(clip).with_context(|| format!("miniatura de {}", clip.display()))?;
+            let (bytes, mime) = from_windows(clip).with_context(|| format!("thumbnail of {}", clip.display()))?;
             std::fs::create_dir_all(dir)?;
             std::fs::write(dir.join(format!("{id}.{}", ext_of(&mime))), &bytes)?;
             (bytes, mime)
@@ -121,7 +121,7 @@ mod tests {
         assert!(url.starts_with("data:image/"), "{}", &url[..40.min(url.len())]);
         let saved = cached(dir.path(), "prueba").unwrap();
         let size = std::fs::metadata(&saved).unwrap().len();
-        eprintln!("miniatura {} ({} bytes)", saved.display(), size);
+        eprintln!("thumbnail {} ({} bytes)", saved.display(), size);
         assert!(size > 2_000 && size < 200_000, "a real, light image: {size} bytes");
         assert!(url.starts_with("data:image/jpeg"));
         // The second time it comes from the saved copy.

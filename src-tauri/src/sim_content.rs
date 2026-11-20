@@ -160,7 +160,7 @@ mod tests {
         let found = scan(&roots_beside(&community));
 
         assert_eq!(found.len(), 2);
-        assert_eq!(found["CYTZ"], "asobo", "StreamedPackages va primero");
+        assert_eq!(found["CYTZ"], "asobo", "StreamedPackages goes first");
         assert_eq!(found["KLAX"], "acme");
     }
 

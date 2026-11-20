@@ -166,7 +166,7 @@ pub fn run() {
             Ok(dir) => {
                 std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", dir.join("webview2"));
                 eprintln!(
-                    "[SimFleet] ENTORNO DE PRUEBAS activo — datos en {} (instancia secundaria permitida).",
+                    "[SimFleet] TEST ENVIRONMENT active — data in {} (secondary instance allowed).",
                     dir.display()
                 );
             }
@@ -255,7 +255,7 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(std::time::Duration::from_secs(30)).await;
                     if let Err(e) = scoring::rescore_all_if_needed(&pool).await {
-                        tracing::warn!(target: "scoring", "recalcular vuelos: {e:#}");
+                        tracing::warn!(target: "scoring", "recalculating flights: {e:#}");
                     }
                     // (24/10) Once: maintenance charges already made, at real prices.
                     maint_prices::reprice_history_once(&pool).await;
@@ -596,7 +596,7 @@ pub(crate) fn resolve_portable_data_dir() -> anyhow::Result<std::path::PathBuf> 
     }
     let exe = std::env::current_exe()?;
     let exe_dir = exe.parent()
-        .ok_or_else(|| anyhow::anyhow!("current_exe sin parent"))?
+        .ok_or_else(|| anyhow::anyhow!("current_exe has no parent"))?
         .to_path_buf();
     let candidate = exe_dir.join("data");
     // Write test: we try to create the dir + a temporary file.
@@ -609,7 +609,7 @@ pub(crate) fn resolve_portable_data_dir() -> anyhow::Result<std::path::PathBuf> 
     }
     // Fallback: %LOCALAPPDATA%\SimFleet\data
     let local = std::env::var("LOCALAPPDATA")
-        .map_err(|_| anyhow::anyhow!("LOCALAPPDATA no disponible"))?;
+        .map_err(|_| anyhow::anyhow!("LOCALAPPDATA not available"))?;
     let fallback = std::path::PathBuf::from(local)
         .join("SimFleet")
         .join("data");
@@ -635,7 +635,7 @@ fn migrate_legacy_appdata(new_dir: &Path) -> anyhow::Result<()> {
         return Ok(()); // nothing to migrate
     }
     eprintln!(
-        "[migration] copiando datos viejos desde {} → {}",
+        "[migration] copying old data from {} → {}",
         legacy.display(), new_dir.display()
     );
     copy_dir_recursive(&legacy, new_dir)?;
@@ -679,7 +679,7 @@ fn prepare_ubol(app: &tauri::AppHandle, app_data_dir: &std::path::Path) {
     let zip_path = match app.path().resource_dir() {
         Ok(rd) => rd.join("resources").join("ublock-lite.zip"),
         Err(e) => {
-            tracing::warn!("ubol: resource_dir no disponible: {e}");
+            tracing::warn!("ubol: resource_dir not available: {e}");
             return;
         }
     };
@@ -881,7 +881,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     // Best-effort: if the DB is corrupt or empty we do not break the
     // app's startup, we only log.
     let restore_ok = match downloads.restore_persisted().await {
-        Ok(n) if n > 0 => { tracing::info!("downloads: {n} job(s) restaurado(s) tras restart"); true },
+        Ok(n) if n > 0 => { tracing::info!("downloads: {n} job(s) restored after restart"); true },
         Ok(_) => { tracing::debug!("downloads: no persisted jobs to restore"); true },
         Err(e) => { tracing::warn!("downloads: restore_persisted failed: {e:#}"); false },
     };
@@ -1037,7 +1037,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
                     match cloud_sync::sync_now(&bg_pool, &bg_http).await {
                         Ok(report) => tracing::info!(
                             target: "cloud",
-                            "auto-sync OK: ↑{}↓{} vuelos · ↑{}↓{} tracks · ↑{}↓{} settings",
+                            "auto-sync OK: ↑{}↓{} flights · ↑{}↓{} tracks · ↑{}↓{} settings",
                             report.uploaded_flights, report.downloaded_flights,
                             report.uploaded_tracks, report.downloaded_tracks,
                             report.uploaded_settings, report.downloaded_settings,

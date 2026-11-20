@@ -150,17 +150,17 @@ const SKYTEAM_HUBS: &[&str] = &[
     "UUEE", // Moscow — Aeroflot
     "RCTP", // Taipei — China Airlines
     "ZSPD", // Shanghai — China Eastern
-    "WIII", // Yakarta — Garuda
-    "LIRF", // Roma — ITA
+    "WIII", // Jakarta — Garuda
+    "LIRF", // Rome — ITA
     "HKJK", // Nairobi — Kenya Airways
     "OLBA", // Beirut — MEA
-    "OEJN", "OERK", // Yeda / Riad — Saudia
-    "LROP", // Bucarest — TAROM
+    "OEJN", "OERK", // Jeddah / Riyadh — Saudia
+    "LROP", // Bucharest — TAROM
     "VVTS", "VVNB", // Ho Chi Minh City / Hanoi — Vietnam Airlines
     "ZSAM", // Xiamen — Xiamen Air
-    "EGLL", // Londres — Virgin Atlantic
-    "EKCH", "ESSA", "ENGM", // Copenhague / Estocolmo / Oslo — SAS
-    "LKPR", // Praga — Czech Airlines
+    "EGLL", // London — Virgin Atlantic
+    "EKCH", "ESSA", "ENGM", // Copenhagen / Stockholm / Oslo — SAS
+    "LKPR", // Prague — Czech Airlines
 ];
 
 /// Is the row "junk"? Same criterion as the log cleanup: origin at an MSFS

@@ -376,7 +376,7 @@ export function DashboardView() {
         </div>
       )}
 
-      {/* KPIs — 4 columnas en xl, 2 en sm. */}
+      {/* KPIs — 4 columns at xl, 2 at sm. */}
       {stats && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <button

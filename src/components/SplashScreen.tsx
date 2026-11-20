@@ -395,7 +395,7 @@ function LockCard({ lock }: { lock: SplashLock }) {
   );
 }
 
-/** Trazos de ruta decorativos (SVG puro). */
+/** Decorative route strokes (pure SVG). */
 function SplashRouteArt({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 480 160" preserveAspectRatio="xMidYMid slice" className={className} fill="none" aria-hidden>

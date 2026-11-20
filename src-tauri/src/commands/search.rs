@@ -38,7 +38,7 @@ pub async fn search(
         e.to_string()
     })?;
     tracing::info!(
-        "search('{}', source={}) → {} resultados",
+        "search('{}', source={}) → {} results",
         query,
         source_id,
         addons.len()

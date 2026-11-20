@@ -170,7 +170,7 @@ pub async fn install_update(
         .map(|h| h == "github.com" || h.ends_with(".githubusercontent.com"))
         .unwrap_or(false);
     if !host_ok {
-        tracing::error!(target: "updater", "asset_url con host NO confiable: {asset_url}");
+        tracing::error!(target: "updater", "asset_url with UNTRUSTED host: {asset_url}");
         return Err(crate::tr!("updater.urlNotGithub"));
     }
 
@@ -260,7 +260,7 @@ pub async fn install_update(
     tracing::info!(target: "updater", "installer SHA-256 verified ({actual})");
     tracing::info!(
         target: "updater",
-        "descarga completa ({} bytes) → {}",
+        "download complete ({} bytes) → {}",
         downloaded,
         installer_path.display()
     );
@@ -370,19 +370,19 @@ function Log($m) {{
 }}
 Log ("=== orchestrator start pid={{0}} ext={{1}} exe='{{2}}' oldVer={{3}} relaunch={{4}}" -f $AppPid, $Ext, $ExePath, $OldVer, $Relaunch)
 
-# 1) Esperar a que la app cierre (libera el lock del .exe).
+# 1) Wait for the app to close (it releases the lock on the .exe).
 $deadline = (Get-Date).AddSeconds(30)
 while ((Get-Date) -lt $deadline) {{
   if (-not (Get-Process -Id $AppPid -ErrorAction SilentlyContinue)) {{ break }}
   Start-Sleep -Milliseconds 300
 }}
 if (Get-Process -Id $AppPid -ErrorAction SilentlyContinue) {{
-  Log 'WARN: la app sigue viva tras 30s; continuo igual'
+  Log 'WARN: the app is still alive after 30s; continuing anyway'
 }} else {{
-  Log 'app cerrada'
+  Log 'app closed'
 }}
 
-# 2) Correr el instalador y ESPERAR a que termine.
+# 2) Run the installer and WAIT for it to finish.
 $startInstall = Get-Date
 try {{
   if ($Ext -eq 'msi') {{
@@ -390,19 +390,19 @@ try {{
   }} else {{
     $proc = Start-Process -FilePath $Installer -ArgumentList '/S' -Wait -PassThru -ErrorAction Stop
   }}
-  Log ("instalador terminó exitCode={{0}}" -f $proc.ExitCode)
+  Log ("installer finished exitCode={{0}}" -f $proc.ExitCode)
 }} catch {{
-  Log ("ERROR lanzando instalador: {{0}}" -f $_)
+  Log ("ERROR starting the installer: {{0}}" -f $_)
 }}
 
 if (-not $Relaunch) {{
-  Log 'relaunch deshabilitado por el usuario; fin'
+  Log 'relaunch turned off by the user; done'
   return
 }}
 
-# 3) Confirmar que el exe quedó en la versión NUEVA (o reescrito). NSIS a
-#    veces retorna del -Wait antes de soltar el archivo, o se relanza a sí
-#    mismo; este poll cubre ambos casos.
+# 3) Confirm the exe is now the NEW version (or was rewritten). NSIS
+#    sometimes returns from -Wait before releasing the file, or relaunches
+#    itself; this poll covers both cases.
 function NormVer($v) {{
   if (-not $v) {{ return '' }}
   $p = ($v.ToString().Trim() -split '\.')
@@ -421,20 +421,20 @@ while ((Get-Date) -lt $waitExe) {{
       $isFresh = ($item.LastWriteTime -gt $startInstall)
       if ($isNew -or $isFresh) {{
         $ready = $true
-        Log ("exe listo ver='{{0}}' old='{{1}}' fresh={{2}}" -f $verNorm, $oldNorm, $isFresh)
+        Log ("exe ready ver='{{0}}' old='{{1}}' fresh={{2}}" -f $verNorm, $oldNorm, $isFresh)
         break
       }}
     }} catch {{ Log ("error get-item: {{0}}" -f $_) }}
   }}
   Start-Sleep -Milliseconds 500
 }}
-if (-not $ready) {{ Log 'WARN: no detecté el exe actualizado en 90s; intento lanzar igual' }}
+if (-not $ready) {{ Log 'WARN: the updated exe was not detected within 90s; launching anyway' }}
 
-# settle: dar 1.5s a NSIS para soltar el lock del archivo recién escrito.
+# settle: give NSIS 1.5s to release the lock on the freshly written file.
 Start-Sleep -Milliseconds 1500
 
-# 4) Lanzar el exe nuevo. Candidatos: el path original + el
-#    InstallLocation del registro (por si el dir cambió).
+# 4) Launch the new exe. Candidates: the original path + the registry's
+#    InstallLocation (in case the folder changed).
 $targets = New-Object System.Collections.Generic.List[string]
 $targets.Add($ExePath)
 try {{
@@ -455,7 +455,7 @@ try {{
       }}
     }}
   }}
-}} catch {{ Log ("registro fallback falló: {{0}}" -f $_) }}
+}} catch {{ Log ("registry fallback failed: {{0}}" -f $_) }}
 
 $launched = $null
 foreach ($t in $targets) {{
@@ -463,28 +463,28 @@ foreach ($t in $targets) {{
     try {{
       $np = Start-Process -FilePath $t -PassThru -ErrorAction Stop
       $launched = $np
-      Log ("relanzado '{{0}}' pid={{1}}" -f $t, $np.Id)
+      Log ("relaunched '{{0}}' pid={{1}}" -f $t, $np.Id)
       break
-    }} catch {{ Log ("fallo lanzar '{{0}}': {{1}}" -f $t, $_) }}
+    }} catch {{ Log ("failed to launch '{{0}}': {{1}}" -f $t, $_) }}
   }} else {{
-    Log ("candidato no existe: '{{0}}'" -f $t)
+    Log ("candidate does not exist: '{{0}}'" -f $t)
   }}
 }}
 
 if ($launched -ne $null) {{
-  # Traer la ventana al frente (sin esto puede arrancar detrás de otras).
+  # Bring the window to the front (without this it may open behind others).
   Start-Sleep -Seconds 2
   try {{
     Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction SilentlyContinue
     [Microsoft.VisualBasic.Interaction]::AppActivate($launched.Id) | Out-Null
     Log ("foreground OK pid={{0}}" -f $launched.Id)
   }} catch {{
-    Log ("foreground falló pid={{0}}: {{1}}" -f $launched.Id, $_)
+    Log ("foreground failed pid={{0}}: {{1}}" -f $launched.Id, $_)
   }}
 }} else {{
-  Log 'ERROR: ningún candidato se pudo relanzar'
+  Log 'ERROR: no candidate could be relaunched'
 }}
-Log '=== orchestrator fin'
+Log '=== orchestrator end'
 "#,
         pid = app_pid,
         installer = installer_s,

@@ -18,7 +18,7 @@ pub const MSFS_PROCS: [&str; 2] = ["FlightSimulator2024.exe", "FlightSimulator.e
 pub const OLD_TASK: &str = "Arreglo Adrenalin MSFS";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-// ---------------------------------------------------------------- Procesos
+// ---------------------------------------------------------------- Processes
 
 struct Proc {
     name: String,
@@ -116,7 +116,7 @@ pub fn start_adrenalin(radeon_exe: &Path) -> bool {
         explorer_open(radeon_exe);
         "Explorador"
     };
-    tracing::info!(target: "adrenalin", "abriendo Adrenalin ({how})");
+    tracing::info!(target: "adrenalin", "opening Adrenalin ({how})");
     for i in 0..60 {
         std::thread::sleep(Duration::from_secs(2));
         if any_running(&[SERVICE]) {
@@ -185,7 +185,7 @@ fn with_com<T: Send + 'static>(f: impl FnOnce() -> anyhow::Result<T> + Send + 's
         r
     })
     .join()
-    .map_err(|_| anyhow!("el hilo de COM falló"))?
+    .map_err(|_| anyhow!("the COM thread failed"))?
 }
 
 fn take_pwstr(p: windows::core::PWSTR) -> String {
@@ -392,15 +392,15 @@ pub fn find_sims() -> Vec<Sim> {
 pub fn backup(paths: &Paths) -> anyhow::Result<PathBuf> {
     let copies = paths.fix_dir.join("copias");
     let dest = copies.join(format!("backup-{}", chrono::Local::now().format("%Y%m%d-%H%M%S")));
-    std::fs::create_dir_all(&dest).with_context(|| format!("no se pudo crear {}", dest.display()))?;
+    std::fs::create_dir_all(&dest).with_context(|| format!("could not create {}", dest.display()))?;
     for f in ["gmdb.blb", "GExDb.blb", "RGStats.db"] {
         let p = paths.cn.join(f);
         if p.is_file() {
-            std::fs::copy(&p, dest.join(f)).with_context(|| format!("no se pudo copiar {}", p.display()))?;
+            std::fs::copy(&p, dest.join(f)).with_context(|| format!("could not copy {}", p.display()))?;
         }
     }
     if paths.user_blb.is_file() {
-        std::fs::copy(&paths.user_blb, dest.join("User.blb")).context("no se pudo copiar User.blb")?;
+        std::fs::copy(&paths.user_blb, dest.join("User.blb")).context("could not copy User.blb")?;
     }
     if paths.mode == Mode::Real && super::mic::dvr_key_exists() {
         let reg = dest.join("HKCU_AMD_DVR.reg");
@@ -444,7 +444,7 @@ fn user_sid() -> anyhow::Result<String> {
         .map(|s| s.trim().trim_matches('"'))
         .find(|s| s.starts_with("S-1-"))
         .map(str::to_string)
-        .ok_or_else(|| anyhow!("no se pudo leer el usuario de Windows"))
+        .ok_or_else(|| anyhow!("could not read the Windows user"))
 }
 
 fn xml_escape(s: &str) -> String {
@@ -462,7 +462,7 @@ fn close_task_xml(sid: &str) -> String {
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Author>SimFleet</Author>
-    <Description>SimFleet: solo cierra los procesos de AMD Adrenalin cuando su arreglo para MSFS tiene que corregir algo (AMD solo deja cerrar su servicio con permisos de administrador). No tiene disparadores: la lanza SimFleet.</Description>
+    <Description>{description}</Description>
     <SecurityDescriptor>D:(A;;FA;;;BA)(A;;FA;;;SY)(A;;GRGX;;;{sid})</SecurityDescriptor>
   </RegistrationInfo>
   <Triggers />
@@ -495,6 +495,7 @@ fn close_task_xml(sid: &str) -> String {
 "#,
         sid = xml_escape(sid),
         cmd = xml_escape(&taskkill.to_string_lossy()),
+        description = xml_escape(&crate::tr!("adr.task.description")),
     )
 }
 
@@ -521,7 +522,7 @@ pub fn revoke_close_task() -> anyhow::Result<bool> {
 /// `schtasks` as administrator (Windows asks for permission). If the user says
 /// no, it is not an error: the caller checks the result.
 fn elevated_schtasks(params: String) -> anyhow::Result<()> {
-    std::thread::spawn(move || unsafe { elevated_schtasks_inner(&params) }).join().map_err(|_| anyhow!("hilo"))?
+    std::thread::spawn(move || unsafe { elevated_schtasks_inner(&params) }).join().map_err(|_| anyhow!("thread panicked"))?
 }
 
 unsafe fn elevated_schtasks_inner(params: &str) -> anyhow::Result<()> {
@@ -592,14 +593,14 @@ mod tests {
     fn this_pc() {
         eprintln!("drivers: {:?}", amd_drivers());
         for m in capture_devices().unwrap() {
-            eprintln!("micro: {} (predeterminado: {})", m.name, m.default);
+            eprintln!("mic: {} (default: {})", m.name, m.default);
         }
         for s in find_sims() {
             eprintln!("sim: {} {} {}", s.name, s.steam_id, s.exe_path);
         }
-        eprintln!("documentos: {:?}", documents());
-        eprintln!("tarea vieja: {}", old_task_exists());
-        eprintln!("MSFS abierto: {}", any_running(&MSFS_PROCS));
-        eprintln!("Adrenalin abierto: {}", any_running(&ADRENALIN_PROCS));
+        eprintln!("documents: {:?}", documents());
+        eprintln!("old task: {}", old_task_exists());
+        eprintln!("MSFS open: {}", any_running(&MSFS_PROCS));
+        eprintln!("Adrenalin open: {}", any_running(&ADRENALIN_PROCS));
     }
 }

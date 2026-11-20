@@ -516,7 +516,7 @@ impl DownloadManager {
             }
             // (25/10) Direct SimFleet download: continues from what was already downloaded.
             if let Some(spec) = job.resume.clone() {
-                tracing::info!("downloads: reanudo la descarga directa {} (bytes_done={})", job.id, job.bytes_done);
+                tracing::info!("downloads: resuming direct download {} (bytes_done={})", job.id, job.bytes_done);
                 self.update(&job.id, |j| {
                     j.phase = DownloadPhase::Downloading;
                     j.message = None;
@@ -899,7 +899,7 @@ impl DownloadManager {
         let _permit = match permit {
             Ok(p) => p,
             Err(e) => {
-                tracing::error!("torrent_slot cerrado: {e}");
+                tracing::error!("torrent_slot closed: {e}");
                 self.update(id, |j| {
                     j.phase = DownloadPhase::Error;
                     j.error = Some(crate::tr!("manager.mgrUnavailable"));
@@ -1225,7 +1225,7 @@ impl DownloadManager {
                         let html = match http.get(&page_url).send().await {
                             Ok(r) => r.text().await.unwrap_or_default(),
                             Err(e) => {
-                                tracing::warn!("perf: no se pudo bajar {page_url}: {e}");
+                                tracing::warn!("perf: could not fetch {page_url}: {e}");
                                 String::new()
                             }
                         };

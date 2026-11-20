@@ -183,7 +183,7 @@ mod capture_engine {
                 sh.first_frame.store(true, Ordering::Release);
                 tracing::info!(
                     target: "rec",
-                    "encoder creado {w}x{h} @{}fps {} kbps (hardware MF)",
+                    "encoder created {w}x{h} @{}fps {} kbps (hardware MF)",
                     sh.fps,
                     sh.bitrate / 1000
                 );
@@ -339,7 +339,7 @@ mod capture_engine {
                 Some(win) => {
                     tracing::info!(
                         target: "rec",
-                        "capturando ventana «{}» ({})",
+                        "capturing window «{}» ({})",
                         win.title().unwrap_or_default(),
                         win.process_name().unwrap_or_default()
                     );
@@ -351,7 +351,7 @@ mod capture_engine {
                         .map_err(|e| anyhow!("{}", crate::tr!("recorder.noWindowNoMonitor", target = target_title, e = format!("{e:?}"))))?;
                     tracing::warn!(
                         target: "rec",
-                        "ventana «{target_title}» no encontrada — capturando el monitor primario"
+                        "window «{target_title}» not found — capturing the primary monitor"
                     );
                     start_capture(mon, interval, &shared)
                         .map_err(|e| anyhow!("{}", crate::tr!("recorder.captureMonitorFailed", e = e)))?
@@ -580,7 +580,7 @@ mod capture_engine {
         if !(is_float && bits == 32) && !(!is_float && bits == 16) {
             CoTaskMemFree(Some(fmt_ptr as *const _));
             return Err(anyhow!(
-                "formato de mezcla no soportado (tag={tag} bits={bits})"
+                "unsupported mix format (tag={tag} bits={bits})"
             ));
         }
         // 200 ms buffer (100 ns units).
@@ -672,7 +672,7 @@ mod capture_engine {
         let out_rate = super::encoder_sample_rate(lb.rate);
         let mut resampler = (out_rate != lb.rate).then(|| super::Resampler::new(lb.rate, out_rate));
         if resampler.is_some() {
-            tracing::info!(target: "rec", "audio a {} Hz → remuestreado a {out_rate} Hz", lb.rate);
+            tracing::info!(target: "rec", "audio at {} Hz → resampled to {out_rate} Hz", lb.rate);
         }
         let _ = fmt_tx.send(Some((out_rate, 2)));
 
@@ -1021,7 +1021,7 @@ pub fn resolve_output_dir(
     if backup != cfg && std::fs::create_dir_all(&backup).is_ok() {
         tracing::warn!(
             target: "rec",
-            "carpeta «{}» no disponible ({err}) — grabo en «{}»",
+            "folder «{}» unavailable ({err}) — recording to «{}»",
             cfg.display(),
             backup.display()
         );
@@ -1629,7 +1629,7 @@ fn recorder_thread(rx: std::sync::mpsc::Receiver<RecCmd>, app: tauri::AppHandle)
                         // (v7.4.2) Before, "clip saved" was ALWAYS logged,
                         // also when the save failed.
                         match &r {
-                            Ok(_) => tracing::info!(target: "rec", "clip guardado: {path}"),
+                            Ok(_) => tracing::info!(target: "rec", "clip saved: {path}"),
                             // (v8.3.2) If the watchdog already reported the reason, do not repeat.
                             Err(e) if !reported => notify(&app, "error", e.clone()),
                             Err(_) => {}
@@ -1943,7 +1943,7 @@ fn schedule_save(
                 if let Err(e) = add_clip(&data_dir, clip, max_clips) {
                     tracing::warn!(target: "rec", "add_clip failed: {e:#}");
                 }
-                tracing::info!(target: "rec", "Best Landing guardado ({id})");
+                tracing::info!(target: "rec", "Best Landing saved ({id})");
                 // Enrich with metadata from the already finalized flight_log (~20s).
                 tokio::time::sleep(Duration::from_secs(20)).await;
                 enrich_clip_from_flightlog(&pool, &data_dir, &id).await;

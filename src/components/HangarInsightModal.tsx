@@ -24,7 +24,7 @@ export interface InsightTarget {
   kind: InsightKind;
   filter: HangarInsightFilter;
   title: string;
-  /** Logo o bandera. */
+  /** Logo or flag. */
   img?: string | null;
   /** ICAO of the airline (logo and Finances) or of the airport. */
   code?: string | null;

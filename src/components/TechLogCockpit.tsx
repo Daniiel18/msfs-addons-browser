@@ -659,7 +659,7 @@ function CockpitSchematic({
       style={{ maxHeight: "max(150px, calc(100vh - 660px))" }}
       aria-label={t("techlog.cockpit.schematic")}
     >
-      {/* Morro y parabrisas */}
+      {/* Nose and windshield */}
       <path d="M 40 112 Q 210 -6 380 112" fill="none" style={{ stroke: LINE }} strokeWidth="1.5" />
       <path d="M 70 104 Q 210 30 350 104" fill="rgba(56,189,248,0.05)" stroke="rgba(56,189,248,0.35)" strokeWidth="1" />
       <line x1="210" y1="49" x2="210" y2="104" stroke="rgba(56,189,248,0.35)" strokeWidth="1" />

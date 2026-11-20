@@ -183,7 +183,7 @@ pub fn inspect(
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    tracing::info!(target: "drop", "extension detectada: .{}", ext);
+    tracing::info!(target: "drop", "detected extension: .{}", ext);
 
     // Loose .ini / .py → a single item, without extraction.
     if ext == "ini" || ext == "py" {
@@ -252,7 +252,7 @@ pub fn inspect(
     let temp_path = tempdir.path().to_path_buf();
     tracing::info!(
         target: "drop",
-        "extrayendo .{} a {}",
+        "extracting .{} to {}",
         ext, temp_path.display()
     );
 
@@ -275,7 +275,7 @@ pub fn inspect(
             }
             tracing::info!(
                 target: "drop",
-                "espacio OK: necesita {} bytes, libres {}",
+                "space OK: needs {} bytes, {} free",
                 needed, free
             );
         }
@@ -380,7 +380,7 @@ pub fn inspect(
     label_external(&mut items, archive_path);
     tracing::info!(
         target: "drop",
-        "scan: {} items detectados ({} GSX + {} Community + {} otros)",
+        "scan: {} items detected ({} GSX + {} Community + {} other)",
         items.len(),
         items.iter().filter(|i| i.kind == "gsx_profile").count(),
         items.iter().filter(|i| i.kind == "community_package").count(),
@@ -430,7 +430,7 @@ pub fn commit(
 ) -> anyhow::Result<DropCommitReport> {
     tracing::info!(
         target: "drop",
-        "commit: session={} ({} items seleccionados)",
+        "commit: session={} ({} items selected)",
         session_id, selected_paths.len()
     );
 
@@ -472,7 +472,7 @@ pub fn commit(
                 Ok(dest) => {
                     tracing::info!(
                         target: "drop",
-                        "GSX instalado: {} → {}",
+                        "GSX installed: {} → {}",
                         item.label, dest
                     );
                     report.installed_gsx.push(dest);
@@ -508,7 +508,7 @@ pub fn commit(
                     Ok(manager) => {
                         tracing::info!(
                             target: "drop",
-                            "livery instalada: {} → {}",
+                            "livery installed: {} → {}",
                             item.label, manager.display()
                         );
                         report.installed_liveries.push(item.label.clone());
@@ -528,7 +528,7 @@ pub fn commit(
                     Ok(dest) => {
                         tracing::info!(
                             target: "drop",
-                            "Community instalado: {} → {}",
+                            "Community installed: {} → {}",
                             item.label, dest
                         );
                         report.installed_packages.push(dest);
@@ -544,7 +544,7 @@ pub fn commit(
                 }
             }
             other => {
-                tracing::warn!(target: "drop", "tipo no instalable: {}", other);
+                tracing::warn!(target: "drop", "non-installable type: {}", other);
                 report
                     .errors
                     .push(crate::tr!("dropInstall.notInstallableType", kind = item.kind));
@@ -868,7 +868,7 @@ fn flatten_nested_archives(root: &Path) {
             Err(e) => {
                 tracing::warn!(
                     target: "drop",
-                    "no pude extraer anidado {}: {} (se ignora)",
+                    "could not extract nested {}: {} (ignored)",
                     arc.display(), e
                 );
                 failed.insert(arc);
@@ -902,7 +902,7 @@ fn scan_extracted(root: &Path) -> anyhow::Result<Vec<DropItem>> {
     }
     tracing::debug!(
         target: "drop",
-        "scan: {} manifest.json encontrados",
+        "scan: {} manifest.json found",
         community_dirs.len()
     );
 
@@ -1217,7 +1217,7 @@ pub fn save_external(
             .ok_or_else(|| anyhow::anyhow!("{}", crate::tr!("dropInstall.fileNoName")))?;
         let target = unique_path(&dest_folder.join(file_name));
         std::fs::copy(src, &target)?;
-        tracing::info!(target: "drop", "externo copiado: {} → {}", src.display(), target.display());
+        tracing::info!(target: "drop", "external item copied: {} → {}", src.display(), target.display());
         return Ok(SavedExternal { path: target.to_string_lossy().into_owned(), is_file: true });
     }
 
@@ -1259,7 +1259,7 @@ pub fn save_external(
     }
     tracing::info!(
         target: "drop",
-        "externo guardado ({}): {} → {}",
+        "external item saved ({}): {} → {}",
         job.item.kind, src.display(), target.display()
     );
     Ok(SavedExternal { path: target.to_string_lossy().into_owned(), is_file: false })
@@ -1344,7 +1344,7 @@ fn unique_path(p: &Path) -> PathBuf {
     (2..)
         .map(|n| parent.join(format!("{stem} ({n}){ext}")))
         .find(|c| !c.exists())
-        .expect("rango infinito")
+        .expect("unbounded range")
 }
 
 /// Valid folder name on Windows.

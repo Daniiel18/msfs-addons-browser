@@ -111,7 +111,7 @@ export function diagnosePackage(p: CommunityPackage): {
   if (baseOutside) {
     return {
       isLivery: true,
-      liveryReason: `aircraft.cfg base_container = "${baseOutside}" → otro paquete`,
+      liveryReason: `aircraft.cfg base_container = "${baseOutside}" → another package`,
       baseContainer: baseOutside,
       hasOwnAirplane: false,
     };

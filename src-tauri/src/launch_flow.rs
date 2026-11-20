@@ -121,8 +121,8 @@ async fn migrate_techlog(pool: &SqlitePool) {
         let Ok(json) = serde_json::to_string(&steps) else { continue };
         let id: i64 = r.get("id");
         match sqlx::query("UPDATE launch_sequence SET steps = ?1 WHERE id = ?2").bind(json).bind(id).execute(pool).await {
-            Ok(_) => tracing::info!(target: "launch", "secuencia {id}: ahora abre el TechLog unificado"),
-            Err(e) => tracing::warn!(target: "launch", "secuencia {id}: {e:#}"),
+            Ok(_) => tracing::info!(target: "launch", "sequence {id}: now opens the unified TechLog"),
+            Err(e) => tracing::warn!(target: "launch", "sequence {id}: {e:#}"),
         }
     }
 }
@@ -670,7 +670,7 @@ async fn ensure_examples(pool: &SqlitePool) {
 }
 
 // ---------------------------------------------------------------------------
-// El simulador
+// The simulator
 // ---------------------------------------------------------------------------
 
 enum SimTarget {
@@ -695,7 +695,7 @@ fn sim_target() -> Option<(String, SimTarget)> {
         return std::env::var_os("SIMFLEET_LAUNCH_SIM")
             .map(PathBuf::from)
             .filter(|p| p.is_file())
-            .map(|p| ("MSFS (prueba)".to_string(), SimTarget::Exe(p)));
+            .map(|p| ("MSFS (test)".to_string(), SimTarget::Exe(p)));
     }
     let variants = crate::community::installed_variants();
     let is_2024 = |v: &V| matches!(v, V::MsStore2024 | V::Steam2024);
@@ -804,7 +804,7 @@ async fn sim_loaded(app: &AppHandle) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Procesos
+// Processes
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
@@ -988,7 +988,7 @@ fn ensure_exit_watch(app: AppHandle) {
                     let report = close_all(list).await;
                     tracing::info!(
                         target: "launch",
-                        "simulador cerrado: cerradas {:?}, siguen abiertas {:?}",
+                        "simulator closed: closed {:?}, still open {:?}",
                         report.closed,
                         report.open
                     );
@@ -1581,7 +1581,7 @@ pub async fn run(
     };
     *current().lock().unwrap_or_else(|e| e.into_inner()) = Some(run.clone());
     let _ = app.emit("launch://progress", &run);
-    tracing::info!(target: "launch", "secuencia «{}» ({} pasos){}", seq.name, seq.steps.len(), if test_all { " — try everything" } else { "" });
+    tracing::info!(target: "launch", "sequence «{}» ({} steps){}", seq.name, seq.steps.len(), if test_all { " — try everything" } else { "" });
     tauri::async_runtime::spawn(drive(app, pool.clone(), seq, run_id, test_all, changes));
     Ok(run)
 }
@@ -1650,7 +1650,7 @@ async fn apply_addons(app: &AppHandle, pool: &SqlitePool, run_id: u64, changes: 
     match crate::dispatch::apply_and_notify(app, pool, changes).await {
         Ok(rep) => {
             let done = AddonsDone { on: rep.enabled.len(), off: rep.disabled.len(), failed: rep.failed.len() };
-            tracing::info!(target: "launch", "addons: {} encendidos, {} apagados, {} fallaron", done.on, done.off, done.failed);
+            tracing::info!(target: "launch", "addons: {} enabled, {} disabled, {} failed", done.on, done.off, done.failed);
             let changed = done.on + done.off > 0;
             set_step(app, run_id, 0, |s| {
                 s.status = if done.failed > 0 { "failed" } else { "opened" }.into();
@@ -1723,7 +1723,7 @@ async fn drive(
             };
             match outcome {
                 Ok(()) => {
-                    tracing::info!(target: "launch", "script «{}» terminado", step.name);
+                    tracing::info!(target: "launch", "script «{}» finished", step.name);
                     set_step(&app, run_id, i, |s| s.status = "opened".into());
                     continue;
                 }
@@ -1744,7 +1744,7 @@ async fn drive(
         let opened = tokio::task::spawn_blocking(move || open_step(&st)).await;
         match opened {
             Ok(Ok(pid)) => {
-                tracing::info!(target: "launch", "abierto «{}» (pid {:?})", step.name, pid);
+                tracing::info!(target: "launch", "opened «{}» (pid {:?})", step.name, pid);
                 set_step(&app, run_id, i, |s| s.status = "opened".into());
                 if !test_all && step.kind == "app" && step.close == "exit" {
                     tauri::async_runtime::spawn(track(app.clone(), step.clone(), pid, since));
@@ -1785,7 +1785,7 @@ async fn drive(
         }
         r.closing = closing_names();
     });
-    tracing::info!(target: "launch", "secuencia «{}» {}", seq.name, if was_cancelled { "cancelada" } else { "terminada" });
+    tracing::info!(target: "launch", "sequence «{}» {}", seq.name, if was_cancelled { "cancelled" } else { "finished" });
 }
 
 #[cfg(test)]
@@ -2052,7 +2052,7 @@ mod tests {
     fn a_step_with_any_process_alive_stays_open() {
         let targets = [owned("Active Sky FS", 2), owned("Active Sky FS", 3), owned("Simlink", 4)];
         let report = close_report(&targets, &[owned("Active Sky FS", 3)]);
-        assert_eq!(report.closed, ["Simlink"], "ni repetido ni medio cerrado");
+        assert_eq!(report.closed, ["Simlink"], "neither repeated nor half-closed");
         assert_eq!(report.open, ["Active Sky FS"]);
     }
 

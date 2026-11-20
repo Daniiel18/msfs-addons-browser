@@ -85,17 +85,17 @@ const RESOLVERS: { label: string; resolve: Resolver }[] = [
     },
   },
   {
-    label: "PMDG 737 / 777 / DC-6 (slug exacto por variante)",
+    label: "PMDG 737 / 777 / DC-6 (exact slug per variant)",
     resolve: (h) => {
       if (!h.includes("pmdg")) return null;
       if (h.includes("dc-6") || h.includes("dc6")) return "pmdg-dc-6";
-      // Familia 777
+      // 777 family
       if (h.includes("77f") || h.includes("777f")) return "pmdg-boeing-777f";
       if (h.includes("77l") || h.includes("200lr")) return "pmdg-777-200lr"; // no "boeing"!
       if (h.includes("772") || h.includes("200er")) return "pmdg-boeing-777-200er";
       if (h.includes("77w") || h.includes("300er") || h.includes("777"))
         return "pmdg-boeing-777-300er";
-      // Familia 737
+      // 737 family
       if (h.includes("739") || h.includes("737-900") || h.includes("737900"))
         return "pmdg-boeing-737-900";
       if (h.includes("737-700") || h.includes("737700"))

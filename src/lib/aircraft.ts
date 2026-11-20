@@ -33,7 +33,7 @@ export function cleanAtcType(s: string | null | undefined): string | null {
     return null;
   }
 
-  // MSFS 2020 / valores ya legibles → tal cual.
+  // MSFS 2020 / values already readable → as they are.
   return t;
 }
 

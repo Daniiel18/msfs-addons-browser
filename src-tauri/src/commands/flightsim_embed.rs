@@ -67,7 +67,7 @@ pub async fn fsto_embed_show(
     let parsed: tauri::Url = start.parse().map_err(|e| format!("{e}"))?;
     let main = app
         .get_window("main")
-        .ok_or_else(|| "no hay ventana principal".to_string())?;
+        .ok_or_else(|| "no main window".to_string())?;
 
     let dl_dir = std::env::temp_dir().join("simfleet-livery-dl");
     let _ = std::fs::create_dir_all(&dl_dir);
@@ -248,7 +248,7 @@ pub fn fsto_embed_nav(app: tauri::AppHandle, action: String) -> Result<(), Strin
             if u.host_str().is_some_and(|h| h == "flightsim.to" || h.ends_with(".flightsim.to")) {
                 wv.navigate(u).map_err(|e| e.to_string())
             } else {
-                Err("sólo URLs de flightsim.to".into())
+                Err("only flightsim.to URLs".into())
             }
         }
     }

@@ -55,7 +55,7 @@ pub fn spawn_nightly(app: AppHandle, pool: SqlitePool) {
                             failures::changed();
                         }
                     }
-                    Err(e) => tracing::warn!(target: "mx", "mantenimiento nocturno: {e}"),
+                    Err(e) => tracing::warn!(target: "mx", "nightly maintenance: {e}"),
                 }
             }
             tokio::time::sleep(std::time::Duration::from_secs(30 * 60)).await;

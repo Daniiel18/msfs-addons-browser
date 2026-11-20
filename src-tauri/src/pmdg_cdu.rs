@@ -158,18 +158,18 @@ pub struct Cdu {
 
 impl Cdu {
     pub fn open(model: Model, cdu: u8) -> Result<Cdu> {
-        let (name, area, definition) = model.area(cdu).ok_or_else(|| anyhow!("ese avión no tiene la CDU {cdu}"))?;
+        let (name, area, definition) = model.area(cdu).ok_or_else(|| anyhow!("that aircraft has no CDU {cdu}"))?;
         let lib = unsafe { SimConnectLib::load()? };
         let (Some(map), Some(define), Some(request)) =
             (lib.MapClientDataNameToID, lib.AddToClientDataDefinition, lib.RequestClientData)
         else {
-            bail!("SimConnect.dll sin datos de cliente");
+            bail!("SimConnect.dll without client data");
         };
         let mut handle: sc::HANDLE = std::ptr::null_mut();
         let app = sc::cstr("SimFleet PMDG");
         let hr = unsafe { (lib.Open)(&mut handle, app.as_ptr(), std::ptr::null_mut(), 0, std::ptr::null_mut(), sc::SIMCONNECT_OPEN_CONFIGINDEX_LOCAL) };
         if !sc::succeeded(hr) || handle.is_null() {
-            bail!("el simulador no está abierto");
+            bail!("the simulator is not open");
         }
         let area_name = sc::cstr(name);
         unsafe {
@@ -238,9 +238,9 @@ impl Cdu {
     }
 
         fn send_key(&mut self, key: &str) -> Result<()> {
-        let offset = self.model.key_offset(key).ok_or_else(|| anyhow!("tecla de CDU desconocida: {key}"))?;
+        let offset = self.model.key_offset(key).ok_or_else(|| anyhow!("unknown CDU key: {key}"))?;
         let (Some(map_event), Some(transmit)) = (self.lib.MapClientEventToSimEvent, self.lib.TransmitClientEvent) else {
-            bail!("SimConnect.dll sin eventos de cliente");
+            bail!("SimConnect.dll has no client events");
         };
         let local = EVENT_BASE + offset;
         if self.mapped.insert(offset) {
@@ -260,7 +260,7 @@ impl Cdu {
                 )
             };
             if !sc::succeeded(hr) {
-                bail!("no se pudo pulsar {key} (0x{hr:08x})");
+                bail!("could not press {key} (0x{hr:08x})");
             }
             std::thread::sleep(Duration::from_millis(60));
         }
@@ -271,13 +271,10 @@ impl Cdu {
 impl CduPort for Cdu {
     fn screen(&mut self) -> Result<Screen> {
         if self.screen.is_none() && !self.wait_change(Duration::from_secs(4)) {
-            bail!(
-                "la CDU {0} no publica su pantalla: falta EnableCDUBroadcast.{0}=1 en las opciones del avión, o no hay un PMDG cargado",
-                self.cdu
-            );
+            bail!("{}", crate::tr!("mx.cdu.noBroadcast", cdu = self.cdu));
         }
         self.pump();
-        self.screen.clone().ok_or_else(|| anyhow!("CDU sin pantalla"))
+        self.screen.clone().ok_or_else(|| anyhow!("CDU has no screen"))
     }
 
     fn press(&mut self, key: &str) -> Result<Screen> {

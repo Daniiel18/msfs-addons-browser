@@ -467,7 +467,7 @@ mod tests {
     fn title_match_word_boundary() {
         // Typical case: "GSX Profile - Asobo LFPG Paris-Charles de Gaulle"
         assert!(title_has_icao("GSX Profile - Asobo LFPG Paris", "LFPG"));
-        // Falso positivo a evitar: LFPGX no debe machear LFPG
+        // False positive to avoid: LFPGX must not match LFPG
         assert!(!title_has_icao("Profile LFPGX something", "LFPG"));
         // At the start and at the end of the title
         assert!(title_has_icao("LFPG everything", "LFPG"));

@@ -436,7 +436,7 @@ function AircraftDiagram({
 
   return (
     <svg viewBox="0 0 400 440" className="mx-auto h-auto w-full max-w-[420px]" role="img" aria-label={t("tlv.aircraft")}>
-      {/* Alas y estabilizadores */}
+      {/* Wings and stabilizers */}
       {([-1, 1] as const).map((side) => (
         <g key={side} fill="#262628" stroke="#68686e" strokeWidth={1.2} strokeLinejoin="round">
           <path d={surface(CX + (side * s.w) / 2, s.wing, side)} />

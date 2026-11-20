@@ -30,7 +30,7 @@ pub type DWORD = u32;
 pub type HWND = *mut c_void;
 pub type HANDLE = *mut c_void;
 
-// ----- Constantes SimConnect -------------------------------------------------
+// ----- SimConnect constants -------------------------------------------------
 
 pub const SIMCONNECT_DATATYPE_FLOAT64: DWORD = 4;
 // (v3.4.2 hotfix) WATCH OUT! The IDs of the SimConnectDataType enum in
@@ -119,7 +119,7 @@ pub const SIMCONNECT_CLIENT_DATA_SET_FLAG_DEFAULT: DWORD = 0;
 // "default local config", which is what we need.
 pub const SIMCONNECT_OPEN_CONFIGINDEX_LOCAL: DWORD = 0;
 
-// ----- Estructuras -----------------------------------------------------------
+// ----- Structures ------------------------------------------------------------
 
 #[repr(C, packed(4))]
 pub struct SIMCONNECT_RECV {
@@ -470,7 +470,7 @@ impl SimConnectLib {
             candidates.push(std::path::PathBuf::from(p));
         }
 
-        // 4) Instalaciones de MSFS. Probamos ambos Program Files.
+        // 4) MSFS installations. Both Program Files are tried.
         for env_var in &["ProgramFiles", "ProgramFiles(x86)"] {
             let Some(base) = std::env::var_os(env_var) else { continue };
             for sub in &[
@@ -533,9 +533,9 @@ impl SimConnectLib {
         }
 
         Err(anyhow::anyhow!(
-            "SimConnect.dll no se pudo cargar. Paths probados:\n{}",
+            "SimConnect.dll could not be loaded. Paths tried:\n{}",
             if tried.is_empty() {
-                "(ningún candidato existía en disco)".to_string()
+                "(no candidate existed on disk)".to_string()
             } else {
                 tried.join("\n")
             }

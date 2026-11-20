@@ -507,7 +507,7 @@ mod tests {
         assert_eq!((done[0].before_bytes, done[0].after_bytes, done[0].removed_files), (150, 0, 2));
         assert!(root.join("Local/D3DSCache").is_dir(), "the folder stays");
         assert!(!root.join("Local/D3DSCache/sub").exists());
-        assert!(root.join("Local/AMD/DxcCache/c.bin").is_file(), "no estaba marcada");
+        assert!(root.join("Local/AMD/DxcCache/c.bin").is_file(), "it was not selected");
         assert!(root.join(ROLLING_FILE).is_file());
         assert!(root.join("Local/AMD/CN/gmdb.blb").is_file());
         assert!(root.join("Documents/Arreglo-Adrenalin/User.blb").is_file());

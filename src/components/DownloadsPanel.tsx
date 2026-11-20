@@ -648,7 +648,7 @@ function ProgressDetails({ job }: { job: DownloadJob }) {
     const parts = [`${formatBytes(job.bytesDone)} / ${formatBytes(job.bytesTotal)}`];
     if (job.speedBps > 0) parts.push(`${formatBytes(job.speedBps)}/s`);
     if (job.etaSeconds !== null && job.etaSeconds > 0) parts.push(t("downloads.eta_remaining", { time: formatDuration(job.etaSeconds) }));
-    // "Parte 1 de 2" y similares.
+    // "Parte 1 de 2" and the like.
     if (job.message) parts.push(translateJobMessage(job.message));
     left = parts.join(" · ");
   }

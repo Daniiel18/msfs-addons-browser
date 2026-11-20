@@ -84,11 +84,11 @@ fn run(pool: SqlitePool, app: tauri::AppHandle) {
             let mut c = DiscordIpcClient::new(current_id.clone());
             match c.connect() {
                 Ok(()) => {
-                    tracing::info!(target: "discord", "Rich Presence conectado");
+                    tracing::info!(target: "discord", "Rich Presence connected");
                     client = Some(c);
                 }
                 Err(e) => {
-                    tracing::debug!(target: "discord", "Discord no disponible: {e}");
+                    tracing::debug!(target: "discord", "Discord not available: {e}");
                     next_retry = SystemTime::now() + RETRY;
                     continue;
                 }

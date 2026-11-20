@@ -391,7 +391,7 @@ export interface AirportRunway {
   surface: string | null;
   lighted: boolean;
   helipad: boolean;
-  /** Cabeceras [lat, lon]. */
+  /** Runway ends [lat, lon]. */
   le: [number, number] | null;
   he: [number, number] | null;
 }
@@ -620,11 +620,11 @@ export interface FlightLogEntry {
   airlineIcao: string | null;
   /** (v3.6.0) `completed` | `partial`. The UI only shows `completed`. */
   status: string;
-  /** (v3.6.0 Epic E) Score total alcanzado (suma de items). */
+  /** (v3.6.0 Epic E) Total score reached (sum of the items). */
   scoreTotal: number | null;
   /** (v3.6.0) Maximum possible score (sum of points_max). */
   scoreMax: number | null;
-  /** (v3.6.0) Grade derivada del %: 'A'|'B'|'C'|'D'|'F'. */
+  /** (v3.6.0) Grade derived from the %: 'A'|'B'|'C'|'D'|'F'. */
   scoreGrade: string | null;
   /**
    * (v4.0.0 P7.6b iter 3) `true` if the landing had a bounce
@@ -675,7 +675,7 @@ export interface ScoreItem {
 export interface AirlineTag {
   /** 3-letter ICAO — preferred. `null` for fallback by aircraft_airline. */
   icao: string | null;
-  /** Nombre legible mostrado en el chip. */
+  /** Readable name shown in the chip. */
   name: string;
   /** Number of completed flights — for the "N flights" badge. */
   flightCount: number;
@@ -711,7 +711,7 @@ export interface AirlineLedger {
   valuation: number;
   revenue: number;
   costs: number;
-  /** `revenue - costs` acumulado. */
+  /** Accumulated `revenue - costs`. */
   net: number;
   /** `valuation + net` — current balance. */
   balance: number;
@@ -1257,13 +1257,13 @@ export interface PmdgLivery {
   packageFolder: string;
   /** `title` of the [fltsim.N] section. */
   title: string;
-  /** `ui_variation` o `ui_type` — nombre amigable. */
+  /** `ui_variation` or `ui_type` — friendly name. */
   variation: string | null;
   /** `atc_id` — registro / tail number. */
   tailNumber: string | null;
-  /** `atc_airline` — operador en plain text. */
+  /** `atc_airline` — operator in plain text. */
   airline: string | null;
-  /** `texture` — subcarpeta del livery. */
+  /** `texture` — the livery's subfolder. */
   texture: string | null;
   /** Thumbnail data URL (base64 JPG/PNG) or `null` if the livery
    *  has no renderable image. The backend filters out DDS because the

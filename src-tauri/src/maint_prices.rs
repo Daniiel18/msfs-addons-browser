@@ -241,7 +241,7 @@ pub async fn reprice_history_once(pool: &SqlitePool) {
                 .await;
             if a + b > 0 {
                 if let Err(e) = crate::airline_economy::recompute(pool).await {
-                    tracing::warn!(target: "economy", "recalcular tras precios reales: {e:#}");
+                    tracing::warn!(target: "economy", "recalculating after real prices: {e:#}");
                 }
             }
         }
@@ -270,7 +270,7 @@ mod tests {
         assert_eq!(replace_cost("TYRE_MAIN", Fleet::A320, 110.0), Some(3_425.0));
         assert_eq!(repair_cost("TYRE_MAIN", Fleet::A320, 85.0), Some((1_300.0f64 + 7.5 * 85.0).round()));
         assert_eq!(rate_for_icao(Some("KMIA")), 110.0);
-        assert_eq!(rate_for_icao(Some("MDSD")), 85.0, "Caribe");
+        assert_eq!(rate_for_icao(Some("MDSD")), 85.0, "Caribbean");
         assert_eq!(rate_for_icao(Some("SKBO")), 85.0, "South America");
         assert_eq!(rate_for_icao(Some("RJTT")), 95.0);
         assert_eq!(rate_for_icao(Some("OMDB")), 95.0);

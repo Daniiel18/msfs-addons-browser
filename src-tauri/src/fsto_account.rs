@@ -236,7 +236,7 @@ async fn open_window(app: &tauri::AppHandle) -> Result<tauri::WebviewWindow, Str
         // Without this the hidden view stayed open (and the next read
         // reused it half-loaded).
         let _ = w.close();
-        return Err("flightsim.to no cargó".to_string());
+        return Err("flightsim.to did not load".to_string());
     }
     Ok(w)
 }
@@ -281,7 +281,7 @@ async fn fetch_text(win: &tauri::WebviewWindow, path: &str) -> Result<(u16, Stri
          .then(async r=>{{window.__sfAcct=JSON.stringify({{s:r.status,b:await r.text()}});}})\
          .catch(e=>{{window.__sfAcct=JSON.stringify({{s:0,b:String(e)}});}});'ok'"
     );
-    eval_string(win, &start).await.ok_or("no se pudo pedir a flightsim.to")?;
+    eval_string(win, &start).await.ok_or("could not query flightsim.to")?;
     for _ in 0..80 {
         tokio::time::sleep(Duration::from_millis(250)).await;
         if let Some(raw) = eval_string(win, "window.__sfAcct").await {
@@ -294,7 +294,7 @@ async fn fetch_text(win: &tauri::WebviewWindow, path: &str) -> Result<(u16, Stri
             return Ok((r.s, r.b));
         }
     }
-    Err("flightsim.to no respondió".into())
+    Err("flightsim.to did not respond".into())
 }
 
 /// Reads the account now (with network), saves it and notifies the frontend.
@@ -327,7 +327,7 @@ async fn read_all(win: &tauri::WebviewWindow) -> Result<AccountState, String> {
             return Ok(AccountState { checked_at: Some(chrono::Utc::now().to_rfc3339()), logged_in: false, items: Vec::new() });
         }
         if status != 200 {
-            return Err(format!("flightsim.to respondió HTTP {status}"));
+            return Err(format!("flightsim.to returned HTTP {status}"));
         }
         // Without a session the login page (HTML) may come back, not the JSON.
         let Some((found, pages)) = parse_page(&body) else {

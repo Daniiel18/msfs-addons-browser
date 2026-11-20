@@ -608,7 +608,7 @@ impl SkyboundSource {
                         method.password = pw.clone();
                     }
                 }
-                // (v7) Prioriza modsfire/mixdrop y esconde rapidgator.
+                // (v7) Prefer modsfire/mixdrop and hide rapidgator.
                 super::prioritize_methods(m)
             },
             image_url,

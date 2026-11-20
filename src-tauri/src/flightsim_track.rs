@@ -178,7 +178,7 @@ pub async fn record_tracked(
     let Some(meta) = fetch_detail(http, file_id).await else {
         tracing::warn!(
             target: "flightsim",
-            "detail no disponible para file_id={} — no registro tracking",
+            "detail unavailable for file_id={} — not registering tracking",
             file_id
         );
         return;

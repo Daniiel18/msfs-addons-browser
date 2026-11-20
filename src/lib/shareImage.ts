@@ -27,21 +27,21 @@ export async function svgToPngBlob(
     img.height = height;
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
-      img.onerror = () => reject(new Error("no se pudo rasterizar el SVG"));
+      img.onerror = () => reject(new Error("could not rasterize the SVG"));
       img.src = url;
     });
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("canvas 2d no disponible");
+    if (!ctx) throw new Error("2d canvas not available");
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.scale(scale, scale);
     ctx.drawImage(img, 0, 0, width, height);
     return await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error("toBlob devolvió null"))),
+        (b) => (b ? resolve(b) : reject(new Error("toBlob returned null"))),
         "image/png",
       ),
     );
@@ -67,7 +67,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const fr = new FileReader();
     fr.onload = () => resolve(String(fr.result));
-    fr.onerror = () => reject(new Error("no se pudo leer el blob"));
+    fr.onerror = () => reject(new Error("could not read the blob"));
     fr.readAsDataURL(blob);
   });
 }

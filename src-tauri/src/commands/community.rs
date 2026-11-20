@@ -193,7 +193,7 @@ pub async fn scan_community(
     })
     .await
         .map_err(|e| {
-            tracing::error!(target: "scan", "scan_community: tarea panic: {e}");
+            tracing::error!(target: "scan", "scan_community: task panicked: {e}");
             crate::tr!("community.scanTaskFailed", e = e)
         })?
         .map_err(|e| {
@@ -282,7 +282,7 @@ pub async fn refresh_updates_for_installed(
         })?;
     tracing::info!(
         target: "updates",
-        "refresh_for_installed: {} ICAOs/keywords, {} queries run, {} skipped (cache), {} failed, {} addons vistos en {}ms",
+        "refresh_for_installed: {} ICAOs/keywords, {} queries run, {} skipped (cache), {} failed, {} addons seen in {}ms",
         result.icaos_checked,
         result.queries_run,
         result.queries_skipped_cached,
@@ -321,7 +321,7 @@ pub async fn uninstall_community_package(
         Ok(report) => {
             tracing::info!(
                 target: "install",
-                "uninstall '{}' OK — {} paths borrados, {} fallaron, {} filas DB",
+                "uninstall '{}' OK — {} paths deleted, {} failed, {} DB rows",
                 folder_name,
                 report.removed_paths.len(),
                 report.failed_paths.len(),
@@ -453,7 +453,7 @@ pub async fn set_addons_user_type(
     user_type: Option<String>,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
-    cmd_log!("set_addons_user_type", "n={} tipo={:?}", folders.len(), user_type);
+    cmd_log!("set_addons_user_type", "n={} type={:?}", folders.len(), user_type);
     crate::addon_meta::set_type(&state.db, &folders, user_type.as_deref()).await.map_err(|e| e.to_string())
 }
 
@@ -625,7 +625,7 @@ fn encode_image_as_data_url(path: &std::path::Path) -> anyhow::Result<String> {
     // without adding anything visually. If it exceeds that, we discard it and the
     // card falls back to the placeholder.
     if bytes.len() > 5 * 1024 * 1024 {
-        anyhow::bail!("thumbnail demasiado grande ({} bytes)", bytes.len());
+        anyhow::bail!("thumbnail too large ({} bytes)", bytes.len());
     }
     let mime = match path
         .extension()

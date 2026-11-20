@@ -335,14 +335,14 @@ pub async fn cockpit_action(req: TlCockpitRequest) -> Result<TlActionResult> {
         .map(str::trim)
         .filter(|n| !n.is_empty())
         .map(|n| n.chars().take(40).collect::<String>());
-    let id = || req.id.clone().filter(|i| !i.is_empty()).ok_or_else(|| anyhow!("falta el mando"));
-    let profile = || req.profile.ok_or_else(|| anyhow!("falta el perfil"));
+    let id = || req.id.clone().filter(|i| !i.is_empty()).ok_or_else(|| anyhow!("missing control"));
+    let profile = || req.profile.ok_or_else(|| anyhow!("missing profile"));
     let (path, body) = match req.action.as_str() {
         "read" => ("/api/cockpit/read".to_string(), json!({})),
         "save" => match (req.profile, name) {
             (Some(p), _) => ("/api/cockpit/save".into(), json!({ "profile": p })),
             (None, Some(n)) => ("/api/cockpit/save".into(), json!({ "name": n })),
-            _ => return Err(anyhow!("falta el nombre del perfil")),
+            _ => return Err(anyhow!("missing profile name")),
         },
         "restore" => match req.id.clone().filter(|i| !i.is_empty()) {
             Some(panel) => ("/api/cockpit/restore".into(), json!({ "id": panel })),
@@ -350,7 +350,7 @@ pub async fn cockpit_action(req: TlCockpitRequest) -> Result<TlActionResult> {
         },
         "auto" => ("/api/cockpit/auto".into(), json!({ "on": req.on.unwrap_or(false) })),
         "set" => {
-            let value = req.value.ok_or_else(|| anyhow!("falta el valor"))?;
+            let value = req.value.ok_or_else(|| anyhow!("missing value"))?;
             ("/api/cockpit/set".into(), json!({ "id": id()?, "value": value }))
         }
         "keep" => ("/api/cockpit/keep".into(), json!({ "id": id()?, "keep": req.keep.unwrap_or(true) })),
@@ -359,10 +359,10 @@ pub async fn cockpit_action(req: TlCockpitRequest) -> Result<TlActionResult> {
             (format!("/api/cockpit-profile/{verb}"), json!({ "profile": profile()? }))
         }
         "rename" => {
-            let n = name.ok_or_else(|| anyhow!("falta el nombre del perfil"))?;
+            let n = name.ok_or_else(|| anyhow!("missing profile name"))?;
             ("/api/cockpit-profile/rename".into(), json!({ "profile": profile()?, "name": n }))
         }
-        other => return Err(anyhow!("acción desconocida: {other}")),
+        other => return Err(anyhow!("unknown action: {other}")),
     };
     let (ok, message) = techlog::api_post(source, &path, Some(body)).await?;
     tracing::info!(target: "techlog", "{} {reg} cockpit {}: ok={ok} {message}", source.id(), req.action);
@@ -1172,7 +1172,7 @@ pub async fn flight_save(registration: &str, flight_id: i64, kind: &str, path: &
     let content = match kind {
         "log" => flight_log_text(&reg, flight_id).await?,
         "json" => flight_json(&reg, flight_id).await?,
-        other => return Err(anyhow!("formato desconocido: {other}")),
+        other => return Err(anyhow!("unknown format: {other}")),
     };
     let content = content.ok_or_else(|| anyhow!("not_found"))?;
     std::fs::write(path, content)?;
@@ -1199,7 +1199,7 @@ pub async fn flight_delete(registration: &str, flight_id: i64) -> Result<TlActio
         return Err(anyhow!("closed"));
     }
     let (ok, message) = techlog::api_post(source, &format!("/api/flights/{flight_id}/delete"), None).await?;
-    tracing::info!(target: "techlog", "{} {reg} vuelo #{flight_id} borrado: ok={ok} {message}", source.id());
+    tracing::info!(target: "techlog", "{} {reg} flight #{flight_id} deleted: ok={ok} {message}", source.id());
     Ok(TlActionResult { ok, message, queued: false })
 }
 
@@ -1223,7 +1223,7 @@ mod tests {
     fn the_track_is_thinned_but_keeps_its_ends() {
         let rows: Vec<Value> = (0..2500).map(|i| json!([i, 1.0, null])).collect();
         let out = downsample(&rows, 900);
-        assert!(out.len() <= 901, "{} filas", out.len());
+        assert!(out.len() <= 901, "{} rows", out.len());
         assert_eq!(out.first().unwrap()[0], Some(0.0));
         assert_eq!(out.last().unwrap()[0], Some(2499.0));
         assert_eq!(out[0][2], None);
@@ -1306,7 +1306,7 @@ mod tests {
                 let d = detail_from(&mut conn, af, first.id).await.unwrap().unwrap();
                 let rep = d.report.as_ref().map(|r| (r.health_before, r.health_after, r.groups.len()));
                 println!(
-                    "detalle #{}: {} eventos, {} efectos, {} desgastes, informe {:?}, traza {:?}, despegue {}, tomas {}, registro {}",
+                    "detail #{}: {} events, {} effects, {} wear entries, report {:?}, track {:?}, takeoff {}, landings {}, log {}",
                     first.id,
                     d.events.len(),
                     d.effects.len(),

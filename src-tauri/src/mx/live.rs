@@ -89,7 +89,7 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
                     let changed = !o.changes.is_empty() || !o.pulses.is_empty();
                     recorder::note_live(rec.flight_id, o.stress_seen, o.changes, o.events);
                     for (reg, key, pos, id, secs) in o.pulses {
-                        tracing::info!(target: "mx", "{reg}: {key} {pos} se cae {secs:.0} s ({id})");
+                        tracing::info!(target: "mx", "{reg}: {key} {pos} drops out for {secs:.0} s ({id})");
                         start_pulse(reg, key, pos, id, secs);
                     }
                     if changed {

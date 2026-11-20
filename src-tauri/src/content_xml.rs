@@ -50,7 +50,7 @@ fn parse(xml: &str) -> Result<Vec<Entry>> {
         .map(|c| Entry {
             name: c[1].to_string(),
             state: c[2].to_string(),
-            value: c.get(2).expect("grupo 2").range(),
+            value: c.get(2).expect("group 2").range(),
         })
         .collect();
     let tags = xml.matches("<Package").count() - xml.matches("<Packages").count();
@@ -154,16 +154,16 @@ fn edited(xml: &str, entries: &[Entry], plan: &HashMap<String, &'static str>) ->
 /// It is written separately and swapped in at once: if something fails, the original stays intact.
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("xml.simfleet-tmp");
-    std::fs::write(&tmp, bytes).with_context(|| format!("escribiendo {}", tmp.display()))?;
+    std::fs::write(&tmp, bytes).with_context(|| format!("writing {}", tmp.display()))?;
     if let Err(e) = std::fs::rename(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
-        return Err(e).with_context(|| format!("reemplazando {}", path.display()));
+        return Err(e).with_context(|| format!("replacing {}", path.display()));
     }
     Ok(())
 }
 
 // ---------------------------------------------------------------------------
-// Copias de seguridad
+// Backups
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -419,7 +419,7 @@ async fn apply_file(
         wanted.insert(c.name.clone(), c.active);
     }
     save_wanted(pool, user, &wanted).await?;
-    tracing::info!(target: "content", "Content.xml de {user}: {} paquetes cambiados", plan.len());
+    tracing::info!(target: "content", "Content.xml for {user}: {} packages changed", plan.len());
     Ok(plan.len())
 }
 

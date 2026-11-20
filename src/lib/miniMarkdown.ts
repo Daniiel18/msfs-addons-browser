@@ -36,7 +36,7 @@ export function parseInline(line: string): MdInline[] {
     else if (m[3]) push({ t: "em", v: m[3].slice(1, -1) });
     else if (m[4] !== undefined) push({ t: "text", v: m[4] });
     else if (m[5]) {
-      // Solo direcciones web: nada de `file:` ni `javascript:` desde un manual.
+      // Web addresses only: no `file:` or `javascript:` links from a manual.
       if (/^https?:\/\//i.test(m[6])) push({ t: "link", v: m[5], href: m[6] });
       else push({ t: "text", v: m[5] });
     } else if (m[7]) push({ t: "link", v: m[7], href: m[7] });

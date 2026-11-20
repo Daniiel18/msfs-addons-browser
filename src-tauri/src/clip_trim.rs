@@ -84,13 +84,13 @@ fn profile_like(src: &StorageFile) -> anyhow::Result<MediaEncodingProfile> {
 /// the requested stretch (nothing is written: moving `src` is enough). Blocking.
 pub fn trim(src: &Path, dst: &Path, from_s: f64, to_s: f64) -> anyhow::Result<Option<f64>> {
     let source = storage_file(src)?;
-    let total = duration_s(&source).context("duración de la grabación")?;
+    let total = duration_s(&source).context("recording duration")?;
     let Some((start, stop)) = cut(from_s, to_s, total) else {
         return Ok(None);
     };
-    let profile = profile_like(&source).context("perfil de la grabación")?;
+    let profile = profile_like(&source).context("recording profile")?;
 
-    std::fs::File::create(dst).with_context(|| format!("crear {}", dst.display()))?;
+    std::fs::File::create(dst).with_context(|| format!("create {}", dst.display()))?;
     let target = storage_file(dst)?;
     let tr = MediaTranscoder::new()?;
     tr.SetHardwareAccelerationEnabled(true)?;
@@ -103,7 +103,7 @@ pub fn trim(src: &Path, dst: &Path, from_s: f64, to_s: f64) -> anyhow::Result<Op
     }
     let prepared = tr.PrepareFileTranscodeAsync(&source, &target, &profile)?.get()?;
     if !prepared.CanTranscode()? {
-        bail!("Windows no puede recortar el clip ({:?})", prepared.FailureReason()?);
+        bail!("Windows cannot trim the clip ({:?})", prepared.FailureReason()?);
     }
     prepared.TranscodeAsync()?.get()?;
 

@@ -39,9 +39,9 @@ use crate::db::repo;
 /// exist", "outside Community"…) instead of an opaque string.
 #[derive(Debug, thiserror::Error)]
 pub enum PackageOpError {
-    #[error("paquete '{0}' no encontrado en la base de datos")]
+    #[error("package '{0}' not found in the database")]
     UnknownPackage(String),
-    #[error("no se encontró ninguna ubicación instalada para '{0}'")]
+    #[error("no installed location was found for '{0}'")]
     NothingToRemove(String),
     #[error(transparent)]
     Db(#[from] anyhow::Error),
@@ -51,7 +51,7 @@ pub enum PackageOpError {
 
 impl PackageOpError {
     /// Localized message for the end user. `thiserror` still gives the
-    /// `Display` in Spanish for the logs; this is what is used at the
+    /// `Display` in English for the logs; this is what is used at the
     /// command boundary for what the frontend sees.
     pub fn localized(&self) -> String {
         match self {
@@ -249,7 +249,7 @@ pub async fn uninstall_by_folder(
                 tracing::info!(
                     target: "install",
                     path = %path_str,
-                    "uninstall: borrado"
+                    "uninstall: deleted"
                 );
                 report.removed_paths.push(path_str);
                 if let Some(link) = link {
@@ -416,7 +416,7 @@ fn toggle_layout_file(install_path: &Path, enabled: bool) -> std::io::Result<boo
         let inside = install_path.starts_with(&root)
             || community::secondary_community_folders().iter().any(|r| install_path.starts_with(r));
         if !inside {
-            return Err(std::io::Error::other("fuera de la Community de pruebas"));
+            return Err(std::io::Error::other("outside the test Community"));
         }
     }
     let is_link = std::fs::symlink_metadata(install_path)
@@ -658,7 +658,7 @@ pub async fn set_packages_enabled(
     }
     tracing::info!(
         target: "install",
-        "toggle masivo → {}: {} cambiados, {} fallaron",
+        "bulk toggle → {}: {} changed, {} failed",
         if enabled { "enabled" } else { "disabled" },
         report.changed.len(),
         report.failed.len()

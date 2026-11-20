@@ -887,10 +887,10 @@ pub(crate) async fn open_snapshot(source: TlSource, db: &Path) -> Result<SqliteC
         }
         conn.close().await.ok();
         let _ = std::fs::remove_dir_all(&dir);
-        tracing::debug!(target: "techlog", "copia de {} incoherente (intento {attempt})", source.id());
+        tracing::debug!(target: "techlog", "copy of {} is inconsistent (attempt {attempt})", source.id());
         tokio::time::sleep(Duration::from_millis(40)).await;
     }
-    Err(anyhow!("copia de {} incoherente", db.display()))
+    Err(anyhow!("copy of {} is inconsistent", db.display()))
 }
 
 /// The previous copies. The most recent ones are kept: someone may still be
@@ -1447,7 +1447,7 @@ async fn aircraft_from_db(
         &c.eng_starts,
     );
 
-    // Consumibles.
+    // Consumables.
     let mut consumables = Vec::new();
     for c in &cat.consumables {
         let positions = c.positions.clone().unwrap_or_else(|| vec![String::new()]);
@@ -2096,18 +2096,18 @@ pub async fn cabin_set(registration: &str, control: &str, value: &Value) -> Resu
     let (path, body) = match control {
         "lights" => {
             let text = value.as_str().filter(|t| matches!(*t, "Bright" | "Dim1" | "Dim2" | "Off"));
-            let text = text.ok_or_else(|| anyhow!("luces no válidas"))?;
+            let text = text.ok_or_else(|| anyhow!("invalid lights"))?;
             ("/api/cabin-systems/lights", serde_json::json!({ "text": text }))
         }
         "preselect" => {
             let n = value.as_i64().filter(|n| (0..=100).contains(n) && n % 25 == 0);
-            let n = n.ok_or_else(|| anyhow!("pre-select no válido"))?;
+            let n = n.ok_or_else(|| anyhow!("invalid pre-select"))?;
             ("/api/cabin-systems/preselect", serde_json::json!({ "number": n }))
         }
-        other => return Err(anyhow!("control desconocido: {other}")),
+        other => return Err(anyhow!("unknown control: {other}")),
     };
     let (ok, message) = api_post(source, path, Some(body)).await?;
-    tracing::info!(target: "techlog", "{} {reg} cabina {control}={value}: ok={ok} {message}", source.id());
+    tracing::info!(target: "techlog", "{} {reg} cabin {control}={value}: ok={ok} {message}", source.id());
     Ok(TlActionResult { ok, message, queued: false })
 }
 
@@ -2228,7 +2228,7 @@ pub async fn launch(source: TlSource) -> Result<bool> {
     while t0.elapsed() < Duration::from_secs(45) {
         tokio::time::sleep(Duration::from_millis(700)).await;
         if is_running(source).await {
-            tracing::info!(target: "techlog", "{} abierto por SimFleet en {:.1} s", source.app_name(), t0.elapsed().as_secs_f32());
+            tracing::info!(target: "techlog", "{} opened by SimFleet in {:.1} s", source.app_name(), t0.elapsed().as_secs_f32());
             invalidate_managed();
             return Ok(true);
         }
@@ -2303,7 +2303,7 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
         .ok_or_else(|| anyhow!("not_techlog"))?;
     if let Readiness::Waiting(why) = readiness(source, &reg).await {
         enqueue(pool, source, &reg, &req).await?;
-        tracing::info!(target: "techlog", "{} {} {}: en cola ({why})", source.id(), reg, req.action);
+        tracing::info!(target: "techlog", "{} {} {}: queued ({why})", source.id(), reg, req.action);
         return Ok(TlActionResult { ok: true, message: why.into(), queued: true });
     }
     let (ok, message) = perform(source, &req).await?;
@@ -2321,11 +2321,11 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
 
 /// Sends an order to TechLog's ACTIVE aircraft.
 async fn perform(source: TlSource, req: &TlActionRequest) -> Result<(bool, String)> {
-    let id = || req.id.ok_or_else(|| anyhow!("falta id"));
+    let id = || req.id.ok_or_else(|| anyhow!("missing id"));
     Ok(match req.action.as_str() {
         "fix" => api_post(source, &format!("/api/defects/{}/fix", id()?), None).await?,
         "defer" => {
-            let until = req.until.clone().ok_or_else(|| anyhow!("falta la fecha"))?;
+            let until = req.until.clone().ok_or_else(|| anyhow!("missing date"))?;
             api_post(
                 source,
                 &format!("/api/defects/{}/defer", id()?),
@@ -2347,15 +2347,15 @@ async fn perform(source: TlSource, req: &TlActionRequest) -> Result<(bool, Strin
             .await?
         }
         "service" => {
-            let kind = req.key.clone().ok_or_else(|| anyhow!("falta el servicio"))?;
+            let kind = req.key.clone().ok_or_else(|| anyhow!("missing service"))?;
             api_post(source, "/api/service", Some(serde_json::json!({ "kind": kind }))).await?
         }
         "check" => {
-            let key = req.key.clone().ok_or_else(|| anyhow!("falta el check"))?;
+            let key = req.key.clone().ok_or_else(|| anyhow!("missing check"))?;
             api_post(source, &format!("/api/checks/{key}/perform"), None).await?
         }
         "callMaintenance" => api_post(source, "/api/maintenance/call", None).await?,
-        other => return Err(anyhow!("acción desconocida: {other}")),
+        other => return Err(anyhow!("unknown action: {other}")),
     })
 }
 
@@ -2474,7 +2474,7 @@ async fn apply_queued(pool: &SqlitePool, source: TlSource, reg: &str) -> Vec<TlP
             Err(e) => (false, crate::tr!("techlog.orderUnreadable", e = e)),
         };
         mark(pool, id, if ok { "applied" } else { "failed" }, &message).await;
-        tracing::info!(target: "techlog", "cola {} {reg} {action}: ok={ok} {message}", source.id());
+        tracing::info!(target: "techlog", "queue {} {reg} {action}: ok={ok} {message}", source.id());
         out.push(TlPendingResult { registration: reg.to_string(), label, ok, message });
     }
     out
@@ -2504,7 +2504,7 @@ pub async fn process_pending(pool: &SqlitePool, source: TlSource) -> Vec<TlPendi
     }
     if !out.is_empty() {
         if let Err(e) = sync_charges(pool, source).await {
-            tracing::warn!(target: "techlog", "cobros tras la cola: {e}");
+            tracing::warn!(target: "techlog", "charges after the queue: {e}");
         }
     }
     out
@@ -2761,7 +2761,7 @@ async fn sync_charges_at(pool: &SqlitePool, source: TlSource, dir: &Path, db: &P
                     // So that the cloud does not return it either.
                     let mk = crate::ledger_sync::maint_key(&reg, &component, &at);
                     if let Err(e) = crate::ledger_sync::record(pool, crate::ledger_sync::KIND_MAINT, &mk).await {
-                        tracing::warn!(target: "techlog", "anotar cobro quitado: {e:#}");
+                        tracing::warn!(target: "techlog", "recording removed charge: {e:#}");
                     }
                     tracing::info!(target: "techlog", "{} {reg}: removed double charge for {component} (GSX bills it)", source.id());
                 }
@@ -2871,7 +2871,7 @@ async fn sync_charges_at(pool: &SqlitePool, source: TlSource, dir: &Path, db: &P
             charged += 1;
             tracing::info!(
                 target: "techlog",
-                "cobro {} {reg}: {} = {} USD",
+                "charge {} {reg}: {} = {} USD",
                 source.id(),
                 e.component,
                 cost.round() as i64
@@ -2961,7 +2961,7 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
                 *rates.entry(reg.clone()).or_insert(v)
             }
         };
-        let (conn, variants) = cats.get_mut(&source).expect("base abierta");
+        let (conn, variants) = cats.get_mut(&source).expect("database open");
         let (family, variant) = variants.get(&reg).cloned().unwrap_or_default();
         let cat = &catalog_for(&dir, source, family.as_deref(), &variant);
         let basis = match label {
@@ -3195,7 +3195,7 @@ async fn sync_all(pool: &SqlitePool, sources: &[TlSource]) -> u64 {
     for &source in sources {
         match sync_charges(pool, source).await {
             Ok(n) => charged += n,
-            Err(e) => tracing::debug!(target: "techlog", "cobros {}: {e}", source.id()),
+            Err(e) => tracing::debug!(target: "techlog", "charges {}: {e}", source.id()),
         }
     }
     charged
@@ -3231,7 +3231,7 @@ pub fn spawn_watchers(app: tauri::AppHandle, pool: SqlitePool) {
                 }
                 // TechLog open: we listen to its events until it closes.
                 if let Err(e) = listen_events(&app, &pool, source, &sources, &mut last_sync).await {
-                    tracing::debug!(target: "techlog", "SSE {} cerrado: {e}", source.id());
+                    tracing::debug!(target: "techlog", "SSE {} closed: {e}", source.id());
                 }
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
@@ -3347,7 +3347,7 @@ mod tests {
         };
         let cat = catalog_for(&dir, TlSource::Pmdg, None, "777-300ER");
         let b737 = catalog_for(&dir, TlSource::Pmdg, None, "737-800");
-        println!("777: {} piezas, {} consumibles, {} MEL, {} checks; 737: {} piezas",
+        println!("777: {} parts, {} consumables, {} MEL, {} checks; 737: {} parts",
             cat.components.len(), cat.consumables.len(), cat.mel.len(), cat.limits.checks.len(), b737.components.len());
         assert!(cat.components.len() > 100 && !cat.mel.is_empty() && !cat.limits.checks.is_empty());
         assert!(cat.component("RAT").is_some() && b737.component("RAT").is_none());
@@ -3449,7 +3449,7 @@ mod tests {
         std::fs::create_dir_all(root.join("data")).unwrap();
         std::fs::write(
             root.join("catalog/components.json"),
-            r#"{ // piezas
+            r#"{ // parts
               "components": [{"key":"BRAKE","name":"Brake {pos}","ata":32,"kind":"wear","positions":["1","2"],"life":0}],
               "consumables": [{"key":"ENG_OIL","name":"Engine {pos} oil","unit":"qt","positions":["1","2"],"capacity":20}],
             }"#,
@@ -3824,7 +3824,7 @@ mod tests {
                 .filter(|k| part(k, fleet).is_none())
                 .collect();
             println!(
-                "{variant}: {} piezas, {} consumibles, {} MEL, {} checks, repuestos {}/{}; sin precio {}: {:?}",
+                "{variant}: {} parts, {} consumables, {} MEL, {} checks, spares {}/{}; unpriced {}: {:?}",
                 cat.components.len(),
                 cat.consumables.len(),
                 cat.mel.len(),

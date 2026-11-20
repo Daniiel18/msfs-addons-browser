@@ -363,7 +363,7 @@ fn quote_for(from: &str, to: &str, d: f64, model: Option<&str>) -> FerryQuote {
     }
 }
 
-// ───────────────────────────── Base de datos ─────────────────────────────
+// ───────────────────────────── Database ─────────────────────────────
 
 fn parse_dt(s: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(s.trim()).ok().map(|d| d.with_timezone(&Utc))
@@ -515,7 +515,7 @@ async fn sync_reservations(pool: &SqlitePool) -> Result<()> {
                 .bind(id)
                 .execute(pool)
                 .await?;
-            tracing::info!(target: "ferry", "reserva #{id} ({reg}): {status}");
+            tracing::info!(target: "ferry", "booking #{id} ({reg}): {status}");
         }
     }
     Ok(())
@@ -616,7 +616,7 @@ pub async fn location_live(pool: &SqlitePool, http: &reqwest::Client, registrati
                     callsign: st.and_then(|s| s.callsign),
                 })
             }
-            Err(e) => tracing::debug!(target: "ferry", "estado en vivo de {hex}: {e:#}"),
+            Err(e) => tracing::debug!(target: "ferry", "live status of {hex}: {e:#}"),
         }
     }
     Ok(loc)
@@ -691,7 +691,7 @@ pub async fn request(
     let id = insert(pool, &loc.registration, &q, model.as_deref(), now, arrives, "requested", None).await?;
     tracing::info!(
         target: "ferry",
-        "traslado pedido #{id} {} {from}→{to} · llega en {} min (bloque {} min) · {:.0} USD",
+        "ferry requested #{id} {} {from}→{to} · arrives in {} min (block {} min) · {:.0} USD",
         loc.registration,
         q.arrive_minutes,
         q.block_minutes,
@@ -729,7 +729,7 @@ pub async fn cancel(pool: &SqlitePool, id: i64) -> Result<()> {
         .bind(id)
         .execute(pool)
         .await?;
-    tracing::info!(target: "ferry", "traslado #{id} cancelado");
+    tracing::info!(target: "ferry", "ferry #{id} cancelled");
     Ok(())
 }
 
@@ -757,7 +757,7 @@ pub async fn reserve(pool: &SqlitePool, http: &reqwest::Client, registration: &s
     .execute(pool)
     .await?;
     let id = res.last_insert_rowid();
-    tracing::info!(target: "ferry", "reserva #{id} {} (en el aire: {airborne})", loc.registration);
+    tracing::info!(target: "ferry", "booking #{id} {} (airborne: {airborne})", loc.registration);
     Ok(Reservation {
         id,
         reserved_at: now.to_rfc3339(),
@@ -1197,7 +1197,7 @@ mod tests {
         let later = soon + Duration::hours(3);
         add_flight(&pool, &soon.to_rfc3339(), &later.to_rfc3339(), "KJFK", "KMIA").await;
         assert_eq!(sync_auto_ferries(&pool).await.unwrap(), 1);
-        // Idempotente: regenerar no duplica.
+        // Idempotent: regenerating doesn't duplicate.
         assert_eq!(sync_auto_ferries(&pool).await.unwrap(), 1);
         let autos = active(&pool).await.unwrap();
         assert_eq!(autos.len(), 1);

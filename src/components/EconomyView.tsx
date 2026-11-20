@@ -77,7 +77,7 @@ function totals(led: AirlineLedger) {
   };
 }
 
-/** Carga en toneladas ("1,234 t"). */
+/** Cargo in tonnes ("1,234 t"). */
 function fmtCargo(kg: number): string {
   return `${intFmt.format(Math.round(kg / 1000))} t`;
 }
@@ -741,7 +741,7 @@ function AirlineDetail({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      {/* Cabecera */}
+      {/* Header */}
       <div className="flex shrink-0 flex-wrap items-center gap-3 rounded-2xl border border-sf-border bg-sf-surface px-3 py-2">
         <button
           onClick={onBack}

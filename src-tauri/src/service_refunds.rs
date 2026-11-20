@@ -319,7 +319,7 @@ mod tests {
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         let o = reconcile_from_db(&pool).await.unwrap();
         for (reg, comp, at) in &o.refunded {
-            println!("reembolso: {reg} {comp} {at}");
+            println!("refund: {reg} {comp} {at}");
         }
         println!("{o:?}");
         assert_eq!(reconcile_from_db(&pool).await.unwrap(), Outcome::default(), "idempotente");
@@ -363,7 +363,7 @@ mod tests {
         assert_eq!(o.refunded.len(), 2);
         let total: f64 = ledger(&pool).await.iter().map(|(_, c)| c).sum();
         assert_eq!(total, 188.0, "water and toilets are charged by GSX; cleaning is not");
-        // Idempotente.
+        // Idempotent.
         assert_eq!(reconcile(&pool, &spans, &covers).await.unwrap(), Outcome::default());
 
         // The water receipt's flight is deleted: the Tech Log charge counts again.

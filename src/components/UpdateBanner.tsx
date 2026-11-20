@@ -106,7 +106,7 @@ export function UpdateBanner() {
         setProgress(p),
       );
     } catch (e) {
-      console.warn("no se pudo suscribir a updater://progress:", e);
+      console.warn("could not subscribe to updater://progress:", e);
     }
     try {
       await api.installUpdate(info.assetUrl);

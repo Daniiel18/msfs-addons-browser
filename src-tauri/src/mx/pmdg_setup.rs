@@ -162,14 +162,14 @@ fn with_cdu_broadcast(content: &str, cdu: u8) -> Option<String> {
 
 /// Adds the line if missing; first saves a copy (the first time). `true` if it wrote.
 pub fn ensure_cdu_broadcast(path: &Path, cdu: u8) -> Result<bool> {
-    let bytes = std::fs::read(path).with_context(|| format!("leer {}", path.display()))?;
-    let content = String::from_utf8(bytes).with_context(|| format!("{} no es texto UTF-8", path.display()))?;
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    let content = String::from_utf8(bytes).with_context(|| format!("{} is not UTF-8 text", path.display()))?;
     let Some(updated) = with_cdu_broadcast(&content, cdu) else { return Ok(false) };
     let backup = path.with_extension(format!("ini.{BACKUP_EXT}"));
     if !backup.exists() {
-        std::fs::copy(path, &backup).with_context(|| format!("copia de {}", path.display()))?;
+        std::fs::copy(path, &backup).with_context(|| format!("copying {}", path.display()))?;
     }
-    std::fs::write(path, updated).with_context(|| format!("escribir {}", path.display()))?;
+    std::fs::write(path, updated).with_context(|| format!("writing {}", path.display()))?;
     tracing::info!(target: "mx", "EnableCDUBroadcast.{cdu}=1 added to {} (backup in {})", path.display(), backup.display());
     Ok(true)
 }

@@ -140,11 +140,11 @@ pub async fn ensure_dataset_with_app(
     if let Some(handle) = app {
         match try_load_bundled(pool, handle).await {
             Ok(true) => {
-                tracing::info!(target: "airports", "dataset cargado desde recurso bundleado (offline-first OK)");
+                tracing::info!(target: "airports", "dataset loaded from bundled resource (offline-first OK)");
                 return Ok(());
             }
             Ok(false) => {
-                tracing::info!(target: "airports", "recurso bundleado no encontrado — fallback a download");
+                tracing::info!(target: "airports", "bundled resource not found — falling back to download");
             }
             Err(e) => {
                 tracing::warn!(target: "airports", "bundled resource failed: {e:#} — falling back to download");
@@ -184,7 +184,7 @@ async fn try_load_bundled(
     {
         Ok(p) => p,
         Err(e) => {
-            tracing::debug!(target: "airports", "no se pudo resolver resource path: {e}");
+            tracing::debug!(target: "airports", "could not resolve resource path: {e}");
             return Ok(false);
         }
     };
@@ -210,7 +210,7 @@ async fn try_load_bundled(
         );
         return Ok(false);
     }
-    tracing::info!(target: "airports", "bundle parseado: {} filas usables", parsed.len());
+    tracing::info!(target: "airports", "bundle parsed: {} usable rows", parsed.len());
     persist(pool, &parsed).await?;
     set_fetched_at_now(pool).await?;
     Ok(true)
@@ -475,7 +475,7 @@ pub async fn list_addons_on_map(pool: &SqlitePool) -> anyhow::Result<Vec<AddonOn
     }
     tracing::info!(
         target: "airports",
-        "list_addons_on_map: {} aeropuertos resolvibles desde community_packages",
+        "list_addons_on_map: {} airports resolvable from community_packages",
         out.len()
     );
     Ok(out)
@@ -549,7 +549,7 @@ mod tests {
         );
         // 5+ consecutive letters → not a 4-letter ICAO
         assert_eq!(extract_icao_from_title("MDSDX Airport"), None);
-        // Sin 4-letras consecutivas
+        // No 4 consecutive letters
         assert_eq!(extract_icao_from_title("A320 Livery Premium"), None);
         // Case-insensitive
         assert_eq!(extract_icao_from_title("mdsd lower"), Some("MDSD".to_string()));

@@ -572,7 +572,7 @@ mod tests {
     fn catalogs_parse() {
         for f in [Family::A320, Family::B737, Family::B777, Family::AWide, Family::Generic] {
             let c = catalog(f);
-            assert!(c.components.len() > 100, "{} piezas", f.id());
+            assert!(c.components.len() > 100, "{} parts", f.id());
             assert!(!c.limits.checks.is_empty(), "{} checks", f.id());
             assert!(c.mel_item("05-51-01").is_some(), "{} MEL", f.id());
         }

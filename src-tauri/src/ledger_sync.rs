@@ -938,7 +938,7 @@ mod tests {
         assert!(!u[0].active(), "it was re-imported after the last deletion");
         assert_eq!(u, union_tombstones(&b, &a), "the order of the PCs does not matter");
         let again = union_tombstones(&u, &[tomb(KIND_FLIGHT, "k", "2026-10-09", None)]);
-        assert!(again[0].active(), "borrado otra vez");
+        assert!(again[0].active(), "deleted again");
     }
 
     #[test]
@@ -987,7 +987,7 @@ mod tests {
         let v = |val: &str, at: &str| json!({ "key": "mx_wear_rate", "value": val, "updatedAt": at });
         let a = Ledger { settings: vec![v("1", "2026-10-01")], ..Default::default() };
         let b = Ledger { settings: vec![v("1", "2026-10-09")], ..Default::default() };
-        assert_eq!(merge(&a, &b, &[]), a, "mismo valor: no cambia nada");
+        assert_eq!(merge(&a, &b, &[]), a, "same value: nothing changes");
         let c = Ledger { settings: vec![v("2", "2026-10-09")], ..Default::default() };
         assert_eq!(merge(&a, &c, &[]), c);
     }

@@ -108,7 +108,7 @@ async fn fetch_html(http: &reqwest::Client, url: &str) -> String {
             }
         },
         Err(e) => {
-            tracing::warn!("perf: no se pudo bajar {url}: {e}");
+            tracing::warn!("perf: could not fetch {url}: {e}");
             String::new()
         }
     }
@@ -182,7 +182,7 @@ pub async fn perf_scan_all_from_source(
     .await;
 
     tracing::info!(
-        "perf scan: {} aeropuerto(s) con Optional Configuration",
+        "perf scan: {} airport(s) with Optional Configuration",
         found.len()
     );
     Ok(found)

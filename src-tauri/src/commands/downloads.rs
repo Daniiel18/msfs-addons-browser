@@ -109,7 +109,7 @@ pub async fn download_job_status(
         "saved" => HosterStatus::Saved,
         "failed" => HosterStatus::Failed(message.clone().unwrap_or_default()),
         "cancelled" => HosterStatus::Cancelled,
-        other => return Err(format!("estado desconocido: {other}")),
+        other => return Err(format!("unknown status: {other}")),
     };
     state.downloads.hoster_status(&id, st).await;
     if status == "installed" {

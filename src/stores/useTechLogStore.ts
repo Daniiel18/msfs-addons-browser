@@ -25,7 +25,7 @@ interface TechLogState {
   loadDispatch: (registration: string) => Promise<void>;
 }
 
-/** Igual que `techlog::normalize_reg` en Rust. */
+/** Same as `techlog::airframe_reg` in Rust. */
 export function normalizeTechLogReg(reg: string): string {
   const parts = reg.trim().split("-");
   const base =

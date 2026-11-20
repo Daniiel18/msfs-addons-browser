@@ -216,7 +216,7 @@ function InFlightMap(p: MapProps) {
     });
   }, [ready, planCoords, p.origin, p.dest]);
 
-  // Trazas.
+  // Tracks.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;

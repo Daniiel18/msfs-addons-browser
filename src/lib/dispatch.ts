@@ -24,7 +24,7 @@ export interface DispatchFlight {
   aircraft: string | null;
   /** (04/11) Intermediate stops of a trip. */
   stops: string[];
-  /** (03/11) Alternativos del OFP. */
+  /** (03/11) The OFP's alternates. */
   alternates: string[];
   /** (03/11) Registration from the OFP. */
   registration: string | null;

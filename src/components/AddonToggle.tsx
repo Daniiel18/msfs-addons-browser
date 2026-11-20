@@ -35,7 +35,7 @@ export function ToggleSwitch({
       disabled={busy}
       title={on ? t("addons.toggle.on_title") : t("addons.toggle.off_title")}
       className={`relative inline-flex ${w} shrink-0 items-center rounded-full transition-colors disabled:cursor-wait ${
-        // (Rediseño F3) Acento turquesa encendido; apagado con el token de borde.
+        // (Redesign F3) Turquoise accent when on; the border token when off.
         on ? "bg-brand-500" : "bg-sf-border"
       }`}
     >

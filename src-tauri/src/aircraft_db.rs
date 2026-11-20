@@ -63,7 +63,7 @@ fn parse_zip(path: &std::path::Path) -> Result<Vec<DbRow>> {
     let mut zip = zip::ZipArchive::new(file)?;
     let idx = (0..zip.len())
         .find(|i| zip.by_index(*i).map(|f| f.name().to_ascii_lowercase().ends_with(".csv")).unwrap_or(false))
-        .ok_or_else(|| anyhow!("el zip no trae CSV"))?;
+        .ok_or_else(|| anyhow!("the zip has no CSV"))?;
     let entry = zip.by_index(idx)?;
     let mut rdr = csv::ReaderBuilder::new().flexible(true).from_reader(entry);
     let headers = rdr.headers()?.clone();
@@ -71,7 +71,7 @@ fn parse_zip(path: &std::path::Path) -> Result<Vec<DbRow>> {
     let (Some(c_icao), Some(c_reg), Some(c_type), Some(c_aty)) =
         (col("icao24"), col("registration"), col("typecode"), col("icaoaircrafttype"))
     else {
-        return Err(anyhow!("columnas inesperadas en aircraftDatabase.csv"));
+        return Err(anyhow!("unexpected columns in aircraftDatabase.csv"));
     };
     let (c_model, c_opicao, c_op, c_built) = (col("model"), col("operatoricao"), col("operator"), col("built"));
     fn get(r: &csv::StringRecord, c: Option<usize>) -> &str {
@@ -136,7 +136,7 @@ pub async fn ensure_db(pool: &SqlitePool, http: &reqwest::Client) -> Result<Opti
         let mut f = std::fs::File::create(&tmp)?;
         let mut stream = resp.bytes_stream();
         while let Some(chunk) = stream.next().await {
-            f.write_all(&chunk.context("descarga de la base de aviones")?)?;
+            f.write_all(&chunk.context("aircraft database download")?)?;
         }
     }
     let path = tmp.clone();
@@ -144,7 +144,7 @@ pub async fn ensure_db(pool: &SqlitePool, http: &reqwest::Client) -> Result<Opti
     let _ = std::fs::remove_file(&tmp);
     let rows = rows?;
     if rows.len() < 10_000 {
-        return Err(anyhow!("base de aviones demasiado pequeña ({} filas)", rows.len()));
+        return Err(anyhow!("aircraft database too small ({} rows)", rows.len()));
     }
 
     let mut tx = pool.begin().await?;
@@ -169,7 +169,7 @@ pub async fn ensure_db(pool: &SqlitePool, http: &reqwest::Client) -> Result<Opti
     tx.commit().await?;
     crate::settings_kv::set(pool, KEY_VERSION, &version).await?;
     crate::settings_kv::set(pool, KEY_CHECKED, &Utc::now().to_rfc3339()).await?;
-    tracing::info!(target: "aircraft_db", "base de aviones cargada: {} aviones", rows.len());
+    tracing::info!(target: "aircraft_db", "aircraft database loaded: {} aircraft", rows.len());
     Ok(Some(rows.len()))
 }
 
@@ -276,7 +276,7 @@ pub async fn enrich_unknown(pool: &SqlitePool, http: &reqwest::Client) -> Result
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     if done > 0 {
-        tracing::info!(target: "aircraft_db", "adsbdb: {done} aviones consultados");
+        tracing::info!(target: "aircraft_db", "adsbdb: {done} aircraft queried");
     }
     Ok(done)
 }
@@ -439,7 +439,7 @@ mod tests {
         assert!(keep_row("a1b2c3", "L2J", "", "N123AA", "A321"));
         assert!(keep_row("A1B2C3", "L2T", "", "", "AT76"), "turboprop with type");
         assert!(keep_row("4ca123", "", "RYR", "EI-ABC", ""), "airline one even if the type is missing");
-        assert!(!keep_row("aa3487", "L1P", "", "N757F", "BE36"), "avioneta privada");
+        assert!(!keep_row("aa3487", "L1P", "", "N757F", "BE36"), "private light aircraft");
         assert!(!keep_row("", "L2J", "", "N1", "A320"), "no icao24");
         assert!(!keep_row("zz0000", "L2J", "", "N1", "A320"), "icao24 no hex");
         assert!(!keep_row("a1b2c3", "L2J", "", "", ""), "no registration or type");

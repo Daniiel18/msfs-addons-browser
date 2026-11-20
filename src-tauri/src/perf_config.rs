@@ -779,7 +779,7 @@ pub fn enrich_with_html(
     let desc = extract_description_from_html(page_html);
     let cfg = build_config(addon_dir, folder_name, icao, Some(&desc))?;
     if let Err(e) = write_config(addon_dir, &cfg) {
-        tracing::warn!("perf: no se pudo escribir {CONFIG_FILE}: {e}");
+        tracing::warn!("perf: could not write {CONFIG_FILE}: {e}");
     }
     Some(cfg)
 }
@@ -797,7 +797,7 @@ pub fn enrich_page_note_only(
         return None;
     }
     if let Err(e) = write_config(addon_dir, &cfg) {
-        tracing::warn!("perf: no se pudo escribir {CONFIG_FILE}: {e}");
+        tracing::warn!("perf: could not write {CONFIG_FILE}: {e}");
     }
     Some(cfg)
 }
@@ -993,7 +993,7 @@ Disable Norse Static Aircraft on Taxiway U:\n\
         assert_eq!(o.ops[0].disabled_filename, "RJAA_Static.BGL.disabled");
         assert!(!o.ops[0].active_when_applied);
 
-        // JFK iniBuilds: swap con `.disabled` en ambas direcciones.
+        // JFK iniBuilds: a swap with `.disabled` in both directions.
         let jfk = "\
 Optional Configuration: To remove Terminals – Detailed interiors, rename:\n\
 • kjfk-modellib-termPC.bgl -> kjfk-modellib-termPC.disabled\n\

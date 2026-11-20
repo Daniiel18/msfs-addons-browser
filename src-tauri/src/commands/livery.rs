@@ -77,10 +77,10 @@ const LIVERY_DRIVER_JS: &str = r#"
     if (document.readyState === 'complete') { setTimeout(fastCountdown, 2000); }
     else { window.addEventListener('load', function(){ setTimeout(fastCountdown, 2000); }); }
   } catch(e){}
-  // (v7 fix) El overlay NO se dispara por el texto del countdown (eso tapaba y
-  // bloqueaba el botón de Download que aparece DESPUÉS). El overlay aparece
-  // cuando la descarga ARRANCA de verdad (on_download Requested → eval), igual
-  // que en los hosters, y se quita al terminar (on_download Finished → eval).
+  // (v7 fix) The overlay is NOT triggered by the countdown text (that covered
+  // and blocked the Download button that appears AFTERWARDS). The overlay
+  // appears when the download really STARTS (on_download Requested → eval), as
+  // on the hosters, and goes away when it ends (on_download Finished → eval).
 })();
 "#;
 
@@ -91,7 +91,7 @@ pub async fn open_livery_browser(
     url: Option<String>,
 ) -> Result<(), String> {
     let start = url.unwrap_or_else(|| "https://flightsim.to/liveries".to_string());
-    tracing::info!(target: "livery", "open_livery_browser INICIO → {}", start);
+    tracing::info!(target: "livery", "open_livery_browser START → {}", start);
     let parsed: tauri::Url = start.parse().map_err(|e| crate::tr!("livery.invalidUrl", e = e))?;
 
     // (v6.2.57.2) Already open → NAVIGATE to the new URL + show + focus. Now
@@ -99,7 +99,7 @@ pub async fn open_livery_browser(
     // deadlock we fixed). That way a 2nd GSX badge does the real search for the
     // new ICAO in the same window, not just focus.
     if let Some(w) = app.get_webview_window(LIVERY_WIN) {
-        tracing::info!(target: "livery", "reabrir: navegar → {}", start);
+        tracing::info!(target: "livery", "reopen: navigate → {}", start);
         // If it was hidden finishing a download, it becomes the normal window again.
         LIVERY_CLOSING.store(false, Ordering::SeqCst);
         let _ = w.navigate(parsed);
@@ -182,7 +182,7 @@ pub async fn open_livery_browser(
                 }
                 return false;
             }
-            tracing::info!(target: "livery", "webview navega → {}", us);
+            tracing::info!(target: "livery", "webview navigates → {}", us);
             // (v6.2.60) Remember the last flightsim.to file page
             // to associate the next download with its file_id.
             if crate::flightsim_track::file_id_from_url(us).is_some() {
@@ -258,7 +258,7 @@ pub async fn open_livery_browser(
         install_external_job_progress(win.as_ref(), app.clone(), url_jobs.clone());
     }
 
-    tracing::info!(target: "livery", "navegador embebido de liveries abierto → {}", start);
+    tracing::info!(target: "livery", "embedded livery browser opened → {}", start);
     Ok(())
 }
 
@@ -272,7 +272,7 @@ pub async fn open_livery_browser(
 const OVERLAY_JS: &str = r#"
 (function(){
   if(window.__sfOv) return;
-  // Idioma: `window.__sfLang` lo pone Rust ('es'|'en'|''); '' → navigator.language.
+  // Language: Rust sets `window.__sfLang` ('es'|'en'|''); '' → navigator.language.
   var en=(window.__sfLang==='en')||(!window.__sfLang&&(navigator.language||'').toLowerCase().indexOf('es')!==0);
   window.__sfL = en ? {
     dl:'SimFleet is downloading…',
@@ -318,7 +318,7 @@ const OVERLAY_JS: &str = r#"
     o.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;'
       +'display:none;flex-direction:column;align-items:center;justify-content:center;'
       +'gap:22px;font-family:system-ui,Segoe UI,Roboto,sans-serif;color:#eafaf1';
-    // Bloque de descarga: título + sub + (barra con % ·vel a la izq / ETA a la der).
+    // Download block: title + subtitle + (bar with % · speed on the left / ETA on the right).
     var main=document.createElement('div'); main.id='__sfov_main';
     main.style.cssText='display:none;flex-direction:column;align-items:center;gap:14px';
     var m=document.createElement('div'); m.id='__sfov_m';
@@ -340,15 +340,15 @@ const OVERLAY_JS: &str = r#"
     row.appendChild(pct); row.appendChild(eta);
     wrap.appendChild(bar); wrap.appendChild(row);
     main.appendChild(m); main.appendChild(s); main.appendChild(wrap);
-    // Banner de hint (captcha / mixdrop) — fijo arriba, no bloqueante.
+    // Hint banner (captcha / mixdrop) — fixed at the top, non-blocking.
     var hint=document.createElement('div'); hint.id='__sfov_hint';
     hint.style.cssText='position:fixed;top:14px;left:50%;transform:translateX(-50%);'
       +'font-size:15px;font-weight:700;background:rgba(6,10,16,.94);padding:10px 16px;'
       +'border-radius:12px;border:1px solid rgba(34,197,94,.45);border-left:4px solid #22c55e;'
       +'max-width:84vw;text-align:center;display:none;pointer-events:none';
-    // Botón Cancelar (ROJO). En descarga va debajo de los labels; en las demás
-    // fases va fijo abajo-centro (siempre disponible — reemplaza el botón de
-    // cerrar de la ventana, que se quitó).
+    // Cancel button (RED). While downloading it sits under the labels; in the
+    // other phases it is fixed at the bottom centre (always available — it
+    // replaces the window's close button, which was removed).
     var cancel=document.createElement('div'); cancel.id='__sfov_cancel';
     cancel.style.cssText='pointer-events:auto;cursor:pointer;user-select:none;'
       +'background:#b91c1c;color:#fff;font-weight:700;font-size:13px;padding:9px 30px;'
@@ -367,8 +367,8 @@ const OVERLAY_JS: &str = r#"
       main.style.display='flex'; hint.style.display='none';
       cancel.style.position='static'; cancel.style.transform='';
       if(S.mode==='prep'){
-        // (v8.3) Clic hecho, el servidor aún no manda el archivo (VaultDrop
-        // tarda 5–15 s): barra indeterminada y aviso de que ya arranca.
+        // (v8.3) Clicked, but the server isn't sending the file yet (VaultDrop
+        // takes 5–15 s): indeterminate bar and a note that it is about to start.
         el('__sfov_m').textContent=window.__sfL.prep;
         el('__sfov_s').textContent=window.__sfL.prepsub;
         var pf=el('__sfov_fill'); if(pf){ pf.style.transition='none'; pf.style.width='38%'; pf.style.animation='sfbar 1.1s ease-in-out infinite'; }
@@ -383,8 +383,8 @@ const OVERLAY_JS: &str = r#"
       }
       scrollLock(true);
     } else {
-      // off / hint: página interactiva; sólo el Cancelar (abajo-centro) y, en
-      // hint, el banner arriba.
+      // off / hint: the page stays interactive; only Cancel (bottom centre)
+      // and, in hint, the banner at the top.
       o.style.background='transparent'; o.style.pointerEvents='none'; o.style.justifyContent='center';
       main.style.display='none';
       if(S.mode==='hint'){ hint.style.display='block'; hint.textContent=S.msg||window.__sfL.cap; }
@@ -395,13 +395,13 @@ const OVERLAY_JS: &str = r#"
     }
   }
   window.__sfSet=function(mode,msg){
-    // (fix) Si no cambió, NO re-renderizar: el driver llama __sfSet cada 400ms
-    // mientras baja, y re-renderizar pisaría el % del progreso.
+    // (fix) If nothing changed, do NOT re-render: the driver calls __sfSet every
+    // 400 ms while downloading, and re-rendering would overwrite the progress %.
     if(S.mode===mode && S.msg===(msg||'')) return;
     S.mode=mode; S.msg=msg||''; try{render();}catch(e){}
   };
-  // (v7) Progreso REAL (lo empuja Rust vía ExecuteScript desde BytesReceivedChanged):
-  // barra determinada + "% · velocidad" a la IZQUIERDA y "ETA" a la DERECHA.
+  // (v7) REAL progress (pushed by Rust through ExecuteScript from BytesReceivedChanged):
+  // determinate bar + "% · speed" on the LEFT and "ETA" on the RIGHT.
   window.__sfProgress=function(pct,speed,eta){
     try{
       var f=el('__sfov_fill'), pctEl=el('__sfov_pct'), etaEl=el('__sfov_eta');
@@ -411,16 +411,16 @@ const OVERLAY_JS: &str = r#"
         if(pctEl) pctEl.textContent=(pct|0)+'%'+(speed?('  ·  '+speed):'');
         if(etaEl) etaEl.textContent=(eta||'');
       } else {
-        // Indeterminado (sin Content-Length): barra animada + velocidad.
+        // Indeterminate (no Content-Length): animated bar + speed.
         if(pctEl) pctEl.textContent=(speed||'');
         if(etaEl) etaEl.textContent='';
       }
     }catch(e){}
   };
-  // (v7) Fase de PROCESAMIENTO: la descarga terminó y SimFleet está extrayendo
-  // los archivos (el WebView tapa a SimFleet, así que el progreso va acá). Barra
-  // "trickle" que avanza asintóticamente hacia ~95% (no sabemos el % exacto de
-  // extracción) y la ventana se cierra sola cuando el modal está listo.
+  // (v7) PROCESSING phase: the download finished and SimFleet is extracting the
+  // files (the WebView covers SimFleet, so the progress shows here). A
+  // "trickle" bar that creeps towards ~95% (the exact extraction % is unknown)
+  // and the window closes by itself when the modal is ready.
   var __sfTrickle=null;
   window.__sfProcessing=function(){
     try{
@@ -438,7 +438,7 @@ const OVERLAY_JS: &str = r#"
       },350);
     }catch(e){}
   };
-  // Render inicial (modo 'off') → el botón Cancelar existe desde el arranque.
+  // Initial render ('off' mode) → the Cancel button exists from the start.
   try{ render(); document.addEventListener('DOMContentLoaded',function(){ try{render();}catch(e){} }); }catch(e){}
   try{
     window.addEventListener('keydown',function(e){
@@ -461,9 +461,9 @@ const OVERLAY_JS: &str = r#"
 const HOSTER_DRIVER_JS: &str = r#"
 (function(){
   function host(){ try{return (location.hostname||'').toLowerCase();}catch(e){return '';} }
-  // Sólo captchas VISIBLES cuentan (Turnstile / reCAPTCHA v2 con checkbox).
-  // reCAPTCHA v3 es INVISIBLE (score-based, solo el badge) → NO es algo que
-  // resolver → NO debe mostrar "resolvé el captcha" (bug reportado en mixdrop).
+  // Only VISIBLE captchas count (Turnstile / reCAPTCHA v2 with a checkbox).
+  // reCAPTCHA v3 is INVISIBLE (score-based, only the badge) → nothing to solve
+  // → it must NOT show "solve the captcha" (bug reported on mixdrop).
   function visibleCaptcha(){
     try{
       var sel='.cf-turnstile,iframe[src*="challenges.cloudflare.com"],'
@@ -479,33 +479,36 @@ const HOSTER_DRIVER_JS: &str = r#"
   }
   function isMixdrop(){ var h=host();
     return h.indexOf('mixdrop')!==-1||h.indexOf('xdrop')!==-1||h.indexOf('mdrop')!==-1; }
-  // (v8.3) VaultDrop (aerohub): tras pasar Turnstile el widget SIGUE visible
-  // ("Success!"), así que el estado real lo da su botón #btnDl: habilitado →
-  // falta el clic del usuario (la página exige un clic real, no se automatiza).
+  // (v8.3) VaultDrop (aerohub): after Turnstile passes the widget is STILL
+  // visible ("Success!"), so the real state comes from its #btnDl button:
+  // enabled → the user's click is missing (the page wants a real click; it is
+  // not automated).
   function isVaultdrop(){ return host().indexOf('vaultdrop.')!==-1; }
   function vaultdropReady(){
     try{ var b=document.getElementById('btnDl'); return !!b && !b.disabled; }catch(e){ return false; }
   }
   function drive(){
     try{
-      // (v7) Fallo terminal → el overlay ya muestra el mensaje; no lo pisamos.
+      // (v7) Terminal failure → the overlay already shows the message; leave it.
       if(window.__sfStop){ return; }
-      // (v7 fix) El overlay se bloquea SOLO cuando la descarga ARRANCÓ de verdad
-      // (on_download Requested puso __sfDownloading). NO bloqueamos por estar en
-      // modsfire.com: eso tapaba la página y frenaba el auto-avance / los clics
-      // (regresión reportada — modsfire dejó de auto-arrancar). Durante el
-      // auto-avance la página queda interactiva; el overlay aparece al bajar.
+      // (v7 fix) The overlay blocks ONLY when the download really STARTED
+      // (on_download Requested set __sfDownloading). We do NOT block for being
+      // on modsfire.com: that covered the page and stopped the auto-advance /
+      // clicks (reported regression — modsfire stopped starting by itself).
+      // During the auto-advance the page stays interactive; the overlay appears
+      // once the download starts.
       if(window.__sfDownloading){ window.__sfSet('block'); return; }
-      // (v8.3) `__sfPrep` lo pone Rust cuando la página navega a OTRO dominio
-      // (el enlace de descarga): aviso "está por empezar" hasta que arranque.
-      // Si en 60 s no arrancó, se dice y se devuelve la página al usuario.
+      // (v8.3) Rust sets `__sfPrep` when the page navigates to ANOTHER domain
+      // (the download link): an "about to start" note until it starts. If it
+      // hasn't started within 60 s, that is said and the page goes back to the
+      // user.
       if(window.__sfPrep){
         if(Date.now()-window.__sfPrep<60000){ window.__sfSet('prep'); return; }
         window.__sfPrep=0; window.__sfNoStart=true;
       }
       if(window.__sfNoStart){ window.__sfSet('hint', window.__sfL.nostart); return; }
       if(isVaultdrop()){
-        // `__sfPartHint` ("parte 2 de 2") lo pone Rust al cargar cada parte.
+        // Rust sets `__sfPartHint` ("part 2 of 2") when it loads each part.
         var part=window.__sfPartHint?('  ·  '+window.__sfPartHint):'';
         if(vaultdropReady()){ window.__sfSet('hint', window.__sfL.clickvd+part); }
         else if(visibleCaptcha()){ window.__sfSet('hint', window.__sfL.cap+part); }
@@ -518,12 +521,12 @@ const HOSTER_DRIVER_JS: &str = r#"
     }catch(e){}
   }
   try{ drive(); document.addEventListener('DOMContentLoaded',drive); setInterval(drive,400); }catch(e){}
-  // (v7 fix, verificado en vivo) modsfire QUITA el href del botón al cargar y
-  // sólo lo restaura 5 s DESPUÉS de un clic. El selector viejo
-  // 'a.download-button[href]' NUNCA matcheaba en la página 1 → deadlock (sin
-  // href no clicaba, sin clic no aparecía el href). Fix: selector SIN [href] +
-  // un clic para arrancar la cuenta atrás (gateado por el texto "Generating…"
-  // para no reclicar). Página 2 ya trae href → clic directo.
+  // (v7 fix, verified live) modsfire REMOVES the button's href on load and
+  // only restores it 5 s AFTER a click. The old selector
+  // 'a.download-button[href]' NEVER matched on page 1 → deadlock (no href, no
+  // click; no click, no href). Fix: a selector WITHOUT [href] + one click to
+  // start the countdown (gated by the "Generating…" text so it doesn't click
+  // again). Page 2 already has the href → direct click.
   if(host().indexOf('modsfire.com')!==-1){
     var done=false;
     function tick(){
@@ -622,7 +625,7 @@ pub(crate) fn handle_flightsim_download(
             let suggested = destination.file_name().and_then(|n| n.to_str()).map(str::to_string);
             let fname = pick_download_name(suggested.as_deref(), &url);
             let target = dl_dir.join(&fname);
-            tracing::info!(target: "livery", "descarga interceptada: {} → {}", url, target.display());
+            tracing::info!(target: "livery", "download intercepted: {} → {}", url, target.display());
             // (v8.3) NO blocking overlay (before it covered the web until done):
             // the page stays usable and the download shows in the
             // Downloads panel as one more job, with progress and "cancel".
@@ -663,7 +666,7 @@ pub(crate) fn handle_flightsim_download(
             *destination = target;
         }
         DownloadEvent::Finished { url, path, success } => {
-            tracing::info!(target: "livery", "descarga terminada ok={} url={} path={:?}", success, url, path);
+            tracing::info!(target: "livery", "download finished ok={} url={} path={:?}", success, url, path);
             // (25/10) Paused by the user: WebView2 "interrupts" it and wry
             // reports it as if it failed; on resuming the real end arrives.
             if !success {
@@ -742,7 +745,7 @@ fn finish_flightsim_file(app: &tauri::AppHandle, path: &Path, src_url: Option<&s
     if let Some(fid) = src_url.and_then(crate::flightsim_track::file_id_from_url) {
         if let Some(state) = app.try_state::<crate::AppState>() {
             if let Ok(mut m) = state.livery_downloads.lock() {
-                tracing::info!(target: "livery", "descarga {} ↔ flightsim file_id={}", ps, fid);
+                tracing::info!(target: "livery", "download {} ↔ flightsim file_id={}", ps, fid);
                 m.insert(ps.clone(), fid);
             }
         }
@@ -994,7 +997,7 @@ pub(crate) fn open_hoster_download(
         .on_navigation(move |url| {
             let us = url.as_str();
             if us.contains("cancel.simfleet.invalid") {
-                tracing::info!(target: "hoster", "cancelar descarga (✕) → cierro ventana");
+                tracing::info!(target: "hoster", "cancel download (✕) → closing window");
                 hoster_job(&app_cancel, &label_cancel, HosterStatus::Cancelled);
                 let _ = std::fs::remove_dir_all(&dl_dir_cancel);
                 if let Some(w) = app_cancel.get_webview_window(&label_cancel) {
@@ -1002,7 +1005,7 @@ pub(crate) fn open_hoster_download(
                 }
                 return false;
             }
-            tracing::info!(target: "hoster", "webview navega → {}", us);
+            tracing::info!(target: "hoster", "webview navigates → {}", us);
             // (25/10) The VaultDrop CDN's error page sent its text
             // (see on_page_load): it is shown in the window and in Downloads.
             if us.contains("msg.simfleet.invalid") {
@@ -1135,7 +1138,7 @@ pub(crate) fn open_hoster_download(
                     let target = dl_dir_cb.join(&fname);
                     tracing::info!(
                         target: "hoster",
-                        "descarga interceptada [{}/{}]: {} → {}",
+                        "download intercepted [{}/{}]: {} → {}",
                         idx + 1, total, url, target.display()
                     );
                     let _ = app_emit.emit("embedded-download://started", fname.clone());
@@ -1144,7 +1147,7 @@ pub(crate) fn open_hoster_download(
                 DownloadEvent::Finished { url, path, success } => {
                     tracing::info!(
                         target: "hoster",
-                        "descarga terminada ok={} url={} path={:?}", success, url, path
+                        "download finished ok={} url={} path={:?}", success, url, path
                     );
                     // Direct URLs (R2) are handled by the reqwest task —
                     // we ignore their Finished (WebView2 canceled it). Except the
@@ -1176,7 +1179,7 @@ pub(crate) fn open_hoster_download(
                                 return;
                             }
                             if resumes2.load(Ordering::SeqCst) > seen {
-                                tracing::info!(target: "hoster", "descarga interrumpida y reanudada");
+                                tracing::info!(target: "hoster", "download interrupted and resumed");
                                 return;
                             }
                             tracing::warn!(target: "hoster", "WebView2 download failed (ok=false)");
@@ -1406,7 +1409,7 @@ pub(crate) fn install_download_progress(win: &tauri::Webview) {
                         op.BytesReceived(&mut received)?;
                         let mut total: i64 = 0;
                         let _ = op.TotalBytesToReceive(&mut total); // -1/0 if there is no Content-Length
-                                                                    // Throttle ~4 Hz: no empujamos en cada buffer.
+                                                                    // Throttle ~4 Hz: not pushed on every buffer.
                         let now = Instant::now();
                         let dt = now.duration_since(last_t).as_secs_f64();
                         if dt < 0.25 {
@@ -1418,7 +1421,7 @@ pub(crate) fn install_download_progress(win: &tauri::Webview) {
                         let pct: f64 = if total > 0 {
                             (received as f64 / total as f64) * 100.0
                         } else {
-                            -1.0 // indeterminado
+                            -1.0 // indeterminate
                         };
                         let eta = if total > 0 && bps > 1.0 {
                             fmt_eta((total - received) as f64 / bps)
@@ -1552,7 +1555,7 @@ fn install_download_job_progress(
                         || reason == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_SHUTDOWN;
                     tracing::warn!(
                         target: "hoster",
-                        "descarga WebView2 interrumpida (motivo {}, reanudable={}, intento {}/{})",
+                        "WebView2 download interrupted (reason {}, resumable={}, attempt {}/{})",
                         reason.0, can.as_bool(), attempts, MAX_RESUMES
                     );
                     if !by_user && can.as_bool() && attempts < MAX_RESUMES {
@@ -1561,7 +1564,7 @@ fn install_download_job_progress(
                             Ok(()) => {
                                 resumes.fetch_add(1, Ordering::SeqCst);
                             }
-                            Err(e) => tracing::warn!(target: "hoster", "no se pudo reanudar: {e}"),
+                            Err(e) => tracing::warn!(target: "hoster", "could not resume: {e}"),
                         }
                     }
                     Ok(())
@@ -2161,7 +2164,7 @@ fn fix_archive_extension(path: &Path) -> PathBuf {
             new_path
         }
         Err(e) => {
-            tracing::warn!(target: "hoster", "no se pudo renombrar {}: {e}", path.display());
+            tracing::warn!(target: "hoster", "could not rename {}: {e}", path.display());
             path.to_path_buf()
         }
     }
@@ -2179,7 +2182,7 @@ fn fix_archive_extension(path: &Path) -> PathBuf {
 fn join_parts(files: &[PathBuf], dir: &Path) -> std::io::Result<PathBuf> {
     use std::io::{Error, ErrorKind, Read};
     if files.is_empty() {
-        return Err(Error::new(ErrorKind::NotFound, "sin partes"));
+        return Err(Error::new(ErrorKind::NotFound, "no parts"));
     }
     if files.len() == 1 {
         return Ok(fix_archive_extension(&files[0]));
@@ -2192,7 +2195,7 @@ fn join_parts(files: &[PathBuf], dir: &Path) -> std::io::Result<PathBuf> {
             .and_then(|mut fh| fh.read(&mut buf))
             .unwrap_or(0);
         if n < 4 {
-            return Err(Error::new(ErrorKind::InvalidData, "parte vacía/ilegible"));
+            return Err(Error::new(ErrorKind::InvalidData, "empty/unreadable part"));
         }
         sigs.push(buf);
     }
@@ -2240,7 +2243,7 @@ fn join_parts(files: &[PathBuf], dir: &Path) -> std::io::Result<PathBuf> {
     }
     tracing::info!(
         target: "hoster",
-        "multi-parte concatenado: {} partes → {}", files.len(), out.display()
+        "multi-part concatenated: {} parts → {}", files.len(), out.display()
     );
     if ext == "bin" {
         // Unknown signature → tries to fix by the result's bytes.
@@ -2331,7 +2334,7 @@ impl DirectCtx {
                 Err(e) if e.starts_with(AUTH_FALLBACK) => {
                     tracing::warn!(
                         target: "hoster",
-                        "descarga directa rechazada ({e}) → reintento en el WebView"
+                        "direct download rejected ({e}) → retrying in the WebView"
                     );
                     ctx.webview_only.lock().unwrap().insert(url.clone());
                     let _ = std::fs::remove_file(&target);
@@ -2406,7 +2409,7 @@ fn rename_to_server_name(target: &Path, server_name: &str) -> PathBuf {
     match std::fs::rename(target, &new_path) {
         Ok(()) => new_path,
         Err(e) => {
-            tracing::warn!(target: "hoster", "no se pudo renombrar a {clean}: {e}");
+            tracing::warn!(target: "hoster", "could not rename to {clean}: {e}");
             target.to_path_buf()
         }
     }
@@ -2472,7 +2475,7 @@ fn advance_after_part(
                 // We do NOT install a fragment: joining failed → we notify and do NOT emit
                 // `finished` (otherwise the installer would take part 1 as the
                 // complete addon).
-                tracing::error!(target: "hoster", "no se pudieron unir {} partes: {e}", files_v.len());
+                tracing::error!(target: "hoster", "could not join {} parts: {e}", files_v.len());
                 show_hoster_failure(
                     app, win_label,
                     &crate::tr!("livery.joinPartsFailed"),
@@ -2632,7 +2635,7 @@ async fn fetch_direct_to_file(
         let status = resp.status();
         tracing::info!(
             target: "hoster",
-            "descarga directa: HTTP {} · {} · {} bytes (intento {attempt})",
+            "direct download: HTTP {} · {} · {} bytes (attempt {attempt})",
             status,
             resp.headers().get(reqwest::header::CONTENT_TYPE).and_then(|h| h.to_str().ok()).unwrap_or("-"),
             resp.content_length().map_or("?".to_string(), |l| l.to_string())
@@ -2699,7 +2702,7 @@ async fn fetch_direct_to_file(
                     if let Some(why) = sink.stop(&app) {
                         return Err(why.into());
                     }
-                    last_err = format!("sin datos {STALL_SECS}s (stall)");
+                    last_err = format!("no data for {STALL_SECS}s (stall)");
                     mid_fail = true;
                     break;
                 }
@@ -2769,7 +2772,7 @@ async fn fetch_direct_to_file(
         // Cut off midway → retry (will resume from `downloaded`).
         tracing::warn!(
             target: "hoster",
-            "descarga directa cortada ({downloaded} bytes) — reintento {attempt}/{MAX_ATTEMPTS}: {last_err}"
+            "direct download cut off ({downloaded} bytes) — retry {attempt}/{MAX_ATTEMPTS}: {last_err}"
         );
         tokio::time::sleep(std::time::Duration::from_millis(800)).await;
     }
