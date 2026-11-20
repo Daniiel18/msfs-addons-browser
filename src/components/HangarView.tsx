@@ -1893,7 +1893,7 @@ function AircraftReportModal({
           <RKpi k={t("hangar.mx.total_hours")} v={tl ? `${Math.round(tl.flightHours).toLocaleString("en-US")} h` : "—"} />
           <RKpi k={t("hangar.perf.cycles")} v={tl ? Math.round(tl.cycles).toLocaleString("en-US") : "—"} />
           <RKpi k={t("hangar.flights_short")} v={String(flights.length)} />
-          <RKpi k={t("hangar.fpm.avg")} v={ac.avgLandingFpm != null ? `${Math.round(ac.avgLandingFpm)}` : "—"} />
+          <RKpi k={t("hangar.fpm.avg")} v={u.fmt.vs(ac.avgLandingFpm)} />
           <RKpi k={t("hangar.health_general")} v={tl ? `${Math.round(tl.condition.avgRemainingPct)}%` : "—"} />
         </div>
 

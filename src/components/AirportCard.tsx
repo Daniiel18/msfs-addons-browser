@@ -26,6 +26,7 @@ import { gateKey } from "../lib/gsxAirlines";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
 import type { AirportCardData, AirportRunway, GsxAirportParkings, LandingClip } from "../lib/types";
 import { ClipPlayerModal } from "./ClipPlayerModal";
+import { useUnits } from "../lib/units";
 
 /**
  * (26/10) FlightBook airline filter: the card counts only those flights
@@ -93,6 +94,7 @@ export function AirportCard({
   const [tab, setTab] = useState<Tab>("summary");
   const [runways, setRunways] = useState<AirportRunway[] | null>(null);
   const [gsx, setGsx] = useState<GsxAirportParkings | null | undefined>(undefined);
+  const u = useUnits();
 
   // What does not depend on the airline: the airport's photo, runways and gates.
   useEffect(() => {
@@ -345,11 +347,11 @@ export function AirportCard({
                           {data.bestFpm != null ? (
                             <>
                               <div className={`font-mono text-lg font-medium ${fpmColor(data.bestFpm)}`}>
-                                {fmtFpm(data.bestFpm)} fpm
+                                {u.fmt.vs(data.bestFpm)}
                               </div>
                               <div className="flex flex-wrap gap-x-1 text-[11px] text-sf-muted">
                                 {data.avgFpm != null && (
-                                  <span>{t("fb.airport.avg", { fpm: fmtFpm(data.avgFpm) })}</span>
+                                  <span>{t("fb.airport.avg", { fpm: u.fmt.vs(data.avgFpm) })}</span>
                                 )}
                                 {clip && (
                                   <button
@@ -798,10 +800,6 @@ function surfaceLabel(s: string | null): string | null {
 
 function fpmColor(fpm: number): string {
   return fpm > -100 ? "text-cyan-300" : fpm > -300 ? "text-emerald-300" : fpm > -400 ? "text-amber-300" : "text-rose-400";
-}
-
-function fmtFpm(fpm: number): string {
-  return `${fpm < 0 ? "−" : ""}${Math.abs(fpm)}`;
 }
 
 function fmtInt(n: number): string {

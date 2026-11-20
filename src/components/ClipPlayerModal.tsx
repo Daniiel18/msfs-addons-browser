@@ -5,6 +5,7 @@ import type { LandingClip } from "../lib/types";
 import { api, isTauri } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
+import { useUnits } from "../lib/units";
 
 /**
  * (8.4.x) Landing video player inside SimFleet (from the
@@ -21,6 +22,7 @@ export function ClipPlayerModal({
   onClose: () => void;
 }) {
   useEscapeLayer(() => onClose());
+  const u = useUnits();
 
   let src: string | null = null;
   if (isTauri) {
@@ -43,7 +45,7 @@ export function ClipPlayerModal({
             <div className="truncate text-sm font-semibold text-sf-text">{t("fb.clip.title")}</div>
             <div className="truncate font-mono text-[11px] text-sf-muted">
               {title}
-              {clip.fpm != null ? ` · ${-Math.abs(clip.fpm)} fpm` : ""}
+              {clip.fpm != null ? ` · ${u.fmt.vs(-Math.abs(clip.fpm))}` : ""}
             </div>
           </div>
           <button

@@ -44,6 +44,7 @@ import { AirlineLogo } from "./AirlineLogo";
 import { DetailModal } from "./DetailModal";
 import { MaintenanceModal } from "./AircraftMaintenance";
 import { FleetPanel } from "./FleetPanel";
+import { useUnits } from "../lib/units";
 
 // ───────────────────────────── helpers de formato ────────────────────────────
 
@@ -690,6 +691,7 @@ function AirlineDetail({
 }) {
   const [modal, setModal] = useState<"maintenance" | "services" | null>(null);
   const [maintReg, setMaintReg] = useState<string | null>(null);
+  const u = useUnits();
   const [curveVer, setCurveVer] = useState(0);
   // (v8.3 · Stage 6.2b) Detail tabs: economic summary / real fleet.
   // (03/11) Accounts: the curve, revenue and costs, separate.
@@ -919,7 +921,7 @@ function AirlineDetail({
           hint={
             tier
               ? led.avgLandingFpm != null
-                ? t("economy.satisfaction.avgfpm", { fpm: Math.round(led.avgLandingFpm) })
+                ? t("economy.satisfaction.avgfpm", { fpm: u.fmt.vs(led.avgLandingFpm) })
                 : undefined
               : t("economy.satisfaction.nodata")
           }

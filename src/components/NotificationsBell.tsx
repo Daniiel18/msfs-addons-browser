@@ -54,6 +54,7 @@ import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import { cn } from "../lib/cn";
 import { useEscapeLayer } from "../lib/escapeLayers";
+import { useUnits } from "../lib/units";
 
 const APP_UPDATE_DISMISSED_KEY = "msfs-addons-browser:updater:dismissed-version";
 /** How many addon updates show in the bell (the rest, in the modal). */
@@ -72,6 +73,7 @@ const ADDON_PREVIEW = 3;
  * pass, and when the window gains focus it refreshes again.
  */
 export function NotificationsBell() {
+  const u = useUnits();
   const updates = useCommunityStore((s) => s.updates);
   const lastRefreshError = useCommunityStore((s) => s.lastRefreshError);
   const setFocused = useCommunityStore((s) => s.setFocused);
@@ -600,7 +602,7 @@ export function NotificationsBell() {
                         <span key="r" className="font-mono">
                           {d.origin} → {d.dest}
                         </span>,
-                        `${t("vs.you")} ${Math.round(d.selfFpm)} · ${d.rivalName} ${Math.round(d.rivalFpm)} fpm`,
+                        `${t("vs.you")} ${u.fmt.vs(d.selfFpm)} · ${d.rivalName} ${u.fmt.vs(d.rivalFpm)}`,
                       ]}
                       onOpen={() => {
                         // (v6.2.35) Opens that flight's Crew VS DIRECTLY.
