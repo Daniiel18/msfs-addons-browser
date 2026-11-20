@@ -31,6 +31,7 @@ import { useTechLogStore } from "../stores/useTechLogStore";
 import { useToastStore } from "../stores/useToastStore";
 import { actionError, Empty } from "./TechLogPanel";
 import { DetailModal } from "./DetailModal";
+import { useUnits, type Units } from "../lib/units";
 
 /**
  * (01/11) Etapa 5a — página «Flights» de Fenix/PMDG TechLog en SimFleet:
@@ -76,7 +77,20 @@ function fmtUtc(iso: string | null | undefined): string {
 }
 
 const num = (v: number | null | undefined, digits = 0) =>
-  v == null || !Number.isFinite(v) ? "—" : v.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits });
+  v == null || !Number.isFinite(v)
+    ? "—"
+    : v.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+/** A value converted to the user's unit (`conv`/`unit` from `useUnits`). */
+const inUnit = (v: number | null | undefined, conv: (x: number) => number, unit: string, digits = 0) =>
+  v == null || !Number.isFinite(v) ? "—" : `${num(conv(v), digits)} ${unit}`;
+/** Track values (any cell type) converted with `f`; null when missing. */
+const conv = (v: unknown, f: (x: number) => number): number | null =>
+  typeof v === "number" && Number.isFinite(v) ? f(v) : null;
+/** For values already in the user's unit. */
+const same = (x: number) => x;
+/** Two values in the same unit: "a / b unit". */
+const pairIn = (a: number | null | undefined, b: number | null | undefined, conv: (x: number) => number, unit: string) =>
+  `${a == null ? "—" : num(conv(a))} / ${b == null ? "—" : num(conv(b))} ${unit}`;
 
 /** (02/11) Fase del FlightBook ("initial_climb") en el idioma de la app. */
 function phaseName(p: string): string {
@@ -93,16 +107,16 @@ function ruleName(r: { ruleId: string; label: string }): string {
 }
 
 /** (02/11) Registro de texto de un vuelo del Tech Log propio. */
-function ownTextLog(d: TechLogFlightDetail, reg: string): string {
+function ownTextLog(d: TechLogFlightDetail, reg: string, u: Units): string {
   const f = d.flight;
   const L: string[] = [
     `SimFleet Tech Log · ${t("techlog.flights.log_title")}`,
     `${reg}   ${fmtWhen(f.outUtc ?? f.openedUtc)}   ${route(f)}   #${f.id}`,
-    `${t("techlog.flights.block")} ${fmtBlock(f.blockMin)} · ${t("techlog.flights.distance")} ${num(f.distanceNm)} nm · ${t("techlog.flights.pax")} ${num(f.pax)} · ${t("techlog.flights.score")} ${f.score ?? "—"}`,
+    `${t("techlog.flights.block")} ${fmtBlock(f.blockMin)} · ${t("techlog.flights.distance")} ${inUnit(f.distanceNm, u.conv.distance, u.unit.distance)} · ${t("techlog.flights.pax")} ${num(f.pax)} · ${t("techlog.flights.score")} ${f.score ?? "—"}`,
   ];
-  if (d.fuelBurnKg != null) L.push(`${t("techlog.flights.fuel_burned")}: ${num(d.fuelBurnKg)} kg`);
+  if (d.fuelBurnKg != null) L.push(`${t("techlog.flights.fuel_burned")}: ${inUnit(d.fuelBurnKg, u.conv.weight, u.unit.weight)}`);
   const l = d.landings[0];
-  if (l) L.push(`${t("techlog.flights.touchdown")}: ${num(l.vsFpm)} fpm · ${num(l.peakG, 2)} g · ${l.airport ?? ""}`);
+  if (l) L.push(`${t("techlog.flights.touchdown")}: ${u.fmt.vs(l.vsFpm)} · ${num(l.peakG, 2)} g · ${l.airport ?? ""}`);
   if (d.summary) L.push("", d.summary);
   if (d.scoreItems?.length) {
     L.push("", t("techlog.flights.log_score"));
@@ -209,6 +223,7 @@ export function TechLogFlights({
 }
 
 function FlightsOverview({ flights }: { flights: TechLogFlightRow[] }) {
+  const u = useUnits();
   const ink = useChartInk();
   const fpms = flights.map((f) => f.landing?.vsFpm).filter((v): v is number => v != null);
   const scores = flights.map((f) => f.score).filter((v): v is number => v != null);
@@ -223,9 +238,9 @@ function FlightsOverview({ flights }: { flights: TechLogFlightRow[] }) {
   const stats: [string, string][] = [
     [t("techlog.flights.stat_flights"), String(flights.length)],
     [t("techlog.flights.stat_block"), fmtBlock(block)],
-    [t("techlog.flights.stat_distance"), `${num(dist)} nm`],
-    [t("techlog.flights.stat_avg_td"), fpms.length ? `${num(avg(fpms))} fpm` : "—"],
-    [t("techlog.flights.stat_softest"), softest != null ? `${num(softest)} fpm` : "—"],
+    [t("techlog.flights.stat_distance"), inUnit(dist, u.conv.distance, u.unit.distance)],
+    [t("techlog.flights.stat_avg_td"), fpms.length ? u.fmt.vs(avg(fpms)) : "—"],
+    [t("techlog.flights.stat_softest"), u.fmt.vs(softest)],
     [t("techlog.flights.stat_avg_score"), scores.length ? num(avg(scores)) : "—"],
   ];
   return (
@@ -273,6 +288,7 @@ function FlightsOverview({ flights }: { flights: TechLogFlightRow[] }) {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function TdTooltip({ active, payload }: any) {
+  const u = useUnits();
   if (!active || !payload?.length) return null;
   const p = payload[0].payload as { label: string; route: string; when: string; raw: number; fpm: number };
   const k = tdKind(p.fpm);
@@ -284,7 +300,7 @@ function TdTooltip({ active, payload }: any) {
       <div className="text-sf-muted">{p.when}</div>
       <div className="mt-1 flex items-center gap-1.5 text-sf-text">
         <span className="h-2 w-2 rounded-sm" style={{ background: TD[k] }} />
-        {num(p.raw)} fpm · {t(`techlog.flights.td_${k}`)}
+        {u.fmt.vs(p.raw)} · {t(`techlog.flights.td_${k}`)}
       </div>
     </div>
   );
@@ -325,6 +341,7 @@ function FlightList({
   selected: number | null;
   onSelect: (id: number) => void;
 }) {
+  const u = useUnits();
   return (
     <section className="rounded-xl border border-sf-border bg-sf-bg/40 p-1.5">
       <div className="px-2 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wide text-sf-muted">
@@ -351,11 +368,11 @@ function FlightList({
                     )}
                   </div>
                   <div className="mt-0.5 text-[10px] text-sf-muted">
-                    {fmtWhen(f.outUtc ?? f.openedUtc)} · {fmtBlock(f.blockMin)} · {num(f.distanceNm)} nm
+                    {fmtWhen(f.outUtc ?? f.openedUtc)} · {fmtBlock(f.blockMin)} · {u.fmt.distance(f.distanceNm)}
                     {fpm != null && (
                       <span className="ml-1" style={{ color: TD[tdKind(fpm)] }}>
                         {" "}
-                        · {num(fpm)} fpm
+                        · {u.fmt.vs(fpm)}
                       </span>
                     )}
                   </div>
@@ -377,6 +394,7 @@ function FlightList({
 }
 
 function FlightDetail({ data, flightId, onDeleted }: { data: TechLogAircraft; flightId: number; onDeleted: () => void }) {
+  const u = useUnits();
   const pushToast = useToastStore((s) => s.push);
   const epoch = useTechLogStore((s) => s.epoch);
   const [d, setD] = useState<TechLogFlightDetail | null | undefined>(undefined);
@@ -406,7 +424,7 @@ function FlightDetail({ data, flightId, onDeleted }: { data: TechLogAircraft; fl
     try {
       if (own && d) {
         // (02/11) Tech Log propio: lo escribe SimFleet desde lo que ya tiene.
-        const content = kind === "log" ? ownTextLog(d, data.registration) : JSON.stringify(d, null, 2);
+        const content = kind === "log" ? ownTextLog(d, data.registration, u) : JSON.stringify(d, null, 2);
         await api.saveBinaryFile(path, btoa(unescape(encodeURIComponent(content))));
       } else {
         await api.techlogFlightSave(data.registration, flightId, kind, path);
@@ -542,6 +560,7 @@ function Row({ k, v, tone }: { k: string; v: React.ReactNode; tone?: string }) {
 }
 
 function ReportTab({ d }: { d: TechLogFlightDetail }) {
+  const u = useUnits();
   const r = d.report;
   const f = d.flight;
   const burn = d.fuelOutKg != null && d.fuelInKg != null ? d.fuelOutKg - d.fuelInKg : null;
@@ -593,7 +612,7 @@ function ReportTab({ d }: { d: TechLogFlightDetail }) {
         </Card>
         <Card title={t("techlog.flights.flight")}>
           <Row k={t("techlog.flights.block")} v={fmtBlock(f.blockMin)} />
-          <Row k={t("techlog.flights.distance")} v={`${num(f.distanceNm)} nm`} />
+          <Row k={t("techlog.flights.distance")} v={inUnit(f.distanceNm, u.conv.distance, u.unit.distance)} />
           <Row k={t("techlog.flights.score")} v={f.score != null ? num(f.score) : "—"} />
         </Card>
       </div>
@@ -671,6 +690,7 @@ function HealthRing({ value, label }: { value: number; label: string }) {
 }
 
 function SummaryTab({ d }: { d: TechLogFlightDetail }) {
+  const u = useUnits();
   const f = d.flight;
   const burn = d.fuelOutKg != null && d.fuelInKg != null ? d.fuelOutKg - d.fuelInKg : null;
   const tow = d.takeoff?.mtowKg;
@@ -706,18 +726,18 @@ function SummaryTab({ d }: { d: TechLogFlightDetail }) {
         <Card title={t("techlog.flights.fuel")}>
           {d.fuelBurnKg == null && (
             <>
-              <Row k="OUT" v={`${num(d.fuelOutKg)} kg`} />
-              <Row k="OFF" v={`${num(d.fuelOffKg)} kg`} />
-              <Row k="ON" v={`${num(d.fuelOnKg)} kg`} />
-              <Row k="IN" v={`${num(d.fuelInKg)} kg`} />
+              <Row k="OUT" v={inUnit(d.fuelOutKg, u.conv.weight, u.unit.weight)} />
+              <Row k="OFF" v={inUnit(d.fuelOffKg, u.conv.weight, u.unit.weight)} />
+              <Row k="ON" v={inUnit(d.fuelOnKg, u.conv.weight, u.unit.weight)} />
+              <Row k="IN" v={inUnit(d.fuelInKg, u.conv.weight, u.unit.weight)} />
             </>
           )}
-          <Row k={t("techlog.flights.burn")} v={(d.fuelBurnKg ?? burn) != null ? `${num(d.fuelBurnKg ?? burn)} kg` : "—"} />
+          <Row k={t("techlog.flights.burn")} v={inUnit(d.fuelBurnKg ?? burn, u.conv.weight, u.unit.weight)} />
         </Card>
         <Card title={t("techlog.flights.weights")}>
-          <Row k="ZFW" v={`${num(d.zfwKg)} kg`} />
-          <Row k="TOW" v={tow ? `${num(d.towKg)} / ${num(tow)} kg` : `${num(d.towKg)} kg`} tone={tow && d.towKg && d.towKg > tow ? "text-rose-300" : undefined} />
-          <Row k="LW" v={mlw ? `${num(d.lwKg)} / ${num(mlw)} kg` : `${num(d.lwKg)} kg`} tone={mlw && d.lwKg && d.lwKg > mlw ? "text-rose-300" : undefined} />
+          <Row k="ZFW" v={inUnit(d.zfwKg, u.conv.weight, u.unit.weight)} />
+          <Row k="TOW" v={tow ? pairIn(d.towKg, tow, u.conv.weight, u.unit.weight) : inUnit(d.towKg, u.conv.weight, u.unit.weight)} tone={tow && d.towKg && d.towKg > tow ? "text-rose-300" : undefined} />
+          <Row k="LW" v={mlw ? pairIn(d.lwKg, mlw, u.conv.weight, u.unit.weight) : inUnit(d.lwKg, u.conv.weight, u.unit.weight)} tone={mlw && d.lwKg && d.lwKg > mlw ? "text-rose-300" : undefined} />
           <Row k={t("techlog.flights.pax")} v={num(f.pax)} />
           <Row k={t("techlog.flights.max_alt")} v={f.maxAltFt != null ? `FL${Math.round(f.maxAltFt / 100)}` : "—"} />
         </Card>
@@ -727,6 +747,7 @@ function SummaryTab({ d }: { d: TechLogFlightDetail }) {
 }
 
 function TimelineTab({ d }: { d: TechLogFlightDetail }) {
+  const u = useUnits();
   const [all, setAll] = useState(false);
   const events = all
     ? d.events
@@ -755,7 +776,7 @@ function TimelineTab({ d }: { d: TechLogFlightDetail }) {
               {e.kind === "PHASE" ? phaseName(e.text) : e.text}
               {e.value != null && e.limit != null && <span className="text-sf-muted"> ({num(e.value)} / {num(e.limit)})</span>}
             </span>
-            {e.altFt != null && <span className="shrink-0 tabular-nums text-[10px] text-sf-muted">{num(e.altFt)} ft</span>}
+            {e.altFt != null && <span className="shrink-0 tabular-nums text-[10px] text-sf-muted">{u.fmt.altitude(e.altFt)}</span>}
           </li>
         ))}
       </ul>
@@ -764,6 +785,7 @@ function TimelineTab({ d }: { d: TechLogFlightDetail }) {
 }
 
 function TakeoffTab({ d }: { d: TechLogFlightDetail }) {
+  const u = useUnits();
   const to: TechLogTakeoff | null = d.takeoff;
   const brakes = (xs?: number[] | null) => (xs && xs.length ? xs.map((x) => `${Math.round(x)}°`).join(" · ") : "—");
   return (
@@ -774,13 +796,13 @@ function TakeoffTab({ d }: { d: TechLogFlightDetail }) {
         ) : (
           <>
             <Row k={t("techlog.flights.runway")} v={[to.airport, to.runway].filter(Boolean).join(" ") || "—"} />
-            <Row k={t("techlog.flights.weight")} v={to.mtowKg ? `${num(to.weightKg)} / ${num(to.mtowKg)} kg` : `${num(to.weightKg)} kg`} />
+            <Row k={t("techlog.flights.weight")} v={to.mtowKg ? pairIn(to.weightKg, to.mtowKg, u.conv.weight, u.unit.weight) : inUnit(to.weightKg, u.conv.weight, u.unit.weight)} />
             <Row k={t("techlog.flights.flaps_thrust")} v={`${num(to.flapsHandle)} · ${to.thrust ?? "—"}${to.flexTempC != null ? ` ${num(to.flexTempC)}°` : ""}`} />
-            <Row k={t("techlog.flights.rotate_liftoff")} v={`${num(to.rotateIas)} / ${num(to.liftoffIas)} kt`} />
+            <Row k={t("techlog.flights.rotate_liftoff")} v={pairIn(to.rotateIas, to.liftoffIas, u.conv.speed, u.unit.speed)} />
             <Row k={t("techlog.flights.pitch_ground")} v={`${num(to.maxPitchOnGround, 1)}° (${t("techlog.flights.tail_at", { p: num(to.tailstrikePitch, 1) })})`} />
             <Row k={t("techlog.flights.max_n1_egt")} v={`${num(to.maxN1, 1)}%${to.maxEgtC != null ? ` · ${num(to.maxEgtC)} °C` : ""}`} />
             <Row k={t("techlog.flights.roll")} v={`${num(to.rollDistanceM)} m`} />
-            <Row k={t("techlog.flights.wind")} v={`${num(to.windHeadKt)} / ${num(to.windCrossKt)} kt`} />
+            <Row k={t("techlog.flights.wind")} v={pairIn(to.windHeadKt, to.windCrossKt, u.conv.speed, u.unit.speed)} />
             <Row k={t("techlog.flights.brakes_release")} v={brakes(to.brakeTempAtReleaseC)} />
           </>
         )}
@@ -797,9 +819,10 @@ function TakeoffTab({ d }: { d: TechLogFlightDetail }) {
 }
 
 function LandingCard({ l, n, brakes }: { l: TechLogLanding; n: number | null; brakes: (xs?: number[] | null) => string }) {
+  const u = useUnits();
   const k = l.vsFpm != null ? tdKind(l.vsFpm) : null;
   const gate = (g?: TechLogLanding["gate1000"]) =>
-    g ? `${num(g.ias)} kt · ${num(g.vsFpm)} fpm · ${g.gearDown ? t("techlog.flights.gear_down") : t("techlog.flights.gear_up")} · F${num(g.flapsHandle)}` : "—";
+    g ? `${u.fmt.speed(g.ias)} · ${u.fmt.vs(g.vsFpm)} · ${g.gearDown ? t("techlog.flights.gear_down") : t("techlog.flights.gear_up")} · F${num(g.flapsHandle)}` : "—";
   return (
     <Card title={`${l.touchAndGo ? t("techlog.flights.touch_and_go") : t("techlog.flights.landing")}${n ? ` ${n}` : ""}`}>
       <Row k={t("techlog.flights.runway")} v={[l.airport, l.runway].filter(Boolean).join(" ") || "—"} />
@@ -808,15 +831,15 @@ function LandingCard({ l, n, brakes }: { l: TechLogLanding; n: number | null; br
         v={
           <span className="inline-flex items-center gap-1.5">
             {k && <span className="h-2 w-2 rounded-sm" style={{ background: TD[k] }} />}
-            {num(l.vsFpm)} fpm · {num(l.peakG, 2)} g{k ? ` · ${t(`techlog.flights.td_${k}`)}` : ""}
+            {u.fmt.vs(l.vsFpm)} · {num(l.peakG, 2)} g{k ? ` · ${t(`techlog.flights.td_${k}`)}` : ""}
           </span>
         }
       />
-      <Row k={t("techlog.flights.speeds")} v={`${num(l.ias)} IAS · ${num(l.gs)} GS`} />
+      <Row k={t("techlog.flights.speeds")} v={`${inUnit(l.ias, u.conv.speed, u.unit.speed)} IAS · ${inUnit(l.gs, u.conv.speed, u.unit.speed)} GS`} />
       <Row k={t("techlog.flights.attitude")} v={`${num(l.pitch, 1)}° / ${num(l.bank, 1)}° · ${t("techlog.flights.crab", { c: num(l.crabDeg, 1) })}`} />
       <Row
         k={t("techlog.flights.wind")}
-        v={`${l.windDir == null ? "—" : num(((l.windDir % 360) + 360) % 360)}°/${num(l.windKt)} kt · ${num(l.headwindKt)} / ${num(l.crosswindKt)} kt`}
+        v={`${l.windDir == null ? "—" : num(((l.windDir % 360) + 360) % 360)}°/${inUnit(l.windKt, u.conv.speed, u.unit.speed)} · ${pairIn(l.headwindKt, l.crosswindKt, u.conv.speed, u.unit.speed)}`}
       />
       <Row k={t("techlog.flights.threshold")} v={`${num(l.distancePastThresholdM)} m · ${num(l.centrelineOffsetM, 1)} m`} />
       <Row k={t("techlog.flights.flare_bounces")} v={`${num(l.flareSec, 1)} s · ${num(l.bounces)}`} />
@@ -887,6 +910,7 @@ function WearTab({ d }: { d: TechLogFlightDetail }) {
 /** Perfil del vuelo: tres gráficos con el mismo eje de tiempo (nunca dos escalas en uno). */
 function ProfileTab({ d }: { d: TechLogFlightDetail }) {
   const ink = useChartInk();
+  const u = useUnits();
   const rows = useMemo(() => {
     const tr = d.track;
     if (!tr) return [];
@@ -896,12 +920,12 @@ function ProfileTab({ d }: { d: TechLogFlightDetail }) {
       .filter((r) => r[it] != null)
       .map((r) => ({
         min: Math.round(((r[it] as number) / 60) * 10) / 10,
-        alt: ialt >= 0 ? r[ialt] : null,
-        ias: iias >= 0 ? r[iias] : null,
-        gs: igs >= 0 ? r[igs] : null,
-        vs: ivs >= 0 ? r[ivs] : null,
+        alt: conv(r[ialt], u.conv.altitude),
+        ias: conv(r[iias], u.conv.speed),
+        gs: conv(r[igs], u.conv.speed),
+        vs: conv(r[ivs], u.conv.vs),
       }));
-  }, [d.track]);
+  }, [d.track, u]);
   if (rows.length < 2) {
     return <Empty icon={<PlaneLanding className="h-4 w-4" />} text={t(d.source === "simfleet" ? "techlog.flights.no_track_own" : "techlog.flights.no_track")} />;
   }
@@ -970,15 +994,16 @@ const NoBox = () => null;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function ProfileTooltip({ active, payload }: any) {
+  const u = useUnits();
   if (!active || !payload?.length) return null;
   const p = payload[0].payload as { min: number; alt: number | null; ias: number | null; gs: number | null; vs: number | null };
   return (
     <div className="rounded-lg border border-sf-border bg-sf-surface/95 px-3 py-2 text-xs shadow-xl">
       <div className="font-semibold text-sf-text">T+{Math.floor(p.min)}′</div>
-      <Row k={t("techlog.flights.series_alt")} v={`${num(p.alt)} ft`} />
-      <Row k="IAS" v={`${num(p.ias)} kt`} />
-      <Row k="GS" v={`${num(p.gs)} kt`} />
-      <Row k={t("techlog.flights.series_vs")} v={`${num(p.vs)} fpm`} />
+      <Row k={t("techlog.flights.series_alt")} v={inUnit(p.alt, same, u.unit.altitude)} />
+      <Row k="IAS" v={inUnit(p.ias, same, u.unit.speed)} />
+      <Row k="GS" v={inUnit(p.gs, same, u.unit.speed)} />
+      <Row k={t("techlog.flights.series_vs")} v={inUnit(p.vs, same, u.unit.vs, u.unit.vs === "m/s" ? 1 : 0)} />
     </div>
   );
 }

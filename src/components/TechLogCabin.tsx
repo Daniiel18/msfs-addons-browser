@@ -400,7 +400,7 @@ function FittingsList({
                           {inWork && <span className="rounded bg-brand-500/20 px-1 text-[9px] font-bold uppercase text-brand-200">{t("techlog.plan.in_work")}</span>}
                         </div>
                         <div className="mt-0.5 truncate text-[10px] tabular-nums text-sf-muted">
-                          {Math.round(f.used).toLocaleString()} / {Math.round(f.life).toLocaleString()} {basisUnit(f.basis)}
+                          {Math.round(f.used).toLocaleString("en-US")} / {Math.round(f.life).toLocaleString("en-US")} {basisUnit(f.basis)}
                         </div>
                       </div>
                       <div className="flex w-24 shrink-0 items-center gap-1.5">
@@ -465,11 +465,11 @@ function SeatDetail({
         <h3 className="text-sm font-semibold text-sf-text">{t("techlog.plan.seat", { s: seat.seat })}</h3>
         <span className="text-[11px] text-sf-muted">
           {t(data.source === "simfleet" ? "techlog.plan.seat_line_own" : "techlog.plan.seat_line", {
-            c: Math.round(seat.cycles).toLocaleString(),
+            c: Math.round(seat.cycles).toLocaleString("en-US"),
             p: seat.worstRemainingPct != null ? Math.round(seat.worstRemainingPct) : "—",
           })}
         </span>
-        <button onClick={onClose} className="ml-auto rounded-md p-1 text-sf-muted hover:bg-sf-raised hover:text-sf-text">
+        <button aria-label={t("common.close")} onClick={onClose} className="ml-auto rounded-md p-1 text-sf-muted hover:bg-sf-raised hover:text-sf-text">
           <X className="h-3.5 w-3.5" />
         </button>
       </header>

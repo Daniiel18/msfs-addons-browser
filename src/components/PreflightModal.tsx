@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/tauri";
-import { t, getActiveLocale } from "../lib/i18n";
+import { t, intlLocale } from "../lib/i18n";
 import { type PreflightCheck } from "../lib/preflight";
 import { usePreflight } from "../lib/usePreflight";
 import { useCommunityStore } from "../stores/useCommunityStore";
@@ -191,7 +191,7 @@ export function PreflightModal({ onClose }: Props) {
     }
   };
 
-  const locale = getActiveLocale() === "es" ? "es-ES" : "en-US";
+  const locale = intlLocale();
   const fmtDate = (iso: string | null | undefined) => {
     if (!iso) return "";
     const d = new Date(iso);
@@ -212,7 +212,7 @@ export function PreflightModal({ onClose }: Props) {
 
   return (
     <AnimatePresence>
-      <motion.div
+      <motion.div role="dialog" aria-modal="true"
         key="preflight-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -299,7 +299,7 @@ export function PreflightModal({ onClose }: Props) {
                 {t("preflight.open_inflight")}
               </button>
             )}
-            <button
+            <button aria-label={t("common.close")}
               onClick={onClose}
               className="rounded-md p-1.5 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
             >

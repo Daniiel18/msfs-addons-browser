@@ -318,7 +318,7 @@ export function CommandPalette({ onOpenSettings }: Props) {
 
   return (
     <AnimatePresence>
-      <motion.div
+      <motion.div role="dialog" aria-modal="true"
         key="palette-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}

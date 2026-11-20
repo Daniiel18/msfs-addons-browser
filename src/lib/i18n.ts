@@ -62,6 +62,12 @@ export function getActiveLocale(): Locale {
   return currentLocale;
 }
 
+/** BCP 47 tag of the app's language, for dates (`toLocaleDateString`).
+ *  Numbers keep the app's own grouping ("41,000") with "en-US". */
+export function intlLocale(): string {
+  return currentLocale === "es" ? "es-ES" : "en-US";
+}
+
 /**
  * (v3.4.0) Cargado SÍNCRONO del locale antes del primer render.
  *

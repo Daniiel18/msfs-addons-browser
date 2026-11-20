@@ -207,7 +207,7 @@ export function ImportInventoryModal({ path, onClose }: Props) {
 
   return (
     <AnimatePresence>
-      <motion.div
+      <motion.div role="dialog" aria-modal="true"
         className="fixed inset-0 z-[55] flex items-start justify-center overflow-y-auto bg-slate-950/80 px-4 py-10 backdrop-blur-sm"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -234,7 +234,7 @@ export function ImportInventoryModal({ path, onClose }: Props) {
                 </p>
               </div>
             </div>
-            <button
+            <button aria-label={t("common.close")}
               onClick={onClose}
               className="rounded-md p-1 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
             >

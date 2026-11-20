@@ -22,7 +22,7 @@ const CATEGORIES = [
  *  redondeadas; el resto son conteos enteros). */
 function fmt(id: string, v: number): string {
   const n = id === "hours_total" || id === "hours_on_type" ? Math.round(v * 10) / 10 : Math.round(v);
-  return n.toLocaleString();
+  return n.toLocaleString("en-US");
 }
 
 function AchievementCard({ a }: { a: AchievementProgress }) {
@@ -105,7 +105,7 @@ export function AchievementsModal({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <AnimatePresence>
-      <motion.div
+      <motion.div role="dialog" aria-modal="true"
         className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}

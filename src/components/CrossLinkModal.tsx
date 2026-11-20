@@ -74,7 +74,7 @@ export function CrossLinkModal({
   };
 
   return (
-    <div
+    <div role="dialog" aria-modal="true"
       className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm"
       onClick={() => !linking && onClose()}
     >

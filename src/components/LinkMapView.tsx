@@ -820,7 +820,7 @@ export function LinkMapView({
               placeholder={t("linkmap.add_placeholder")}
               className="w-full bg-transparent text-[11px] text-sf-text placeholder:text-sf-muted/70 focus:outline-none"
             />
-            <button
+            <button aria-label={t("common.close")}
               onClick={() => setAddOpen(false)}
               className="rounded p-0.5 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
             >
@@ -1044,7 +1044,7 @@ function ManageLinksModal({
   };
 
   return (
-    <div
+    <div role="dialog" aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm"
       onClick={onClose}
     >
@@ -1057,7 +1057,7 @@ function ManageLinksModal({
             <Link2 className="h-4 w-4" />
             {t("linkmap.modal.title")}
           </h3>
-          <button
+          <button aria-label={t("common.close")}
             onClick={onClose}
             className="rounded-md p-1 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
           >

@@ -225,7 +225,7 @@ export function MapAirportCard({
             <MapPin className="h-10 w-10" />
           </div>
         )}
-        <button
+        <button aria-label={t("common.close")}
           onClick={onClose}
           disabled={busy !== "none"}
           className="absolute right-2 top-2 rounded-md bg-slate-950/70 p-1 text-sf-text/90 backdrop-blur hover:bg-sf-surface hover:text-sf-text disabled:opacity-50"

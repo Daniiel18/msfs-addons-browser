@@ -194,7 +194,7 @@ function TechLogExtrasLine({ data }: { data: TechLogAircraft }) {
     items.push({ label: t("techlog.extra.navCycle"), value: x.navCycle });
   }
   if (x.llpCycles != null) {
-    items.push({ label: t("techlog.extra.llpCycles"), value: x.llpCycles.toLocaleString() });
+    items.push({ label: t("techlog.extra.llpCycles"), value: x.llpCycles.toLocaleString("en-US") });
   }
   if (x.thrustLossPct && x.thrustLossPct.length > 0 && x.thrustLossPct.some((v) => v > 0)) {
     items.push({ label: t("techlog.extra.thrustLoss"), value: x.thrustLossPct.map((v) => `${v.toFixed(1)}%`).join(" / ") });
@@ -580,7 +580,7 @@ export function TechLogPanel({
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="truncate text-sf-text">{c.name}</span>
                   <span className={cn("tabular-nums", c.status === "below_min" ? "text-rose-300" : c.status === "low" ? "text-amber-300" : "text-sf-muted")}>
-                    {c.level.toLocaleString()} / {c.capacity.toLocaleString()} {c.unit}
+                    {c.level.toLocaleString("en-US")} / {c.capacity.toLocaleString("en-US")} {c.unit}
                   </span>
                 </div>
                 <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-sf-raised">
@@ -634,14 +634,14 @@ export function TechLogPanel({
               </div>
               <div className="text-[10px] text-sf-muted">
                 {t("techlog.checks.last", { d: fmtDate(c.lastDoneUtc) })}
-                {c.hoursLeft != null && !c.overdue && ` · ${t("techlog.checks.left", { h: Math.round(c.hoursLeft).toLocaleString() })}`}
+                {c.hoursLeft != null && !c.overdue && ` · ${t("techlog.checks.left", { h: Math.round(c.hoursLeft).toLocaleString("en-US") })}`}
                 {c.workHours != null && ` · ${t("techlog.checks.work_h", { h: c.workHours })}`}
               </div>
               {(c.intervalFh != null || c.intervalFc != null || c.intervalDays != null) && (
                 <div className="text-[10px] text-sf-muted/70">
                   {[
-                    c.intervalFh != null && t("techlog.checks.interval_fh", { h: c.intervalFh.toLocaleString() }),
-                    c.intervalFc != null && t("techlog.checks.interval_fc", { c: c.intervalFc.toLocaleString() }),
+                    c.intervalFh != null && t("techlog.checks.interval_fh", { h: c.intervalFh.toLocaleString("en-US") }),
+                    c.intervalFc != null && t("techlog.checks.interval_fc", { c: c.intervalFc.toLocaleString("en-US") }),
                     c.intervalDays != null && t("techlog.checks.interval_days", { d: c.intervalDays }),
                   ].filter(Boolean).join(" · ")}
                 </div>
@@ -663,7 +663,7 @@ export function TechLogPanel({
           <div className="flex flex-wrap items-center gap-2">
             <TechLogBadge data={data} />
             <span className="text-xs text-sf-muted">
-              {data.variant} {data.engine} · {data.flightHours.toLocaleString()} h · {Math.round(data.cycles).toLocaleString()} {t("techlog.cycles")}
+              {data.variant} {data.engine} · {data.flightHours.toLocaleString("en-US")} h · {Math.round(data.cycles).toLocaleString("en-US")} {t("techlog.cycles")}
               {data.egtMarginC.length > 0 && ` · EGT ${data.egtMarginC.map((m) => `${Math.round(m)}°`).join(" / ")}`}
             </span>
           </div>
@@ -796,8 +796,8 @@ export function TechLogPanel({
         <StatusCard
           icon={<Plane className="h-4 w-4 text-sf-muted" />}
           title={t("techlog.card.aircraft")}
-          value={t("techlog.card.hours", { n: Math.round(data.flightHours).toLocaleString() })}
-          detail={`${Math.round(data.cycles).toLocaleString()} ${t("techlog.cycles")}`}
+          value={t("techlog.card.hours", { n: Math.round(data.flightHours).toLocaleString("en-US") })}
+          detail={`${Math.round(data.cycles).toLocaleString("en-US")} ${t("techlog.cycles")}`}
           onClick={() => setDetail("aircraft")}
         />
         <StatusCard

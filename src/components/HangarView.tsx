@@ -55,7 +55,7 @@ import type {
 import { deriveTelemetry, type FlightTelemetry } from "../lib/flightTelemetry";
 import worldLand from "../lib/worldLand.json";
 import { api } from "../lib/tauri";
-import { getActiveLocale, t } from "../lib/i18n";
+import { t, intlLocale } from "../lib/i18n";
 import { TechLogBadge, TechLogSummaryCard, useTechLogAircraft } from "./TechLogPanel";
 import { TechLogTabs } from "./TechLogTabs";
 import { useChartInk } from "./TechLogFlights";
@@ -75,6 +75,7 @@ import { DetailModal } from "./DetailModal";
 import { FerryCountdown } from "./FerryCountdown";
 import { HangarInsightModal, type InsightTarget } from "./HangarInsightModal";
 import { useEscapeLayer } from "../lib/escapeLayers";
+import { useUnits } from "../lib/units";
 
 /**
  * (v6 #2a) Vista "Hangar & Fleet Analytics" — rediseño maestro/detalle.
@@ -132,6 +133,7 @@ function useClipThumb(id: string): string | null | undefined {
 }
 
 export function HangarView() {
+  const u = useUnits();
   const [data, setData] = useState<HangarAnalytics | null>(null);
   const [clips, setClips] = useState<LandingClip[]>([]);
   const [loading, setLoading] = useState(true);
@@ -250,19 +252,19 @@ export function HangarView() {
           <HeaderKpi
             icon={<Route className="h-4 w-4" />}
             label={t("hangar.kpi.miles")}
-            value={`${Math.round(data.totalNm).toLocaleString()} nm`}
+            value={u.fmt.distance(data.totalNm)}
           />
           <HeaderKpi
             icon={<PlaneLanding className="h-4 w-4" />}
             label={t("hangar.kpi.landings")}
-            value={data.totalLandings.toLocaleString()}
+            value={data.totalLandings.toLocaleString("en-US")}
           />
           <HeaderKpi
             icon={<Gauge className="h-4 w-4" />}
             label={t("hangar.kpi.global_fpm")}
             value={
               data.globalAvgFpm != null
-                ? `${Math.round(data.globalAvgFpm)} fpm`
+                ? u.fmt.vs(data.globalAvgFpm)
                 : "—"
             }
           />
@@ -813,6 +815,7 @@ function FleetRow({
   active: boolean;
   onClick: () => void;
 }) {
+  const u = useUnits();
   const model = ac.model ? cleanAtcType(ac.model) ?? ac.model : null;
   return (
     <button
@@ -843,7 +846,7 @@ function FleetRow({
       ) : (
         <div className="shrink-0 text-right">
           <div className="text-xs font-semibold text-sf-text">
-            {Math.round(ac.totalNm).toLocaleString()} nm
+            {u.fmt.distance(ac.totalNm)}
           </div>
           <div className="text-[10px] text-sf-muted">
             {ac.flights} {t("hangar.flights_short")}
@@ -877,6 +880,7 @@ function AircraftDetail({
   onReloadClips: () => void;
   tabRequest?: MaintTabRequest | null;
 }) {
+  const u = useUnits();
   const [tab, setTab] = useState<(typeof TABS)[number]>("overview");
   useEffect(() => {
     if (tabRequest) setTab(tabRequest.tab);
@@ -1002,12 +1006,12 @@ function AircraftDetail({
 
       {/* (Rediseño F4) KPIs del avión bajo la foto + estado general. */}
       <div className="grid shrink-0 grid-cols-2 gap-px border-b border-sf-border/70 bg-sf-border/50 sm:grid-cols-4">
-        <AcKpi label={t("hangar.kpi.flights")} value={ac.flights.toLocaleString()} />
-        <AcKpi label={t("hangar.kpi.miles")} value={`${Math.round(ac.totalNm).toLocaleString()} nm`} />
+        <AcKpi label={t("hangar.kpi.flights")} value={ac.flights.toLocaleString("en-US")} />
+        <AcKpi label={t("hangar.kpi.miles")} value={u.fmt.distance(ac.totalNm)} />
         <AcKpi label={t("hangar.kpi.hours")} value={hours(ac.totalTimeS)} />
         <AcKpi
           label={t("hangar.kpi.avg_fpm")}
-          value={ac.avgLandingFpm != null ? `${Math.round(ac.avgLandingFpm)} fpm` : "—"}
+          value={u.fmt.vs(ac.avgLandingFpm)}
         />
       </div>
       <div className="flex shrink-0 items-center gap-3 border-b border-sf-border/70 px-4 py-1.5">
@@ -1098,10 +1102,10 @@ function AircraftDetail({
 // ── (v6.1 #31 #32) Pestañas: Performance / Maintenance / Flights / Documents ─
 
 function hours(s: number): string {
-  return `${Math.round(s / 3600).toLocaleString()} h`;
+  return `${Math.round(s / 3600).toLocaleString("en-US")} h`;
 }
 function money(n: number): string {
-  return `$${Math.round(n).toLocaleString()}`;
+  return `$${Math.round(n).toLocaleString("en-US")}`;
 }
 /** (Rediseño F4) Celda de la fila de KPIs bajo la foto del avión. */
 function AcKpi({ label, value }: { label: string; value: string }) {
@@ -1124,6 +1128,7 @@ function StatTile({ label, value, sub }: { label: string; value: string; sub?: s
 }
 
 function PerformanceTab({ ac, tl }: { ac: HangarAircraft; tl: TechLogAircraft | null }) {
+  const u = useUnits();
   const butter = ac.recentLandings.filter((l) => l.grade === "butter").length;
   const rate =
     ac.recentLandings.length > 0
@@ -1133,12 +1138,12 @@ function PerformanceTab({ ac, tl }: { ac: HangarAircraft; tl: TechLogAircraft | 
     ac.flights > 0 ? Math.round(ac.totalNm / ac.flights) : 0;
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-      <StatTile label={t("hangar.kpi.miles")} value={`${Math.round(ac.totalNm).toLocaleString()} nm`} />
+      <StatTile label={t("hangar.kpi.miles")} value={u.fmt.distance(ac.totalNm)} />
       <StatTile label={t("hangar.perf.hours")} value={hours(ac.totalTimeS)} />
-      <StatTile label={t("hangar.perf.cycles")} value={tl ? Math.round(tl.cycles).toLocaleString() : "—"} />
-      <StatTile label={t("hangar.perf.avg_leg")} value={`${avgLeg.toLocaleString()} nm`} />
-      <StatTile label={t("hangar.fpm.avg")} value={ac.avgLandingFpm != null ? `${Math.round(ac.avgLandingFpm)} fpm` : "—"} />
-      <StatTile label={t("hangar.perf.worst")} value={ac.worstLandingFpm != null ? `${ac.worstLandingFpm} fpm` : "—"} />
+      <StatTile label={t("hangar.perf.cycles")} value={tl ? Math.round(tl.cycles).toLocaleString("en-US") : "—"} />
+      <StatTile label={t("hangar.perf.avg_leg")} value={u.fmt.distance(avgLeg)} />
+      <StatTile label={t("hangar.fpm.avg")} value={u.fmt.vs(ac.avgLandingFpm)} />
+      <StatTile label={t("hangar.perf.worst")} value={u.fmt.vs(ac.worstLandingFpm)} />
       <StatTile label={t("hangar.perf.butter_rate")} value={`${rate}%`} sub={`${butter}/${ac.recentLandings.length}`} />
       <StatTile label={t("hangar.perf.hard")} value={String(ac.hardLandings)} />
     </div>
@@ -1235,6 +1240,7 @@ function FlightsTab({ ac }: { ac: HangarAircraft }) {
 }
 
 function FlightDetail({ flight, engineHealth }: { flight: FlightLogEntry; engineHealth: number }) {
+  const u = useUnits();
   const tel = useMemo(() => deriveTelemetry(flight, engineHealth), [flight, engineHealth]);
   const chartData = tel.series.map((p) => ({
     t: `${p.t}%`,
@@ -1247,12 +1253,12 @@ function FlightDetail({ flight, engineHealth }: { flight: FlightLogEntry; engine
       {/* Métricas + gráfico EGT */}
       <div>
         <div className="grid grid-cols-3 gap-2">
-          <StatTile label={t("hangar.fd.cruise_alt")} value={`${Math.round(tel.cruiseAltFt).toLocaleString()} ft`} />
-          <StatTile label={t("hangar.fd.cruise_spd")} value={`${tel.cruiseSpeedKt} kt`} />
-          <StatTile label={t("hangar.fd.max_spd")} value={`${tel.maxSpeedKt} kt`} />
+          <StatTile label={t("hangar.fd.cruise_alt")} value={u.fmt.altitude(tel.cruiseAltFt)} />
+          <StatTile label={t("hangar.fd.cruise_spd")} value={u.fmt.speed(tel.cruiseSpeedKt)} />
+          <StatTile label={t("hangar.fd.max_spd")} value={u.fmt.speed(tel.maxSpeedKt)} />
           <StatTile label={t("hangar.fd.avg_n1")} value={`${tel.avgN1}%`} />
           <StatTile label={t("hangar.fd.max_egt")} value={`${tel.maxEgtC}°C`} />
-          <StatTile label={t("hangar.fd.fuel")} value={tel.fuelKg != null ? `${Math.round(tel.fuelKg).toLocaleString()} kg` : "—"} />
+          <StatTile label={t("hangar.fd.fuel")} value={u.fmt.weight(tel.fuelKg)} />
         </div>
         <div className="mt-3">
           <h4 className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-sf-text/90">
@@ -1600,7 +1606,7 @@ function ReportModal({ ac, report, hoursTotal, onClose }: {
     window.print();
   };
   return (
-    <div className="hangar-print-overlay fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-slate-950/80 p-6 backdrop-blur-sm" onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="hangar-print-overlay fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-slate-950/80 p-6 backdrop-blur-sm" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
         className="hangar-print-area w-full max-w-3xl rounded-2xl bg-white p-8 text-slate-900 shadow-2xl"
@@ -1626,11 +1632,11 @@ function ReportModal({ ac, report, hoursTotal, onClose }: {
         <div className="mt-4 grid grid-cols-2 gap-x-8 gap-y-1 text-sm sm:grid-cols-4">
           <Field2 k={t("hangar.docs.reg")} v={ac.registration ?? "—"} />
           <Field2 k={t("hangar.docs.model")} v={model} />
-          <Field2 k={t("hangar.docs.airframe_hours")} v={`${r.hoursAtService.toLocaleString()} h`} />
-          <Field2 k={t("hangar.perf.cycles")} v={r.cyclesAtService.toLocaleString()} />
+          <Field2 k={t("hangar.docs.airframe_hours")} v={`${r.hoursAtService.toLocaleString("en-US")} h`} />
+          <Field2 k={t("hangar.perf.cycles")} v={r.cyclesAtService.toLocaleString("en-US")} />
           <Field2 k={t("hangar.docs.check_type")} v={r.type} />
           <Field2 k={t("hangar.docs.mechanic")} v={r.mechanic} />
-          <Field2 k={t("hangar.docs.total_hours")} v={`${hoursTotal.toLocaleString()} h`} />
+          <Field2 k={t("hangar.docs.total_hours")} v={`${hoursTotal.toLocaleString("en-US")} h`} />
           <Field2 k={t("hangar.docs.next_due")} v={`${fmtDate(r.nextDueDate)} (${r.nextDueHours} h)`} />
         </div>
 
@@ -1822,6 +1828,7 @@ function AircraftReportModal({
 }: {
   ac: HangarAircraft; tl: TechLogAircraft | null; onClose: () => void;
 }) {
+  const u = useUnits();
   useEscapeLayer(() => onClose());
   const entries = useFlightLogStore((s) => s.entries);
   const push = useToastStore((s) => s.push);
@@ -1854,7 +1861,7 @@ function AircraftReportModal({
   };
 
   return (
-    <div className="hangar-print-overlay fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-slate-950/80 p-6 backdrop-blur-sm" onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="hangar-print-overlay fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto bg-slate-950/80 p-6 backdrop-blur-sm" onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
         className="hangar-print-area w-full max-w-3xl rounded-2xl bg-white p-8 text-slate-900 shadow-2xl"
@@ -1882,9 +1889,9 @@ function AircraftReportModal({
 
         {/* KPIs */}
         <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-6">
-          <RKpi k={t("hangar.kpi.miles")} v={`${Math.round(ac.totalNm).toLocaleString()} nm`} />
-          <RKpi k={t("hangar.mx.total_hours")} v={tl ? `${Math.round(tl.flightHours).toLocaleString()} h` : "—"} />
-          <RKpi k={t("hangar.perf.cycles")} v={tl ? Math.round(tl.cycles).toLocaleString() : "—"} />
+          <RKpi k={t("hangar.kpi.miles")} v={u.fmt.distance(ac.totalNm)} />
+          <RKpi k={t("hangar.mx.total_hours")} v={tl ? `${Math.round(tl.flightHours).toLocaleString("en-US")} h` : "—"} />
+          <RKpi k={t("hangar.perf.cycles")} v={tl ? Math.round(tl.cycles).toLocaleString("en-US") : "—"} />
           <RKpi k={t("hangar.flights_short")} v={String(flights.length)} />
           <RKpi k={t("hangar.fpm.avg")} v={ac.avgLandingFpm != null ? `${Math.round(ac.avgLandingFpm)}` : "—"} />
           <RKpi k={t("hangar.health_general")} v={tl ? `${Math.round(tl.condition.avgRemainingPct)}%` : "—"} />
@@ -1982,6 +1989,7 @@ function RKpi({ k, v }: { k: string; v: string }) {
 }
 
 function FpmTrendCard({ ac }: { ac: HangarAircraft }) {
+  const u = useUnits();
   const ink = useChartInk();
   const landings = ac.recentLandings;
   const n = landings.length;
@@ -1997,8 +2005,7 @@ function FpmTrendCard({ ac }: { ac: HangarAircraft }) {
     },
     {} as Record<string, number>,
   );
-  const avg =
-    ac.avgLandingFpm != null ? `${Math.round(ac.avgLandingFpm)} fpm` : "—";
+  const avg = u.fmt.vs(ac.avgLandingFpm);
 
   return (
     <div className="rounded-xl border border-sf-border bg-sf-bg/40 p-3">
@@ -2171,6 +2178,7 @@ function BestLandings({
 
 /** Tarjeta de un clip REAL grabado (play / favorito / borrar). */
 function ClipCard({ clip, onReload }: { clip: LandingClip; onReload: () => void }) {
+  const u = useUnits();
   const push = useToastStore((s) => s.push);
   const grade = clip.grade ?? "";
   const color = GRADE_COLOR[grade] ?? "#38bdf8";
@@ -2242,7 +2250,7 @@ function ClipCard({ clip, onReload }: { clip: LandingClip; onReload: () => void 
             className="absolute right-2 top-2 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-slate-950"
             style={{ backgroundColor: color }}
           >
-            {clip.fpm} fpm
+            {u.fmt.vs(clip.fpm)}
           </span>
         )}
         {clip.isTest && (
@@ -2298,6 +2306,7 @@ function ClipCard({ clip, onReload }: { clip: LandingClip; onReload: () => void 
 }
 
 function LandingCard({ l, compact }: { l: HangarLanding; compact?: boolean }) {
+  const u = useUnits();
   const color = GRADE_COLOR[l.grade] ?? "#38bdf8";
   const gradeLabel =
     l.grade === "butter"
@@ -2308,7 +2317,7 @@ function LandingCard({ l, compact }: { l: HangarLanding; compact?: boolean }) {
   return (
     <div
       className="w-full overflow-hidden rounded-xl border border-sf-border bg-sf-bg/40"
-      title={compact ? `${l.fpm} fpm · ${gradeLabel}` : undefined}
+      title={compact ? `${u.fmt.vs(l.fpm)} · ${gradeLabel}` : undefined}
     >
       <div
         className={`relative flex items-center justify-center bg-gradient-to-br from-sf-raised via-sf-surface to-sf-bg ${
@@ -2324,8 +2333,11 @@ function LandingCard({ l, compact }: { l: HangarLanding; compact?: boolean }) {
           }`}
           style={{ backgroundColor: color }}
         >
-          {l.fpm}
-          {compact ? "" : ` fpm · ${gradeLabel}`}
+          {compact
+            ? u.unit.vs === "m/s"
+              ? u.conv.vs(l.fpm).toFixed(1)
+              : Math.round(l.fpm)
+            : `${u.fmt.vs(l.fpm)} · ${gradeLabel}`}
         </span>
       </div>
       <div className={compact ? "px-2 py-1.5" : "p-2.5"}>
@@ -2346,7 +2358,7 @@ function fmtDate(iso: string | null): string {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "—";
   // (16/11) En el idioma de la app, no en el de Windows («16 nov 2026», no «Nov 16, 2026»).
-  return d.toLocaleDateString(getActiveLocale() === "es" ? "es-ES" : "en-US", {
+  return d.toLocaleDateString(intlLocale(), {
     year: "numeric",
     month: "short",
     day: "numeric",

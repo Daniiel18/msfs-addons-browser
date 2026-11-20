@@ -160,6 +160,7 @@ export function DiagnosticsSettings() {
           </button>
           <button
             type="button"
+            aria-label={t("common.delete")}
             onClick={() => {
               setCode((c) => c.slice(0, -1));
               setError(false);
@@ -196,7 +197,7 @@ export function DiagnosticsSettings() {
           status={m?.simconnectConnected ? t("diag.status.connected") : t("diag.status.disconnected")}
           detail={
             m
-              ? t("diag.detail.emits", { n: m.simconnectEmits.toLocaleString(), ago: fmtAgo(m.nowMs, m.simconnectLastEmitMs) })
+              ? t("diag.detail.emits", { n: m.simconnectEmits.toLocaleString("en-US"), ago: fmtAgo(m.nowMs, m.simconnectLastEmitMs) })
               : "—"
           }
         />
@@ -207,7 +208,7 @@ export function DiagnosticsSettings() {
           status={m && m.trackRowsWritten > 0 ? t("diag.status.recording") : t("diag.status.idle")}
           detail={
             m
-              ? t("diag.detail.points", { n: m.trackRowsWritten.toLocaleString() })
+              ? t("diag.detail.points", { n: m.trackRowsWritten.toLocaleString("en-US") })
               : "—"
           }
         />

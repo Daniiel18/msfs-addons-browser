@@ -66,7 +66,7 @@ export function PmdgEulaModal() {
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-6" onClick={() => setOpen(false)}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-6" onClick={() => setOpen(false)}>
       <div
         data-sf-overlay
         onClick={(e) => e.stopPropagation()}

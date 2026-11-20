@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { t } from "../lib/i18n";
+import { describeError, uiLog } from "../lib/uiLog";
 
 interface Props {
   children: ReactNode;
@@ -26,6 +27,7 @@ export class ErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, info: ErrorInfo) {
     this.setState({ info });
     console.error("[ErrorBoundary]", error, info);
+    uiLog("error", `render crash: ${describeError(error)}\n${info.componentStack ?? ""}`);
   }
 
   handleReload = () => {

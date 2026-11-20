@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { getActiveLocale, t } from "../lib/i18n";
+import { t, intlLocale } from "../lib/i18n";
 import { countryName } from "../lib/countryName";
 import {
   AlertCircle,
@@ -153,7 +153,7 @@ export function FlightBookView() {
     try {
       const { api } = await import("../lib/tauri");
       const pilot = await api.pilotProfile().catch(() => null);
-      const locale = getActiveLocale() === "es" ? "es-ES" : "en-US";
+      const locale = intlLocale();
       const html = buildFlightBookHtml(
         entries,
         pilot?.name ?? "",
@@ -587,7 +587,7 @@ export function FlightBookView() {
               aircraft: t("share.flight.aircraft"),
               tagline: t("share.flight.tagline"),
             },
-            getActiveLocale() === "es" ? "es-ES" : "en-US",
+            intlLocale(),
           )}
           onClose={() => setShowShare(false)}
         />
@@ -868,7 +868,7 @@ function DeleteFlightModal({
   const orig = entry.originIcao ?? "?";
   const dest = entry.destinationIcao ?? "?";
   return (
-    <div
+    <div role="dialog" aria-modal="true"
       className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/75 backdrop-blur-sm"
       onClick={onCancel}
     >
@@ -2204,7 +2204,7 @@ function formatDate(iso: string): string {
     // preferencia persistida del usuario (ES/EN). Antes hardcodeaba
     // "es-ES" y los abreviados de mes salían en español aún si el
     // usuario tenía la app en EN.
-    const intl = getActiveLocale() === "es" ? "es-ES" : "en-US";
+    const intl = intlLocale();
     return d.toLocaleString(intl, {
       day: "2-digit",
       month: "short",
@@ -2713,7 +2713,7 @@ function evidenceText(it: import("../lib/types").ScoreItem): string | null {
       const key = `fb.ev.${k}`;
       const label = t(key) === key ? k.replace(/_/g, " ") : t(key);
       const value =
-        typeof v === "boolean" ? t(v ? "common.yes" : "common.no") : typeof v === "number" ? v.toLocaleString() : String(v);
+        typeof v === "boolean" ? t(v ? "common.yes" : "common.no") : typeof v === "number" ? v.toLocaleString("en-US") : String(v);
       return `${label}: ${value}`;
     });
   return parts.length > 0 ? parts.join(" · ") : null;

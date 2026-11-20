@@ -23,7 +23,7 @@ import { useGsxLocalStore } from "../stores/useGsxLocalStore";
 import { isNewer } from "../lib/version";
 import { findInstalled } from "../lib/addonMatch";
 import { ChangelogModal } from "./ChangelogModal";
-import { t, getActiveLocale } from "../lib/i18n";
+import { t, intlLocale } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
 
 /**
@@ -57,7 +57,7 @@ function formatReleaseDate(value: string): string {
     const d = new Date(value);
     if (!isNaN(d.getTime())) {
       return d.toLocaleDateString(
-        getActiveLocale() === "es" ? "es-ES" : "en-US",
+        intlLocale(),
         {
           day: "2-digit",
           month: "short",
@@ -277,7 +277,7 @@ function InstallNotesModal({
   // Portal a <body>: la tarjeta es un motion.article (transform) y un
   // `fixed` dentro quedaría atado a ella.
   return createPortal(
-    <div
+    <div role="dialog" aria-modal="true"
       className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 px-4 py-10 backdrop-blur-sm"
       onClick={onClose}
     >

@@ -236,7 +236,7 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
 
   return (
     <AnimatePresence>
-      <motion.div
+      <motion.div role="dialog" aria-modal="true"
         key="backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -304,7 +304,7 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
                 <StarsPicker folder={pkg.folderName} value={pkg.rating} />
               </div>
             </div>
-            <button
+            <button aria-label={t("common.close")}
               onClick={onClose}
               disabled={busy !== "none"}
               className="rounded-md p-1.5 text-sf-muted hover:bg-sf-raised hover:text-sf-text disabled:opacity-50"
@@ -552,7 +552,7 @@ export function RepairMethodPicker({
               {t("pkg.repair.body.after")}
             </p>
           </div>
-          <button
+          <button aria-label={t("common.close")}
             onClick={onCancel}
             className="rounded-md p-1 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
           >

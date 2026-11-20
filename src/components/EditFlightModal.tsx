@@ -165,7 +165,7 @@ export function EditFlightModal({ entry, onClose, onSaved }: Props) {
 
   return (
     <AnimatePresence>
-      <motion.div
+      <motion.div role="dialog" aria-modal="true"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -205,7 +205,7 @@ export function EditFlightModal({ entry, onClose, onSaved }: Props) {
                 {t("editflight.desc")}
               </p>
             </div>
-            <button
+            <button aria-label={t("common.close")}
               onClick={onClose}
               disabled={saving}
               className="rounded-md p-1 text-sf-muted hover:bg-sf-raised hover:text-sf-text disabled:opacity-50"

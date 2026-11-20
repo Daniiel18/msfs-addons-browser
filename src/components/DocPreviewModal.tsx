@@ -97,7 +97,7 @@ export function DocPreviewModal({ doc, onClose }: { doc: AddonDoc; onClose: () =
   const blocks = useMemo(() => (preview?.kind === "markdown" ? parseMarkdown(preview.text ?? "") : []), [preview]);
 
   return createPortal(
-    <div
+    <div role="dialog" aria-modal="true"
       className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
       onClick={onClose}
     >

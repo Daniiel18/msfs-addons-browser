@@ -990,7 +990,7 @@ function AutoOpsCard({ led }: { led: AirlineLedger }) {
           <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div>
               <div className="text-[11px] text-sf-muted">{t("economy.auto.flights")}</div>
-              <div className="text-lg font-bold text-sf-text">{(led.autoFlights ?? 0).toLocaleString()}</div>
+              <div className="text-lg font-bold text-sf-text">{(led.autoFlights ?? 0).toLocaleString("en-US")}</div>
               <div className="text-[11px] text-sf-muted">{t("economy.auto.days", { n: String(days) })}</div>
             </div>
             <div>

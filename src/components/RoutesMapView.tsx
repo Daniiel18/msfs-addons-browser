@@ -36,6 +36,7 @@ import {
   type AirportCardAirline,
   type AirportFocus,
 } from "./AirportCard";
+import { useUnits } from "../lib/units";
 
 /** (v4.18.1 → v4.21.0) Bandas del terminator día/noche. Cada banda es el
  *  polígono donde el sol está por debajo de `altitudeDeg`; al apilarlas
@@ -252,6 +253,7 @@ export function RoutesMapView({
    *  FlightBook es historial; lo en vivo está en la pantalla «En vuelo». */
   showLive?: boolean;
 }) {
+  const u = useUnits();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const didAutoFitRef = useRef(false);
@@ -2276,12 +2278,12 @@ export function RoutesMapView({
                 <div className="flex items-center gap-1.5 text-[10px] text-sf-muted">
                   {trackPoints[replayIdx]?.altFt != null && (
                     <span className="rounded bg-sf-raised px-1.5 py-0.5">
-                      {Math.round(trackPoints[replayIdx].altFt as number).toLocaleString()} ft
+                      {u.fmt.altitude(trackPoints[replayIdx].altFt as number)}
                     </span>
                   )}
                   {trackPoints[replayIdx]?.gsKt != null && (
                     <span className="rounded bg-sf-raised px-1.5 py-0.5">
-                      {Math.round(trackPoints[replayIdx].gsKt as number)} kt
+                      {u.fmt.speed(trackPoints[replayIdx].gsKt as number)}
                     </span>
                   )}
                 </div>
@@ -2462,6 +2464,7 @@ function LiveFlightPanel({
   positionClass?: string;
   accent?: "sky" | "fuchsia";
 }) {
+  const u = useUnits();
   const lat = status.currentLat;
   const lon = status.currentLon;
   // Progreso por great-circle contra las coords del OFP (si hay). El %
@@ -2569,10 +2572,10 @@ function LiveFlightPanel({
           {(doneNm != null || remainNm != null) && (
             <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-sf-muted">
               <span>
-                {doneNm != null ? `${Math.round(doneNm)} NM` : "—"}
+                {u.fmt.distance(doneNm)}
               </span>
               <span>
-                {remainNm != null ? `${Math.round(remainNm)} NM` : "—"}
+                {u.fmt.distance(remainNm)}
                 {etaLocal ? ` · ETA ${etaLocal}` : ""}
               </span>
             </div>
@@ -2585,7 +2588,7 @@ function LiveFlightPanel({
                 GS
               </div>
               <div className="font-mono text-xs text-sf-text">
-                {gs != null ? `${Math.round(gs)} kt` : "—"}
+                {u.fmt.speed(gs)}
               </div>
             </div>
             <div className="rounded-lg bg-sf-surface/70 px-2 py-1.5 text-center">
@@ -2593,9 +2596,7 @@ function LiveFlightPanel({
                 {t("fb.live.altitude")}
               </div>
               <div className="font-mono text-xs text-sf-text">
-                {status.currentAltFt != null
-                  ? `${Math.round(status.currentAltFt).toLocaleString()} ft`
-                  : "—"}
+                {u.fmt.altitude(status.currentAltFt)}
               </div>
             </div>
             <div className="rounded-lg bg-sf-surface/70 px-2 py-1.5 text-center">

@@ -204,9 +204,9 @@ export function ContentXmlPanel() {
         <div className="min-w-0 space-y-1">
           <p className="text-sm font-semibold text-sf-text">
             {t("content.summary", {
-              on: counts.on.toLocaleString(),
-              off: counts.off.toLocaleString(),
-              system: counts.system.toLocaleString(),
+              on: counts.on.toLocaleString("en-US"),
+              off: counts.off.toLocaleString("en-US"),
+              system: counts.system.toLocaleString("en-US"),
             })}
           </p>
           <p className="text-[11px] text-sf-muted">{t("content.intro", { n: String(report.community) })}</p>

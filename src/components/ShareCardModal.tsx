@@ -65,7 +65,7 @@ export function ShareCardModal({ title, card, onClose }: Props) {
 
   return (
     <AnimatePresence>
-      <motion.div
+      <motion.div role="dialog" aria-modal="true"
         key="share-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -85,7 +85,7 @@ export function ShareCardModal({ title, card, onClose }: Props) {
         >
           <header className="flex items-center justify-between gap-2 border-b border-sf-border px-5 py-3">
             <h2 className="text-sm font-semibold text-sf-text">{title}</h2>
-            <button
+            <button aria-label={t("common.close")}
               onClick={onClose}
               className="rounded-md p-1.5 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
             >

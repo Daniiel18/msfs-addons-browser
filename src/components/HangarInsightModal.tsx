@@ -9,6 +9,7 @@ import { cn } from "../lib/cn";
 import { useAppStore } from "../stores/useAppStore";
 import { AirlineLogo } from "./AirlineLogo";
 import { useEscapeLayer } from "../lib/escapeLayers";
+import { useUnits } from "../lib/units";
 
 /**
  * (26/10) Etapa 8 — Ficha de un elemento de los paneles del Hangar: un tipo
@@ -42,6 +43,7 @@ export function HangarInsightModal({
   /** Abre la ficha de ese avión en el Hangar. */
   onSelectAircraft: (key: string) => void;
 }) {
+  const u = useUnits();
   const [data, setData] = useState<HangarInsight | null>(null);
   const [error, setError] = useState<string | null>(null);
   const filterKey = target ? JSON.stringify(target.filter) : "";
@@ -196,16 +198,16 @@ export function HangarInsightModal({
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     <Kpi label={t("hinsight.kpi.flights")} value={fmt(data.flights)} />
                     <Kpi label={t("hinsight.kpi.hours")} value={`${fmt(Math.round(data.totalTimeS / 360) / 10, 1)} h`} />
-                    <Kpi label={t("hinsight.kpi.miles")} value={`${fmt(data.totalNm)} nm`} />
+                    <Kpi label={t("hinsight.kpi.miles")} value={u.fmt.distance(data.totalNm)} />
                     <Kpi label={t("hinsight.kpi.pax")} value={data.passengers ? fmt(data.passengers) : "—"} />
                     <Kpi
                       label={t("hinsight.kpi.avg_fpm")}
-                      value={data.avgFpm != null ? `${fmt(data.avgFpm)} fpm` : "—"}
+                      value={u.fmt.vs(data.avgFpm)}
                       tone={fpmTone(data.avgFpm)}
                     />
                     <Kpi
                       label={t("hinsight.kpi.best")}
-                      value={data.bestFpm != null ? `${fmt(data.bestFpm)} fpm` : "—"}
+                      value={u.fmt.vs(data.bestFpm)}
                       tone={fpmTone(data.bestFpm)}
                       onClick={data.bestFlightId != null ? () => openFlight(data.bestFlightId!) : undefined}
                       hint={t("hinsight.open_flight")}
@@ -250,7 +252,7 @@ export function HangarInsightModal({
                               {[f.label, f.registration, f.model].filter(Boolean).join(" · ")}
                             </span>
                             {f.fpm != null && (
-                              <span className={cn("shrink-0 font-mono tabular-nums", FPM_TEXT[fpmTone(f.fpm)])}>{f.fpm} fpm</span>
+                              <span className={cn("shrink-0 font-mono tabular-nums", FPM_TEXT[fpmTone(f.fpm)])}>{u.fmt.vs(f.fpm)}</span>
                             )}
                             <ArrowRight className="h-3.5 w-3.5 shrink-0 text-sf-muted" />
                           </button>

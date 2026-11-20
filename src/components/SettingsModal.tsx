@@ -58,7 +58,7 @@ import { useFlightLogStore } from "../stores/useFlightLogStore";
 import { api } from "../lib/tauri";
 import { sceneriesFor } from "../lib/dispatch";
 import { gsxStatusFor } from "../lib/gsxStatus";
-import { t } from "../lib/i18n";
+import { t, intlLocale } from "../lib/i18n";
 import { RecordingSettings } from "./RecordingSettings";
 import { MxWearRateSetting } from "./MxWearRateSetting";
 import { MxFailuresSetting } from "./MxFailuresSetting";
@@ -450,7 +450,7 @@ export function SettingsModal({
                     className="w-full rounded-md border border-sf-border bg-sf-surface py-1.5 pl-7 pr-6 text-xs text-sf-text placeholder:text-sf-muted/70 focus:border-brand-500/50 focus:outline-none"
                   />
                   {navQuery && (
-                    <button
+                    <button aria-label={t("settings.search.clear")}
                       type="button"
                       onClick={() => setNavQuery("")}
                       className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-sf-muted hover:text-sf-text"
@@ -1049,7 +1049,7 @@ export function SettingsModal({
   return (
     <AnimatePresence>
       {open && (
-        <motion.div
+        <motion.div role="dialog" aria-modal="true"
           className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/70 px-4 py-12 backdrop-blur-sm"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -1071,7 +1071,7 @@ export function SettingsModal({
                   {t("settings.title")}
                 </h2>
               </div>
-              <button
+              <button aria-label={t("common.close")}
                 onClick={onClose}
                 className="rounded-md p-1 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
               >
@@ -1341,7 +1341,7 @@ function UnitRow({
  *  idioma. */
 export function RestartHintModal({ onClose }: { onClose: () => void }) {
   return (
-    <div
+    <div role="dialog" aria-modal="true"
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm"
       onClick={onClose}
     >
@@ -1411,7 +1411,7 @@ function SimVersionRow({
  *  (sin backdrop-dismiss, sin "más tarde") — la única salida es recargar. */
 function SimReloadModal({ onConfirm }: { onConfirm: () => void }) {
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm">
       <div className="w-full max-w-sm rounded-xl border border-sf-border bg-sf-surface p-5 shadow-2xl">
         <h3 className="text-sm font-semibold text-sf-text">
           {t("simver.reload.title")}
@@ -2023,7 +2023,7 @@ function CloudSyncPanel({
               {config.connected
                 ? t("settings.cloud.status.connected_hint", {
                     last_sync: config.lastSyncAt
-                      ? new Date(config.lastSyncAt).toLocaleString()
+                      ? new Date(config.lastSyncAt).toLocaleString(intlLocale())
                       : t("settings.cloud.never"),
                   })
                 : config.sessionExpired

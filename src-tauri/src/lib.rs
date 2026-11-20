@@ -532,6 +532,7 @@ pub fn run() {
             commands::recording::osd_test,
             commands::notice::desktop_notice,
             commands::recording::osd_debug,
+            commands::ui_log::ui_log,
             commands::recording::osd_show_topmost,
             commands::recording::recording_test_clip,
             commands::recording::list_landing_clips,

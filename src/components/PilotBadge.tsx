@@ -127,8 +127,8 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
                 {t("hangar.profile.level", { n: String(profile.level) })}
               </span>
               <span className="text-sf-muted">
-                {profile.xpInLevel.toLocaleString()} /{" "}
-                {profile.xpForNext.toLocaleString()} XP
+                {profile.xpInLevel.toLocaleString("en-US")} /{" "}
+                {profile.xpForNext.toLocaleString("en-US")} XP
               </span>
             </div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-sf-raised">
@@ -142,7 +142,7 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
                 n: Math.max(
                   0,
                   profile.xpForNext - profile.xpInLevel,
-                ).toLocaleString(),
+                ).toLocaleString("en-US"),
               })}
             </div>
           </div>
@@ -150,7 +150,7 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
           <div className="mt-3 grid grid-cols-2 gap-2 text-center">
             <div className="rounded-lg bg-sf-surface p-2">
               <div className="text-sm font-semibold text-sf-text">
-                {profile.totalXp.toLocaleString()}
+                {profile.totalXp.toLocaleString("en-US")}
               </div>
               <div className="text-[11px] uppercase tracking-wide text-sf-muted">
                 {t("hangar.profile.total_xp")}
@@ -158,7 +158,7 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
             </div>
             <div className="rounded-lg bg-sf-surface p-2">
               <div className="text-sm font-semibold text-sf-text">
-                {profile.flightsScored.toLocaleString()}
+                {profile.flightsScored.toLocaleString("en-US")}
               </div>
               <div className="text-[11px] uppercase tracking-wide text-sf-muted">
                 {t("hangar.profile.flights")}

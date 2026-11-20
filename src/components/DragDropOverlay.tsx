@@ -674,7 +674,7 @@ export function DragDropOverlay() {
       {/* (v4.23.0) Confirmación de borrado del archivo origen para el
           fast-path (liveries y cualquier drop de 1 item). */}
       {fastDelete && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm">
           <div className="w-full max-w-md overflow-hidden rounded-2xl border border-sf-border/80 bg-sf-bg shadow-2xl ring-1 ring-sf-border/70">
             <DeleteConfirm
               archives={fastDelete.archives}
@@ -755,7 +755,7 @@ function PasswordModal({
   useEscapeLayer(() => onCancel());
   const [pw, setPw] = useState("");
   return (
-    <div
+    <div role="dialog" aria-modal="true"
       className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
       onClick={onCancel}
     >

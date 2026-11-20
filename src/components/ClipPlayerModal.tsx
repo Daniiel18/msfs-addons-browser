@@ -32,7 +32,7 @@ export function ClipPlayerModal({
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-6" onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-6" onClick={onClose}>
       <div
         data-sf-overlay
         onClick={(e) => e.stopPropagation()}

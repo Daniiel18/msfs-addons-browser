@@ -139,9 +139,9 @@ export function OpenSkySetting() {
           <dt className="text-sf-muted">{t("settings.opensky.flights")}</dt>
           <dd className="text-sf-text">
             {t("settings.opensky.flights_value", {
-              day: st.flightsLastDay.toLocaleString(),
+              day: st.flightsLastDay.toLocaleString("en-US"),
               date: st.lastDay ?? "—",
-              total: st.flightsTotal.toLocaleString(),
+              total: st.flightsTotal.toLocaleString("en-US"),
             })}
           </dd>
           <dt className="text-sf-muted">{t("settings.opensky.credits")}</dt>
@@ -149,14 +149,14 @@ export function OpenSkySetting() {
             {t("settings.opensky.credits_value", {
               used: String(st.creditsToday),
               budget: String(st.dailyBudget),
-              remaining: st.remaining != null ? st.remaining.toLocaleString() : "—",
+              remaining: st.remaining != null ? st.remaining.toLocaleString("en-US") : "—",
             })}
           </dd>
           <dt className="text-sf-muted">{t("settings.opensky.aircraft_db")}</dt>
           <dd className="text-sf-text">
             {st.aircraftDbRows > 0
               ? t("settings.opensky.aircraft_db_value", {
-                  rows: st.aircraftDbRows.toLocaleString(),
+                  rows: st.aircraftDbRows.toLocaleString("en-US"),
                   version: st.aircraftDbVersion
                     ? new Date(st.aircraftDbVersion).toLocaleDateString([], { month: "short", year: "numeric" })
                     : "—",

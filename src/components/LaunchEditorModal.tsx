@@ -47,7 +47,7 @@ export function LaunchEditorHost() {
 function ScriptPermissionModal({ scripts }: { scripts: LaunchScriptPermission[] }) {
   const { allowScripts, denyScripts } = useLaunchStore.getState();
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
       <div className="w-[min(560px,100%)] space-y-3 rounded-2xl border border-sf-border bg-sf-surface p-5 shadow-2xl">
         <div className="flex items-start gap-2">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
@@ -250,7 +250,7 @@ function LaunchEditorModal() {
   };
 
   return (
-    <motion.div
+    <motion.div role="dialog" aria-modal="true"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.12 }}

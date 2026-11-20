@@ -279,7 +279,7 @@ export function PerformanceModal({
   };
 
   return (
-    <div
+    <div role="dialog" aria-modal="true"
       className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
@@ -325,7 +325,7 @@ export function PerformanceModal({
               </p>
             </div>
           </div>
-          <button
+          <button aria-label={t("common.close")}
             onClick={onClose}
             className="rounded-md p-1 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
           >

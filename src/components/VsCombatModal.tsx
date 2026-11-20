@@ -125,7 +125,7 @@ export function VsCombatModal({
               {t("vs.title")}
             </span>
           </div>
-          <button
+          <button aria-label={t("common.close")}
             onClick={onClose}
             className="rounded-lg p-1 text-sf-muted transition-colors hover:bg-sf-raised hover:text-sf-text"
           >
@@ -374,7 +374,7 @@ function PilotCard({
 }
 
 function fmtMetric(v: number | null | undefined): string {
-  return v != null ? Math.round(v).toLocaleString() : "—";
+  return v != null ? Math.round(v).toLocaleString("en-US") : "—";
 }
 
 function Stat({

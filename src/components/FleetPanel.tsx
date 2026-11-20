@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Plane, Search, User } from "lucide-react";
 import { api } from "../lib/tauri";
-import { t, getActiveLocale } from "../lib/i18n";
+import { t, intlLocale } from "../lib/i18n";
 import type { AirlineFleet } from "../lib/types";
 
 /** Filas que se pintan antes de "Mostrar todos". */
@@ -63,7 +63,7 @@ export function FleetPanel({ icao }: { icao: string | null }) {
     );
   }
 
-  const locale = getActiveLocale() === "es" ? "es-ES" : "en-US";
+  const locale = intlLocale();
   const fmtDay = (ts: number | null) =>
     ts ? new Date(ts * 1000).toLocaleDateString(locale, { day: "2-digit", month: "short" }) : "—";
   const shown = all ? rows : rows.slice(0, PAGE);

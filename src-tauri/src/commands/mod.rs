@@ -23,6 +23,7 @@ pub mod content;
 pub mod optimizer;
 pub mod perf;
 pub mod recording;
+pub mod ui_log;
 pub mod scoring;
 pub mod gsx_remote;
 pub mod search;

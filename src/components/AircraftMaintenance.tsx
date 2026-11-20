@@ -88,7 +88,7 @@ export function MaintenanceModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
       <div
         className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-sf-border bg-sf-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -103,7 +103,7 @@ export function MaintenanceModal({
             </h3>
             <p className="truncate text-xs text-sf-muted">{led.name}</p>
           </div>
-          <button onClick={onClose} className="rounded-lg p-1 text-sf-muted hover:bg-sf-raised hover:text-sf-text/90">
+          <button aria-label={t("common.close")} onClick={onClose} className="rounded-lg p-1 text-sf-muted hover:bg-sf-raised hover:text-sf-text/90">
             <X className="h-4 w-4" />
           </button>
         </div>

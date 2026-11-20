@@ -9,6 +9,7 @@ import { t } from "../lib/i18n";
 import { segmentTrackCoords, smoothCatmullRom } from "../lib/smooth";
 import { cleanAtcType } from "../lib/aircraft";
 import { useEscapeLayer } from "../lib/escapeLayers";
+import { useUnits } from "../lib/units";
 
 /**
  * (v4.23.0) Modal de VUELO INCOMPLETO — aparece al abrir la app cuando
@@ -95,6 +96,7 @@ function IncompleteFlightCard({
   busy: boolean;
   onResolve: (keep: boolean) => void;
 }) {
+  const u = useUnits();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Mini-mapa con el track real recorrido (mismo pipeline del routemap).
@@ -183,7 +185,7 @@ function IncompleteFlightCard({
   })();
 
   return (
-    <motion.div
+    <motion.div role="dialog" aria-modal="true"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm"
@@ -244,9 +246,7 @@ function IncompleteFlightCard({
                 {t("fb.incomplete.max_alt")}
               </div>
               <div className="font-mono text-[11px] text-sf-text">
-                {entry.maxAltitudeFt != null
-                  ? `${entry.maxAltitudeFt.toLocaleString()} ft`
-                  : "—"}
+                {u.fmt.altitude(entry.maxAltitudeFt)}
               </div>
             </div>
             <div className="rounded-lg bg-sf-surface/70 px-2 py-1.5">

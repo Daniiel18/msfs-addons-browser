@@ -117,7 +117,7 @@ export function LiveUpdateBadge() {
       {createPortal(
       <AnimatePresence>
         {dialogInfo && (
-          <motion.div
+          <motion.div role="dialog" aria-modal="true"
             className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-slate-950/80 px-4 py-10 backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -137,7 +137,7 @@ export function LiveUpdateBadge() {
                   <Sparkles className="h-4 w-4 text-emerald-300" />
                   {t("liveUpdate.title")}
                 </div>
-                <button
+                <button aria-label={t("common.close")}
                   onClick={() => !installing && hideDialog()}
                   className="rounded-md p-1 text-sf-muted hover:bg-sf-raised hover:text-sf-text disabled:opacity-50"
                   disabled={installing}

@@ -110,7 +110,7 @@ export function GsxOfferModal() {
   return createPortal(
     <AnimatePresence>
       {offer && (
-        <motion.div
+        <motion.div role="dialog" aria-modal="true"
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -208,7 +208,7 @@ export function GsxOfferModal() {
                           {(typeof p.downloads === "number"
                             ? p.downloads
                             : 0
-                          ).toLocaleString()}
+                          ).toLocaleString("en-US")}
                         </span>
                         <span className="inline-flex items-center gap-1 text-amber-300">
                           <Star className="h-3 w-3 fill-amber-300" />

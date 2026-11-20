@@ -327,7 +327,7 @@ export function DropSelectModal({
 
   return (
     <AnimatePresence>
-      <motion.div
+      <motion.div role="dialog" aria-modal="true"
         key="drop-modal"
         className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-slate-950/80 px-4 py-10 backdrop-blur-sm"
         initial={{ opacity: 0 }}

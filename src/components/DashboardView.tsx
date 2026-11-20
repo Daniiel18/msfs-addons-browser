@@ -57,7 +57,7 @@ import { useLatestOfp } from "../lib/useLatestOfp";
 import { effectiveRoute, phaseDisplay } from "./FlyingNowBadge";
 import { computeWrapped } from "../lib/wrapped";
 import { buildWrappedSvg } from "../lib/shareCards";
-import { getActiveLocale } from "../lib/i18n";
+import { intlLocale } from "../lib/i18n";
 import { derivedType } from "../lib/packageType";
 import { cn } from "../lib/cn";
 import { t } from "../lib/i18n";
@@ -173,7 +173,7 @@ export function DashboardView() {
   };
   const wrappedCard = useMemo(() => {
     const stats = computeWrapped(logEntries, wrappedYear);
-    const locale = getActiveLocale() === "es" ? "es-ES" : "en-US";
+    const locale = intlLocale();
     return buildWrappedSvg(
       stats,
       {
@@ -387,7 +387,7 @@ export function DashboardView() {
             <StatCard
               icon={<Package className="h-5 w-5" />}
               label={t("home.kpi.addons")}
-              value={stats.totalPackages.toLocaleString("es-ES")}
+              value={stats.totalPackages.toLocaleString("en-US")}
               hint={
                 addonsThisWeek > 0
                   ? t("home.kpi.addons_week", { n: String(addonsThisWeek) })
@@ -419,7 +419,7 @@ export function DashboardView() {
             <StatCard
               icon={<Sparkles className="h-5 w-5" />}
               label={t("home.kpi.updates")}
-              value={pendingCount.toLocaleString("es-ES")}
+              value={pendingCount.toLocaleString("en-US")}
               valueTone={pendingCount > 0 ? "warning" : undefined}
               hint={
                 pendingCount === 0
@@ -437,7 +437,7 @@ export function DashboardView() {
             <StatCard
               icon={<PlaneTakeoff className="h-5 w-5" />}
               label={t("home.kpi.flights")}
-              value={completedFlights.length.toLocaleString("es-ES")}
+              value={completedFlights.length.toLocaleString("en-US")}
               hint={t("home.kpi.flights_month", { n: String(flightsThisMonth) })}
             />
           </button>
@@ -1145,7 +1145,7 @@ function aircraftLabel(e: FlightLogEntry): string {
 function formatShortDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  const locale = getActiveLocale() === "es" ? "es-ES" : "en-US";
+  const locale = intlLocale();
   return d.toLocaleDateString(locale, { day: "numeric", month: "short" });
 }
 

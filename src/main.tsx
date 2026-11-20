@@ -6,6 +6,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LandingOsd } from "./components/LandingOsd";
 import { DesktopNotices } from "./components/DesktopNotices";
 import { preloadLocale } from "./lib/i18n";
+import { logUncaughtErrors } from "./lib/uiLog";
 // (Rediseño F1) Inter empaquetada (offline): latin + latin-ext, 4 pesos.
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
@@ -61,6 +62,7 @@ if (label === "osd") {
     </React.StrictMode>,
   );
 } else {
+  logUncaughtErrors();
   root.render(
     <React.StrictMode>
       <ErrorBoundary>

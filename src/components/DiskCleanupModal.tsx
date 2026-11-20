@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/tauri";
-import { t, getActiveLocale } from "../lib/i18n";
+import { t, intlLocale } from "../lib/i18n";
 import { keptNote } from "../lib/packageLinks";
 import { isAirport } from "../lib/packageType";
 import { useCommunityStore } from "../stores/useCommunityStore";
@@ -113,7 +113,7 @@ export function DiskCleanupModal({ onClose }: Props) {
     });
   }, [clips]);
 
-  const locale = getActiveLocale() === "es" ? "es-ES" : "en-US";
+  const locale = intlLocale();
   const fmtDate = (iso: string) => {
     const d = new Date(iso);
     return isNaN(d.getTime())
@@ -162,7 +162,7 @@ export function DiskCleanupModal({ onClose }: Props) {
 
   return (
     <AnimatePresence>
-      <motion.div
+      <motion.div role="dialog" aria-modal="true"
         key="cleanup-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -194,7 +194,7 @@ export function DiskCleanupModal({ onClose }: Props) {
                   : t("cleanup.subtitle_none")}
               </p>
             </div>
-            <button
+            <button aria-label={t("common.close")}
               onClick={onClose}
               className="rounded-md p-1.5 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
             >

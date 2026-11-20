@@ -157,7 +157,7 @@ export function UpdateWizard() {
   return (
     <AnimatePresence>
       {current && (
-        <motion.div
+        <motion.div role="dialog" aria-modal="true"
           key="wizard-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

@@ -69,7 +69,7 @@ export function ChangelogModal({
 
   return (
     <AnimatePresence>
-      <motion.div
+      <motion.div role="dialog" aria-modal="true"
         key="changelog-backdrop"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -115,7 +115,7 @@ export function ChangelogModal({
               >
                 <ExternalLink className="h-4 w-4" />
               </button>
-              <button
+              <button aria-label={t("common.close")}
                 onClick={onClose}
                 className="rounded-md p-1.5 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
               >
