@@ -40,6 +40,19 @@ pub fn set_locale(code: &str) {
     }
 }
 
+/// `key` in a given language, whatever the active one is (for messages shown
+/// before the interface sends its language).
+pub fn tr_in(lang: Lang, key: &str) -> String {
+    match dict().get(key) {
+        Some((es, en)) => match lang {
+            Lang::Es => es,
+            Lang::En => en,
+        }
+        .to_string(),
+        None => key.to_string(),
+    }
+}
+
 pub fn current() -> Lang {
     LOCALE.read().map(|g| *g).unwrap_or(Lang::Es)
 }
@@ -496,4 +509,34 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("updater.rollbackFetchFailed", "No se pudo consultar la versión anterior en GitHub.", "Could not fetch the previous version from GitHub."),
     ("updater.rollbackNotFound", "No se encontró la versión anterior en GitHub.", "Previous version not found on GitHub."),
     ("updater.rollbackNoAsset", "La versión anterior no tiene instalador disponible.", "The previous version has no installer available."),
+    // Messages that used to be written in Spanish only.
+    ("airac.invalidCycle", "Ciclo AIRAC inválido: {cycle}", "Invalid AIRAC cycle: {cycle}"),
+    ("dl.direct.connection", "conexión: {e}", "connection: {e}"),
+    ("dl.direct.timeout", "tiempo de conexión agotado", "connection timed out"),
+    ("dl.direct.linkExpired", "El enlace de descarga expiró (HTTP {status})", "The download link expired (HTTP {status})"),
+    ("dl.direct.file", "archivo: {e}", "file: {e}"),
+    ("dl.direct.failedAfter", "Falló tras {n} intentos: {e}", "Failed after {n} attempts: {e}"),
+    ("search.addonNotFound", "Addon no encontrado en el catálogo: {id}", "Addon not found in the catalogue: {id}"),
+    ("health.folderGone", "La carpeta ya no existe.", "The folder no longer exists."),
+    ("health.invalidPath", "Ruta inválida", "Invalid path"),
+    ("health.noCommunity", "No encontré la Community de MSFS {sim}.", "Couldn't find the MSFS {sim} Community folder."),
+    ("health.cvtLeftover", "Carpeta de conversión sobrante", "Leftover conversion folder"),
+    ("health.orphanTracked", "Seguimiento de flightsim.to sin addon instalado", "flightsim.to tracking without an installed addon"),
+    ("drop.unsupportedExtension", "Extensión no soportada", "Unsupported file type"),
+    ("livery.noAircraft", "No pude saber de qué avión es la livery en {path}", "Couldn't tell which aircraft the livery in {path} is for"),
+    ("simbrief.ofpUnreadable", "No se pudo leer el OFP de SimBrief (pilot_id={id})", "Couldn't read the SimBrief OFP (pilot_id={id})"),
+    ("techlog.openFailed", "No se pudo abrir TechLog", "Couldn't open TechLog"),
+    ("techlog.orderUnreadable", "Orden ilegible: {e}", "Unreadable order: {e}"),
+    ("opensky.noKeys", "Esta versión no incluye claves de OpenSky", "This build has no OpenSky keys"),
+    ("opensky.keysRejected", "OpenSky rechazó las claves (HTTP {status})", "OpenSky rejected the keys (HTTP {status})"),
+    ("opensky.http", "OpenSky respondió HTTP {status}", "OpenSky answered HTTP {status}"),
+    ("opensky.tokenRejected", "OpenSky no aceptó el token", "OpenSky did not accept the token"),
+    ("tray.showHide", "Mostrar / Ocultar", "Show / Hide"),
+    ("tray.quit", "Salir", "Quit"),
+    ("db.errorTitle", "Error de base de datos", "Database error"),
+    ("db.migrateFailed", "La base de datos no se pudo actualizar.\n\nError: {e}\n\nRuta: {path}\n\nSe creó una copia de seguridad (.db.bak) antes del intento.\nLa aplicación se cerrará.", "The database could not be updated.\n\nError: {e}\n\nPath: {path}\n\nA backup (.db.bak) was made before the attempt.\nThe app will close."),
+    ("backup.txt.title", "SimFleet — inventario de Community", "SimFleet — Community inventory"),
+    ("backup.txt.header", "Generado: {date}\nTotal: {n} paquetes", "Generated: {date}\nTotal: {n} packages"),
+    ("backup.txt.entry", "    Folder:   {folder}\n    Creator:  {creator}\n    Tipo:     {kind}\n    Versión:  {version}\n    ICAO:     {icao}\n    Tamaño:   {size}\n    Modific.: {modified}", "    Folder:   {folder}\n    Creator:  {creator}\n    Type:     {kind}\n    Version:  {version}\n    ICAO:     {icao}\n    Size:     {size}\n    Modified: {modified}"),
+    ("backup.txt.unknown", "(desconocido)", "(unknown)"),
 ];

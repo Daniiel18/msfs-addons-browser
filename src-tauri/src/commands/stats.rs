@@ -379,7 +379,7 @@ pub async fn health_move_to_sim(
 ) -> Result<String, String> {
     let src = std::path::PathBuf::from(&install_path);
     if !src.is_dir() {
-        return Err("La carpeta ya no existe.".into());
+        return Err(crate::tr!("health.folderGone"));
     }
     // With the sim open its files are locked: a copy-and-delete move would
     // leave the package half deleted where it was.
@@ -389,7 +389,7 @@ pub async fn health_move_to_sim(
     let folder = src
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or("Ruta inválida")?
+        .ok_or_else(|| crate::tr!("health.invalidPath"))?
         .to_string();
     let comms =
         crate::community::detect_all_community_folders().map_err(|e| e.to_string())?;
@@ -397,7 +397,7 @@ pub async fn health_move_to_sim(
         .iter()
         .find(|c| c.variant.contains(&target_sim) && c.exists)
         .or_else(|| comms.iter().find(|c| c.variant.contains(&target_sim)))
-        .ok_or_else(|| format!("No encontré la Community de MSFS {target_sim}."))?;
+        .ok_or_else(|| crate::tr!("health.noCommunity", sim = target_sim))?;
     let dst = std::path::PathBuf::from(&dst_comm.path).join(&folder);
     if dst.exists() {
         return Err(format!(
@@ -529,7 +529,7 @@ async fn compute_health(pool: &SqlitePool) -> anyhow::Result<HealthReport> {
             folder_name: folder,
             title: Some(title),
             size_bytes: sz,
-            detail: "Carpeta de conversión sobrante".into(),
+            detail: crate::tr!("health.cvtLeftover"),
         });
     }
 
@@ -548,7 +548,7 @@ async fn compute_health(pool: &SqlitePool) -> anyhow::Result<HealthReport> {
             folder_name: folder,
             title,
             size_bytes: 0,
-            detail: "Seguimiento de flightsim.to sin addon instalado".into(),
+            detail: crate::tr!("health.orphanTracked"),
         });
     }
 

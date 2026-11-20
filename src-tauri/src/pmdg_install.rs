@@ -270,10 +270,7 @@ pub fn find_liveries(root: &Path) -> Vec<LiveryInfo> {
 /// returns its path (so the caller regenerates `layout.json` once).
 pub fn install_livery(livery_dir: &Path, community: &Path) -> anyhow::Result<PathBuf> {
     let info = resolve_livery(livery_dir).ok_or_else(|| {
-        anyhow::anyhow!(
-            "No pude resolver el avión de la livery en {}",
-            livery_dir.display()
-        )
+        anyhow::anyhow!("{}", crate::tr!("livery.noAircraft", path = livery_dir.display()))
     })?;
 
     // (v6.2.47) "Separate folder per livery" mode (doguer27's "addon linker")

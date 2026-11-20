@@ -2246,7 +2246,7 @@ fn spawn_minimized(exe: &Path, dir: &Path, args: &str) -> Result<()> {
         .current_dir(dir)
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
-        .context("no se pudo abrir TechLog")?;
+        .with_context(|| crate::tr!("techlog.openFailed"))?;
     Ok(())
 }
 
@@ -2471,7 +2471,7 @@ async fn apply_queued(pool: &SqlitePool, source: TlSource, reg: &str) -> Vec<TlP
         let request: String = r.try_get("request").unwrap_or_default();
         let (ok, message) = match serde_json::from_str::<TlActionRequest>(&request) {
             Ok(req) => perform(source, &req).await.unwrap_or_else(|e| (false, e.to_string())),
-            Err(e) => (false, format!("orden ilegible: {e}")),
+            Err(e) => (false, crate::tr!("techlog.orderUnreadable", e = e)),
         };
         mark(pool, id, if ok { "applied" } else { "failed" }, &message).await;
         tracing::info!(target: "techlog", "cola {} {reg} {action}: ok={ok} {message}", source.id());
@@ -3279,12 +3279,12 @@ async fn listen_events(
                     }
                 }
             }
-            Ok(Ok(None)) => return Err(anyhow!("fin del stream")),
+            Ok(Ok(None)) => return Err(anyhow!("end of stream")),
             Ok(Err(e)) => return Err(e.into()),
             // 30 s without data (not even `tick`): is it still alive?
             Err(_) => {
                 if !is_running(source).await {
-                    return Err(anyhow!("TechLog cerrado"));
+                    return Err(anyhow!("TechLog closed"));
                 }
             }
         }

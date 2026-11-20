@@ -238,7 +238,7 @@ export function DropSelectModal({
             installedConfigs: [],
             installedLiveries: [],
             errors: [
-              `${insp.archivePath.split(/[\\/]/).pop() ?? "archivo"}: ${String(e)}`,
+              `${insp.archivePath.split(/[\\/]/).pop() ?? t("drop.archive_fallback")}: ${String(e)}`,
             ],
           });
         }

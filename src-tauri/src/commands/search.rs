@@ -65,7 +65,7 @@ pub async fn catalog_addon(
     let (source_id, name, icao) = repo::addon_lookup(&state.db, &addon_id)
         .await
         .map_err(|e| e.to_string())?
-        .ok_or_else(|| format!("addon no encontrado en el catálogo: {addon_id}"))?;
+        .ok_or_else(|| crate::tr!("search.addonNotFound", id = addon_id))?;
     let source = state
         .source(&source_id)
         .ok_or_else(|| format!("unknown source: {}", source_id))?;

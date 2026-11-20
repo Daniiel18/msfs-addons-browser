@@ -176,10 +176,7 @@ pub async fn refresh_latest(
         .await?;
 
     let flight = parse_ofp_xml(&xml, pilot_id).ok_or_else(|| {
-        anyhow::anyhow!(
-            "no se pudo parsear el OFP de SimBrief para pilot_id={}",
-            pilot_id
-        )
+        anyhow::anyhow!("{}", crate::tr!("simbrief.ofpUnreadable", id = pilot_id))
     })?;
 
     // Does the ofp_id already exist?

@@ -2620,12 +2620,12 @@ async fn fetch_direct_to_file(
         let resp = match tokio::time::timeout(Duration::from_secs(45), req.send()).await {
             Ok(Ok(r)) => r,
             Ok(Err(e)) => {
-                last_err = format!("conexión: {e}");
+                last_err = crate::tr!("dl.direct.connection", e = e);
                 tokio::time::sleep(Duration::from_millis(800)).await;
                 continue;
             }
             Err(_) => {
-                last_err = "timeout de conexión".into();
+                last_err = crate::tr!("dl.direct.timeout");
                 continue;
             }
         };
@@ -2646,7 +2646,7 @@ async fn fetch_direct_to_file(
             }
             // 403/410 → the presigned link expired (retrying is useless).
             if matches!(status.as_u16(), 403 | 410) {
-                return Err(format!("el enlace de descarga expiró (HTTP {status})"));
+                return Err(crate::tr!("dl.direct.linkExpired", status = status));
             }
             last_err = format!("HTTP {status}");
             tokio::time::sleep(Duration::from_millis(800)).await;
@@ -2683,7 +2683,7 @@ async fn fetch_direct_to_file(
         } else {
             tokio::fs::File::create(&target).await
         };
-        let mut file = file.map_err(|e| format!("archivo: {e}"))?;
+        let mut file = file.map_err(|e| crate::tr!("dl.direct.file", e = e))?;
 
         let mut downloaded = base;
         let mut last_job = std::time::Instant::now();
@@ -2773,7 +2773,7 @@ async fn fetch_direct_to_file(
         );
         tokio::time::sleep(std::time::Duration::from_millis(800)).await;
     }
-    Err(format!("falló tras {MAX_ATTEMPTS} intentos: {last_err}"))
+    Err(crate::tr!("dl.direct.failedAfter", n = MAX_ATTEMPTS, e = last_err))
 }
 
 // ===========================================================================

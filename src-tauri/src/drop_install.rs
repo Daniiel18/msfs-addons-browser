@@ -807,7 +807,7 @@ fn extract_any(src: &Path, dest: &Path) -> anyhow::Result<()> {
         Some("zip") => extract_zip(src, dest, None),
         Some("rar") => extract_rar(src, dest, None),
         Some("7z") => extract_7z(src, dest, None),
-        _ => anyhow::bail!("extensión no soportada"),
+        _ => anyhow::bail!("{}", crate::tr!("drop.unsupportedExtension")),
     }
 }
 

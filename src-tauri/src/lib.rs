@@ -1161,13 +1161,19 @@ async fn should_auto_sync(pool: &sqlx::SqlitePool) -> anyhow::Result<bool> {
 /// Builds the tray icon with a "Show / Quit" menu. On
 /// left click, it toggles the main window's visibility —
 /// the standard pattern of Windows apps that use a tray.
-fn init_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
+/// The tray menu in the current language. Built at startup (before the
+/// interface sends its language) and again by `set_backend_locale`.
+pub(crate) fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItem};
+    let show_item = MenuItem::with_id(app, "tray_show", crate::tr!("tray.showHide"), true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "tray_quit", crate::tr!("tray.quit"), true, None::<&str>)?;
+    Menu::with_items(app, &[&show_item, &quit_item])
+}
+
+fn init_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
 
-    let show_item = MenuItem::with_id(app, "tray_show", "Mostrar / Ocultar", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "tray_quit", "Salir", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+    let menu = tray_menu(app)?;
 
     // (v8.3) `get_window`, not `get_webview_window`: with the flightsim.to
     // webview inside (multi-webview) the main one stops being a

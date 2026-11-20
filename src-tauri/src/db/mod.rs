@@ -68,14 +68,13 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
     match migrator.run(&pool).await {
         Ok(()) => tracing::info!("db: migraciones aplicadas OK"),
         Err(e) => {
-            let msg = format!(
-                "La base de datos no se pudo actualizar.\n\n\
-                 Error: {e:#}\n\n\
-                 Ruta: {}\n\n\
-                 Se creó una copia de seguridad (.db.bak) antes del intento.\n\
-                 La aplicación se cerrará.",
-                db_path.display()
-            );
+            // The interface has not sent its language yet: both languages.
+            use crate::i18n::{tr_in, Lang};
+            let error = format!("{e:#}");
+            let path = db_path.display().to_string();
+            let text = |lang| tr_in(lang, "db.migrateFailed").replace("{e}", &error).replace("{path}", &path);
+            let msg = format!("{}\n\n— — —\n\n{}", text(Lang::Es), text(Lang::En));
+            let title = format!("SimFleet — {} / {}", tr_in(Lang::Es, "db.errorTitle"), tr_in(Lang::En, "db.errorTitle"));
             tracing::error!("db: sqlx migrate FAILED: {e:#}");
             #[cfg(windows)]
             {
@@ -84,7 +83,7 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
                     .encode_wide()
                     .chain(std::iter::once(0))
                     .collect();
-                let wide_title: Vec<u16> = std::ffi::OsStr::new("SimFleet — Error de base de datos")
+                let wide_title: Vec<u16> = std::ffi::OsStr::new(&title)
                     .encode_wide()
                     .chain(std::iter::once(0))
                     .collect();

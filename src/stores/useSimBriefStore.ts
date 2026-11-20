@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { SimBriefFlight } from "../lib/types";
 import { api } from "../lib/tauri";
+import { t } from "../lib/i18n";
 
 /**
  * SimBrief state: configured pilotId + flight history
@@ -66,7 +67,7 @@ export const useSimBriefStore = create<SimBriefState>((set, get) => ({
   async refresh() {
     if (get().refreshing) return;
     if (!get().pilotId) {
-      set({ lastError: "Configura tu SimBrief Pilot ID primero." });
+      set({ lastError: t("simbrief.pilot_id_missing") });
       return;
     }
     set({ refreshing: true, lastError: null });

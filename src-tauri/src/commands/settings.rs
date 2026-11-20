@@ -211,8 +211,14 @@ pub async fn set_app_setting(
 /// user-facing messages (command errors, `DownloadJob`, events)
 /// come out in the right language. It is called at bootstrap and on language change.
 #[tauri::command]
-pub fn set_backend_locale(locale: String) {
+pub fn set_backend_locale(app: tauri::AppHandle, locale: String) {
     crate::i18n::set_locale(&locale);
+    // The tray menu was built before the interface sent its language.
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        if let Ok(menu) = crate::tray_menu(&app) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
 }
 
 /// Clears all the `pref_*` keys — returns the toggles to their

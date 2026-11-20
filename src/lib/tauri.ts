@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { openPath, openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { t } from "./i18n";
 // `open` (file picker) comes from plugin-dialog. We import it
 // dynamically when we need it so as not to break demo mode
 // (where the plugin's bundle is not available when running in a
@@ -888,9 +889,9 @@ const realApi: Api = {
     const selected = await open({
       multiple: false,
       directory: false,
-      title: "Selecciona un archivo .zip/.rar/.7z",
+      title: t("install.file_dialog_title"),
       filters: [
-        { name: "Archivos comprimidos", extensions: ["zip", "rar", "7z"] },
+        { name: t("install.file_dialog_filter"), extensions: ["zip", "rar", "7z"] },
       ],
     });
     if (selected === null) return null;

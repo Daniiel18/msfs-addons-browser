@@ -213,7 +213,7 @@ async fn token(http: &reqwest::Client) -> Result<String> {
             }
         }
     }
-    let (id, secret) = embedded_credentials().ok_or_else(|| anyhow!("sin claves de OpenSky en esta build"))?;
+    let (id, secret) = embedded_credentials().ok_or_else(|| anyhow!("{}", crate::tr!("opensky.noKeys")))?;
     let resp = http
         .post(TOKEN_URL)
         .form(&[
@@ -224,12 +224,12 @@ async fn token(http: &reqwest::Client) -> Result<String> {
         .timeout(Duration::from_secs(30))
         .send()
         .await
-        .context("token de OpenSky")?;
+        .context("OpenSky token request")?;
     let status = resp.status();
     let body = resp.text().await.unwrap_or_default();
     if !status.is_success() {
         // The request body is never logged (it carries the secret).
-        return Err(anyhow!("OpenSky rechazó las claves (HTTP {status})"));
+        return Err(anyhow!("{}", crate::tr!("opensky.keysRejected", status = status)));
     }
     let t: TokenResp = serde_json::from_str(&body).context("respuesta de token ilegible")?;
     let ttl = Duration::from_secs(if t.expires_in > 0 { t.expires_in } else { 1_800 });
@@ -301,7 +301,7 @@ async fn fetch_window(http: &reqwest::Client, begin: i64, end: i64) -> Result<Wi
             404 => return Err(FetchError::NoData),
             429 => return Err(FetchError::RateLimited(retry_after)),
             s if !(200..300).contains(&s) => {
-                return Err(FetchError::Other(anyhow!("OpenSky respondió HTTP {status}")));
+                return Err(FetchError::Other(anyhow!("{}", crate::tr!("opensky.http", status = status))));
             }
             _ => {}
         }
@@ -310,7 +310,7 @@ async fn fetch_window(http: &reqwest::Client, begin: i64, end: i64) -> Result<Wi
             serde_json::from_str(&body).map_err(|e| FetchError::Other(anyhow!("respuesta ilegible: {e}")))?;
         return Ok(WindowResp { flights, remaining });
     }
-    Err(FetchError::Other(anyhow!("OpenSky no aceptó el token")))
+    Err(FetchError::Other(anyhow!("{}", crate::tr!("opensky.tokenRejected"))))
 }
 
 // ───────────────────────── Estado en vivo (6.2d) ─────────────────────────

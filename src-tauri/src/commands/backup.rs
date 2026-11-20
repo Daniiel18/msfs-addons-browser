@@ -278,27 +278,31 @@ fn csv_escape(s: &str) -> String {
 
 fn serialize_txt(rows: &[ExportRow]) -> String {
     let mut out = String::new();
-    out.push_str("SimFleet — inventario de Community\n");
-    out.push_str(&format!(
-        "Generado: {}\nTotal: {} paquetes\n\n",
-        chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
-        rows.len()
+    out.push_str(&crate::tr!("backup.txt.title"));
+    out.push('\n');
+    out.push_str(&crate::tr!(
+        "backup.txt.header",
+        date = chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+        n = rows.len()
     ));
+    out.push_str("\n\n");
     out.push_str(
         "------------------------------------------------------------------------------\n",
     );
     for r in rows {
         out.push_str(&format!("· {}\n", r.title));
-        out.push_str(&format!(
-            "    Folder:   {}\n    Creator:  {}\n    Tipo:     {}\n    Versión:  {}\n    ICAO:     {}\n    Tamaño:   {}\n    Modific.: {}\n\n",
-            r.folder_name,
-            r.creator.as_deref().unwrap_or("(desconocido)"),
-            r.content_type.as_deref().unwrap_or("—"),
-            r.package_version.as_deref().unwrap_or("—"),
-            r.icao.as_deref().unwrap_or("—"),
-            human_bytes(r.size_bytes.unwrap_or(0)),
-            r.folder_modified_at.as_deref().unwrap_or("—"),
+        let unknown = crate::tr!("backup.txt.unknown");
+        out.push_str(&crate::tr!(
+            "backup.txt.entry",
+            folder = r.folder_name,
+            creator = r.creator.as_deref().unwrap_or(&unknown),
+            kind = r.content_type.as_deref().unwrap_or("—"),
+            version = r.package_version.as_deref().unwrap_or("—"),
+            icao = r.icao.as_deref().unwrap_or("—"),
+            size = human_bytes(r.size_bytes.unwrap_or(0)),
+            modified = r.folder_modified_at.as_deref().unwrap_or("—")
         ));
+        out.push_str("\n\n");
     }
     out
 }

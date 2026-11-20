@@ -241,7 +241,7 @@ pub async fn airac_set_installed_cycle(
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
     if cycle_effective_date(&cycle).is_none() {
-        return Err(format!("ciclo AIRAC inválido: {cycle}"));
+        return Err(crate::tr!("airac.invalidCycle", cycle = cycle));
     }
     save_installed(&state.db, &cycle).await.map_err(|e| e.to_string())
 }
