@@ -130,7 +130,7 @@ pub fn detect_all_community_folders() -> anyhow::Result<Vec<CommunityInfo>> {
             Err(e) => {
                 tracing::warn!(
                     target: "community",
-                    "{}: no se pudo leer {} ({:#})",
+                    "{}: could not read {} ({:#})",
                     variant.label(),
                     cfg.display(),
                     e

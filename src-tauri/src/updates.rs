@@ -191,7 +191,7 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
                 .map_or(false, |s| s.len() == 1);
             if !unique {
                 tracing::debug!(
-                    "compute_available: skip {} — sin developer fiable y {} instalados con ICAO {}",
+                    "compute_available: skip {} — no reliable developer and {} installed with ICAO {}",
                     c.folder_name,
                     folders_per_icao
                         .get(&c.icao.to_ascii_uppercase())
@@ -219,7 +219,7 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
         }
     }
     tracing::info!(
-        "compute_available: {} folders únicos tras agrupar por max version",
+        "compute_available: {} unique folders after grouping by max version",
         by_folder.len()
     );
 
@@ -234,7 +234,7 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
             .is_some_and(|v| v == &c.catalog_version)
         {
             tracing::debug!(
-                "compute_available: skip {} (dismissed por usuario en v{})",
+                "compute_available: skip {} (dismissed by user at v{})",
                 c.folder_name,
                 c.catalog_version
             );
@@ -242,7 +242,7 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
         }
         if covered_by_install(&c.folder_name, &c.catalog_addon_id, &c.catalog_version, &installs) {
             tracing::debug!(
-                "compute_available: skip {} — SimFleet ya instaló v{} de {}",
+                "compute_available: skip {} — SimFleet already installed v{} of {}",
                 c.folder_name,
                 c.catalog_version,
                 c.catalog_addon_id
@@ -264,10 +264,10 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
                 )
                 .await
                 {
-                    tracing::warn!("compute_available: no se apuntó {}: {e:#}", c.folder_name);
+                    tracing::warn!("compute_available: could not record {}: {e:#}", c.folder_name);
                 }
                 tracing::info!(
-                    "compute_available: {} ya tiene v{} (descargada e instalada con SimFleet)",
+                    "compute_available: {} already has v{} (downloaded and installed with SimFleet)",
                     c.folder_name,
                     c.catalog_version
                 );
@@ -295,7 +295,7 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
             });
         } else {
             tracing::debug!(
-                "compute_available: skip {} ({}): instalado v{} >= catálogo v{}",
+                "compute_available: skip {} ({}): installed v{} >= catalog v{}",
                 c.folder_name,
                 c.icao,
                 c.installed_version,
@@ -326,7 +326,7 @@ pub async fn record_installed_packages(pool: &SqlitePool, addon_id: &str, source
         };
         match repo::record_catalog_install(pool, folder, addon_id, source, &version).await {
             Ok(()) => tracing::info!("updates: {folder} instalado desde SimFleet ({addon_id} v{version})"),
-            Err(e) => tracing::warn!("updates: no se apuntó la instalación de {folder}: {e:#}"),
+            Err(e) => tracing::warn!("updates: could not record the installation of {folder}: {e:#}"),
         }
     }
 }
@@ -523,7 +523,7 @@ pub async fn refresh_for_installed(
     if tasks.is_empty() {
         summary.elapsed_ms = started.elapsed().as_millis();
         tracing::info!(
-            "updates: 100% en cache ({} skips), nada que pedir",
+            "updates: 100% cached ({} skips), nothing to request",
             summary.queries_skipped_cached
         );
         return Ok(summary);
@@ -532,7 +532,7 @@ pub async fn refresh_for_installed(
     let total_tasks = tasks.len();
     tracing::info!(
         target: "updates",
-        "[Addon Update Scan] starting · {} queries por correr ({} ya en cache); concurrencia={}",
+        "[Addon Update Scan] starting · {} queries to run ({} already cached); concurrency={}",
         total_tasks,
         summary.queries_skipped_cached,
         MAX_CONCURRENT
@@ -583,7 +583,7 @@ pub async fn refresh_for_installed(
                         .map(|a| (a.version.clone(), Some(a.id.clone())))
                         .unwrap_or((None, None));
                     tracing::info!(
-                        "updates: search({} en {}) → {} resultados, {} con ICAO match, mejor versión = {:?}",
+                        "updates: search({} in {}) → {} results, {} with ICAO match, best version = {:?}",
                         icao,
                         source.id(),
                         count,
@@ -599,7 +599,7 @@ pub async fn refresh_for_installed(
                     )
                     .await
                     {
-                        tracing::warn!("updates: cache set falló ({}, {}): {e:#}", icao, source.id());
+                        tracing::warn!("updates: cache set failed ({}, {}): {e:#}", icao, source.id());
                     }
                     QueryOutcome::Ok { addons_seen: count }
                 }
@@ -608,13 +608,13 @@ pub async fn refresh_for_installed(
                         && down.lock().map(|mut d| d.insert(source.id())).unwrap_or(false);
                     if first_down {
                         tracing::warn!(
-                            "updates: {} no responde ({}) — se omiten sus demás búsquedas en este escaneo",
+                            "updates: {} is not responding ({}) — skipping its remaining searches in this scan",
                             source.id(),
                             e
                         );
                     } else if !e.is_unavailable() {
                         tracing::warn!(
-                            "updates: search('{}') en {} falló: {}",
+                            "updates: search('{}') in {} failed: {}",
                             icao,
                             source.id(),
                             e
@@ -641,7 +641,7 @@ pub async fn refresh_for_installed(
             Err(e) => {
                 summary.queries_run += 1;
                 summary.queries_failed += 1;
-                tracing::warn!("updates: tarea panicó: {e}");
+                tracing::warn!("updates: task panicked: {e}");
             }
         }
     }
@@ -690,7 +690,7 @@ async fn refresh_listing(pool: &SqlitePool, source: Arc<dyn Source>) -> usize {
         .and_then(|v| chrono::DateTime::parse_from_rfc3339(&v).ok())
         .is_some_and(|at| chrono::Utc::now() - at.with_timezone(&chrono::Utc) < chrono::Duration::hours(LISTING_EVERY_HOURS));
     if fresh {
-        tracing::debug!("updates: listado de {} leído hace < {LISTING_EVERY_HOURS} h", source.id());
+        tracing::debug!("updates: listing of {} read less than {LISTING_EVERY_HOURS} h ago", source.id());
         return 0;
     }
     let mut seen = 0;
@@ -705,14 +705,14 @@ async fn refresh_listing(pool: &SqlitePool, source: Arc<dyn Source>) -> usize {
                         .bind(chrono::Utc::now().to_rfc3339())
                         .execute(pool)
                         .await;
-                    tracing::info!("updates: listado de {} leído ({page} páginas, {seen} addons)", source.id());
+                    tracing::info!("updates: listing of {} read ({page} pages, {seen} addons)", source.id());
                     return seen;
                 }
                 // No bursts: aerohub's nginx answers 503 if they come together.
                 tokio::time::sleep(Duration::from_millis(400)).await;
             }
             Err(e) => {
-                tracing::warn!("updates: listado de {} falló en la página {page}: {e}", source.id());
+                tracing::warn!("updates: listing of {} failed at page {page}: {e}", source.id());
                 return seen;
             }
         }
@@ -745,7 +745,7 @@ async fn cache_is_fresh(pool: &SqlitePool, icao: &str, source: &str) -> bool {
         .unwrap_or(true)
     {
         tracing::debug!(
-            "updates: cache invalidada para ({}, {}) por last_known_version vacía",
+            "updates: cache invalidated for ({}, {}) because last_known_version is empty",
             icao,
             source
         );
@@ -767,7 +767,7 @@ async fn cache_is_fresh(pool: &SqlitePool, icao: &str, source: &str) -> bool {
 async fn persist_addons(pool: &SqlitePool, addons: &[Addon]) {
     for a in addons {
         if let Err(e) = repo::upsert_addon(pool, a).await {
-            tracing::warn!("updates: upsert_addon falló para {}: {e:#}", a.id);
+            tracing::warn!("updates: upsert_addon failed for {}: {e:#}", a.id);
         }
     }
 }
@@ -1045,14 +1045,14 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(stored, 2);
-        assert_eq!(refresh_listing(&pool, src.clone()).await, 0, "leído hace nada");
+        assert_eq!(refresh_listing(&pool, src.clone()).await, 0, "read just now");
         assert_eq!(fake.0.load(std::sync::atomic::Ordering::SeqCst), 2);
         sqlx::query("UPDATE settings SET value = ?1 WHERE key = 'aerohub_listing_scan_at'")
             .bind((chrono::Utc::now() - chrono::Duration::hours(13)).to_rfc3339())
             .execute(&pool)
             .await
             .unwrap();
-        assert_eq!(refresh_listing(&pool, src).await, 2, "pasadas 12 h se relee");
+        assert_eq!(refresh_listing(&pool, src).await, 2, "after 12 h it is re-read");
     }
 
     /// (25/10) Variants with the same version: the one with the same name wins.
@@ -1117,8 +1117,8 @@ mod tests {
     fn a_two_digit_year_meets_its_four_digit_version() {
         assert!(is_newer("2026.39.1.16", "26.33.5"));
         assert!(!is_newer("26.33.5", "2026.39.1.16"));
-        assert!(!is_newer("2026.33.5", "26.33.5"), "la misma versión");
-        assert!(is_newer("2026.02.1", "25.50.1"), "cambio de año");
+        assert!(!is_newer("2026.33.5", "26.33.5"), "same version");
+        assert!(is_newer("2026.02.1", "25.50.1"), "year change");
         assert!(is_newer("v2026.39.1.16", "v26.33.5"));
         // An ordinary major is not a year: it is still another format.
         assert!(!is_newer("2026.01.03", "10.2.0"));

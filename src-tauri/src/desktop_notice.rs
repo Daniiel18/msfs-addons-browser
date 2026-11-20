@@ -165,7 +165,7 @@ fn window(app: &AppHandle) -> Option<tauri::WebviewWindow> {
     match built {
         Ok(w) => Some(w),
         Err(e) => {
-            tracing::warn!(target: "notify", "no se pudo crear la ventana de avisos: {e}");
+            tracing::warn!(target: "notify", "could not create the notices window: {e}");
             None
         }
     }

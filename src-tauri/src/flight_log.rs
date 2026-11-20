@@ -1359,7 +1359,7 @@ pub async fn purge_orphan_pnl(pool: &SqlitePool) -> anyhow::Result<u64> {
     .await?;
     let n = res.rows_affected();
     if n > 0 {
-        tracing::info!(target: "economy", "purga de P&L huérfanos: {n} cargos de vuelos borrados");
+        tracing::info!(target: "economy", "orphaned P&L purge: {n} charges of deleted flights");
     }
     Ok(n)
 }
@@ -1646,7 +1646,7 @@ async fn apply_ferry_locations(pool: &SqlitePool, aircraft: &mut [HangarAircraft
     let locs = match crate::ferry::locations(pool).await {
         Ok(l) => l,
         Err(e) => {
-            tracing::warn!(target: "ferry", "ubicaciones del Hangar: {e:#}");
+            tracing::warn!(target: "ferry", "Hangar locations: {e:#}");
             return;
         }
     };
@@ -2491,7 +2491,7 @@ mod limbo_tests {
     #[test]
     fn the_loading_positions_are_not_real() {
         assert!(is_limbo(0.0, 0.0));
-        assert!(is_limbo(-2.1556896488427017e-7, 90.00032277330374), "la de MSFS 2024");
+        assert!(is_limbo(-2.1556896488427017e-7, 90.00032277330374), "the MSFS 2024 one");
         assert!(is_limbo(f64::NAN, 10.0));
         assert!(is_limbo(10.0, f64::INFINITY));
     }
@@ -2499,7 +2499,7 @@ mod limbo_tests {
     #[test]
     fn real_positions_are_kept() {
         assert!(!is_limbo(51.1283, -114.0094), "CYYC");
-        assert!(!is_limbo(0.0, 89.9), "cerca del punto pero no en él");
+        assert!(!is_limbo(0.0, 89.9), "near the point but not on it");
         assert!(!is_limbo(0.02, 90.0));
         assert!(!is_limbo(0.0, -90.0));
         assert!(!is_limbo(0.04, 32.44), "Entebbe, casi en el ecuador");
@@ -2587,8 +2587,8 @@ mod insight_tests {
         assert_eq!(i.flights, 2);
         assert_eq!((i.best_fpm, i.avg_fpm), (Some(-150), Some(-150.0)));
         assert_eq!(i.total_nm, 1200.0);
-        assert_eq!(i.aircraft.len(), 1, "sólo N1 voló a KJFK");
+        assert_eq!(i.aircraft.len(), 1, "only N1 flew to KJFK");
         assert_eq!(i.origins[0].code.as_deref(), Some("KATL"));
-        assert_eq!(i.recent[0].started_at, "2026-10-11T10:00:00Z", "el más reciente primero");
+        assert_eq!(i.recent[0].started_at, "2026-10-11T10:00:00Z", "most recent first");
     }
 }

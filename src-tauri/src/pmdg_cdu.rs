@@ -195,7 +195,7 @@ impl Cdu {
                 let e = data as *const sc::SIMCONNECT_RECV_EXCEPTION;
                 let code = unsafe { std::ptr::addr_of!((*e).dwException).read_unaligned() };
                 // Normal while the aircraft loads: its CDU area does not exist yet.
-                tracing::debug!(target: "pmdg", "SimConnect rechazó una petición de la CDU (excepción {code})");
+                tracing::debug!(target: "pmdg", "SimConnect rejected a CDU request (exception {code})");
             }
             if id != sc::SIMCONNECT_RECV_ID_CLIENT_DATA {
                 continue;

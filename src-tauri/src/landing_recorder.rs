@@ -164,7 +164,7 @@ mod capture_engine {
                     .or_else(|e| {
                         // (v8.3.2) Audio the encoder does not accept must not
                         // cost the video: clip without audio.
-                        tracing::warn!(target: "rec", "encoder con audio falló ({e}) — sigo sin audio");
+                        tracing::warn!(target: "rec", "encoder with audio failed ({e}) — continuing without audio");
                         sh.audio_off.store(true, Ordering::Relaxed);
                         make(AudioSettingsBuilder::new().disabled(true))
                     }),
@@ -327,7 +327,7 @@ mod capture_engine {
                     }
                     _ => tracing::warn!(
                         target: "rec",
-                        "audio loopback no disponible — el clip irá sin audio"
+                        "audio loopback not available — the clip will have no audio"
                     ),
                 }
             }
@@ -397,7 +397,7 @@ mod capture_engine {
                         return None;
                     }
                     self.reported = true;
-                    tracing::warn!(target: "rec", "la captura se detuvo: {e}");
+                    tracing::warn!(target: "rec", "capture stopped: {e}");
                     return Some(e);
                 }
             }
@@ -416,14 +416,14 @@ mod capture_engine {
                 Ok(c) => {
                     tracing::warn!(
                         target: "rec",
-                        "la ventana del sim no entregó frames en {}s — capturando su monitor",
+                        "the sim window delivered no frames in {}s — capturing its monitor",
                         NO_FRAMES_FALLBACK.as_secs()
                     );
                     self.control = Some(c);
                     None
                 }
                 Err(e) => {
-                    tracing::warn!(target: "rec", "plan B (monitor) falló: {e}");
+                    tracing::warn!(target: "rec", "plan B (monitor) failed: {e}");
                     let msg = crate::tr!("recorder.captureMonitorFailed", e = e);
                     *self.shared.last_error.lock().unwrap() = Some(msg.clone());
                     self.reported = true;
@@ -487,7 +487,7 @@ mod capture_engine {
                     Ok(Some(dur)) => {
                         tracing::info!(
                             target: "rec",
-                            "clip recortado a {dur:.1}s ({:.1}..{:.1}s de la grabación) en {:.1}s",
+                            "clip trimmed to {dur:.1}s ({:.1}..{:.1}s of the recording) in {:.1}s",
                             at(from).max(0.0),
                             at(to),
                             started.elapsed().as_secs_f64()
@@ -497,7 +497,7 @@ mod capture_engine {
                     }
                     Ok(None) => {}
                     Err(e) => {
-                        tracing::warn!(target: "rec", "no se pudo recortar ({e:#}) — guardo la grabación completa");
+                        tracing::warn!(target: "rec", "could not trim ({e:#}) — keeping the full recording");
                         let _ = std::fs::remove_file(final_path);
                     }
                 }
@@ -660,7 +660,7 @@ mod capture_engine {
         let lb = match unsafe { loopback_new() } {
             Ok(l) => l,
             Err(e) => {
-                tracing::warn!(target: "rec", "WASAPI loopback falló: {e:#}");
+                tracing::warn!(target: "rec", "WASAPI loopback failed: {e:#}");
                 let _ = fmt_tx.send(None);
                 unsafe { CoUninitialize() };
                 return;
@@ -686,7 +686,7 @@ mod capture_engine {
             return;
         }
         if unsafe { lb.client.Start() }.is_err() {
-            tracing::warn!(target: "rec", "IAudioClient::Start falló — clip sin audio");
+            tracing::warn!(target: "rec", "IAudioClient::Start failed — clip without audio");
             unsafe { CoUninitialize() };
             return;
         }
@@ -782,7 +782,7 @@ mod capture_engine {
                     use std::os::windows::fs::MetadataExt;
                     let dir = s.shared.temp_path.parent().unwrap().to_path_buf();
                     let attrs = std::fs::metadata(&dir).map(|m| m.file_attributes());
-                    eprintln!("carpeta del temporal oculta: {:?}", attrs.map(|a| a & 0x2 != 0));
+                    eprintln!("hidden temp folder: {:?}", attrs.map(|a| a & 0x2 != 0));
                 }
                 std::thread::sleep(Duration::from_secs(1));
                 s.watchdog();
@@ -1300,7 +1300,7 @@ pub fn record_window_clip(
     if capture_microphone {
         tracing::warn!(
             target: "rec",
-            "micrófono aún no soportado por el motor nuevo — se graba solo el audio del sistema"
+            "microphone not yet supported by the new engine — only system audio is recorded"
         );
     }
     let name = out.with_extension("part.mp4");
@@ -1416,12 +1416,12 @@ pub fn migrate_legacy_manifests(data: &Path, dirs: &[PathBuf]) -> usize {
     }
     clips.retain(|c| Path::new(&c.path).is_file());
     if let Err(e) = save_clips(data, &clips) {
-        tracing::warn!(target: "rec", "no se pudo migrar el índice de clips: {e:#}");
+        tracing::warn!(target: "rec", "could not migrate the clip index: {e:#}");
         return 0;
     }
     for (p, _) in found {
         let _ = std::fs::remove_file(&p);
-        tracing::info!(target: "rec", "índice de clips migrado desde {}", p.display());
+        tracing::info!(target: "rec", "clip index migrated from {}", p.display());
     }
     added
 }
@@ -1596,7 +1596,7 @@ fn recorder_thread(rx: std::sync::mpsc::Receiver<RecCmd>, app: tauri::AppHandle)
                 }
                 // We only arm if there is no other recording (e.g. a test).
                 if !try_acquire_recording() {
-                    tracing::warn!(target: "rec", "ya hay una grabación activa; no se arma la captura");
+                    tracing::warn!(target: "rec", "a recording is already active; not arming the capture");
                     continue;
                 }
                 let base = temp_path(Path::new(&output_path), "simfleet_buffer.mp4");
@@ -1613,7 +1613,7 @@ fn recorder_thread(rx: std::sync::mpsc::Receiver<RecCmd>, app: tauri::AppHandle)
                     }
                     Err(e) => {
                         release_recording();
-                        tracing::warn!(target: "rec", "no se pudo armar la captura: {e:#}");
+                        tracing::warn!(target: "rec", "could not arm the capture: {e:#}");
                         notify(&app, "error", format!("{e:#}"));
                     }
                 }
@@ -1644,7 +1644,7 @@ fn recorder_thread(rx: std::sync::mpsc::Receiver<RecCmd>, app: tauri::AppHandle)
                 if let Some(s) = session.take() {
                     s.abort();
                     release_recording();
-                    tracing::info!(target: "rec", "captura detenida (sin clip)");
+                    tracing::info!(target: "rec", "capture stopped (no clip)");
                 }
             }
         }
@@ -1775,7 +1775,7 @@ async fn controller_loop(
                 armed_at = None;
                 saved = false;
                 crate::diagnostics::note_recorder_armed(false);
-                tracing::warn!(target: "rec", "pruebas: la instancia principal está grabando — cedo la captura");
+                tracing::warn!(target: "rec", "tests: the main instance is recording — yielding the capture");
             }
             // Arm the replay buffer on entering the approach.
             if approaching && !on_ground && !armed && !yield_to_main && !arm_blocked {
@@ -1801,7 +1801,7 @@ async fn controller_loop(
                         crate::diagnostics::note_recorder_armed(true);
                     }
                     Err(e) => {
-                        tracing::warn!(target: "rec", "no se arma la captura: {e}");
+                        tracing::warn!(target: "rec", "not arming the capture: {e}");
                         notify(&app, "error", e);
                         arm_blocked = true;
                     }
@@ -1819,7 +1819,7 @@ async fn controller_loop(
                 armed_at = None;
                 saved = false;
                 crate::diagnostics::note_recorder_armed(false);
-                tracing::warn!(target: "rec", "replay buffer detenido por tope de tiempo armado (anti-leak)");
+                tracing::warn!(target: "rec", "replay buffer stopped by armed-time limit (anti-leak)");
             }
         } else if armed && !save_pending {
             let _ = tx.send(RecCmd::Stop);
@@ -1941,15 +1941,15 @@ fn schedule_save(
                 let id = clip.id.clone();
                 migrate_legacy_manifests(&data_dir, std::slice::from_ref(&out_dir));
                 if let Err(e) = add_clip(&data_dir, clip, max_clips) {
-                    tracing::warn!(target: "rec", "add_clip falló: {e:#}");
+                    tracing::warn!(target: "rec", "add_clip failed: {e:#}");
                 }
                 tracing::info!(target: "rec", "Best Landing guardado ({id})");
                 // Enrich with metadata from the already finalized flight_log (~20s).
                 tokio::time::sleep(Duration::from_secs(20)).await;
                 enrich_clip_from_flightlog(&pool, &data_dir, &id).await;
             }
-            Ok(Err(e)) => tracing::warn!(target: "rec", "save_replay falló: {e}"),
-            Err(_) => tracing::warn!(target: "rec", "recorder no respondió al guardar"),
+            Ok(Err(e)) => tracing::warn!(target: "rec", "save_replay failed: {e}"),
+            Err(_) => tracing::warn!(target: "rec", "recorder did not respond to save"),
         }
     });
 }

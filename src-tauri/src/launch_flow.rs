@@ -659,7 +659,7 @@ async fn ensure_examples(pool: &SqlitePool) {
         let has_sim = sim_target().is_some();
         for s in examples(&apps, has_sim) {
             if let Err(e) = save(pool, s).await {
-                tracing::warn!(target: "launch", "secuencia de ejemplo: {e:#}");
+                tracing::warn!(target: "launch", "example sequence: {e:#}");
             }
         }
     }
@@ -1071,7 +1071,7 @@ fn kill_verified(list: &[Owned]) {
         if let Some(p) = sys.process(Pid::from_u32(o.pid)) {
             if o.start == 0 || p.start_time() == o.start {
                 let ok = p.kill();
-                tracing::info!(target: "launch", "«{}» (pid {}) no se cerró con el aviso: terminado = {ok}", o.step, o.pid);
+                tracing::info!(target: "launch", "«{}» (pid {}) did not close with the notice: terminated = {ok}", o.step, o.pid);
             }
         }
     }
@@ -1581,7 +1581,7 @@ pub async fn run(
     };
     *current().lock().unwrap_or_else(|e| e.into_inner()) = Some(run.clone());
     let _ = app.emit("launch://progress", &run);
-    tracing::info!(target: "launch", "secuencia «{}» ({} pasos){}", seq.name, seq.steps.len(), if test_all { " — probar todo" } else { "" });
+    tracing::info!(target: "launch", "secuencia «{}» ({} pasos){}", seq.name, seq.steps.len(), if test_all { " — try everything" } else { "" });
     tauri::async_runtime::spawn(drive(app, pool.clone(), seq, run_id, test_all, changes));
     Ok(run)
 }
@@ -1626,7 +1626,7 @@ async fn wait_for(app: &AppHandle, run_id: u64, i: usize, step: &LaunchStep, tes
             return true;
         }
         if started.elapsed() > max_wait {
-            tracing::warn!(target: "launch", "wait_for({kind}) expiró tras {:.0}s", started.elapsed().as_secs_f64());
+            tracing::warn!(target: "launch", "wait_for({kind}) timed out after {:.0}s", started.elapsed().as_secs_f64());
             return false;
         }
         let ready = match kind {
@@ -1751,7 +1751,7 @@ async fn drive(
                 }
             }
             Ok(Err(e)) => {
-                tracing::warn!(target: "launch", "no se pudo abrir «{}»: {e:#}", step.name);
+                tracing::warn!(target: "launch", "could not open «{}»: {e:#}", step.name);
                 set_step(&app, run_id, i, |s| {
                     s.status = "failed".into();
                     s.error = Some(e.to_string());
@@ -1915,7 +1915,7 @@ mod tests {
         };
         let mut apps = vec![app("fenix-techlog", "Fenix TechLog"), app("pmdg-techlog", "PMDG TechLog")];
         drop_replaced_techlogs(&mut apps);
-        assert_eq!(apps.len(), 2, "sin el nuevo se quedan las antiguas");
+        assert_eq!(apps.len(), 2, "without the new one the old ones stay");
         apps.push(app("techlog", "TechLog"));
         apps.push(app("activesky", "Active Sky FS"));
         drop_replaced_techlogs(&mut apps);
@@ -1938,7 +1938,7 @@ mod tests {
         assert_eq!((steps[0].name.as_str(), steps[0].open.as_str()), ("TechLog", "minimized"));
         assert_eq!((steps[1].target.as_str(), steps[1].name.as_str()), (new, "Mi TechLog"));
         assert_eq!(steps[2].target, r"C:\Programas\Otra\app\TechLog.exe");
-        assert!(!swap_techlog(&mut steps, new), "una segunda vez no cambia nada");
+        assert!(!swap_techlog(&mut steps, new), "a second time changes nothing");
     }
 
     fn script_dir(tag: &str) -> PathBuf {
@@ -1965,7 +1965,7 @@ mod tests {
             missing: Vec::new(),
         };
         let c = clean(seq(r"C:\x\antes.ps1")).unwrap();
-        assert_eq!(c.steps[0].args, "-Rapido", "un script conserva sus argumentos");
+        assert_eq!(c.steps[0].args, "-Rapido", "a script keeps its arguments");
         assert_eq!((c.steps[0].open.as_str(), c.steps[0].close.as_str()), ("normal", "stay"));
         assert_eq!(clean(seq(r"C:\x\antes.exe")).unwrap_err().to_string(), "bad_script");
     }
@@ -1980,7 +1980,7 @@ mod tests {
         std::fs::write(&path, "@echo hola\r\n").unwrap();
         let steps = vec![script_step(&path), script_step(&path)];
         let pending = scripts_pending(&pool, &steps).await;
-        assert_eq!(pending.len(), 1, "el mismo archivo se pregunta una vez");
+        assert_eq!(pending.len(), 1, "the same file is asked about once");
         assert!(pending[0].preview.contains("@echo hola"));
         approve_scripts(&pool, vec![pending[0].hash.clone(), "no-es-una-huella".into()]).await.unwrap();
         assert!(scripts_pending(&pool, &steps).await.is_empty());
@@ -2019,7 +2019,7 @@ mod tests {
         let t0 = Instant::now();
         let e = run_script(&script_step(&slow), Duration::from_millis(600), || false).await.unwrap_err();
         assert_eq!(e.to_string(), "script_timeout");
-        assert!(t0.elapsed() < Duration::from_secs(10), "no espera al script");
+        assert!(t0.elapsed() < Duration::from_secs(10), "does not wait for the script");
         let e = run_script(&script_step(&slow), Duration::from_secs(20), || true).await.unwrap_err();
         assert_eq!(e.to_string(), "cancelled");
         let e = run_script(&script_step(&dir.join("no-esta.bat")), Duration::from_secs(5), || false).await.unwrap_err();

@@ -344,7 +344,7 @@ pub fn flight_opened(flight_id: i64) {
             brakes: BrakeThermalModel::default(),
         });
     }
-    tracing::info!(target: "mx", "registro de mantenimiento abierto (vuelo {flight_id})");
+    tracing::info!(target: "mx", "maintenance log opened (flight {flight_id})");
 }
 
 /// Every valid watcher sample (not replay).

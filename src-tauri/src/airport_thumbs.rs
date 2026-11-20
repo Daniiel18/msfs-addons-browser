@@ -102,7 +102,7 @@ pub async fn fetch_missing(
             Err(e) => {
                 // Transient error (network down, rate limit): we do NOT
                 // write a marker — it is retried on the next scan.
-                tracing::debug!(target: "scan", "thumbs: {} falló: {e:#}", pkg.folder_name);
+                tracing::debug!(target: "scan", "thumbs: {} failed: {e:#}", pkg.folder_name);
             }
         }
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
@@ -539,7 +539,7 @@ mod tests {
             "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/JFK_Airport.jpg/640px-JFK_Airport.jpg"
         );
         let plain = "https://upload.wikimedia.org/wikipedia/commons/a/ab/JFK_Airport.jpg";
-        assert_eq!(resize_thumb(plain, 640), plain, "sin tamaño en el nombre: tal cual");
+        assert_eq!(resize_thumb(plain, 640), plain, "no size in the name: as is");
     }
 
     #[test]
@@ -547,7 +547,7 @@ mod tests {
         let t = |f: &str| format!("https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/{f}/320px-{f}");
         assert!(looks_like_photo(&t("JFK_Airport_Terminal_4.jpg")));
         assert!(looks_like_photo(&format!("{}?utm_source=en.wikipedia.org", t("JFK_Aerial_Nov_14_2018.jpg"))));
-        assert!(looks_like_photo(&t("Plane_landing_at_SBGR.jpeg")), "«plane» no es «plan»");
+        assert!(looks_like_photo(&t("Plane_landing_at_SBGR.jpeg")), "«plane» is not «plan»");
         assert!(!looks_like_photo(&t("Calgary_International_Airport_logo.jpg")));
         assert!(!looks_like_photo(&t("YYC_airport_map.jpg")));
         assert!(!looks_like_photo(&t("CYYCLocationMap.jpg")));

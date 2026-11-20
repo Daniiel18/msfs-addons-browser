@@ -61,7 +61,7 @@ export const useGsxUpdateStore = create<GsxUpdateState>((set, get) => ({
       const info = await api.gsxCheckUpdate();
       set({ info });
     } catch (e) {
-      console.warn("gsxCheckUpdate falló:", e);
+      console.warn("gsxCheckUpdate failed:", e);
     }
   },
 

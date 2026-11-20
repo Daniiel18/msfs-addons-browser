@@ -307,7 +307,7 @@ mod tests {
         for (cycle, (y, m, day)) in KNOWN {
             assert_eq!(cycle_effective_date(cycle), Some(d(*y, *m, *day)), "{cycle}");
             // Round trip: the effective day and the previous one fall in the correct cycle.
-            assert_eq!(airac_for(d(*y, *m, *day)).0, *cycle, "{cycle} el día efectivo");
+            assert_eq!(airac_for(d(*y, *m, *day)).0, *cycle, "{cycle} the effective day");
             assert_ne!(airac_for(d(*y, *m, *day) - Duration::days(1)).0, *cycle);
         }
     }
@@ -322,10 +322,10 @@ mod tests {
     #[test]
     fn update_flag_follows_effective_dates() {
         // 2610 installed (arrived on 27/09): no notice until 29/10.
-        assert!(!evaluate(d(2026, 9, 27), "2610").2, "instalado antes de ser efectivo");
+        assert!(!evaluate(d(2026, 9, 27), "2610").2, "installed before becoming effective");
         assert!(!evaluate(d(2026, 10, 18), "2610").2);
-        assert!(!evaluate(d(2026, 10, 28), "2610").2, "la víspera del 2611");
-        assert!(evaluate(d(2026, 10, 29), "2610").2, "el mismo día del 2611");
+        assert!(!evaluate(d(2026, 10, 28), "2610").2, "the eve of 2611");
+        assert!(evaluate(d(2026, 10, 29), "2610").2, "the same day as 2611");
         // 2609 installed: the notice starts EXACTLY on 01/10, not before.
         assert!(!evaluate(d(2026, 9, 30), "2609").2);
         assert!(evaluate(d(2026, 10, 1), "2609").2);

@@ -80,18 +80,18 @@ pub(crate) mod tests {
             .arg(target)
             .output()
             .unwrap();
-        assert!(made.status.success(), "no se creó el enlace");
+        assert!(made.status.success(), "the link was not created");
     }
 
     #[test]
     fn a_library_copy_is_ours_to_manage() {
         let lib = Path::new(r"B:\MSFS Addons\Airport\aerosoft-airport-eddb");
         assert!(!is_managed("aerosoft-airport-eddb", lib));
-        assert!(!is_managed("AEROSOFT-airport-eddb", lib), "mayúsculas");
+        assert!(!is_managed("AEROSOFT-airport-eddb", lib), "uppercase");
         let orbx = Path::new(r"B:\MSFS Addons\Airport\orbx-airport-essa-stockholm-arlanda");
-        assert!(!is_managed("orbx-airport-essa-stockholm-arlanda", orbx), "«orbx» en el nombre");
+        assert!(!is_managed("orbx-airport-essa-stockholm-arlanda", orbx), "«orbx» in the name");
         let other_sim = Path::new(r"C:\Program Files\Steam\MSFS\Community\acme-airport");
-        assert!(!is_managed("acme-airport", other_sim), "enlace entre simuladores");
+        assert!(!is_managed("acme-airport", other_sim), "link between simulators");
         let second = Path::new(r"B:\MSFS 2024\Community2024\acme-airport");
         assert!(!is_managed("acme-airport", second));
     }
@@ -125,13 +125,13 @@ pub(crate) mod tests {
         let link = tmp.path().join("acme-airport");
         junction(&link, &real);
 
-        let found = read(&link).expect("es un enlace");
+        let found = read(&link).expect("is a link");
         assert_eq!(found.target.file_name(), real.file_name());
         assert!(!found.broken);
         assert!(!found.managed);
-        assert_eq!(read(&real), None, "una carpeta normal no es un enlace");
+        assert_eq!(read(&real), None, "a normal folder is not a link");
 
         std::fs::remove_dir_all(&real).unwrap();
-        assert!(read(&link).expect("sigue ahí").broken);
+        assert!(read(&link).expect("still there").broken);
     }
 }

@@ -147,7 +147,7 @@ pub async fn ensure_dataset_with_app(
                 tracing::info!(target: "airports", "recurso bundleado no encontrado — fallback a download");
             }
             Err(e) => {
-                tracing::warn!(target: "airports", "recurso bundleado falló: {e:#} — fallback a download");
+                tracing::warn!(target: "airports", "bundled resource failed: {e:#} — falling back to download");
             }
         }
     }
@@ -206,7 +206,7 @@ async fn try_load_bundled(
         // airports until the next TTL (30d).
         tracing::info!(
             target: "airports",
-            "bundle vacío (placeholder dev) — fallback a download"
+            "empty bundle (dev placeholder) — falling back to download"
         );
         return Ok(false);
     }

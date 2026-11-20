@@ -46,7 +46,7 @@ pub async fn osd_test(app: tauri::AppHandle) -> Result<(), String> {
         "test": true,
     });
     app.emit("landing://osd", payload).map_err(|e| e.to_string())?;
-    cmd_log!("osd_test", "OSD de prueba emitido");
+    cmd_log!("osd_test", "test OSD emitted");
     Ok(())
 }
 
@@ -170,7 +170,7 @@ pub async fn landing_clip_thumbnail(
         match made {
             Ok(url) => Ok(Some(url)),
             Err(e) => {
-                tracing::warn!(target: "recorder", "sin miniatura: {e:#}");
+                tracing::warn!(target: "recorder", "no thumbnail: {e:#}");
                 Ok(None)
             }
         }

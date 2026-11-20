@@ -151,7 +151,7 @@ pub fn init(app_data_dir: &Path) -> anyhow::Result<()> {
         .is_err()
     {
         eprintln!(
-            "[logger] init() llamado dos veces — ignorando segundo intento. Esto sugiere un bug; reporta si lo ves."
+            "[logger] init() called twice — ignoring the second attempt. This suggests a bug; report it if you see it."
         );
         return Ok(());
     }
@@ -198,12 +198,12 @@ pub fn init(app_data_dir: &Path) -> anyhow::Result<()> {
         .try_init()
     {
         eprintln!(
-            "[logger] try_init falló — global dispatcher ya seteado: {e:#}"
+            "[logger] try_init failed — global dispatcher already set: {e:#}"
         );
     }
 
     tracing::info!(
-        "logger inicializado — logs diarios (retención {} días) en {}",
+        "logger initialized — daily logs (retention {} days) in {}",
         LOG_RETENTION_DAYS,
         logs_dir.display()
     );

@@ -470,7 +470,7 @@ pub fn catalog(f: Family) -> &'static Catalog {
             .into_iter()
             .map(|f| {
                 let cat: Catalog = serde_json::from_str(f.json()).unwrap_or_else(|e| {
-                    tracing::error!(target: "mx", "catálogo {} ilegible: {e}", f.id());
+                    tracing::error!(target: "mx", "catalog {} unreadable: {e}", f.id());
                     Catalog::default()
                 });
                 (f, cat)

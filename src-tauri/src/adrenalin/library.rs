@@ -215,7 +215,7 @@ pub(crate) mod tests {
         review(&p, &sim(), false, &mut rep);
         assert!(rep.pending && !rep.changed);
         assert_eq!(rep.keys(Kind::Info), ["adr.lib.pointsTo", "adr.lib.hidden"]);
-        assert_eq!(std::fs::read_to_string(&p).unwrap(), old, "la revisión no escribe");
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), old, "the review does not write");
 
         let mut rep = Report::default();
         review(&p, &sim(), true, &mut rep);

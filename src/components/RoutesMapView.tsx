@@ -524,7 +524,7 @@ export function RoutesMapView({
         map.setProjection({ type: "globe" });
         tracingLog("globe projection aplicada OK");
       } catch (e) {
-        console.warn("globe projection falló:", e);
+        console.warn("globe projection failed:", e);
       }
     };
 
@@ -946,7 +946,7 @@ export function RoutesMapView({
             src.setData(buildTerminatorPolygon(now, TERMINATOR_STEP, band.altitudeDeg));
         }
       } catch (e) {
-        console.warn("[RoutesMapView] terminator refresh falló:", e);
+        console.warn("[RoutesMapView] terminator refresh failed:", e);
       }
     };
     refresh();
@@ -1107,7 +1107,7 @@ export function RoutesMapView({
         if (!cancelled) setTrackPoints(pts);
       })
       .catch((e) => {
-        console.warn("getFlightTrack falló:", e);
+        console.warn("getFlightTrack failed:", e);
         if (!cancelled) setTrackPoints([]);
       })
       .finally(() => {
@@ -1144,7 +1144,7 @@ export function RoutesMapView({
         .then((pts) => {
           if (!cancelled) setLiveTrackPoints(pts);
         })
-        .catch((e) => console.warn("getFlightTrack (live) falló:", e));
+        .catch((e) => console.warn("getFlightTrack (live) failed:", e));
     };
     tick();
     // (v4.19.1) 5s (before 10s): with ground sampling every 2s the

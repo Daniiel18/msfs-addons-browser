@@ -76,7 +76,7 @@ pub async fn fetch(http: &reqwest::Client, icao: &str) -> Result<Option<AirportM
     }
     if let Ok(saved) = cache().lock() {
         if let Some((at, found)) = saved.get(&code).filter(|(at, _)| at.elapsed() < FRESH_FOR) {
-            tracing::debug!(target: "metar", "{code} en caché desde hace {:?}", at.elapsed());
+            tracing::debug!(target: "metar", "{code} cached for {:?}", at.elapsed());
             return Ok(found.clone());
         }
     }
@@ -126,7 +126,7 @@ mod tests {
 
     #[test]
     fn no_report_means_none() {
-        assert_eq!(parse(""), None, "la API responde 204 sin cuerpo");
+        assert_eq!(parse(""), None, "the API responds 204 with no body");
         assert_eq!(parse("[]"), None);
         assert_eq!(parse(r#"[{"icaoId":"X","rawOb":"  "}]"#), None);
         assert_eq!(parse("<html>"), None);

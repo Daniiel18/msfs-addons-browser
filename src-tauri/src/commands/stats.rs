@@ -294,7 +294,7 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
     let updates_available = match updates::compute_available(pool).await {
         Ok(list) => list.len() as i64,
         Err(e) => {
-            tracing::warn!("dashboard: compute_available falló: {e:#}");
+            tracing::warn!("dashboard: compute_available failed: {e:#}");
             0
         }
     };

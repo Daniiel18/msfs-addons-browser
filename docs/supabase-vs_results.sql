@@ -1,14 +1,15 @@
--- (v6.2.3) Crew VS ASÍNCRONO — tabla de resultados persistidos por vuelo+piloto.
+-- (v6.2.3) ASYNCHRONOUS Crew VS — results kept per flight and pilot.
 --
--- El realtime (presence/broadcast) sólo sirve si Daniel y Héctor están conectados
--- A LA VEZ. Esta tabla guarda el resultado de cada piloto (FPM, avión real) por
--- vuelo (channel = fecha-origen-destino), para que el resultado del rival aparezca
--- AUNQUE no coincidan online: uno vuela, sale del sim, y el otro lo ve después.
+-- Realtime (presence/broadcast) only works while Daniel and Héctor are online
+-- AT THE SAME TIME. This table keeps each pilot's result (FPM, actual aircraft)
+-- per flight (channel = date-origin-destination), so the rival's result shows
+-- EVEN IF they are not online together: one flies, leaves the sim, and the
+-- other sees it later.
 --
--- Ejecutar UNA vez en el proyecto Supabase de SimFleet:
---   Dashboard → SQL Editor → pegar y Run.
--- Mientras la tabla no exista, el Crew VS sigue funcionando con realtime +
--- localStorage (el código falla en silencio); esta tabla añade el modo asíncrono.
+-- Run ONCE in SimFleet's Supabase project:
+--   Dashboard → SQL Editor → paste and Run.
+-- While the table does not exist, Crew VS keeps working with realtime +
+-- localStorage (the code fails silently); the table adds the asynchronous mode.
 
 create table if not exists public.vs_results (
   channel       text not null,           -- simfleet-vs-<fecha>-<origen>-<destino>
@@ -26,8 +27,8 @@ create table if not exists public.vs_results (
 
 alter table public.vs_results enable row level security;
 
--- App privada de 2 personas con la anon key embebida: permitimos lectura y
--- escritura anónimas. (Si más adelante se quiere endurecer, atar por identity.)
+-- A two-person private app with the anon key embedded: anonymous reads and
+-- writes are allowed. (To harden it later, tie rows to the identity.)
 drop policy if exists "vs_results anon select" on public.vs_results;
 drop policy if exists "vs_results anon insert" on public.vs_results;
 drop policy if exists "vs_results anon update" on public.vs_results;
@@ -39,8 +40,8 @@ create policy "vs_results anon insert" on public.vs_results
 create policy "vs_results anon update" on public.vs_results
   for update using (true) with check (true);
 
--- (v8.3) Métricas del vuelo para el Crew VS terminado (altitud y velocidad
--- máximas, distancia). Opcionales: las versiones viejas de la app no las mandan.
+-- (v8.3) Flight metrics for a finished Crew VS (top altitude and speed,
+-- distance). Optional: older versions of the app don't send them.
 alter table public.vs_results
   add column if not exists max_alt_ft  integer,
   add column if not exists max_gs_kt   integer,

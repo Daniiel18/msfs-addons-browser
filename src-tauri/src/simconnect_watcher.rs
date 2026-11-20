@@ -181,7 +181,7 @@ pub fn spawn(pool: SqlitePool, app: AppHandle) -> SharedState {
                     );
                 }
                 if let Err(e) = app.emit("flight://current", &status) {
-                    tracing::warn!(target: "simconnect", "emit flight://current falló: {e:#}");
+                    tracing::warn!(target: "simconnect", "emit flight://current failed: {e:#}");
                 }
                 crate::diagnostics::note_simconnect_emit(status.simconnect_connected);
                 last_emitted = status.clone();
@@ -1046,7 +1046,7 @@ mod windows_simconnect {
                     tracing::info!(target: "simconnect", "ciclo limpio — reintentando en 10s");
                 }
                 Err(e) => {
-                    tracing::debug!(target: "simconnect", "ciclo falló: {e:#}");
+                    tracing::debug!(target: "simconnect", "cycle failed: {e:#}");
                 }
             }
             // (v6.2.2) The sim session ended (QUIT / disconnect / loading screen
@@ -1072,7 +1072,7 @@ mod windows_simconnect {
             return;
         }
         let (Some(map), Some(transmit)) = (lib.MapClientEventToSimEvent, lib.TransmitClientEvent) else {
-            tracing::warn!(target: "cockpit", "esta SimConnect.dll no deja mandar eventos: {} orden(es) perdidas", cmds.len());
+            tracing::warn!(target: "cockpit", "this SimConnect.dll does not allow sending events: {} command(s) lost", cmds.len());
             return;
         };
         for (name, data) in cmds {
@@ -1083,7 +1083,7 @@ mod windows_simconnect {
                     let cname = sc::cstr(name);
                     let hr = unsafe { map(handle, id, cname.as_ptr()) };
                     if !sc::succeeded(hr) {
-                        tracing::warn!(target: "cockpit", "MapClientEventToSimEvent {name} falló (0x{hr:08x})");
+                        tracing::warn!(target: "cockpit", "MapClientEventToSimEvent {name} failed (0x{hr:08x})");
                         continue;
                     }
                     events.insert(name, id);
@@ -1103,7 +1103,7 @@ mod windows_simconnect {
             if sc::succeeded(hr) {
                 tracing::info!(target: "cockpit", "evento {name} ({data})");
             } else {
-                tracing::warn!(target: "cockpit", "TransmitClientEvent {name} falló (0x{hr:08x})");
+                tracing::warn!(target: "cockpit", "TransmitClientEvent {name} failed (0x{hr:08x})");
             }
         }
     }
@@ -1175,7 +1175,7 @@ mod windows_simconnect {
             if n > 0 {
                 tracing::info!(
                     target: "simconnect",
-                    "finalizados {} vuelo(s) aterrizado(s) al cerrar la sesión del sim",
+                    "finalized {} landed flight(s) when the sim session closed",
                     n
                 );
                 let _ = app.emit("flightlog://changed", ());
@@ -1484,7 +1484,7 @@ mod windows_simconnect {
             if !sc::succeeded(hr) {
                 tracing::warn!(
                     target: "simconnect",
-                    "AddToDataDefinition meta '{}' falló (0x{:08x}); aircraft meta deshabilitado",
+                    "AddToDataDefinition meta '{}' failed (0x{:08x}); aircraft meta disabled",
                     name, hr
                 );
                 meta_defs_ok = false;
@@ -1517,7 +1517,7 @@ mod windows_simconnect {
             if !sc::succeeded(hr) {
                 tracing::warn!(
                     target: "simconnect",
-                    "RequestDataOnSimObject meta falló (0x{:08x})",
+                    "RequestDataOnSimObject meta failed (0x{:08x})",
                     hr
                 );
             } else {
@@ -1561,7 +1561,7 @@ mod windows_simconnect {
             if !sc::succeeded(hr) {
                 tracing::warn!(
                     target: "simconnect",
-                    "AddToDataDefinition touchdown '{}' falló (0x{:08x}); stream B deshabilitado",
+                    "AddToDataDefinition touchdown '{}' failed (0x{:08x}); stream B disabled",
                     name, hr
                 );
                 touchdown_defs_ok = false;
@@ -1589,7 +1589,7 @@ mod windows_simconnect {
             if !sc::succeeded(hr) {
                 tracing::warn!(
                     target: "simconnect",
-                    "RequestDataOnSimObject touchdown falló (0x{:08x})",
+                    "RequestDataOnSimObject touchdown failed (0x{:08x})",
                     hr
                 );
             } else {
@@ -1668,7 +1668,7 @@ mod windows_simconnect {
                     };
                     note_sent(lib, handle, &format!("AddToDataDefinition[{label}] '{name}'"));
                     if !sc::succeeded(hr) {
-                        tracing::warn!(target: "simconnect", "AddToDataDefinition {label} '{name}' falló (0x{hr:08x}); flujo {label} deshabilitado");
+                        tracing::warn!(target: "simconnect", "AddToDataDefinition {label} '{name}' failed (0x{hr:08x}); {label} stream disabled");
                         ok = false;
                         break;
                     }
@@ -1689,7 +1689,7 @@ mod windows_simconnect {
                     };
                     note_sent(lib, handle, &format!("RequestDataOnSimObject[{label}]"));
                     if !sc::succeeded(hr) {
-                        tracing::warn!(target: "simconnect", "RequestDataOnSimObject {label} falló (0x{hr:08x})");
+                        tracing::warn!(target: "simconnect", "RequestDataOnSimObject {label} failed (0x{hr:08x})");
                     }
                 }
             }
@@ -1715,7 +1715,7 @@ mod windows_simconnect {
                 };
                 note_sent(lib, handle, &format!("AddToDataDefinition[COCKPIT] '{name}'"));
                 if !sc::succeeded(hr) {
-                    tracing::warn!(target: "simconnect", "AddToDataDefinition COCKPIT '{name}' falló (0x{hr:08x}); Cockpit propio sin lectura");
+                    tracing::warn!(target: "simconnect", "AddToDataDefinition COCKPIT '{name}' failed (0x{hr:08x}); own Cockpit has no readings");
                     ok = false;
                     break;
                 }
@@ -1736,7 +1736,7 @@ mod windows_simconnect {
                 };
                 note_sent(lib, handle, "RequestDataOnSimObject[COCKPIT]");
                 if !sc::succeeded(hr) {
-                    tracing::warn!(target: "simconnect", "RequestDataOnSimObject COCKPIT falló (0x{hr:08x})");
+                    tracing::warn!(target: "simconnect", "RequestDataOnSimObject COCKPIT failed (0x{hr:08x})");
                 }
             }
         }
@@ -1759,7 +1759,7 @@ mod windows_simconnect {
             // detection (pauses will count toward block time as before).
             tracing::warn!(
                 target: "simconnect",
-                "SubscribeToSystemEvent('Pause') falló (0x{:08x}); pausa no detectable",
+                "SubscribeToSystemEvent('Pause') failed (0x{:08x}); pause not detectable",
                 hr
             );
         } else {
@@ -1768,7 +1768,7 @@ mod windows_simconnect {
         let event_sim_name = sc::cstr("Sim");
         let hr = unsafe { (lib.SubscribeToSystemEvent)(handle, EVENT_ID_SIM, event_sim_name.as_ptr()) };
         if !sc::succeeded(hr) {
-            tracing::warn!(target: "simconnect", "SubscribeToSystemEvent('Sim') falló (0x{hr:08x})");
+            tracing::warn!(target: "simconnect", "SubscribeToSystemEvent('Sim') failed (0x{hr:08x})");
         }
 
         // (v0.1.26 / refactor v3.0.0) Defines the TAXI_PARKING fields
@@ -1845,7 +1845,7 @@ mod windows_simconnect {
                 if !sc::succeeded(hr) {
                     tracing::warn!(
                         target: "simconnect",
-                        "AddToFacilityDefinition '{}' falló (0x{:08x}); gates reales deshabilitados",
+                        "AddToFacilityDefinition '{}' failed (0x{:08x}); real gates disabled",
                         fname,
                         hr
                     );
@@ -1988,12 +1988,12 @@ mod windows_simconnect {
                     match crate::flight_log::finalize_landed_open_flights(pool).await {
                         Ok(n) if n > 0 => tracing::info!(
                             target: "simconnect",
-                            "finalizados {} vuelo(s) aterrizado(s) que habían quedado abiertos",
+                            "finalized {} landed flight(s) that had been left open",
                             n
                         ),
                         Err(e) => tracing::warn!(
                             target: "simconnect",
-                            "finalize_landed_open_flights falló: {e:#}"
+                            "finalize_landed_open_flights failed: {e:#}"
                         ),
                         _ => {}
                     }
@@ -2274,7 +2274,7 @@ mod windows_simconnect {
                     Some((open.id, lat, lon, open.last_position_at.clone()));
             }
         } else {
-            tracing::debug!(target: "simconnect", "no hay vuelo abierto previo — empezamos limpio");
+            tracing::debug!(target: "simconnect", "no previous open flight — starting clean");
         }
 
         loop {
@@ -2297,7 +2297,7 @@ mod windows_simconnect {
                     if !super::detect_sim_running() {
                         tracing::warn!(
                             target: "simconnect",
-                            "MSFS no responde (sin dispatch en {}s + proceso ausente) — asumiendo crash; cerrando conexión",
+                            "MSFS not responding (no dispatch in {}s + process gone) — assuming crash; closing connection",
                             last_dispatch_at.elapsed().as_secs()
                         );
                         // If a flight was left open, we don't close it
@@ -2320,7 +2320,7 @@ mod windows_simconnect {
             let dw_id = unsafe { (*p_data).dwID };
             match dw_id {
                 SIMCONNECT_RECV_ID_QUIT => {
-                    tracing::info!(target: "simconnect", "MSFS envió QUIT — cerrando ciclo");
+                    tracing::info!(target: "simconnect", "MSFS sent QUIT — closing cycle");
                     return Ok(());
                 }
                 SIMCONNECT_RECV_ID_EXCEPTION => {
@@ -2612,7 +2612,7 @@ mod windows_simconnect {
                             } else {
                                 tracing::warn!(
                                     target: "simconnect",
-                                    "STREAM-B TOUCHDOWN sin VS válido (live={:.1})",
+                                    "STREAM-B TOUCHDOWN without valid VS (live={:.1})",
                                     vs_now
                                 );
                             }
@@ -2948,7 +2948,7 @@ mod windows_simconnect {
                         if stale_by_time {
                             tracing::warn!(
                                 target: "simconnect",
-                                "restore HUÉRFANO: flight {} a {:.1} nm del último punto, >6h sin datos — cerrando como 'partial'",
+                                "restore ORPHANED: flight {} at {:.1} nm from the last point, >6h without data — closing as 'partial'",
                                 rid, dist
                             );
                             if let Ok(mut g) = current_flight_id.lock() {
@@ -2985,7 +2985,7 @@ mod windows_simconnect {
                         } else {
                             tracing::info!(
                                 target: "simconnect",
-                                "restore VALIDADO: flight {} a {:.1} nm del último punto — continuamos el vuelo",
+                                "restore VALIDATED: flight {} at {:.1} nm from the last point — resuming the flight",
                                 rid, dist
                             );
                             // (v4.29.0) FIX: after recovering a flight in
@@ -3137,7 +3137,7 @@ mod windows_simconnect {
                                     };
                                     tracing::info!(
                                         target: "simconnect",
-                                        "GSX menú muestra gate \"{}\" → trigger {} (fallback sin perfil GSX)",
+                                        "GSX menu shows gate \"{}\" → trigger {} (fallback without GSX profile)",
                                         menu_g, role
                                     );
                                     let seq = if role == "arrival" {
@@ -3296,7 +3296,7 @@ mod windows_simconnect {
                                     if moved_significantly {
                                         tracing::info!(
                                             target: "simconnect",
-                                            "preflight gate re-detect: avión se movió >50m → re-trigger en {}",
+                                            "preflight gate re-detect: aircraft moved >50m → re-trigger at {}",
                                             icao
                                         );
                                     }
@@ -3348,7 +3348,7 @@ mod windows_simconnect {
                                 last_gate_request_pos = Some((lat, lon));
                                 tracing::info!(
                                     target: "simconnect",
-                                    "arrival gate re-detect post-taxi (gs<1, pos cambió) → trigger"
+                                    "arrival gate re-detect post-taxi (gs<1, position changed) → trigger"
                                 );
                                 request_gate_facility(
                                     lib,
@@ -3469,7 +3469,7 @@ mod windows_simconnect {
                     } else {
                         tracing::warn!(
                             target: "simconnect",
-                            "RECV_FACILITY_DATA_END req={} pero no había entry en pending_gates (¿response orphan?)",
+                            "RECV_FACILITY_DATA_END req={} but there was no entry in pending_gates (orphan response?)",
                             req_id
                         );
                     }
@@ -3757,7 +3757,7 @@ mod windows_simconnect {
             if *replay_stable_ticks_normal >= 60 {
                 tracing::info!(
                     target: "simconnect",
-                    "REPLAY/SLEW desactivado — operación normal sostenida {}s, resumiendo state machine",
+                    "REPLAY/SLEW disabled — normal operation sustained for {}s, resuming state machine",
                     *replay_stable_ticks_normal / 4
                 );
                 *in_replay_mode = false;
@@ -4224,7 +4224,7 @@ mod windows_simconnect {
                     } else {
                         tracing::error!(
                             target: "simconnect",
-                            "start_flight (OUT) falló — block_on devolvió None"
+                            "start_flight (OUT) failed — block_on returned None"
                         );
                     }
                 }
@@ -4234,7 +4234,7 @@ mod windows_simconnect {
                     // already called.
                     tracing::info!(
                         target: "simconnect",
-                        "OFF — takeoff (vuelo ya abierto desde OUT)"
+                        "OFF — takeoff (flight already open since OUT)"
                     );
                 }
                 (FlightPhase::OnGround, FlightPhase::Airborne)
@@ -4269,7 +4269,7 @@ mod windows_simconnect {
                             Err(e) => {
                                 tracing::error!(
                                     target: "simconnect",
-                                    "start_flight (fallback OFF) falló: {e:#}"
+                                    "start_flight (fallback OFF) failed: {e:#}"
                                 );
                             }
                         }
@@ -4311,7 +4311,7 @@ mod windows_simconnect {
                                     }
                                     Err(e) => tracing::error!(
                                         target: "simconnect",
-                                        "close partial (restore) falló: {e:#}"
+                                        "close partial (restore) failed: {e:#}"
                                     ),
                                 }
                             });
@@ -4323,12 +4323,12 @@ mod windows_simconnect {
                                 {
                                     tracing::error!(
                                         target: "simconnect",
-                                        "delete_entry (cancel OUT sin despegar) falló: {e:#}"
+                                        "delete_entry (cancel OUT without takeoff) failed: {e:#}"
                                     );
                                 } else {
                                     tracing::info!(
                                         target: "simconnect",
-                                        "BLOCK-OUT CANCELADO — flight_log id={} BORRADO (nunca despegó)",
+                                        "BLOCK-OUT CANCELLED — flight_log id={} DELETED (never took off)",
                                         id
                                     );
                                     let _ = app_c.emit("flightlog://changed", ());
@@ -4592,7 +4592,7 @@ mod windows_simconnect {
                                 Err(e) => {
                                     tracing::error!(
                                         target: "simconnect",
-                                        "finish_flight falló: {e:#}"
+                                        "finish_flight failed: {e:#}"
                                     );
                                 }
                             }
@@ -4704,7 +4704,7 @@ mod windows_simconnect {
                                 {
                                     tracing::warn!(
                                         target: "simconnect",
-                                        "flush pre-departure: insert falló: {e:#}"
+                                        "flush pre-departure: insert failed: {e:#}"
                                     );
                                 }
                             }
@@ -4720,13 +4720,13 @@ mod windows_simconnect {
                                 {
                                     tracing::warn!(
                                         target: "simconnect",
-                                        "flush pre-departure: phase range falló: {e:#}"
+                                        "flush pre-departure: phase range failed: {e:#}"
                                     );
                                 }
                             }
                             tracing::info!(
                                 target: "simconnect",
-                                "pre-departure: volcadas {} muestras cold-and-dark al vuelo {}",
+                                "pre-departure: flushed {} cold-and-dark samples to flight {}",
                                 n, id
                             );
                         });
@@ -4840,7 +4840,7 @@ mod windows_simconnect {
                     {
                         tracing::warn!(
                             target: "simconnect",
-                            "touch_live_position falló: {e:#}"
+                            "touch_live_position failed: {e:#}"
                         );
                     }
                     // Append to the trace — independent of the
@@ -4897,7 +4897,7 @@ mod windows_simconnect {
                     {
                         tracing::warn!(
                             target: "simconnect",
-                            "insert_track_point_full falló: {e:#}"
+                            "insert_track_point_full failed: {e:#}"
                         );
                     }
                 });
@@ -5395,7 +5395,7 @@ mod windows_simconnect {
             Err(e) => {
                 tracing::warn!(
                     target: "simbrief",
-                    "score_simbrief_candidates falló: {e:#}"
+                    "score_simbrief_candidates failed: {e:#}"
                 );
                 return;
             }
@@ -5473,14 +5473,14 @@ mod windows_simconnect {
             ordered.retain(|f| crate::simbrief::ofp_eligible(f, &owner, Some(icao.as_str())));
             tracing::info!(
                 target: "simbrief",
-                "confirm: filtro de propiedad {:?} — {} → {} OFP míos (flight {})",
+                "confirm: ownership filter {:?} — {} → {} of my OFPs (flight {})",
                 owner, before_owner, ordered.len(), flight_id
             );
 
             if ordered.is_empty() {
                 tracing::info!(
                     target: "simbrief",
-                    "confirm: caché de OFPs vacío para flight {} — nada que confirmar",
+                    "confirm: OFP cache empty for flight {} — nothing to confirm",
                     flight_id
                 );
                 return;
@@ -5535,7 +5535,7 @@ mod windows_simconnect {
             match res {
                 Ok(_) => tracing::info!(
                     target: "simbrief",
-                    "confirm: AUTO-LINK más reciente de los míos ({:?}) ofp_id={} → flight {} ({} candidatos)",
+                    "confirm: AUTO-LINK most recent of mine ({:?}) ofp_id={} → flight {} ({} candidates)",
                     ofp.callsign, ofp.ofp_id, flight_id, ordered.len()
                 ),
                 Err(e) => {
@@ -5546,19 +5546,19 @@ mod windows_simconnect {
                         match link_ofp_minimal(pool, ofp, flight_id).await {
                             Ok(()) => tracing::info!(
                                 target: "simbrief",
-                                "confirm: dedup duplicado (mismo nº de vuelo ya completado hoy) — enlace mínimo ofp_id={} flight {}",
+                                "confirm: duplicate dedup (same flight number already completed today) — minimal link ofp_id={} flight {}",
                                 ofp.ofp_id, flight_id
                             ),
                             Err(e2) => tracing::warn!(
                                 target: "simbrief",
-                                "confirm: enlace mínimo también falló ofp_id={} flight {}: {e2:#}",
+                                "confirm: minimal link also failed ofp_id={} flight {}: {e2:#}",
                                 ofp.ofp_id, flight_id
                             ),
                         }
                     } else {
                         tracing::warn!(
                             target: "simbrief",
-                            "confirm: auto-link falló ofp_id={} flight {}: {e:#}",
+                            "confirm: auto-link failed ofp_id={} flight {}: {e:#}",
                             ofp.ofp_id, flight_id
                         );
                     }
@@ -5618,21 +5618,21 @@ mod windows_simconnect {
                                 Ok(()) => {
                                     tracing::info!(
                                         target: "simbrief",
-                                        "AUTO-LINK: dedup duplicado — enlace mínimo ofp_id={} flight_id={}",
+                                        "AUTO-LINK: duplicate dedup — minimal link ofp_id={} flight_id={}",
                                         ofp.ofp_id, flight_id
                                     );
                                     let _ = app.emit("flightlog://changed", ());
                                 }
                                 Err(e2) => tracing::warn!(
                                     target: "simbrief",
-                                    "AUTO-LINK: enlace mínimo también falló ofp_id={} flight_id={}: {e2:#}",
+                                    "AUTO-LINK: minimal link also failed ofp_id={} flight_id={}: {e2:#}",
                                     ofp.ofp_id, flight_id
                                 ),
                             }
                         } else {
                             tracing::warn!(
                                 target: "simbrief",
-                                "AUTO-LINK UPDATE falló para ofp_id={} flight_id={}: {e:#}",
+                                "AUTO-LINK UPDATE failed for ofp_id={} flight_id={}: {e:#}",
                                 ofp.ofp_id, flight_id
                             );
                         }
@@ -5647,7 +5647,7 @@ mod windows_simconnect {
                 // The flight stays unattributed until then.
                 tracing::info!(
                     target: "simbrief",
-                    "AMBIGUOUS — {} candidatos viables para flight_id={} reg_sim={:?} ac_sim={:?} — se resolverá en el modal de confirmación al cierre",
+                    "AMBIGUOUS — {} viable candidates for flight_id={} reg_sim={:?} ac_sim={:?} — will be resolved in the confirmation modal at close",
                     candidates.len(), flight_id, aircraft_reg_from_db, aircraft_atc_from_db
                 );
             }
@@ -5720,7 +5720,7 @@ mod windows_simconnect {
         if pending.airport_lat.is_none() {
             tracing::warn!(
                 target: "simconnect",
-                "gate request {} ({}) — AIRPORT facility data no llegó; usando player como centro",
+                "gate request {} ({}) — AIRPORT facility data did not arrive; using player as center",
                 pending.airport_icao, pending.role
             );
         }
@@ -5789,7 +5789,7 @@ mod windows_simconnect {
                 {
                     tracing::warn!(
                         target: "simconnect",
-                        "process_pending_gate: update_entry falló: {e:#}"
+                        "process_pending_gate: update_entry failed: {e:#}"
                     );
                 } else {
                     let _ = app_c.emit("flightlog://changed", ());

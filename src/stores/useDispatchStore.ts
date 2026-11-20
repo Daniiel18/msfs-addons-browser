@@ -126,7 +126,7 @@ export const useDispatchStore = create<Store>((set, get) => ({
       for (const code of unknown) next[code] = found.find((a) => a.icao === code)?.isoCountry ?? "";
       set({ countries: next });
     } catch (e) {
-      console.warn("[dispatch] países", e);
+      console.warn("[dispatch] countries", e);
     }
   },
 

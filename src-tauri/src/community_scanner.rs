@@ -273,7 +273,7 @@ pub fn scan(community_path: &Path, size_cache: &SizeCache) -> anyhow::Result<Sca
             }
             Err(e) => {
                 tracing::debug!(
-                    "scanner: manifest inválido en {} ({:#})",
+                    "scanner: invalid manifest in {} ({:#})",
                     manifest_path.display(),
                     e
                 );
@@ -1146,7 +1146,7 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
     if report.packages.is_empty() {
         tracing::warn!(
             target: "scanner",
-            "sync_to_db: 0 paquetes escaneados en {}; se conservan las filas existentes",
+            "sync_to_db: 0 packages scanned in {}; existing rows are kept",
             report.community_path
         );
     } else {
@@ -1975,7 +1975,7 @@ mod tests {
         assert_eq!(last_update(&pkg).as_deref(), Some(on.as_str()));
         std::thread::sleep(std::time::Duration::from_millis(1100));
         std::fs::write(pkg.join("manifest.json"), "{}").unwrap();
-        assert!(last_update(&pkg).unwrap() > on, "una versión nueva sí la mueve");
+        assert!(last_update(&pkg).unwrap() > on, "a new version does move it");
     }
 
     fn package(folder: &str, install_path: &str) -> ScannedPackage {
@@ -2134,9 +2134,9 @@ mod tests {
         assert_eq!(code("acme-airports-0s9-jefferson").as_deref(), Some("0S9"));
         assert_eq!(code("acme_airport_1n7").as_deref(), Some("1N7"));
         assert_eq!(code("fs24-asobo-airport-eg78-outskerries").as_deref(), Some("EG78"));
-        assert_eq!(code("acme-airport-klax-los-angeles"), None, "cuatro letras: ya lo resuelve el otro camino");
-        assert_eq!(code("acme-airport-123-x"), None, "sin letras");
-        assert_eq!(code("pmdg-a32-livery"), None, "fuera del patrón");
+        assert_eq!(code("acme-airport-klax-los-angeles"), None, "four letters: the other path already handles it");
+        assert_eq!(code("acme-airport-123-x"), None, "no letters");
+        assert_eq!(code("pmdg-a32-livery"), None, "outside the pattern");
         assert_eq!(code("acme-b73-airport"), None);
         assert_eq!(code("airportsim-a32-liveries"), None);
 

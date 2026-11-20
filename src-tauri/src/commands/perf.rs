@@ -72,7 +72,7 @@ async fn resolve_page_url(
     let addons = match source.search(icao).await {
         Ok(a) => a,
         Err(e) => {
-            tracing::warn!("perf: search {icao} falló: {e}");
+            tracing::warn!("perf: search {icao} failed: {e}");
             return None;
         }
     };
@@ -103,7 +103,7 @@ async fn fetch_html(http: &reqwest::Client, url: &str) -> String {
         Ok(resp) => match resp.error_for_status() {
             Ok(ok) => ok.text().await.unwrap_or_default(),
             Err(e) => {
-                tracing::warn!("perf: {url} devolvió error: {e}");
+                tracing::warn!("perf: {url} returned error: {e}");
                 String::new()
             }
         },

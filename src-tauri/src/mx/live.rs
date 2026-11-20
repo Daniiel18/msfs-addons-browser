@@ -97,7 +97,7 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
                         failures::changed();
                     }
                 }
-                Err(e) => tracing::warn!(target: "mx", "evaluación en vuelo del vuelo {}: {e:#}", rec.flight_id),
+                Err(e) => tracing::warn!(target: "mx", "in-flight evaluation of flight {}: {e:#}", rec.flight_id),
             }
         }
     });

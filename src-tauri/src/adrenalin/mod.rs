@@ -571,13 +571,13 @@ pub async fn run_and_log(app: &AppHandle, pool: &SqlitePool, trigger: Trigger) -
     *LAST_SKIP.lock().unwrap_or_else(|e| e.into_inner()) = None;
     tracing::info!(
         target: "adrenalin",
-        "revisión ({}): {}{}",
+        "review ({}): {}{}",
         trigger.as_str(),
         run.outcome.as_str(),
-        if run.changed { ", con cambios" } else { "" }
+        if run.changed { ", with changes" } else { "" }
     );
     if let Err(e) = save_run(pool, &run).await {
-        tracing::warn!(target: "adrenalin", "no se pudo guardar la revisión: {e:#}");
+        tracing::warn!(target: "adrenalin", "could not save the review: {e:#}");
     }
     if run.outcome == Outcome::Clean {
         maybe_idle_notice(app, pool).await;
@@ -645,7 +645,7 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
                 } else {
                     let trigger = if last.is_none() { Trigger::Start } else { Trigger::Hourly };
                     if let Err(why) = run_and_log(&app, &pool, trigger).await {
-                        tracing::info!(target: "adrenalin", "sin revisar: {why}");
+                        tracing::info!(target: "adrenalin", "not reviewed: {why}");
                     }
                 }
                 last = Some(SystemTime::now());

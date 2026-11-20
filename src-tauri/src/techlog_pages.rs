@@ -299,7 +299,7 @@ pub async fn cockpit(registration: &str) -> TlCockpitPage {
         match techlog::api_get(w.source, "/api/cockpit").await {
             Ok(v) => page.cockpit = Some(parse_cockpit(&v)),
             Err(e) => {
-                tracing::debug!(target: "techlog", "{} sin página de cockpit: {e}", w.source.id());
+                tracing::debug!(target: "techlog", "{} has no cockpit page: {e}", w.source.id());
                 page.state = "unsupported";
             }
         }
@@ -562,7 +562,7 @@ async fn save_plan(pool: &SqlitePool, reg: &str, plan: &TlCabinPlan) {
     .execute(pool)
     .await;
     if let Err(e) = r {
-        tracing::debug!(target: "techlog", "no se guardó la cabina de {reg}: {e}");
+        tracing::debug!(target: "techlog", "cabin of {reg} was not saved: {e}");
     }
 }
 
@@ -596,7 +596,7 @@ pub async fn cabin_plan(pool: &SqlitePool, registration: &str) -> TlCabinPage {
                 page.plan = Some(plan);
             }
             Err(e) => {
-                tracing::debug!(target: "techlog", "{} sin plano de cabina: {e}", w.source.id());
+                tracing::debug!(target: "techlog", "{} has no cabin plan: {e}", w.source.id());
                 page.state = "unsupported";
             }
         }
@@ -1176,7 +1176,7 @@ pub async fn flight_save(registration: &str, flight_id: i64, kind: &str, path: &
     };
     let content = content.ok_or_else(|| anyhow!("not_found"))?;
     std::fs::write(path, content)?;
-    tracing::info!(target: "techlog", "vuelo #{flight_id} de {reg} guardado ({kind}) en {path}");
+    tracing::info!(target: "techlog", "flight #{flight_id} of {reg} saved ({kind}) in {path}");
     Ok(())
 }
 

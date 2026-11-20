@@ -1,12 +1,12 @@
--- (v7.4.2) ENTORNO DE PRUEBAS — tablas propias de la instancia de pruebas.
+-- (v7.4.2) TEST ENVIRONMENT — tables of its own for the test instance.
 --
--- La instancia de pruebas (SIMFLEET_SAFE_MODE / --pruebas) NUNCA escribe en las
--- tablas reales: usa `<tabla>_test` y canales Realtime `simfleet-test-vs-*`
--- (ver src/lib/testEnv.ts). Mismo esquema y políticas que las reales.
+-- The test instance (SIMFLEET_SAFE_MODE / --pruebas) NEVER writes to the real
+-- tables: it uses `<table>_test` and the Realtime channels `simfleet-test-vs-*`
+-- (see src/lib/testEnv.ts). Same schema and policies as the real ones.
 --
--- Ejecutar UNA vez en el proyecto Supabase de SimFleet:
---   Dashboard → SQL Editor → pegar y Run.
--- Mientras no existan, la instancia de pruebas degrada a solo local (sin errores).
+-- Run ONCE in SimFleet's Supabase project:
+--   Dashboard → SQL Editor → paste and Run.
+-- Until they exist, the test instance falls back to local only (no errors).
 
 create table if not exists public.vs_results_test (
   channel       text not null,
@@ -47,7 +47,7 @@ drop policy if exists "pilot_avatars_test anon all" on public.pilot_avatars_test
 create policy "pilot_avatars_test anon all" on public.pilot_avatars_test
   for all using (true) with check (true);
 
--- (v8.3) Métricas del vuelo para el Crew VS terminado (igual que vs_results).
+-- (v8.3) Flight metrics for a finished Crew VS (same as vs_results).
 alter table public.vs_results_test
   add column if not exists max_alt_ft  integer,
   add column if not exists max_gs_kt   integer,

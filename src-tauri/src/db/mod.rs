@@ -19,7 +19,7 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
         .connect_with(opts)
         .await
         .map_err(|e| {
-            tracing::error!("db: pool connect_with falló: {e:#}");
+            tracing::error!("db: pool connect_with failed: {e:#}");
             e
         })?;
     tracing::info!("db: pool conectado, corriendo migraciones…");
@@ -30,7 +30,7 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
     // `migrate!` checks them. See `normalize_migration_checksums`.
     if let Err(e) = normalize_migration_checksums(&pool).await {
         tracing::warn!(
-            "db: normalize_migration_checksums falló (no-op si tabla no existe aún): {e:#}"
+            "db: normalize_migration_checksums failed (no-op if table does not exist yet): {e:#}"
         );
     }
 
@@ -53,12 +53,12 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
         let backup = db_path.with_extension("db.bak");
         match std::fs::copy(&db_path, &backup) {
             Ok(bytes) => tracing::info!(
-                "db: backup pre-migración escrito ({:.1} MB) en {} — {} migraciones nuevas por aplicar",
+                "db: pre-migration backup written ({:.1} MB) at {} — {} new migrations to apply",
                 bytes as f64 / 1_048_576.0,
                 backup.display(),
                 total - applied
             ),
-            Err(e) => tracing::warn!("db: backup pre-migración falló (se continúa): {e:#}"),
+            Err(e) => tracing::warn!("db: pre-migration backup failed (continuing): {e:#}"),
         }
     }
 
@@ -76,7 +76,7 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
                  La aplicación se cerrará.",
                 db_path.display()
             );
-            tracing::error!("db: sqlx migrate FALLÓ: {e:#}");
+            tracing::error!("db: sqlx migrate FAILED: {e:#}");
             #[cfg(windows)]
             {
                 use std::os::windows::ffi::OsStrExt;
@@ -112,7 +112,7 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
     // which CANNOT run inside a transaction, which is why it goes here
     // (outside the sqlx migration) and not inside the .sql.
     if let Err(e) = vacuum_if_bloated(&pool).await {
-        tracing::warn!("db: vacuum_if_bloated falló (no fatal): {e:#}");
+        tracing::warn!("db: vacuum_if_bloated failed (non-fatal): {e:#}");
     }
 
     Ok(pool)
@@ -138,14 +138,14 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
 ///   4. **optimize**: refreshes index statistics.
 async fn run_db_maintenance(pool: &SqlitePool) {
     if let Err(e) = log_db_diagnostics(pool).await {
-        tracing::warn!("db: diagnóstico falló (no fatal): {e:#}");
+        tracing::warn!("db: diagnostics failed (non-fatal): {e:#}");
     }
     match sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
         .execute(pool)
         .await
     {
         Ok(_) => tracing::info!("db: WAL checkpoint(TRUNCATE) OK — WAL liberado"),
-        Err(e) => tracing::warn!("db: WAL checkpoint falló (no fatal): {e:#}"),
+        Err(e) => tracing::warn!("db: WAL checkpoint failed (non-fatal): {e:#}"),
     }
     // ~1000 pages × 4 KB ≈ 4 MB of WAL max before auto-checkpoint.
     let _ = sqlx::query("PRAGMA wal_autocheckpoint = 1000")
@@ -171,7 +171,7 @@ async fn log_db_diagnostics(pool: &SqlitePool) -> anyhow::Result<()> {
         .await
         .unwrap_or(0);
     tracing::info!(
-        "db diag: tamaño={:.1} MB (page_count={}, page_size={}) · libre={:.1} MB ({} páginas)",
+        "db diag: size={:.1} MB (page_count={}, page_size={}) · free={:.1} MB ({} pages)",
         (page_count * page_size) as f64 / 1_048_576.0,
         page_count,
         page_size,
@@ -227,7 +227,7 @@ async fn vacuum_if_bloated(pool: &SqlitePool) -> anyhow::Result<()> {
     const THRESHOLD_PAGES: i64 = 10_000; // ~40 MB with 4 KB pages
     if freelist > THRESHOLD_PAGES {
         tracing::info!(
-            "db: {} páginas libres (> {}) → VACUUM para recuperar disco",
+            "db: {} free pages (> {}) → VACUUM to reclaim disk",
             freelist,
             THRESHOLD_PAGES
         );

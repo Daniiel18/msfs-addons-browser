@@ -57,7 +57,7 @@ pub async fn fetch_changelog(
     let lines = extract_changelog_lines(&html);
     tracing::info!(
         target: "changelog",
-        "extraidas {} líneas de {}",
+        "extracted {} lines from {}",
         lines.len(), page_url
     );
     Ok(Changelog {
@@ -109,7 +109,7 @@ fn extract_changelog_lines(html: &str) -> Vec<String> {
         // (v2.2.0) Fallback: look for containers `class=*changelog*` or
         // `id=*changelog*`. Some WordPress themes put the changelog
         // inside a <div> with a specific class and no heading of its own.
-        tracing::debug!(target: "changelog", "sin heading — probando selectores por clase/id");
+        tracing::debug!(target: "changelog", "no heading — trying selectors by class/id");
         let class_selectors = [
             "[id*='changelog' i]",
             "[class*='changelog' i]",
@@ -125,7 +125,7 @@ fn extract_changelog_lines(html: &str) -> Vec<String> {
                     if !lines.is_empty() {
                         tracing::info!(
                             target: "changelog",
-                            "fallback selector {} → {} líneas",
+                            "fallback selector {} → {} lines",
                             sel_str, lines.len()
                         );
                         let mut out: Vec<String> = Vec::new();
@@ -143,7 +143,7 @@ fn extract_changelog_lines(html: &str) -> Vec<String> {
                 }
             }
         }
-        tracing::info!(target: "changelog", "no se encontró ningún changelog en la página");
+        tracing::info!(target: "changelog", "no changelog found on the page");
         return Vec::new();
     };
 

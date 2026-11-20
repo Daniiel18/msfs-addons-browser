@@ -521,7 +521,7 @@ impl SimConnectLib {
                 Ok(lib) => {
                     tracing::info!(
                         target: "simconnect",
-                        "SimConnect.dll cargada desde: {}",
+                        "SimConnect.dll loaded from: {}",
                         path_str
                     );
                     return Self::from_library(lib);

@@ -167,7 +167,7 @@ pub fn load_index() -> HashMap<String, VasFlightSummary> {
     if magic != 0xED0CDAED {
         tracing::warn!(
             target: "vas_summary",
-            "data.db magic mismatch: got 0x{:08X}, expected 0xED0CDAED — formato cambió?",
+            "data.db magic mismatch: got 0x{:08X}, expected 0xED0CDAED — format changed?",
             magic
         );
     }

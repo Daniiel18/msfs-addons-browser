@@ -550,7 +550,7 @@ mod tests {
         assert!(!saved[0].ignored);
 
         let saved = set_scenery_choice(&pool, "CYOW", None, true).await.unwrap();
-        assert_eq!(saved.len(), 1, "un aeropuerto, una fila");
+        assert_eq!(saved.len(), 1, "one airport, one row");
         assert!(saved[0].ignored);
         assert_eq!(saved[0].folder, None);
         assert_eq!(state(&pool).await.unwrap().scenery_choices.len(), 1);
@@ -569,12 +569,12 @@ mod tests {
         assert_eq!(state(&pool).await.unwrap().active_set, Some(second));
 
         let apply_first = DispatchChanges { active_set: Some(first), ..Default::default() };
-        assert!(!apply_first.is_empty(), "aplicar un conjunto idéntico también cuenta");
+        assert!(!apply_first.is_empty(), "applying an identical set also counts");
         apply(&pool, apply_first).await.unwrap();
         assert_eq!(state(&pool).await.unwrap().active_set, Some(first));
 
         delete_set(&pool, first).await.unwrap();
-        assert_eq!(state(&pool).await.unwrap().active_set, None, "un conjunto borrado deja de estar activo");
+        assert_eq!(state(&pool).await.unwrap().active_set, None, "a deleted set is no longer active");
     }
 
     async fn db() -> SqlitePool {

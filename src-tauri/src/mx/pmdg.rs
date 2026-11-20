@@ -679,7 +679,7 @@ pub(crate) mod tests {
         cdu.powered = false;
         assert!(active(&mut cdu).is_err());
         assert!(set(&mut cdu, "PNEUMATIC|PACK R", true).is_err());
-        assert!(cdu.keys.is_empty(), "no se pulsa nada en una CDU apagada");
+        assert!(cdu.keys.is_empty(), "nothing is pressed on a powered-off CDU");
     }
 
     #[test]

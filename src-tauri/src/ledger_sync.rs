@@ -347,7 +347,7 @@ pub async fn apply_remote_tombstones(pool: &SqlitePool, remote: &[Tombstone]) ->
         stamp(pool, &mut docs, &HashMap::new(), true).await?;
     }
     if !ids.is_empty() || maint > 0 {
-        tracing::info!(target: "cloud", "borrados de otra PC: {} vuelo(s), {maint} cobro(s) de mantenimiento", ids.len());
+        tracing::info!(target: "cloud", "deleted from another PC: {} flight(s), {maint} maintenance charge(s)", ids.len());
     }
     Ok(ids.len())
 }
@@ -909,7 +909,7 @@ pub async fn apply(pool: &SqlitePool, remote: &Ledger, tombs: &[Tombstone]) -> R
     if rep.any() {
         tracing::info!(
             target: "cloud",
-            "libro de la nube aplicado: {} avión(es), {} registro(s) de vuelo, {} cobro(s) de mantenimiento, {} línea(s) GSX, {} otros",
+            "cloud ledger applied: {} aircraft, {} flight record(s), {} maintenance charge(s), {} GSX line(s), {} other",
             rep.airframes,
             rep.mx_flights,
             rep.maintenance,
@@ -935,8 +935,8 @@ mod tests {
         let b = vec![tomb(KIND_FLIGHT, "k", "2026-09-01", Some("2026-10-05"))];
         let u = union_tombstones(&a, &b);
         assert_eq!(u.len(), 1);
-        assert!(!u[0].active(), "se reimportó después del último borrado");
-        assert_eq!(u, union_tombstones(&b, &a), "el orden de las PCs no importa");
+        assert!(!u[0].active(), "it was re-imported after the last deletion");
+        assert_eq!(u, union_tombstones(&b, &a), "the order of the PCs does not matter");
         let again = union_tombstones(&u, &[tomb(KIND_FLIGHT, "k", "2026-10-09", None)]);
         assert!(again[0].active(), "borrado otra vez");
     }
@@ -958,7 +958,7 @@ mod tests {
         assert_eq!(merge(&l(&used), &l(&blank), &[]).airframes, vec![used.clone()]);
         assert_eq!(merge(&l(&blank), &l(&used), &[]).airframes, vec![used.clone()]);
         let newer = AirframeDoc { updated_at: "2026-10-05".into(), ..used.clone() };
-        assert_eq!(merge(&l(&used), &l(&newer), &[]).airframes, vec![newer.clone()], "entre dos usados, el más reciente");
+        assert_eq!(merge(&l(&used), &l(&newer), &[]).airframes, vec![newer.clone()], "between two used ones, the most recent");
     }
 
     #[test]
@@ -979,7 +979,7 @@ mod tests {
         let keys: Vec<String> = out.maintenance_log.iter().map(k_maint).collect();
         assert_eq!(keys, ["ECTST|y|t2", "ECTST|z|t3"]);
         assert_eq!(out.mx_flights, vec![json!({ "flightKey": "F2" })]);
-        assert_eq!(out, merge(&b, &a, &tombs), "el orden de las PCs no importa");
+        assert_eq!(out, merge(&b, &a, &tombs), "the order of the PCs does not matter");
     }
 
     #[test]

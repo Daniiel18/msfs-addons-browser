@@ -69,8 +69,8 @@ fn resolve_menu_path() -> Option<PathBuf> {
         Err(_) => {
             tracing::info!(
                 target: "gsx_menu",
-                "FSDT no encontrado en el registro (HKCU\\Software\\Fsdreamteam) — \
-                 GSX no instalado o instalado por otro usuario"
+                "FSDT not found in the registry (HKCU\\Software\\Fsdreamteam) — \
+                 GSX not installed or installed by another user"
             );
             return None;
         }

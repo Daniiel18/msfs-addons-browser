@@ -766,11 +766,11 @@ mod local_profile_tests {
         let known = devs(&["Simaddons", "Roman Design"]);
         assert_eq!(named_dev("cyow-Simaddons-Montreuil", "CYOW", &known).as_deref(), Some("Simaddons"));
         assert_eq!(named_dev("cyow-Roman-Design-v2", "CYOW", &known).as_deref(), Some("Roman Design"));
-        assert_eq!(named_dev("cyow-ee7mjp", "CYOW", &known), None, "nombre sin pista");
+        assert_eq!(named_dev("cyow-ee7mjp", "CYOW", &known), None, "name without a hint");
         assert_eq!(
             named_dev("Simaddons-Ottawa", "CYOW", &known).as_deref(),
             Some("Simaddons"),
-            "el ICAO salió de dentro del perfil: el nombre va entero"
+            "the ICAO came from inside the profile: the name goes whole"
         );
     }
 
@@ -786,7 +786,7 @@ mod local_profile_tests {
     #[test]
     fn short_names_and_the_icao_do_not_count() {
         assert_eq!(named_dev("kjfk-abc-test", "KJFK", &devs(&["ABC"])), None, "demasiado corto");
-        assert_eq!(named_dev("orbx-profile", "ORBX", &devs(&["Orbx"])), None, "el ICAO del principio no cuenta");
+        assert_eq!(named_dev("orbx-profile", "ORBX", &devs(&["Orbx"])), None, "the ICAO at the start does not count");
     }
 
     #[test]

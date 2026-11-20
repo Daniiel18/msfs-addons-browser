@@ -348,7 +348,7 @@ impl DownloadManager {
             if let Err(e) = self.inner.torrent_engine.unpause(id).await {
                 // No live torrent (paused before restarting SimFleet): it is
                 // relaunched; librqbit continues from the partial files.
-                tracing::info!("resume({id}): sin torrent vivo ({e:#}) → lo relanzo");
+                tracing::info!("resume({id}): no live torrent ({e:#}) → relaunching it");
                 self.spawn_torrent(&job);
             }
             true
@@ -436,7 +436,7 @@ impl DownloadManager {
         // the user will see the row reappear on the next restart, which is
         // better than crashing the clear.
         if let Err(e) = repo::delete_download_job(&self.inner.db, id).await {
-            tracing::warn!("clear: no se pudo borrar download_job {id} de DB: {e:#}");
+            tracing::warn!("clear: could not delete download_job {id} from DB: {e:#}");
         }
         self.inner.last_persisted.write().await.remove(id);
     }
@@ -483,7 +483,7 @@ impl DownloadManager {
         }
         let count = jobs.len();
         tracing::info!(
-            "downloads: restaurando {} job(s) persistido(s) ({} del historial de más de {HISTORY_DAYS} días borrado(s))",
+            "downloads: restoring {} persisted job(s) ({} history entries older than {HISTORY_DAYS} days deleted)",
             count,
             old.len()
         );
@@ -559,7 +559,7 @@ impl DownloadManager {
                     // as Error so as not to leave the user staring at an
                     // eternal spinner.
                     tracing::warn!(
-                        "downloads: job {} ({}) estaba en phase={:?} pero no es resumible — marcado Error",
+                        "downloads: job {} ({}) was in phase={:?} but is not resumable — marked Error",
                         job.id, job.method_kind, job.phase
                     );
                     // (25/10) The hoster window's browser one cannot be continued
@@ -676,7 +676,7 @@ impl DownloadManager {
         // What was replaced goes away entirely: if it was a link, its real folder too.
         Some(match package_ops::uninstall_by_folder(&self.inner.db, old, true).await {
             Ok(report) if report.failed_paths.is_empty() => {
-                tracing::info!(target: "install", "'{old}' sustituido por {installed:?}");
+                tracing::info!(target: "install", "'{old}' replaced by {installed:?}");
                 Ok(crate::tr!("manager.replaced", folder = old))
             }
             Ok(report) => {
@@ -793,7 +793,7 @@ impl DownloadManager {
                 .insert(job.id.clone(), Instant::now());
         }
         if let Err(e) = repo::upsert_download_job(&self.inner.db, job).await {
-            tracing::warn!("persist: upsert download_job {} falló: {e:#}", job.id);
+            tracing::warn!("persist: upsert download_job {} failed: {e:#}", job.id);
         }
     }
 
@@ -1121,7 +1121,7 @@ impl DownloadManager {
                         };
                         if let Err(e) = repo::record_install(&self.inner.db, &rec).await {
                             tracing::warn!(
-                                "no se pudo registrar instalación en DB ({}): {e:#}",
+                                "could not record installation in DB ({}): {e:#}",
                                 pkg.name
                             );
                         }
@@ -1212,7 +1212,7 @@ impl DownloadManager {
                         let Some((page_url, icao)) = page else {
                             for (_, folder) in &packages {
                                 tracing::info!(
-                                    "perf: {folder} descargado sin página de catálogo — sin nota"
+                                    "perf: {folder} downloaded without a catalog page — no note"
                                 );
                             }
                             return;
@@ -1244,11 +1244,11 @@ impl DownloadManager {
                                         &dir, &folder2, icao2, &html2,
                                     ) {
                                         Some(cfg) => tracing::info!(
-                                            "perf: nota OK al descargar {folder2} → {} opción(es)",
+                                            "perf: note OK on download of {folder2} → {} option(s)",
                                             cfg.options.len()
                                         ),
                                         None => tracing::info!(
-                                            "perf: {folder2} sin 'Optional Configuration' en su página"
+                                            "perf: {folder2} has no 'Optional Configuration' on its page"
                                         ),
                                     }
                                 }

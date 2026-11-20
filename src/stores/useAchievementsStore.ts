@@ -27,7 +27,7 @@ export const useAchievementsStore = create<AchievementsState>((set, get) => ({
       const list = await api.listAchievements();
       set({ list, loadedAt: Date.now() });
     } catch (e) {
-      console.warn("listAchievements falló:", e);
+      console.warn("listAchievements failed:", e);
     } finally {
       set({ loading: false });
     }

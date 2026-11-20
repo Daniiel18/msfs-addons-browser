@@ -30,7 +30,7 @@ pub async fn own_cabin(pool: &SqlitePool, registration: &str) -> TlCabinPage {
         }
         Ok(None) => None,
         Err(e) => {
-            tracing::warn!(target: "mx", "cabina de {registration}: {e:#}");
+            tracing::warn!(target: "mx", "cabin of {registration}: {e:#}");
             None
         }
     };

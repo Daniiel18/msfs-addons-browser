@@ -91,7 +91,7 @@ export function DiagnosticsSettings() {
         setReport(r);
         setMetrics(m);
       })
-      .catch((e) => console.warn("diagnostics falló:", e))
+      .catch((e) => console.warn("diagnostics failed:", e))
       .finally(() => setLoading(false));
   };
 

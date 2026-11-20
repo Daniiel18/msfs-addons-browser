@@ -84,7 +84,7 @@ pub async fn catalog_addon(
             fallback = found;
         }
     }
-    tracing::info!("catalog_addon({addon_id}): {source_id} ya no lo lista; {} resultados", fallback.len());
+    tracing::info!("catalog_addon({addon_id}): {source_id} no longer lists it; {} results", fallback.len());
     Ok(fallback)
 }
 

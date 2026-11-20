@@ -122,7 +122,7 @@ mod tests {
         assert_eq!(meta(&pool, "b").await, (Some("LIVERY".to_string()), list(&["Largo", "Corto"])));
 
         set_type(&pool, &list(&["a"]), None).await.unwrap();
-        assert_eq!(meta(&pool, "a").await, (None, list(&["Brasil", "Largo"])), "vuelve al automático; las etiquetas se quedan");
+        assert_eq!(meta(&pool, "a").await, (None, list(&["Brasil", "Largo"])), "goes back to automatic; the labels stay");
     }
 
     #[tokio::test]

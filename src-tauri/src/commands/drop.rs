@@ -46,7 +46,7 @@ pub async fn drop_save_external(
     .await
     .map_err(|e| e.to_string())?
     .map_err(|e| {
-        tracing::error!(target: "drop", "drop_save_external falló: {e:#}");
+        tracing::error!(target: "drop", "drop_save_external failed: {e:#}");
         e.to_string()
     })
 }
@@ -185,7 +185,7 @@ pub async fn delete_dropped_archive(archive_path: String) -> Result<(), String> 
     for attempt in 0..4u64 {
         match std::fs::remove_file(&path) {
             Ok(()) => {
-                tracing::info!(target: "drop", "archivo original borrado: {}", archive_path);
+                tracing::info!(target: "drop", "original file deleted: {}", archive_path);
                 remove_hoster_job_dir(&path);
                 return Ok(());
             }
@@ -224,8 +224,8 @@ fn remove_hoster_job_dir(file: &std::path::Path) {
         .is_some_and(|n| n == "simfleet-mirror-dl");
     if is_job_dir && in_mirror {
         match std::fs::remove_dir_all(dir) {
-            Ok(()) => tracing::info!(target: "drop", "carpeta de la descarga borrada: {}", dir.display()),
-            Err(e) => tracing::warn!(target: "drop", "no se pudo borrar {}: {e}", dir.display()),
+            Ok(()) => tracing::info!(target: "drop", "download folder deleted: {}", dir.display()),
+            Err(e) => tracing::warn!(target: "drop", "could not delete {}: {e}", dir.display()),
         }
     }
 }
@@ -241,7 +241,7 @@ mod tests {
         std::fs::create_dir_all(&job).unwrap();
         std::fs::write(job.join("simfleet-addon.part2.rar"), b"x").unwrap();
         remove_hoster_job_dir(&job.join("simfleet-addon.part1.rar"));
-        assert!(!job.exists(), "carpeta del job (con las otras partes) borrada");
+        assert!(!job.exists(), "job folder (with the other parts) deleted");
 
         // A user folder with the same file name: untouched.
         let user = tmp.path().join("Downloads").join("hoster-dl-abc");

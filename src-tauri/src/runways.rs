@@ -222,7 +222,7 @@ mod tests {
 3,2,00AK,60,60,GRVL,0,0,H1,,,,,,,,,,,\n\
 4,3,US-0042,2500,70,GRVL,0,0,18,,,,,,36,,,,,\n";
         let rows = parse_csv(csv.as_bytes());
-        assert_eq!(rows.len(), 2, "la cerrada y la de ident que no es de 4 letras, fuera");
+        assert_eq!(rows.len(), 2, "the closed one and the ident that is not 4 letters are out");
         assert_eq!(rows[0].le, Some((49.9148, -97.2559)));
         assert_eq!(rows[0].he_ident.as_deref(), Some("31"));
         assert_eq!((rows[1].le_ident.as_deref(), rows[1].he_ident.as_deref(), rows[1].le), (Some("H1"), None, None));

@@ -63,7 +63,7 @@ export const usePerfStore = create<PerfState>((set, get) => ({
         return { optimizable, scanned: nextScanned, scanning: false };
       });
     } catch (e) {
-      console.warn("perfListOptimizable falló:", e);
+      console.warn("perfListOptimizable failed:", e);
       set({ scanning: false });
     }
   },
@@ -82,7 +82,7 @@ export const usePerfStore = create<PerfState>((set, get) => ({
       });
       return { found: hits.length, total: list.length };
     } catch (e) {
-      console.warn("perfScanAllFromSource falló:", e);
+      console.warn("perfScanAllFromSource failed:", e);
       set({ scanning: false });
       return { found: 0, total: list.length };
     }

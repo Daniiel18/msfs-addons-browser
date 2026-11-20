@@ -3,38 +3,36 @@
 @tailwind utilities;
 
 /*
- * Theme — la app nace en dark; el toggle de Settings añade la clase
- * `light` al <html>. Tailwind tiene `darkMode: "class"`, pero la
- * inmensa mayoría de componentes están hardcoded a tonos slate-900,
- * así que añadir `dark:` modifiers a cada uno sería refactor masivo.
+ * Theme — the app starts in dark; the Settings toggle adds the `light`
+ * class to <html>. Tailwind has `darkMode: "class"`, but most components
+ * are hard-coded to slate-900 shades, so adding `dark:` modifiers to each
+ * one would be a massive refactor.
  *
- * En su lugar, los overrides de tema light viven aquí — sobreescriben
- * sólo las superficies grandes (body bg + contenedor principal +
- * borde de tabs principal) para que el usuario vea claramente que
- * el toggle hace algo. Los cards/modales se quedan en dark (eso
- * está documentado al usuario en SettingsModal: "Light es
- * experimental").
+ * Instead, the light-theme overrides live here: they cover only the large
+ * surfaces (body background, main container, main tab border) so the user
+ * clearly sees the toggle doing something. Cards and dialogs stay dark
+ * (documented to the user in SettingsModal: "Light is experimental").
  *
- * Cambio v0.1.19: añadimos `html.light` overrides — antes el toggle
- * persistía la preferencia pero NO afectaba a ningún CSS porque el
- * body tenía `@apply bg-slate-950 text-slate-100` sin variantes.
- * Ahora el switch sí cambia visualmente la app.
+ * v0.1.19: added the `html.light` overrides. Before, the toggle saved the
+ * preference but changed no CSS, because the body had
+ * `@apply bg-slate-950 text-slate-100` without variants. Now the switch
+ * does change the app visually.
  */
 /*
- * (Rediseño F1) Tokens del sistema visual — canales RGB para que Tailwind
- * pueda aplicar opacidad (`bg-sf-surface/80`). Se consumen vía las clases
- * `sf-*` definidas en tailwind.config.js. Cada token tiene variante clara.
+ * (Redesign F1) Design-system tokens — RGB channels so Tailwind can apply
+ * opacity (`bg-sf-surface/80`). They are used through the `sf-*` classes
+ * defined in tailwind.config.js. Each token has a light variant.
  */
 :root {
   color-scheme: dark;
-  /* (8.4.x) Grafito neutro (paleta de Bob Dispatcher) con el turquesa de
-     marca como acento. Antes: azul marino #0B1020 / #121B2B / #22304A. */
+  /* (8.4.x) Neutral graphite (Bob Dispatcher's palette) with the brand
+     turquoise as accent. Before: navy #0B1020 / #121B2B / #22304A. */
   --sf-bg: 28 28 30;          /* #1C1C1E fondo del contenido */
   --sf-sidebar: 35 35 37;     /* #232325 barra lateral y barra superior */
   --sf-surface: 44 44 46;     /* #2C2C2E tarjetas / paneles */
   --sf-raised: 58 58 60;      /* #3A3A3C hover / elevado */
-  --sf-border: 255 255 255;   /* bordes: blanco translúcido… */
-  --sf-border-alpha: 0.1;     /* …al 10 %, se ve igual sobre cualquier fondo */
+  --sf-border: 255 255 255;   /* borders: translucent white… */
+  --sf-border-alpha: 0.1;     /* …at 10 %, looks the same on any background */
   --sf-text: 237 237 240;     /* #EDEDF0 texto principal */
   --sf-muted: 161 161 166;    /* #A1A1A6 texto secundario */
   --sf-accent: 53 205 178;    /* #35CDB2 acento */
@@ -60,37 +58,36 @@ html, body, #root {
 }
 
 html, body {
-  /* (v4.29.0) BODY no scrollea. La rueda del mouse sobre el mapa
-     hacía scroll del body y el header se desplazaba hacia arriba
-     dejando la app rota. Ahora cada vista (Addons, FlightBook, etc.)
-     tiene su propio scroll INTERNO cuando lo necesita. La app es
-     altura-viewport como cualquier app moderna single-page. */
+  /* (v4.29.0) BODY does not scroll. The mouse wheel over the map
+     scrolled the body and the header moved up, leaving the app broken.
+     Now each view (Addons, FlightBook, etc.) has its own INNER scroll
+     when it needs one. The app is viewport-high like any modern
+     single-page app. */
   overflow: hidden;
 }
 
 #root {
-  /* #root tampoco scrollea — el contenedor de la app es 100vh. */
+  /* #root does not scroll either — the app container is 100vh. */
   overflow: hidden;
   height: 100%;
 }
 
 body {
   @apply bg-slate-950 text-slate-100 antialiased;
-  /* (Rediseño F1) Inter empaquetada con @fontsource (offline), cargada en
-     main.tsx. Fallback a la fuente del sistema. */
+  /* (Redesign F1) Inter bundled with @fontsource (offline), loaded in
+     main.tsx. Falls back to the system font. */
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
-  /* Scrollbar GLOBAL invisible — pedido del usuario: "elimina el
-     scrollbar que esta en la pantalla addons, la app debe ser
-     responsive. lo mismo para la pantalla map". El scroll por
-     rueda/teclado sigue funcionando dentro de cada vista; solo
-     desaparece la barra visual. Firefox + Chromium/WebView2. */
+  /* GLOBAL invisible scrollbar — the user asked to remove the scrollbar
+     on the Addons screen (the app must be responsive), and the same on
+     the Map screen. Wheel and keyboard scrolling still work inside each
+     view; only the visual bar goes. Firefox + Chromium/WebView2. */
   scrollbar-width: none;
-  /* Overscroll contenido: el wheel sobre la app NO arrastra el
-     navegador padre (pull-to-refresh, history navigation). */
+  /* Contained overscroll: the wheel over the app does NOT drag the
+     parent browser (pull-to-refresh, history navigation). */
   overscroll-behavior: none;
 }
-/* (Rediseño F1) El OSD de aterrizaje (ventana auxiliar "osd") conserva la
-   tipografía del sistema que tenía antes del rediseño. */
+/* (Redesign F1) The landing OSD (auxiliary "osd" window) keeps the
+   system font it had before the redesign. */
 html[data-window="osd"] body {
   font-family: system-ui, -apple-system, sans-serif;
 }
@@ -105,28 +102,28 @@ body::-webkit-scrollbar,
 }
 
 /*
- * Overrides de tema light (v1.1.4 — expandido).
+ * Light theme overrides (v1.1.4 — expanded).
  *
- * Antes sólo cambiaba body + shell + header; el resto seguía hardcoded
- * a slate-900 lo que dejaba la app rota visualmente (texto oscuro sobre
- * fondo oscuro, etc.). Esta versión cubre las grandes superficies:
- *   · Bordes slate-800
- *   · Fondos slate-900/40 (cards, panels, etc.)
- *   · Texto secundario slate-400/500
- * dándole coherencia al modo claro sin tener que tocar cada componente.
+ * Before, only body + shell + header changed; the rest stayed hard-coded
+ * to slate-900, which left the app visually broken (dark text on a dark
+ * background, etc.). This version covers the large surfaces:
+ *   · slate-800 borders
+ *   · slate-900/40 backgrounds (cards, panels, etc.)
+ *   · slate-400/500 secondary text
+ * giving the light mode coherence without touching each component.
  *
- * Estrategia: regex-targeted overrides en las clases Tailwind compuestas
- * que se usan más a menudo en la app. Es un parche, no un sistema de
- * design tokens; pero es la diferencia entre "ilegible" y "usable".
+ * Strategy: overrides targeted at the composite Tailwind classes used most
+ * often in the app. It is a patch, not a design-token system; but it is the
+ * difference between "unreadable" and "usable".
  */
 html.light body {
   background-color: #f1f5f9;
   color: #0f172a;
 }
 
-/* (Rediseño F1) El shell, el sidebar y la barra superior usan los tokens
-   `sf-*`, que ya cambian solos con `html.light`; aquí sólo se asegura que
-   ningún override de slate los pise. */
+/* (Redesign F1) The shell, the sidebar and the top bar use the `sf-*`
+   tokens, which already switch with `html.light`; this only makes sure no
+   slate override wins over them. */
 html.light .app-shell {
   background: rgb(var(--sf-bg)) !important;
 }
@@ -137,9 +134,9 @@ html.light .app-shell-header {
   color: rgb(var(--sf-text));
 }
 
-/* Superficies de cards/paneles: slate-900/40 → blanco semi-transparente.
-   El atributo `class` en HTML conserva los slashes originales (no los
-   escapa), por eso usamos substring sin escapes. */
+/* Card/panel surfaces: slate-900/40 → semi-transparent white.
+   The `class` attribute in HTML keeps the original slashes (unescaped),
+   so the selectors match substrings without escapes. */
 html.light [class*="bg-slate-900/40"],
 html.light [class*="bg-slate-900/50"],
 html.light [class*="bg-slate-900/60"],
@@ -154,8 +151,8 @@ html.light [class*="bg-slate-950/95"] {
   color: #0f172a !important;
 }
 
-/* Texto claro (slate-100/200) en superficies que ya invertimos —
-   queda casi invisible en blanco. Lo bajamos a slate-900. */
+/* Light text (slate-100/200) on surfaces we already inverted is almost
+   invisible on white: it drops to slate-900. */
 html.light .text-slate-100,
 html.light .text-slate-200 {
   color: #0f172a !important;
@@ -173,7 +170,7 @@ html.light .text-slate-600 {
   color: #94a3b8 !important;
 }
 
-/* Bordes — invertidos a líneas suaves grises. */
+/* Borders — inverted to soft grey lines. */
 html.light .border-slate-700,
 html.light .border-slate-800 {
   border-color: rgba(148, 163, 184, 0.5) !important;
@@ -198,13 +195,13 @@ html.light input[type="number"] {
   border-color: rgba(148, 163, 184, 0.5) !important;
 }
 
-/* Selección de tabs activa (brand-500/15 sobre brand-500/30) — el
-   anillo brand sigue siendo visible, el bg queda sutil sobre claro.
-   (v3.5.0) — antes mapeaba a indigo por accidente; el brand de la
-   app es verde (#1ea45d) así que aquí el tinte y el texto deben
-   alinearse con la paleta brand para que se sienta consistente. */
-/* (Rediseño F2) `~=` (token exacto) en vez de `*=` (subcadena): con *= un
-   `hover:bg-brand-500/15` dejaba el tinte puesto SIEMPRE en tema claro. */
+/* Active tab selection (brand-500/15 over brand-500/30) — the brand ring
+   stays visible and the background stays subtle on light.
+   (v3.5.0) It used to map to indigo by accident; the app's brand is green
+   (#1ea45d), so tint and text here follow the brand palette to feel
+   consistent. */
+/* (Redesign F2) `~=` (exact token) instead of `*=` (substring): with *= a
+   `hover:bg-brand-500/15` left the tint on ALWAYS in the light theme. */
 html.light [class~="bg-brand-500/15"],
 html.light [class~="bg-brand-500/10"],
 html.light [class~="bg-brand-500/20"],
@@ -215,13 +212,13 @@ html.light [class~="hover:bg-brand-500/20"]:hover {
   color: #0b4f47 !important;
 }
 
-/* (v2.0.0) Refuerzos adicionales del tema claro — el usuario reportó
-   que "el modo claro sigue viendose mal". Cubrimos las superficies y
-   estados que faltaban: dropdowns flotantes, panel de descargas,
-   modales, hovers, scrollbar. */
+/* (v2.0.0) Extra light-theme reinforcements — the user reported that
+   "light mode still looks bad". This covers the surfaces and states that
+   were missing: floating dropdowns, downloads panel, dialogs, hovers,
+   scrollbar. */
 
-/* Surface base — bg-slate-900 (sin slash, sólido) — el dropdown de
-   Notifications, modal headers, etc. */
+/* Base surface — bg-slate-900 (no slash, solid) — the Notifications
+   dropdown, dialog headers, etc. */
 html.light .bg-slate-900 {
   background-color: rgba(248, 250, 252, 0.96) !important;
   color: #0f172a !important;
@@ -230,8 +227,8 @@ html.light .bg-slate-950 {
   background-color: #ffffff !important;
   color: #0f172a !important;
 }
-/* Hovers slate-800/* — el match `[class*=...]` cubre con slash, este
-   cubre los hovers sólidos sin slash. */
+/* slate-800/* hovers — the `[class*=...]` match covers the slashed ones;
+   this covers the solid hovers without a slash. */
 html.light .hover\:bg-slate-800:hover,
 html.light .hover\:bg-slate-900:hover,
 html.light [class*="hover:bg-slate-800"]:hover,
@@ -244,10 +241,10 @@ html.light .divide-slate-800 > * + * {
   border-top-color: rgba(148, 163, 184, 0.4) !important;
 }
 
-/* Tab activa de la nav principal con border ring + tinte brand.
-   (v3.5.0) — antes referenciaba indigo; el brand de la app es verde. */
-/* (Rediseño F2) Token exacto (`~=`): con subcadena, `hover:border-brand-500/40`
-   pintaba el borde turquesa permanente en tema claro. */
+/* Active main-nav tab with border ring + brand tint.
+   (v3.5.0) It used to reference indigo; the app's brand is green. */
+/* (Redesign F2) Exact token (`~=`): with a substring match,
+   `hover:border-brand-500/40` painted a permanent turquoise border in the light theme. */
 html.light [class~="ring-brand-500/30"],
 html.light [class~="ring-brand-500/40"],
 html.light [class~="border-brand-500/30"],
@@ -260,8 +257,8 @@ html.light [class~="hover:border-brand-500/50"]:hover {
   border-color: rgba(20, 144, 124, 0.55) !important;
 }
 
-/* Texto brand-* — los acentos verdes en cards/botones. Sobre claro
-   bajamos a un verde oscuro (brand-700) para contraste accesible. */
+/* brand-* text — the green accents on cards/buttons. On light it drops
+   to a dark green (brand-700) for accessible contrast. */
 html.light .text-brand-100,
 html.light .text-brand-200,
 html.light .text-brand-300,
@@ -281,9 +278,9 @@ html.light ::-webkit-scrollbar-thumb:hover {
   background: rgba(71, 85, 105, 0.55);
 }
 
-/* Botones primary (bg-brand-* sólido) sobre claro. (Rediseño F1) El
-   turquesa #35CDB2 es demasiado claro para texto blanco: en tema claro el
-   sólido baja al acento oscuro del token y el texto queda blanco. */
+/* Primary buttons (solid bg-brand-*) on light. (Redesign F1) The
+   turquoise #35CDB2 is too light for white text: in the light theme the
+   solid colour drops to the token's dark accent and the text stays white. */
 html.light .bg-brand-400,
 html.light .bg-brand-500,
 html.light .bg-brand-600 {
@@ -291,18 +288,17 @@ html.light .bg-brand-600 {
   color: #ffffff !important;
 }
 
-/* Modal backdrops — eran semi-transparent dark; en claro reducimos
-   el dim para que se vea blanco detrás. */
+/* Dialog backdrops — they were semi-transparent dark; on light the dim
+   is reduced so white shows behind. */
 html.light [class*="bg-slate-950/70"],
 html.light [class*="bg-slate-950/80"] {
   background-color: rgba(15, 23, 42, 0.35) !important;
 }
 
-/* Banner de ResultCard usa from-slate-800 via-slate-900 to-slate-950
-   en gradient — sobre claro queda negro. Invertimos a paleta gris
-   pálida. v3.5.0 — cubrimos también las variantes from-slate-900
-   via-* to-slate-* que usan otros cards (header chips, sidebar
-   highlights, etc.). */
+/* The ResultCard banner uses a from-slate-800 via-slate-900 to-slate-950
+   gradient, which looks black on light: it is inverted to a pale grey
+   palette. v3.5.0 — also covers the from-slate-900 via-* to-slate-*
+   variants other cards use (header chips, sidebar highlights, etc.). */
 html.light [class*="from-slate-800"][class*="to-slate-950"],
 html.light [class*="from-slate-900"][class*="to-slate-950"],
 html.light [class*="from-slate-800"][class*="via-slate-900"],
@@ -315,8 +311,8 @@ html.light [class*="from-slate-900"][class*="via-slate-800"] {
   ) !important;
 }
 
-/* (v3.5.0) Variantes slate-800 que no estaban cubiertas — bg-slate-800
-   sólido y sus opacidades, usados en tabs, chips, hover de botones. */
+/* (v3.5.0) slate-800 variants that were not covered — solid bg-slate-800
+   and its opacities, used in tabs, chips and button hovers. */
 html.light .bg-slate-800,
 html.light [class*="bg-slate-800/40"],
 html.light [class*="bg-slate-800/50"],
@@ -327,10 +323,9 @@ html.light [class*="bg-slate-800/80"] {
   color: #0f172a !important;
 }
 
-/* (v3.5.0) Acentos de color sobre claro — mantenemos saturación pero
-   bajamos el `text-*-200/300` a -700 para que sea legible sobre
-   superficies blanquecinas. Mantenemos los -400/-500 que ya tienen
-   suficiente contraste por sí mismos. */
+/* (v3.5.0) Colour accents on light — the saturation stays but
+   `text-*-200/300` drops to -700 so it reads on whitish surfaces. The
+   -400/-500 ones already have enough contrast on their own. */
 html.light .text-emerald-100,
 html.light .text-emerald-200,
 html.light .text-emerald-300 {
@@ -360,8 +355,8 @@ html.light .text-red-300,
 html.light .text-red-400 {
   color: #dc2626 !important;
 }
-/* (Rediseño F2) Acentos que usa Inicio (avisos GSX/AIRAC/Wrapped y badge
-   de calificación D) y que no tenían variante clara. */
+/* (Redesign F2) Accents used by Home (GSX/AIRAC/Wrapped notices and the
+   D grade badge) that had no light variant. */
 html.light .text-cyan-200,
 html.light .text-cyan-300 {
   color: #0e7490 !important;
@@ -379,11 +374,11 @@ html.light .text-orange-300 {
   color: #c2410c !important;
 }
 
-/* (v3.5.0) Tintes de fondo con color de estado — los bg-emerald-500/10
-   sobre claro pierden visibilidad. Subimos opacidad y oscurecemos el
-   texto interno para que el contraste sea legible. */
-/* (Rediseño F3) Token exacto (~=): con subcadena, un hover:bg-…/10 dejaba
-   el tinte fijo en tema claro. */
+/* (v3.5.0) Background tints with a status colour — bg-emerald-500/10
+   loses visibility on light. The opacity goes up and the inner text gets
+   darker so the contrast is readable. */
+/* (Redesign F3) Exact token (~=): with a substring match, a hover:bg-…/10
+   left the tint on permanently in the light theme. */
 html.light [class~="bg-emerald-500/10"],
 html.light [class~="bg-emerald-500/15"],
 html.light [class~="hover:bg-emerald-500/10"]:hover,
@@ -425,9 +420,9 @@ html.light [class~="hover:bg-sky-500/20"]:hover {
   background-color: rgba(56, 189, 248, 0.18) !important;
 }
 
-/* (v3.5.0) Botones con texto claro (text-slate-950 sobre fondo brand)
-   — el contraste se rompe si el bg-brand-500 cambia. Aseguramos que
-   el botón primario sólido siempre tenga texto blanco. */
+/* (v3.5.0) Buttons with light text (text-slate-950 on a brand
+   background) — the contrast breaks if bg-brand-500 changes, so the solid
+   primary button always gets white text. */
 html.light .text-slate-950,
 html.light .text-emerald-950 {
   color: #ffffff !important;
@@ -441,8 +436,8 @@ html.light kbd {
   color: #334155 !important;
 }
 
-/* (v3.5.0) Tablas de dashboard (text-slate-300/400 sobre rows) ya
-   cubierto, pero los hover row bg-slate-900/30 quedaban iguales. */
+/* (v3.5.0) Dashboard tables (text-slate-300/400 on rows) are already
+   covered, but the bg-slate-900/30 row hovers stayed the same. */
 html.light [class*="bg-slate-900/20"],
 html.light [class*="bg-slate-900/30"] {
   background-color: rgba(255, 255, 255, 0.7) !important;
@@ -453,14 +448,13 @@ html.light [class*="hover:bg-slate-900/60"]:hover {
   background-color: rgba(241, 245, 249, 0.95) !important;
 }
 
-/* SearchBar input — su placeholder texto necesita más contraste. */
+/* SearchBar input — its placeholder text needs more contrast. */
 html.light input::placeholder {
   color: #94a3b8 !important;
 }
 
-/* Ring color en cards (ring-1 ring-slate-700) ya lo cubrimos arriba.
-   Los tonos ámbar/emerald/violet específicos mantienen su color
-   original. */
+/* Card ring colour (ring-1 ring-slate-700) is already covered above.
+   The specific amber/emerald/violet tones keep their original colour. */
 
 /* Subtle custom scrollbar */
 ::-webkit-scrollbar {
@@ -479,9 +473,9 @@ html.light input::placeholder {
 /* Disable text selection on non-content chrome */
 .no-select { user-select: none; }
 
-/* (v5.0.0) Pulso de enfoque para el nodo localizado por búsqueda en el
-   Link Map. Sólo glow + borde (NO transform: React Flow usa transform
-   para posicionar el nodo y un scale lo descolocaría). */
+/* (v5.0.0) Focus pulse for the node found by search in the Link Map.
+   Only glow + border (NO transform: React Flow positions the node with a
+   transform, and a scale would move it). */
 .rf-focus-pulse {
   z-index: 50;
   border-radius: 12px;
@@ -504,8 +498,8 @@ html.light input::placeholder {
   }
 }
 
-/* (v5.0.0) Scrollbar SIEMPRE visible en la lista del modal de
-   rendimiento — el usuario no veía indicación de que se podía scrollear. */
+/* (v5.0.0) Scrollbar ALWAYS visible in the performance dialog's list —
+   the user had no hint that it could scroll. */
 .perf-scroll {
   scrollbar-gutter: stable;
 }
@@ -524,17 +518,16 @@ html.light input::placeholder {
   background: rgba(148, 163, 184, 0.7);
 }
 
-/* (v6.1 #32) Impresión del reporte de mantenimiento: al imprimir ocultamos
-   toda la app y mostramos SOLO la hoja del reporte (.hangar-print-area), que
-   pasa a flujo normal para ocupar la página. Exporta a PDF con el diálogo del
-   sistema (Guardar como PDF). */
+/* (v6.1 #32) Printing the maintenance report: the whole app is hidden and
+   ONLY the report sheet (.hangar-print-area) shows, in normal flow so it
+   fills the page. Exports to PDF with the system dialog (Save as PDF). */
 @media print {
   body * {
     visibility: hidden !important;
   }
-  /* El overlay del modal es `fixed` + scrollable: en impresión eso recortaba
-     la hoja por arriba. Lo volvemos estático y sin clipping para que el reporte
-     fluya desde el borde superior de la página. */
+  /* The dialog overlay is `fixed` + scrollable: when printing, that cut the
+     sheet at the top. It becomes static and unclipped so the report flows
+     from the top edge of the page. */
   .hangar-print-overlay {
     position: static !important;
     overflow: visible !important;
@@ -558,8 +551,8 @@ html.light input::placeholder {
   }
 }
 
-/* (v6.1 #24) Parpadeo rojo del tren de aterrizaje — marca la zona que ha
-   "sufrido" (impacto/desgaste). La intensidad la fija el componente por opacidad. */
+/* (v6.1 #24) Red blink on the landing gear — marks the zone that has
+   "suffered" (impact/wear). The component sets the intensity through opacity. */
 @keyframes gear-blink {
   0%, 100% { opacity: 0.18; }
   50% { opacity: 1; }
@@ -568,8 +561,8 @@ html.light input::placeholder {
   animation: gear-blink 1.1s ease-in-out infinite;
 }
 
-/* (05/11) Globo de los aeropuertos del simulador: MapLibre lo trae blanco y la
-   letra hereda el color del tema. */
+/* (05/11) Bubble of the sim's airports: MapLibre draws it white and the
+   text inherits the theme's colour. */
 .sf-map-popup .maplibregl-popup-content {
   background: rgb(var(--sf-raised));
   color: rgb(var(--sf-text));

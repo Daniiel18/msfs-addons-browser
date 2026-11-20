@@ -141,7 +141,7 @@ export const useGsxOfferStore = create<GsxOfferState>((set, get) => ({
         try {
           profiles = await api.gsxLookup(icao);
         } catch (e) {
-          console.warn("gsxLookup (offer) falló:", e);
+          console.warn("gsxLookup (offer) failed:", e);
         }
         set({
           offer: {
@@ -152,7 +152,7 @@ export const useGsxOfferStore = create<GsxOfferState>((set, get) => ({
           },
         });
       } catch (e) {
-        console.warn("gsx offer check falló:", e);
+        console.warn("gsx offer check failed:", e);
       } finally {
         checking = false;
       }

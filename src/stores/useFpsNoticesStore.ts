@@ -164,7 +164,7 @@ export const useFpsNoticesStore = create<FpsNoticesState>((set, get) => ({
           }
         }
       } catch (e) {
-        console.warn("fps notices check falló:", e);
+        console.warn("fps notices check failed:", e);
       } finally {
         checking = false;
       }

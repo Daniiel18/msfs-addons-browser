@@ -175,7 +175,7 @@ pub async fn scan_community(
         Vec::new()
     };
     let path = resolve_path(community_path).await?;
-    tracing::info!(target: "scan", "scan_community: usando path {} + {} más", path.display(), extras.len());
+    tracing::info!(target: "scan", "scan_community: using path {} + {} more", path.display(), extras.len());
     let path_for_task = path.clone();
     // (v6.2.25) Incremental startup: we load the size cache from the
     // previous scan to skip the recursive walk of the folders
@@ -202,7 +202,7 @@ pub async fn scan_community(
         })?;
     tracing::info!(
         target: "scan",
-        "scan_community: {} paquetes, {} skipped sin manifest, {} skipped manifest inválido",
+        "scan_community: {} packages, {} skipped without manifest, {} skipped invalid manifest",
         report.packages.len(),
         report.skipped_no_manifest,
         report.skipped_invalid_manifest
@@ -228,11 +228,11 @@ pub async fn scan_community(
         tauri::async_runtime::spawn(async move {
             match crate::airport_thumbs::fetch_missing(&pool, &http, &app2).await {
                 Ok(n) if n > 0 => {
-                    tracing::info!(target: "scan", "thumbs: {} imágenes bajadas de Wikipedia", n);
+                    tracing::info!(target: "scan", "thumbs: {} images downloaded from Wikipedia", n);
                 }
                 Ok(_) => {}
                 Err(e) => {
-                    tracing::warn!(target: "scan", "thumbs: fetch_missing falló: {e:#}");
+                    tracing::warn!(target: "scan", "thumbs: fetch_missing failed: {e:#}");
                 }
             }
         });
@@ -332,7 +332,7 @@ pub async fn uninstall_community_package(
         Err(e) => {
             tracing::error!(
                 target: "install",
-                "uninstall '{}' falló: {e:#}",
+                "uninstall '{}' failed: {e:#}",
                 folder_name
             );
             Err(e.localized())
@@ -532,7 +532,7 @@ pub async fn dismiss_all_updates(
         if let Err(e) =
             repo::dismiss_update(&state.db, &u.folder_name, &u.latest_version).await
         {
-            tracing::warn!("dismiss_all_updates: falló para {}: {e:#}", u.folder_name);
+            tracing::warn!("dismiss_all_updates: failed for {}: {e:#}", u.folder_name);
         }
     }
     Ok(())
@@ -605,7 +605,7 @@ pub async fn package_thumbnail(
         let path_str = find_thumbnail(std::path::Path::new(&install_path), 0)?;
         encode_image_as_data_url(std::path::Path::new(&path_str))
             .inspect_err(|e| {
-                tracing::debug!("thumbnail encode falló para {folder_clone}: {e:#}");
+                tracing::debug!("thumbnail encode failed for {folder_clone}: {e:#}");
             })
             .ok()
     })

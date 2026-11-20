@@ -686,7 +686,7 @@ pub async fn auto_service_worn(pool: &SqlitePool) -> Result<u64> {
             count += 1;
             tracing::info!(
                 target: "economy",
-                "auto-mantenimiento: {reg} {} al {:.0}% → servicio automático ({} USD)",
+                "auto-maintenance: {reg} {} at {:.0}% → automatic service ({} USD)",
                 c.id, c.wear_pct, cost as i64
             );
         }

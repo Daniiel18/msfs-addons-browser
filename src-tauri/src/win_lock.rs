@@ -68,7 +68,7 @@ pub async fn lock_verify_password(password: String) -> Result<bool, String> {
         // Freno a intentos en bucle.
         tokio::time::sleep(std::time::Duration::from_millis(900)).await;
     }
-    tracing::info!(target: "lock", "verificación por contraseña: {}", if ok { "ok" } else { "fallida" });
+    tracing::info!(target: "lock", "password verification: {}", if ok { "ok" } else { "fallida" });
     Ok(ok)
 }
 
@@ -144,7 +144,7 @@ fn verify_hello(raw_hwnd: isize, message: &str) -> HelloOutcome {
         }
         Ok(_) => HelloOutcome::Failed,
         Err(e) => {
-            tracing::warn!(target: "lock", "Windows Hello falló: {e}");
+            tracing::warn!(target: "lock", "Windows Hello failed: {e}");
             HelloOutcome::Failed
         }
     }

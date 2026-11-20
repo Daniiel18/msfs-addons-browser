@@ -147,7 +147,7 @@ pub async fn check_latest(http: &reqwest::Client) -> anyhow::Result<Option<Updat
     if latest_v <= current_v {
         tracing::info!(
             target: "updater",
-            "updater: ya estás en la última versión, no se ofrece update"
+            "updater: you are already on the latest version, no update offered"
         );
         return Ok(None);
     }

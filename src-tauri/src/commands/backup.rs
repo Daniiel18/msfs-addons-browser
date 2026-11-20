@@ -172,7 +172,7 @@ fn zip_directory(src: &Path, dest: &Path) -> anyhow::Result<u64> {
     if skipped > 0 {
         tracing::warn!(
             target: "backup",
-            "backup terminado con {skipped} archivo(s) omitido(s) por bloqueo/permiso"
+            "backup finished with {skipped} file(s) skipped due to lock/permission"
         );
     }
     Ok(total)

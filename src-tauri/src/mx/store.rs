@@ -328,7 +328,7 @@ async fn create_airframe(pool: &SqlitePool, reg: &str, p: &Profile, title: Optio
     }
     tracing::info!(
         target: "mx",
-        "avión nuevo en el Tech Log de SimFleet: {reg} ({} {} {})",
+        "new aircraft in SimFleet's Tech Log: {reg} ({} {} {})",
         p.family.id(),
         p.variant,
         p.engine
@@ -396,7 +396,7 @@ pub async fn adopt_family(pool: &SqlitePool, reg: &str, title: &str) -> Result<b
     tx.commit().await?;
     tracing::info!(
         target: "mx",
-        "{reg}: era genérico en el Tech Log y es {} {} {} ({added} piezas añadidas)",
+        "{reg}: was generic in the Tech Log and is {} {} {} ({added} parts added)",
         p.family.id(),
         p.variant,
         p.engine
@@ -524,7 +524,7 @@ async fn ensure_seats(pool: &SqlitePool, a: &Airframe) -> Result<()> {
         }
     }
     tx.commit().await?;
-    tracing::info!(target: "mx", "{}: cabina de {} filas ({letters}) en el Tech Log", a.reg, rows);
+    tracing::info!(target: "mx", "{}: cabin of {} rows ({letters}) in the Tech Log", a.reg, rows);
     Ok(())
 }
 
@@ -1161,11 +1161,11 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
     let raw_reg: Option<String> = row.try_get("aircraft_registration").ok().flatten();
     let reg = raw_reg.as_deref().map(normalize_reg).unwrap_or_default();
     if reg.is_empty() {
-        tracing::info!(target: "mx", "vuelo {} sin matrícula: no se registra en el Tech Log", rec.flight_id);
+        tracing::info!(target: "mx", "flight {} has no registration: not recorded in the Tech Log", rec.flight_id);
         return Ok(());
     }
     if crate::techlog::managed_registrations().await.contains_key(&reg) {
-        tracing::info!(target: "mx", "{reg}: lo gestiona Fenix/PMDG TechLog (fuente de verdad)");
+        tracing::info!(target: "mx", "{reg}: managed by Fenix/PMDG TechLog (source of truth)");
         return Ok(());
     }
     let title: Option<String> = row.try_get("aircraft_title").ok().flatten();
@@ -1437,7 +1437,7 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
     .bind(serde_json::to_string(&undo)?)
     .execute(pool)
     .await?;
-    tracing::info!(target: "mx", "vuelo {} aplicado al Tech Log de {reg}: {summary}", rec.flight_id);
+    tracing::info!(target: "mx", "flight {} applied to the Tech Log of {reg}: {summary}", rec.flight_id);
     Ok(())
 }
 
@@ -1607,8 +1607,8 @@ pub async fn revert_flight(pool: &SqlitePool, flight_id: i64) -> Result<bool> {
         .await?;
     tracing::info!(
         target: "mx",
-        "vuelo {flight_id} borrado: revertido en el Tech Log de {reg} ({}; {defects} defecto(s) quitados)",
-        if undo.is_some() { "exacto" } else { "sólo registro, vuelo anterior a v8.3.3" }
+        "flight {flight_id} deleted: reverted in the Tech Log of {reg} ({}; {defects} defect(s) removed)",
+        if undo.is_some() { "exacto" } else { "record only, flight prior to v8.3.3" }
     );
     Ok(true)
 }
@@ -2047,7 +2047,7 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
                 && match crate::service_refunds::reconcile_from_db(pool).await {
                     Ok(o) => o.refunded.iter().any(|(r, c, _)| r == &a.reg && c == &component),
                     Err(e) => {
-                        tracing::warn!(target: "mx", "reembolso de {component}: {e:#}");
+                        tracing::warn!(target: "mx", "refund for {component}: {e:#}");
                         false
                     }
                 };
@@ -2703,7 +2703,7 @@ pub async fn nightly(pool: &SqlitePool) -> Result<usize> {
         }
         if total > 0.0 {
             served += 1;
-            tracing::info!(target: "mx", "{reg}: mantenimiento nocturno de la aerolínea ({total:.0} USD)");
+            tracing::info!(target: "mx", "{reg}: airline overnight maintenance ({total:.0} USD)");
         }
     }
     Ok(served)
@@ -2863,7 +2863,7 @@ mod tests {
         };
         aircraft_view(&pool, "EC-TST", Some("Boeing 737-8")).await.unwrap();
         let seats0 = seat_wears(pool.clone()).await;
-        assert!(seats0.len() > 700, "cabina del 737-8: {} piezas de asiento", seats0.len());
+        assert!(seats0.len() > 700, "737-8 cabin: {} seat parts", seats0.len());
         // Vuelo 1: aterrizaje duro + VMO (defectos NO-GO, desgaste fuerte).
         commit_flight(
             &pool,
@@ -2910,13 +2910,13 @@ mod tests {
         sqlx::query("DELETE FROM flight_log WHERE id = 1").execute(&pool).await.unwrap();
         assert_eq!(revert_orphans(&pool).await.unwrap(), 1);
         let v = aircraft_view(&pool, "EC-TST", None).await.unwrap().unwrap();
-        assert!((v.flight_hours - 0.8).abs() < 1e-9, "quedan las horas del vuelo 2: {}", v.flight_hours);
+        assert!((v.flight_hours - 0.8).abs() < 1e-9, "flight 2 hours remain: {}", v.flight_hours);
         assert_eq!(v.cycles, 1.0);
         let raised_by_1: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mx_defect WHERE raised_flight_id = 1")
             .fetch_one(&pool)
             .await
             .unwrap();
-        assert_eq!(raised_by_1, 0, "los defectos del vuelo borrado se van");
+        assert_eq!(raised_by_1, 0, "the deleted flight's defects go away");
         assert!(flight_view(&pool, 1).await.unwrap().is_none());
         let reverted = wears(pool.clone()).await;
         for ((r, a1), a2) in reverted.iter().zip(&after1).zip(&after2) {
@@ -2929,11 +2929,11 @@ mod tests {
         let seats1 = seat_wears(pool.clone()).await;
         let (mut used1, mut used2) = (0, 0);
         for ((s0, s2), sr) in seats0.iter().zip(&seats2).zip(&seats1) {
-            assert!(sr.1 <= s2.1 + 1e-9 && sr.1 >= s0.1 - 1e-9, "asiento {}: {} fuera de [{}, {}]", sr.0, sr.1, s0.1, s2.1);
+            assert!(sr.1 <= s2.1 + 1e-9 && sr.1 >= s0.1 - 1e-9, "seat {}: {} outside [{}, {}]", sr.0, sr.1, s0.1, s2.1);
             used1 += (s2.1 - sr.1 > 1e-9) as i32;
             used2 += (sr.1 - s0.1 > 1e-9) as i32;
         }
-        assert!(used1 > 0 && used2 > 0, "el vuelo 1 y el 2 ocuparon asientos ({used1}, {used2})");
+        assert!(used1 > 0 && used2 > 0, "flight 1 and 2 occupied seats ({used1}, {used2})");
 
         // And by also deleting flight 2 the aircraft is back to new.
         sqlx::query("DELETE FROM flight_log WHERE id = 2").execute(&pool).await.unwrap();
@@ -2995,12 +2995,12 @@ mod tests {
         assert!(mels.contains(&"05-51-03".to_string()), "{mels:?}");
         assert!(v.defects.iter().all(|d| d.category == "NoGo"));
         let oil = v.consumables.iter().find(|c| c.service_kind == "ENG_OIL:1").unwrap();
-        assert!(oil.level < oil.capacity, "el aceite debe bajar");
+        assert!(oil.level < oil.capacity, "the oil must go down");
         let tyre_wear: f64 = sqlx::query_scalar("SELECT MAX(wear) FROM mx_component WHERE key = 'TYRE_MAIN'")
             .fetch_one(&pool)
             .await
             .unwrap();
-        assert!(tyre_wear > 12.0, "neumáticos: {tyre_wear}");
+        assert!(tyre_wear > 12.0, "tyres: {tyre_wear}");
         let flight = flight_view(&pool, 1).await.unwrap().unwrap();
         assert!(flight.events.iter().any(|e| e.text.starts_with("Hard landing")));
         assert!(!flight.dispatch_violation);
@@ -3024,7 +3024,7 @@ mod tests {
         };
         commit_flight(&pool, rec2, Some(-150)).await.unwrap();
         let f2 = flight_view(&pool, 2).await.unwrap().unwrap();
-        assert!(f2.dispatch_violation, "debe marcar violación");
+        assert!(f2.dispatch_violation, "must flag a violation");
         assert!(f2.events.iter().any(|e| e.kind == "DISPATCH_VIOLATION" && e.text.starts_with("Departed NO-GO")));
 
         // (3B) Changing the wear rate does not make the % remaining jump.
@@ -3080,7 +3080,7 @@ mod tests {
         assert!(rows[0].0.starts_with("mx:defect:") && rows[0].1 > 0.0, "{rows:?}");
         assert_eq!(rows[1], ("mx:check:DAILY".to_string(), 374.0), "2,5 h × 110 USD/h × 1,36");
         let v = aircraft_view(&pool, "EC-TST", None).await.unwrap().unwrap();
-        assert_eq!(v.defects.len(), 1, "queda el overspeed");
+        assert_eq!(v.defects.len(), 1, "the overspeed remains");
     }
 
     /// Base of an open flight (id 1) with a PMDG 737 with registration `reg` in the Tech Log.
@@ -3331,10 +3331,10 @@ mod tests {
         assert!(adopt_family(&pool, "N538AV", "FenixA320 CFM WF").await.unwrap());
         let v = aircraft_view(&pool, "N538AV", None).await.unwrap().unwrap();
         assert_eq!((v.variant.as_str(), v.engine.as_str()), ("A320", "CFM"));
-        assert_eq!(v.flight_hours, 1000.0, "conserva sus horas");
-        assert!(v.defects.iter().any(|d| d.mel_id.as_deref() == Some("05-51-01")), "conserva sus defectos");
+        assert_eq!(v.flight_hours, 1000.0, "keeps its hours");
+        assert!(v.defects.iter().any(|d| d.mel_id.as_deref() == Some("05-51-01")), "keeps its defects");
         let pack = v.all_parts.iter().find(|p| p.key == "PACK_REG").unwrap();
-        assert!(pack.remaining_pct < 100.0 && pack.remaining_pct > 0.0, "lleva lo volado: {}", pack.remaining_pct);
+        assert!(pack.remaining_pct < 100.0 && pack.remaining_pct > 0.0, "carries what was flown: {}", pack.remaining_pct);
         let checks: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mx_check WHERE registration = 'N538AV'").fetch_one(&pool).await.unwrap();
         assert_eq!(checks as usize, catalog(Family::A320).limits.checks.len().max(cat.limits.checks.len()));
 

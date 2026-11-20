@@ -990,7 +990,7 @@ fn scan_receipts() -> Vec<GsxLine> {
                 ),
             };
             if lines.is_empty() {
-                tracing::debug!(target: "economy", "recibo GSX sin líneas cobrables: {sub}/{stem}");
+                tracing::debug!(target: "economy", "GSX receipt without chargeable lines: {sub}/{stem}");
             }
             for (i, l) in lines.into_iter().enumerate() {
                 out.push(GsxLine {
@@ -2080,12 +2080,12 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
     // 100% get serviced on their own (as in real life) and their cost enters this
     // same pass. It makes the economy self-sustaining without manual intervention.
     if let Err(e) = crate::aircraft_maintenance::auto_service_worn(pool).await {
-        tracing::warn!(target: "economy", "auto-mantenimiento falló: {e:#}");
+        tracing::warn!(target: "economy", "auto-maintenance failed: {e:#}");
     }
     // (v8.3) Automatic transfers (flights that left from another airport)
     // before reading the transfers charged to each airline.
     if let Err(e) = crate::ferry::sync_auto_ferries(pool).await {
-        tracing::warn!(target: "economy", "traslados automáticos fallaron: {e:#}");
+        tracing::warn!(target: "economy", "automatic ferries failed: {e:#}");
     }
     let ferries = crate::ferry::active(pool).await.unwrap_or_default();
     let gsx_lines = all_gsx_lines(pool).await;
@@ -2099,7 +2099,7 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
     // reading the maintenance costs, so this pass already reflects it.
     let (spans, covers) = refund_inputs(&gsx_lines, &gsx_assigned, &flights);
     if let Err(e) = crate::service_refunds::reconcile(pool, &spans, &covers).await {
-        tracing::warn!(target: "economy", "reembolsos de servicios cobrados por GSX: {e:#}");
+        tracing::warn!(target: "economy", "refunds for services charged by GSX: {e:#}");
     }
     let mut gsx_costs = gsx_costs_by_flight(&gsx_lines, &gsx_assigned, &flights);
     let policies = load_policies(pool).await?;
@@ -2114,7 +2114,7 @@ pub async fn recompute(pool: &SqlitePool) -> Result<()> {
     // (v8.3 · Stage 6.2c) Autonomous operation (real OpenSky flights +
     // fixed costs), before opening the ledger transaction.
     if let Err(e) = refresh_auto_days(pool, &flights, &learned, &policies).await {
-        tracing::warn!(target: "economy", "operación autónoma: {e:#}");
+        tracing::warn!(target: "economy", "autonomous operation: {e:#}");
     }
     let auto = load_auto_totals(pool).await.unwrap_or_default();
 
@@ -2921,7 +2921,7 @@ mod auto_ops_tests {
         assert_eq!(refresh_auto_days(&pool, &flights, &learned, &policies).await.unwrap(), 1);
         let totals = load_auto_totals(&pool).await.unwrap();
         let jbu = &totals["JBU"];
-        assert_eq!((jbu.days, jbu.flights), (1, 3), "sólo el 21/10 (el 22/10 está incompleto)");
+        assert_eq!((jbu.days, jbu.flights), (1, 3), "only 21/10 (22/10 is incomplete)");
         // Fleet: aaa001 (A320) + aaa002 (no type → A320) + user's N657JB (not seen).
         assert_eq!(jbu.last_fleet, 3);
         assert!((jbu.cost_fixed - 3.0 * 8_000.0).abs() < 1e-6, "{}", jbu.cost_fixed);
@@ -2931,7 +2931,7 @@ mod auto_ops_tests {
         assert_eq!(load_auto_totals(&pool).await.unwrap()["JBU"].flights, 3);
 
         // (v8.3) Pasajeros estimados y neto por hora UTC (24 horas).
-        assert!(jbu.pax > 300, "3 vuelos de A320: {}", jbu.pax);
+        assert!(jbu.pax > 300, "3 A320 flights: {}", jbu.pax);
         assert_eq!(jbu.cargo_kg, 0.0);
         let hourly: String = sqlx::query_scalar("SELECT hourly FROM auto_daily WHERE airline_key = 'JBU'")
             .fetch_one(&pool)
@@ -3047,8 +3047,8 @@ mod gsx_receipt_tests {
     fn receipt_lines_split_by_side_with_their_taxes() {
         let lines = parse_receipt_lines(TURNAROUND, GsxKind::Handling);
         assert_eq!(lines.len(), 5);
-        assert_eq!(lines[0].side, Side::Arr, "desembarque = vuelo que llega");
-        assert!(lines[1..].iter().all(|l| l.side == Side::Dep), "embarque/pushback/jetway = el que sale");
+        assert_eq!(lines[0].side, Side::Arr, "deboarding = the arriving flight");
+        assert!(lines[1..].iter().all(|l| l.side == Side::Dep), "boarding/pushback/jetway = the departing one");
         assert_eq!(lines[2].service, "Pushback service (82 t MTOW)");
         // With taxes spread out, the lines add up to the receipt's total.
         let sum: f64 = lines.iter().map(|l| l.usd).sum();
@@ -3073,7 +3073,7 @@ mod gsx_receipt_tests {
         let de = r#"{"items":[{"description":"Jet-A1 fuel (defueling)","qty":"603 gal 4,043 lb 1,834 kg","amount":"€970.53 ~$ 1,090.69"}],
             "subtotal":"€970.53 ~$ 1,090.69","total":"€1,218.01 ~$ 1,368.82"}"#;
         let l = parse_receipt_lines(de, GsxKind::Fuel);
-        assert_eq!(l[0].uplift_kg, None, "desabastecer es un servicio cobrado");
+        assert_eq!(l[0].uplift_kg, None, "de-stocking is a charged service");
         assert_eq!(l[0].side, Side::Dep);
         assert!((l[0].usd - 1368.82).abs() < 0.01);
     }
@@ -3177,11 +3177,11 @@ mod gsx_receipt_tests {
         assert_eq!(a, vec![Some(7)]);
         let costs = gsx_costs_by_flight(&lines, &a, std::slice::from_ref(&f));
         let c = &costs[&7];
-        assert!(!c.matched(), "una carga de combustible no es un cobro");
+        assert!(!c.matched(), "a fuel load is not a charge");
         let (usd, kg, price) = fuel_cost(&f, c, Size::Narrow, 1500.0);
         assert_eq!(kg, 9000.0);
         assert!((price - 15.54 / 9.0).abs() < 1e-9);
-        assert!((usd - 9000.0 * 15.54 / 9.0).abs() < 0.01, "paga lo quemado, no los 15 USD cargados");
+        assert!((usd - 9000.0 * 15.54 / 9.0).abs() < 0.01, "pays for what was burned, not the 15 USD loaded");
         // No receipt: reference price.
         let (usd, _, price) = fuel_cost(&f, &GsxCosts::default(), Size::Narrow, 1500.0);
         assert_eq!(price, FUEL_USD_PER_KG);
@@ -3241,7 +3241,7 @@ mod gsx_receipt_tests {
         .fetch_one(&pool)
         .await
         .unwrap();
-        eprintln!("líneas GSX: {n} · cobradas a un vuelo: {charged} · sin vuelo (no se cobran): {free}");
+        eprintln!("GSX lines: {n} · charged to a flight: {charged} · without a flight (not charged): {free}");
     }
 
     #[test]

@@ -578,11 +578,11 @@ pub async fn rescore_all_if_needed(pool: &SqlitePool) -> anyhow::Result<usize> {
     for id in &ids {
         match score_flight(pool, *id).await {
             Ok(_) => done += 1,
-            Err(e) => tracing::warn!(target: "scoring", "recalcular vuelo {id}: {e:#}"),
+            Err(e) => tracing::warn!(target: "scoring", "recalculate flight {id}: {e:#}"),
         }
     }
     crate::settings_kv::set(pool, RUBRIC_VERSION_KEY, RUBRIC_VERSION).await?;
-    tracing::info!(target: "scoring", "rúbrica {RUBRIC_VERSION}: {done}/{} vuelos recalculados", ids.len());
+    tracing::info!(target: "scoring", "rubric {RUBRIC_VERSION}: {done}/{} flights recalculated", ids.len());
     Ok(done)
 }
 
@@ -815,7 +815,7 @@ pub async fn finalize_after_finish(
                 ),
                 Err(e) => tracing::warn!(
                     target: "scoring",
-                    "flight report({}) falló: {:#}",
+                    "flight report({}) failed: {:#}",
                     flight_id, e
                 ),
             }
@@ -905,11 +905,11 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn rescore_db_copy() {
-        let path = std::env::var("SCORE_DB").expect("SCORE_DB = ruta a una COPIA de la base");
+        let path = std::env::var("SCORE_DB").expect("SCORE_DB = path to a COPY of the database");
         let lower = path.to_lowercase();
         assert!(
             !lower.contains("program files") && !lower.contains("simfleet-pruebas"),
-            "sólo sobre copias: {path}"
+            "only on copies: {path}"
         );
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
             .max_connections(1)

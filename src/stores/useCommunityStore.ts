@@ -149,7 +149,7 @@ export const useCommunityStore = create<CommunityState>((set, get) => ({
       const updates = await api.listAvailableUpdates();
       set({ updates });
     } catch (e) {
-      console.warn("reloadUpdates falló:", e);
+      console.warn("reloadUpdates failed:", e);
     }
   },
 
@@ -213,7 +213,7 @@ export const useCommunityStore = create<CommunityState>((set, get) => ({
     try {
       await api.addonSetRating(folderName, stars);
     } catch (e) {
-      console.warn("setRating falló:", e);
+      console.warn("setRating failed:", e);
       set({ packages: before });
     }
   },
@@ -240,7 +240,7 @@ export const useCommunityStore = create<CommunityState>((set, get) => ({
     try {
       await api.dismissUpdate(folderName, latest);
     } catch (e) {
-      console.warn("dismissUpdate falló:", e);
+      console.warn("dismissUpdate failed:", e);
       // Reload the list: if persistence failed we want
       // the UI to reflect the real state again.
       const updates = await api.listAvailableUpdates().catch(() => get().updates);
@@ -253,7 +253,7 @@ export const useCommunityStore = create<CommunityState>((set, get) => ({
     try {
       await api.dismissAllUpdates();
     } catch (e) {
-      console.warn("dismissAllUpdates falló:", e);
+      console.warn("dismissAllUpdates failed:", e);
       const updates = await api.listAvailableUpdates().catch(() => []);
       set({ updates });
     }

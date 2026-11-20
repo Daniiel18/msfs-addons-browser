@@ -332,7 +332,7 @@ mod tests {
         let mut rep = Report::default();
         review(&p, &sim(), false, &mut rep);
         assert_eq!(rep.keys(Kind::Would), ["adr.stats.wouldGhost"]);
-        assert_eq!(exe_of(&p, 5), r"C:\XboxGames\FlightSimulator2024.exe", "la revisión no escribe");
+        assert_eq!(exe_of(&p, 5), r"C:\XboxGames\FlightSimulator2024.exe", "the review does not write");
 
         let mut rep = Report::default();
         review(&p, &sim(), true, &mut rep);
@@ -364,7 +364,7 @@ mod tests {
         let mut rep = Report::default();
         review(&p, &sim(), true, &mut rep);
         assert_eq!(rep.keys(Kind::Info), ["adr.stats.none"]);
-        assert!(!p.exists(), "no se crea");
+        assert!(!p.exists(), "it is not created");
         new_db(&p, &[(1, r"C:\otro.exe", "Otro", 123)]);
         let mut rep = Report::default();
         review(&p, &sim(), false, &mut rep);

@@ -129,7 +129,7 @@ pub async fn ensure_db(pool: &SqlitePool, http: &reqwest::Client) -> Result<Opti
         return Ok(None);
     }
 
-    tracing::info!(target: "aircraft_db", "bajando la base de aviones de OpenSky ({version})");
+    tracing::info!(target: "aircraft_db", "downloading the OpenSky aircraft database ({version})");
     let tmp = std::env::temp_dir().join(format!("simfleet-aircraftdb-{}.zip", std::process::id()));
     let resp = http.get(DB_URL).timeout(Duration::from_secs(600)).send().await?.error_for_status()?;
     {
@@ -241,7 +241,7 @@ pub async fn enrich_unknown(pool: &SqlitePool, http: &reqwest::Client) -> Result
         };
         let status = resp.status();
         if status.as_u16() == 429 || status.is_server_error() {
-            tracing::info!(target: "aircraft_db", "adsbdb respondió {status}: se sigue otro día");
+            tracing::info!(target: "aircraft_db", "adsbdb responded {status}: trying again another day");
             break;
         }
         let body = resp.text().await.unwrap_or_default();
@@ -437,13 +437,13 @@ mod tests {
     #[test]
     fn keeps_transport_and_airline_aircraft_only() {
         assert!(keep_row("a1b2c3", "L2J", "", "N123AA", "A321"));
-        assert!(keep_row("A1B2C3", "L2T", "", "", "AT76"), "turbohélice con tipo");
-        assert!(keep_row("4ca123", "", "RYR", "EI-ABC", ""), "de aerolínea aunque falte el tipo");
+        assert!(keep_row("A1B2C3", "L2T", "", "", "AT76"), "turboprop with type");
+        assert!(keep_row("4ca123", "", "RYR", "EI-ABC", ""), "airline one even if the type is missing");
         assert!(!keep_row("aa3487", "L1P", "", "N757F", "BE36"), "avioneta privada");
-        assert!(!keep_row("", "L2J", "", "N1", "A320"), "sin icao24");
+        assert!(!keep_row("", "L2J", "", "N1", "A320"), "no icao24");
         assert!(!keep_row("zz0000", "L2J", "", "N1", "A320"), "icao24 no hex");
-        assert!(!keep_row("a1b2c3", "L2J", "", "", ""), "sin matrícula ni tipo");
-        assert!(!keep_row("a1b2c3", "H2T", "", "N1", "S92"), "helicóptero");
+        assert!(!keep_row("a1b2c3", "L2J", "", "", ""), "no registration or type");
+        assert!(!keep_row("a1b2c3", "H2T", "", "N1", "S92"), "helicopter");
     }
 
     #[test]
@@ -468,7 +468,7 @@ mod tests {
             z.finish().unwrap();
         }
         let rows = parse_zip(&path).unwrap();
-        assert_eq!(rows.len(), 1, "sólo el 737 de WestJet");
+        assert_eq!(rows.len(), 1, "only WestJet's 737");
         let r = &rows[0];
         assert_eq!(r.icao24, "c05f1a");
         assert_eq!(r.registration.as_deref(), Some("C-GORP"));

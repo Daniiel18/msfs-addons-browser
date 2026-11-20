@@ -579,11 +579,11 @@ mod tests {
     fn close_task_only_closes_adrenalin() {
         let xml = close_task_xml("S-1-5-21-1-2-3-1001");
         assert!(xml.contains("<UserId>S-1-5-21-1-2-3-1001</UserId>"));
-        assert!(xml.contains("(A;;GRGX;;;S-1-5-21-1-2-3-1001)"), "el usuario puede lanzarla");
+        assert!(xml.contains("(A;;GRGX;;;S-1-5-21-1-2-3-1001)"), "the user can launch it");
         assert!(xml.contains(r"\System32\taskkill.exe</Command>"));
         assert!(xml.contains("<Arguments>/F /IM RadeonSoftware.exe /IM AMDRSSrcExt.exe /IM AMDRSServ.exe /IM amdow.exe</Arguments>"));
-        assert!(xml.contains("<Triggers />"), "sin disparadores");
-        assert_eq!(xml.matches("<Exec>").count(), 1, "una sola acción");
+        assert!(xml.contains("<Triggers />"), "no triggers");
+        assert_eq!(xml.matches("<Exec>").count(), 1, "a single action");
     }
 
     /// En este PC: `cargo test --lib adrenalin::system -- --ignored --nocapture`.

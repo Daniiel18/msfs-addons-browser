@@ -639,7 +639,7 @@ fn migrate_legacy_appdata(new_dir: &Path) -> anyhow::Result<()> {
         legacy.display(), new_dir.display()
     );
     copy_dir_recursive(&legacy, new_dir)?;
-    eprintln!("[migration] OK. El directorio viejo se conserva — puedes borrarlo a mano si quieres.");
+    eprintln!("[migration] OK. The old directory is kept — you can delete it by hand if you want.");
     Ok(())
 }
 
@@ -684,17 +684,17 @@ fn prepare_ubol(app: &tauri::AppHandle, app_data_dir: &std::path::Path) {
         }
     };
     if !zip_path.is_file() {
-        tracing::warn!("ubol: no se encontró {}", zip_path.display());
+        tracing::warn!("ubol: {} not found", zip_path.display());
         return;
     }
     let Ok(file) = std::fs::File::open(&zip_path) else {
-        tracing::warn!("ubol: no se pudo abrir {}", zip_path.display());
+        tracing::warn!("ubol: could not open {}", zip_path.display());
         return;
     };
     let mut archive = match zip::ZipArchive::new(file) {
         Ok(a) => a,
         Err(e) => {
-            tracing::warn!("ubol: zip inválido: {e}");
+            tracing::warn!("ubol: invalid zip: {e}");
             return;
         }
     };
@@ -716,7 +716,7 @@ fn prepare_ubol(app: &tauri::AppHandle, app_data_dir: &std::path::Path) {
             let _ = std::io::copy(&mut entry, &mut f);
         }
     }
-    tracing::info!("ubol: extensión lista en {}", ext_dir.display());
+    tracing::info!("ubol: extension ready in {}", ext_dir.display());
     crate::commands::livery::set_extensions_dir(ext_parent);
 }
 
@@ -734,7 +734,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
             // If everything fails, last fallback: the OS app_data_dir
             // so that the app at least starts (not ideal but
             // better than crashing).
-            eprintln!("[init] resolve_portable_data_dir falló: {e:#}; usando app_data_dir del SO");
+            eprintln!("[init] resolve_portable_data_dir failed: {e:#}; falling back to the OS app_data_dir");
             app.path().app_data_dir()?
         }
     };
@@ -745,7 +745,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     if !test_env::is_active() {
         test_env::ensure_not_test_dir(&app_data_dir)?;
         if let Err(e) = migrate_legacy_appdata(&app_data_dir) {
-            eprintln!("[init] migrate_legacy_appdata falló (no fatal): {e:#}");
+            eprintln!("[init] migrate_legacy_appdata failed (non-fatal): {e:#}");
         }
     }
 
@@ -794,13 +794,13 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
             };
             if safe_to_delete && old_install.is_dir() {
                 tracing::info!(
-                    "rebrand cleanup: borrando instalación vieja en {}",
+                    "rebrand cleanup: deleting old installation at {}",
                     old_install.display()
                 );
                 match std::fs::remove_dir_all(&old_install) {
                     Ok(()) => tracing::info!("rebrand cleanup: OK"),
                     Err(e) => tracing::warn!(
-                        "rebrand cleanup: falló borrar {}: {} — el usuario puede limpiar manualmente",
+                        "rebrand cleanup: failed to delete {}: {} — the user can clean it up manually",
                         old_install.display(),
                         e
                     ),
@@ -882,8 +882,8 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     // app's startup, we only log.
     let restore_ok = match downloads.restore_persisted().await {
         Ok(n) if n > 0 => { tracing::info!("downloads: {n} job(s) restaurado(s) tras restart"); true },
-        Ok(_) => { tracing::debug!("downloads: sin jobs persistidos para restaurar"); true },
-        Err(e) => { tracing::warn!("downloads: restore_persisted falló: {e:#}"); false },
+        Ok(_) => { tracing::debug!("downloads: no persisted jobs to restore"); true },
+        Err(e) => { tracing::warn!("downloads: restore_persisted failed: {e:#}"); false },
     };
     // (v7 fix · 25/10) Orphaned temp files from a previous session (cancelled
     // download / not installable / close without installing), except what was already downloaded
@@ -891,7 +891,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     if restore_ok {
         downloads.purge_temp(&app_data_dir.join("temp")).await;
     } else {
-        tracing::warn!("downloads: purge_temp omitida porque restore_persisted falló");
+        tracing::warn!("downloads: purge_temp skipped because restore_persisted failed");
     }
 
     // (v1.1.1) Cleanup of "ghost flights" — the watcher created them
@@ -899,10 +899,10 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     // origin (0, 0) during the splash/menu. Best-effort.
     match flight_log::delete_junk_flights(&db).await {
         Ok(n) if n > 0 => tracing::info!(
-            "flight_log: limpiados {n} vuelo(s) fantasma con origen no válido"
+            "flight_log: cleaned up {n} ghost flight(s) with invalid origin"
         ),
-        Ok(_) => tracing::debug!("flight_log: sin vuelos fantasma para limpiar"),
-        Err(e) => tracing::warn!("flight_log: delete_junk_flights falló: {e:#}"),
+        Ok(_) => tracing::debug!("flight_log: no ghost flights to clean up"),
+        Err(e) => tracing::warn!("flight_log: delete_junk_flights failed: {e:#}"),
     }
     // (v2.0.3) Automatic closing of orphaned flights — the app or the sim
     // closed mid-flight and the IN event was never marked. If the last
@@ -915,17 +915,17 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     const STALE_FLIGHT_SECONDS: i64 = 24 * 60 * 60;
     match flight_log::close_stale_open_flights(&db, STALE_FLIGHT_SECONDS).await {
         Ok(n) if n > 0 => tracing::info!(
-            "flight_log: auto-cerrados {n} vuelo(s) abandonados (>24h sin update de posición)"
+            "flight_log: auto-closed {n} abandoned flight(s) (>24h without position update)"
         ),
-        Ok(_) => tracing::debug!("flight_log: sin vuelos abandonados que cerrar"),
-        Err(e) => tracing::warn!("flight_log: close_stale_open_flights falló: {e:#}"),
+        Ok(_) => tracing::debug!("flight_log: no abandoned flights to close"),
+        Err(e) => tracing::warn!("flight_log: close_stale_open_flights failed: {e:#}"),
     }
     // (v4.20.0) SimBrief OFP cache cleanup at startup:
     // deletes plans >72h not linked to flights. It prevents the confirmation
     // modal at close from filling up with irrelevant old OFPs
     // (a shared account piled up 10+).
     if let Err(e) = simbrief::cleanup_stale_ofps(&db).await {
-        tracing::warn!("simbrief: cleanup_stale_ofps falló: {e:#}");
+        tracing::warn!("simbrief: cleanup_stale_ofps failed: {e:#}");
     }
     // The GSX client shares the `reqwest::Client` with the sources — same
     // connection pool, same timeout, same DNS resolution.
@@ -958,7 +958,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
             // (8.4.x) Services previously charged twice (Tech Log + GSX):
             // their refund, without waiting for Finanzas to be opened.
             if let Err(e) = service_refunds::reconcile_from_db(&bg_pool).await {
-                tracing::warn!("reembolsos de servicios cobrados por GSX: {e:#}");
+                tracing::warn!("refunds for services charged by GSX: {e:#}");
             }
         });
     }
@@ -985,14 +985,14 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
         if safe_mode {
             tracing::warn!(
                 target: "simconnect",
-                "ENTORNO DE PRUEBAS — SimConnect ACTIVO (los vuelos se graban en la DB de pruebas)"
+                "TEST ENVIRONMENT — SimConnect ACTIVE (flights are recorded in the test DB)"
             );
         }
         simconnect_watcher::spawn(db.clone(), app.clone())
     } else {
         tracing::warn!(
             target: "simconnect",
-            "MODO SEGURO — watcher de SimConnect DESACTIVADO (no se captura el vuelo)"
+            "SAFE MODE — SimConnect watcher DISABLED (the flight is not captured)"
         );
         simconnect_watcher::disabled_state()
     };
@@ -1044,19 +1044,19 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
                         ),
                         Err(e) => tracing::warn!(
                             target: "cloud",
-                            "auto-sync falló (best-effort, app sigue): {e:#}"
+                            "auto-sync failed (best-effort, app continues): {e:#}"
                         ),
                     }
                 }
                 Ok(false) => {
                     tracing::debug!(
                         target: "cloud",
-                        "auto-sync: skip (último <24h o sin token)"
+                        "auto-sync: skip (last one <24h ago or no token)"
                     );
                 }
                 Err(e) => tracing::debug!(
                     target: "cloud",
-                    "auto-sync should-check falló: {e:#}"
+                    "auto-sync should-check failed: {e:#}"
                 ),
             }
         });

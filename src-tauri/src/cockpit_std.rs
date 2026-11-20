@@ -199,7 +199,7 @@ pub fn on_snapshot(raw: &[f64]) {
     APPLYING.store(true, Ordering::Relaxed);
     tauri::async_runtime::spawn(async move {
         match apply_on_load(&pool, &reg).await {
-            Ok(Some((name, n))) => tracing::info!(target: "cockpit", "{reg}: perfil «{name}» puesto al cargar en frío y oscuro ({n} interruptores)"),
+            Ok(Some((name, n))) => tracing::info!(target: "cockpit", "{reg}: profile «{name}» applied on cold-and-dark load ({n} switches)"),
             Ok(None) => {}
             Err(e) => tracing::warn!(target: "cockpit", "{reg}: perfil al cargar: {e:#}"),
         }
@@ -564,7 +564,7 @@ mod tests {
         assert_eq!(command(&s("LIGHT_NAV"), Some(1.0), 1.0), None);
         assert_eq!(command(&s("LIGHT_NAV"), Some(0.0), 1.0), Some(("NAV_LIGHTS_SET", 1)));
         assert_eq!(command(&s("SEATBELTS"), Some(0.0), 1.0), Some(("CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE", 0)));
-        assert_eq!(command(&s("SEATBELTS"), None, 1.0), None, "sin lectura no se alterna a ciegas");
+        assert_eq!(command(&s("SEATBELTS"), None, 1.0), None, "without a reading it does not toggle blindly");
         assert_eq!(command(&s("APU"), Some(1.0), 0.0), Some(("APU_OFF_SWITCH", 0)));
         assert_eq!(command(&s("XPDR_CODE"), Some(2000.0), 1200.0), Some(("XPNDR_SET", 0x1200)));
         let p = Profile {

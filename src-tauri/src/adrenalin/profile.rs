@@ -665,12 +665,12 @@ mod tests {
         let dir = PathBuf::from(std::env::var("ADR_COPIAS").unwrap());
         let Load::Ok(s) = load(&dir.join("perfil-2537590")) else { panic!("perfil") };
         let blb = std::fs::read(dir.join("perfil-2537590").join("User.blb")).unwrap();
-        assert_eq!(signature(&blb), s.signature, "misma huella que el script");
+        assert_eq!(signature(&blb), s.signature, "same fingerprint as the script");
         let gex = std::fs::read(dir.join("GExDb.blb")).unwrap();
         let v = library::parse(&gex).unwrap();
         let now = canonical(v.get("{dea5884c-8124-4879-9554-d0e5aba436b6}"));
-        eprintln!("perfil igual al guardado: {}", now == canonical(s.gexdb.as_ref()));
-        eprintln!("driver igual al guardado: {}", signature(&std::fs::read(dir.join("User.blb")).unwrap()) == s.signature);
+        eprintln!("profile equal to the saved one: {}", now == canonical(s.gexdb.as_ref()));
+        eprintln!("driver equal to the saved one: {}", signature(&std::fs::read(dir.join("User.blb")).unwrap()) == s.signature);
         // The saved profile, with Qt's indentation, becomes valid text again.
         let body = json_text::indent_qt(&s.gexdb_raw, 1);
         assert!(serde_json::from_slice::<Value>(&body).is_ok());

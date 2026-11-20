@@ -117,7 +117,7 @@ fn run(pool: SqlitePool, app: tauri::AppHandle) {
             Ok(()) => last = Some(want),
             Err(e) => {
                 // Discord closed → drop it and retry later.
-                tracing::debug!(target: "discord", "set_activity falló: {e}");
+                tracing::debug!(target: "discord", "set_activity failed: {e}");
                 let _ = c.close();
                 client = None;
                 last = None;

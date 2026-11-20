@@ -68,7 +68,7 @@ export const useMaintAlertsStore = create<MaintAlertsState>((set, get) => ({
       const alerts = await api.maintenanceAlerts();
       set({ alerts });
     } catch (e) {
-      console.warn("maintenanceAlerts falló:", e);
+      console.warn("maintenanceAlerts failed:", e);
     }
   },
 

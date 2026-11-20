@@ -60,7 +60,7 @@ pub async fn eula_accepted_at(pool: &SqlitePool) -> Option<String> {
 
 pub async fn accept_eula(pool: &SqlitePool) -> Result<()> {
     crate::settings_kv::set(pool, EULA_SETTING, &Utc::now().to_rfc3339()).await?;
-    tracing::info!(target: "mx", "EULA de PMDG aceptada por el usuario");
+    tracing::info!(target: "mx", "PMDG EULA accepted by the user");
     Ok(())
 }
 
@@ -170,7 +170,7 @@ pub fn ensure_cdu_broadcast(path: &Path, cdu: u8) -> Result<bool> {
         std::fs::copy(path, &backup).with_context(|| format!("copia de {}", path.display()))?;
     }
     std::fs::write(path, updated).with_context(|| format!("escribir {}", path.display()))?;
-    tracing::info!(target: "mx", "EnableCDUBroadcast.{cdu}=1 añadido a {} (copia en {})", path.display(), backup.display());
+    tracing::info!(target: "mx", "EnableCDUBroadcast.{cdu}=1 added to {} (backup in {})", path.display(), backup.display());
     Ok(true)
 }
 
@@ -197,7 +197,7 @@ pub fn ensure_all(cdu: u8) -> Vec<PathBuf> {
             match ensure_cdu_broadcast(&file, cdu) {
                 Ok(true) => changed.push(file),
                 Ok(false) => {}
-                Err(e) => tracing::warn!(target: "mx", "opciones del PMDG: {e:#}"),
+                Err(e) => tracing::warn!(target: "mx", "PMDG options: {e:#}"),
             }
         }
     }
@@ -214,7 +214,7 @@ mod tests {
         let ini = "[IRS]\r\nIRS_QuickAlign=1\r\n";
         let out = with_cdu_broadcast(ini, 1).unwrap();
         assert_eq!(out, "[IRS]\r\nIRS_QuickAlign=1\r\n\r\n[SDK]\r\nEnableCDUBroadcast.1=1\r\n");
-        assert!(with_cdu_broadcast(&out, 1).is_none(), "ya está: no se toca");
+        assert!(with_cdu_broadcast(&out, 1).is_none(), "already set: not touched");
 
         // With [SDK] and other lines: it goes right below and doesn't touch the rest.
         let ini = "[SDK]\nEnableDataBroadcast=1\n\n[IRS]\nIRS_QuickAlign=1\n";

@@ -133,7 +133,7 @@ pub fn scan_pmdg_liveries(community_path: &Path) -> anyhow::Result<Vec<PmdgLiver
         if !airplanes_dir.is_dir() {
             tracing::debug!(
                 target: "aircraft_liveries",
-                "{}: sin SimObjects/Airplanes — skip",
+                "{}: no SimObjects/Airplanes — skip",
                 folder_name
             );
             continue;
@@ -143,7 +143,7 @@ pub fn scan_pmdg_liveries(community_path: &Path) -> anyhow::Result<Vec<PmdgLiver
             Err(e) => {
                 tracing::warn!(
                     target: "aircraft_liveries",
-                    "{}: no se pudo leer SimObjects/Airplanes: {}",
+                    "{}: could not read SimObjects/Airplanes: {}",
                     folder_name, e
                 );
                 continue;
@@ -179,7 +179,7 @@ pub fn scan_pmdg_liveries(community_path: &Path) -> anyhow::Result<Vec<PmdgLiver
                 Err(e) => {
                     tracing::warn!(
                         target: "aircraft_liveries",
-                        "{}: aircraft.cfg parse falló: {}",
+                        "{}: aircraft.cfg parse failed: {}",
                         plane_dir.display(),
                         e
                     );

@@ -278,7 +278,7 @@ mod tests {
             let mark = if es == line { missing += 1; "!!" } else { "ok" };
             eprintln!("{mark} {line}  =>  {es}");
         }
-        eprintln!("sin traducir: {missing}");
+        eprintln!("untranslated: {missing}");
     }
 
     #[test]

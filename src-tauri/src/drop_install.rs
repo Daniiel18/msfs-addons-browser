@@ -166,7 +166,7 @@ pub fn inspect(
             .insert(session_id.clone(), session);
         tracing::info!(
             target: "drop",
-            "sesión {} creada desde CARPETA con {} items",
+            "session {} created from FOLDER with {} items",
             session_id, items.len()
         );
         return Ok(DropInspection {
@@ -205,7 +205,7 @@ pub fn inspect(
             .insert(session_id.clone(), session);
         tracing::info!(
             target: "drop",
-            "sesión {} creada con 1 item (GSX suelto): {}",
+            "session {} created with 1 item (standalone GSX): {}",
             session_id, item.label
         );
         return Ok(DropInspection {
@@ -268,7 +268,7 @@ pub fn inspect(
             if free < needed.saturating_add(margin) {
                 tracing::warn!(
                     target: "drop",
-                    "sin espacio para extraer: necesita {} bytes, libres {}",
+                    "not enough space to extract: needs {} bytes, {} free",
                     needed, free
                 );
                 anyhow::bail!("NO_SPACE:{needed}:{free}");
@@ -315,7 +315,7 @@ pub fn inspect(
             }
             let r = do_extract(Some(pw));
             if r.is_ok() {
-                tracing::info!(target: "drop", "extracción OK con contraseña conocida");
+                tracing::info!(target: "drop", "extraction OK with known password");
                 extract_result = r;
                 used_password = Some(pw.to_string());
                 break;
@@ -351,7 +351,7 @@ pub fn inspect(
             // (free=None) we do NOT claim "no space".
             let is_full = free.map_or(false, |f| f < needed.unwrap_or(0).saturating_add(margin));
             if is_full {
-                tracing::warn!(target: "drop", "extracción falló por disco lleno: {}", msg);
+                tracing::warn!(target: "drop", "extraction failed due to full disk: {}", msg);
                 anyhow::bail!("NO_SPACE:{}:{}", needed.unwrap_or(0), free.unwrap_or(0));
             }
         }
@@ -369,7 +369,7 @@ pub fn inspect(
         }
         return Err(e);
     }
-    tracing::info!(target: "drop", "extracción completada");
+    tracing::info!(target: "drop", "extraction completed");
 
     // (v6.2.46) Flatten nested archives (zip-of-zips): flightsim.to
     // livery packs come as a container .zip with one .zip per registration.
@@ -464,7 +464,7 @@ pub fn commit(
             report
                 .errors
                 .push(crate::tr!("dropInstall.itemNotInSession", path = path_str));
-            tracing::warn!(target: "drop", "item no en sesión: {}", path_str);
+            tracing::warn!(target: "drop", "item not in session: {}", path_str);
             continue;
         };
         match item.kind.as_str() {
@@ -478,7 +478,7 @@ pub fn commit(
                     report.installed_gsx.push(dest);
                 }
                 Err(e) => {
-                    tracing::error!(target: "drop", "GSX falló ({}): {}", item.label, e);
+                    tracing::error!(target: "drop", "GSX failed ({}): {}", item.label, e);
                     report.errors.push(format!("{}: {}", item.label, e));
                 }
             },
@@ -491,13 +491,13 @@ pub fn commit(
                     Ok(dest) => {
                         tracing::info!(
                             target: "drop",
-                            "config de avión instalada: {} → {}",
+                            "aircraft config installed: {} → {}",
                             item.label, dest
                         );
                         report.installed_configs.push(dest);
                     }
                     Err(e) => {
-                        tracing::error!(target: "drop", "config falló ({}): {}", item.label, e);
+                        tracing::error!(target: "drop", "config failed ({}): {}", item.label, e);
                         report.errors.push(format!("{}: {}", item.label, e));
                     }
                 }
@@ -517,7 +517,7 @@ pub fn commit(
                         }
                     }
                     Err(e) => {
-                        tracing::error!(target: "drop", "livery falló ({}): {}", item.label, e);
+                        tracing::error!(target: "drop", "livery failed ({}): {}", item.label, e);
                         report.errors.push(format!("{}: {}", item.label, e));
                     }
                 }
@@ -536,7 +536,7 @@ pub fn commit(
                     Err(e) => {
                         tracing::error!(
                             target: "drop",
-                            "Community falló ({}): {}",
+                            "Community failed ({}): {}",
                             item.label, e
                         );
                         report.errors.push(format!("{}: {}", item.label, e));
@@ -556,7 +556,7 @@ pub fn commit(
     // after copying all the selected liveries.
     for pkg in &livery_pkgs_to_relayout {
         if let Err(e) = crate::pmdg_install::regenerate_layout(pkg) {
-            tracing::error!(target: "drop", "layout.json falló ({}): {}", pkg.display(), e);
+            tracing::error!(target: "drop", "layout.json failed ({}): {}", pkg.display(), e);
             report
                 .errors
                 .push(format!("layout.json {}: {}", pkg.display(), e));
@@ -579,7 +579,7 @@ pub fn commit(
         if let Some(removed) = map.remove(session_id) {
             tracing::info!(
                 target: "drop",
-                "cleanup: tempdir + sesión {} eliminados ({} archivos extraídos liberados)",
+                "cleanup: tempdir + session {} removed ({} extracted files freed)",
                 session_id, removed.items.len()
             );
         }
@@ -861,7 +861,7 @@ fn flatten_nested_archives(root: &Path) {
                 let _ = std::fs::remove_file(&arc);
                 tracing::info!(
                     target: "drop",
-                    "archivo anidado extraído: {} → {}",
+                    "nested archive extracted: {} → {}",
                     arc.display(), dest.display()
                 );
             }
@@ -912,7 +912,7 @@ fn scan_extracted(root: &Path) -> anyhow::Result<Vec<DropItem>> {
             Err(e) => {
                 tracing::warn!(
                     target: "drop",
-                    "manifest inválido en {}: {}",
+                    "invalid manifest in {}: {}",
                     dir.display(), e
                 );
             }
@@ -1939,7 +1939,7 @@ fn install_community_package(src_dir: &Path, community_path: &Path) -> anyhow::R
         if cs == cd {
             tracing::info!(
                 target: "drop",
-                "Community package ya está en destino (src==dest) — no-op: {}",
+                "Community package is already at destination (src==dest) — no-op: {}",
                 dest.display()
             );
             return Ok(dest.to_string_lossy().into_owned());
@@ -2101,7 +2101,7 @@ mod external_tests {
         let kinds: Vec<&str> = insp.items.iter().map(|i| i.kind.as_str()).collect();
         assert!(kinds.contains(&"community_package"));
         let rest = insp.items.iter().find(|i| i.kind == "external_rest").unwrap();
-        assert!(rest.preselect, "trae un .exe → marcado");
+        assert!(rest.preselect, "contains an .exe → flagged");
 
         let dest = tmp.path().join("Destino");
         let job = external_job(&insp.session_id, &rest.source_path, &sessions).unwrap();
@@ -2110,7 +2110,7 @@ mod external_tests {
         // Even if there is only ONE folder ("Crack"), the rest gets the given name.
         assert_eq!(out, dest.join("Mi addon extras"));
         assert!(out.join("Crack").join("Patch.exe").is_file());
-        assert!(!out.join("Pkg").exists(), "el paquete va a Community, no aquí");
+        assert!(!out.join("Pkg").exists(), "the package goes to Community, not here");
         assert!(!out.join("Visit site.url").exists(), "basura fuera");
     }
 

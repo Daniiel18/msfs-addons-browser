@@ -828,7 +828,7 @@ pub async fn poll_reservation_landings(pool: &SqlitePool, http: &reqwest::Client
             .bind(id)
             .execute(pool)
             .await?;
-        tracing::info!(target: "ferry", "reserva #{id} ({}): aterrizó en {icao}", r.get::<String, _>("registration"));
+        tracing::info!(target: "ferry", "booking #{id} ({}): landed at {icao}", r.get::<String, _>("registration"));
         landed += 1;
     }
     Ok(landed)
@@ -887,7 +887,7 @@ async fn auto_since(pool: &SqlitePool) -> Result<DateTime<Utc>> {
         .bind(now.to_rfc3339())
         .execute(pool)
         .await?;
-    tracing::info!(target: "ferry", "cobro de traslados automáticos activo desde {now}");
+    tracing::info!(target: "ferry", "automatic ferry charging active since {now}");
     Ok(now)
 }
 
@@ -921,7 +921,7 @@ pub async fn sync_auto_ferries(pool: &SqlitePool) -> Result<usize> {
     for (reg, n) in needs {
         match quote(pool, &n.from, &n.to, n.model.as_deref()).await {
             Ok(q) => quotes.push((reg, n, q)),
-            Err(e) => tracing::debug!(target: "ferry", "sin traslado automático para el vuelo {}: {e}", n.flight_id),
+            Err(e) => tracing::debug!(target: "ferry", "no automatic ferry for flight {}: {e}", n.flight_id),
         }
     }
     let mut tx = pool.begin().await?;
@@ -1173,7 +1173,7 @@ mod tests {
         assert_eq!(loc.icao.as_deref(), Some("KBOS"));
         assert_eq!(loc.airport_name.as_deref(), Some("KBOS Intl"));
 
-        assert!(request(&pool, None, "N657JB", "KBOS", None).await.is_err(), "ya está ahí");
+        assert!(request(&pool, None, "N657JB", "KBOS", None).await.is_err(), "already there");
         let f = request(&pool, None, "N657-JB", "kjfk", None).await.unwrap();
         assert_eq!((f.from_icao.as_str(), f.to_icao.as_str()), ("KBOS", "KJFK"));
         // (24/10) It arrives in 5 minutes, but costs the whole trip.
@@ -1182,14 +1182,14 @@ mod tests {
         assert_eq!(f.cost_total, q.cost_total);
         let wait = parse_dt(&f.arrives_at).unwrap() - parse_dt(&f.requested_at).unwrap();
         assert_eq!(wait, Duration::minutes(REQUESTED_FERRY_MINUTES));
-        assert!(request(&pool, None, "N657JB", "KMIA", None).await.is_err(), "ya va en traslado");
+        assert!(request(&pool, None, "N657JB", "KMIA", None).await.is_err(), "already on a ferry");
         assert_eq!(location(&pool, "N657JB").await.unwrap().ferry.map(|x| x.id), Some(f.id));
 
         cancel(&pool, f.id).await.unwrap();
         let loc = location(&pool, "N657JB").await.unwrap();
         assert_eq!(loc.icao.as_deref(), Some("KBOS"));
         assert!(loc.ferry.is_none());
-        assert!(cancel(&pool, f.id).await.is_err(), "ya cancelado");
+        assert!(cancel(&pool, f.id).await.is_err(), "already cancelled");
 
         // Activation = now → the old jump is not charged; a later one is.
         assert_eq!(sync_auto_ferries(&pool).await.unwrap(), 0);
@@ -1212,7 +1212,7 @@ mod tests {
         let pool = db().await;
         assert_eq!(nearest_airport(&pool, 42.37, -71.02).await.as_deref(), Some("KBOS"));
         assert_eq!(nearest_airport(&pool, 40.64, -73.78).await.as_deref(), Some("KJFK"));
-        assert_eq!(nearest_airport(&pool, 41.5, -72.5).await, None, "lejos de todo");
+        assert_eq!(nearest_airport(&pool, 41.5, -72.5).await, None, "far from everything");
     }
 
     #[test]

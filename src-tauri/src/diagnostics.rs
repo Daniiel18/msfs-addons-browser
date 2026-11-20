@@ -180,7 +180,7 @@ pub fn diagnostics_process_tree() -> ProcReport {
 
     tracing::info!(
         target: "diag",
-        "Árbol de procesos SimFleet: {} procesos, total {:.1} MB",
+        "SimFleet process tree: {} processes, total {:.1} MB",
         processes.len(),
         total as f64 / 1_048_576.0
     );

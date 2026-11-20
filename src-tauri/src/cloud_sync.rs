@@ -299,7 +299,7 @@ pub async fn start_oauth(
                 error: None,
             },
             Err(e) => {
-                tracing::warn!(target: "cloud", "OAuth fallo: {e:#}");
+                tracing::warn!(target: "cloud", "OAuth failed: {e:#}");
                 OauthCompletedEvent {
                     ok: false,
                     user_email: None,
@@ -406,7 +406,7 @@ async fn handle_callback(
         if !is_whitelisted(e) {
             tracing::warn!(
                 target: "cloud",
-                "OAuth completado pero email '{}' no está en WHITELIST_EMAILS — rechazando",
+                "OAuth completed but email '{}' is not in WHITELIST_EMAILS — rejecting",
                 e
             );
             return Err(anyhow!("{}", crate::tr!("cloudSync.emailNotAuthorized", email = e)));
@@ -540,7 +540,7 @@ async fn fresh_access_token(
         if is_invalid_grant(&txt) {
             tracing::warn!(
                 target: "cloud",
-                "refresh token rechazado (invalid_grant) — sesión de Google marcada como expirada"
+                "refresh token rejected (invalid_grant) — Google session marked as expired"
             );
             delete_setting(pool, KEY_REFRESH_TOKEN).await?;
             crate::settings_kv::set(pool, KEY_SESSION_EXPIRED, "1").await?;
@@ -1842,7 +1842,7 @@ pub async fn sync_now(
                 Err(e) => {
                     tracing::warn!(
                         target: "cloud",
-                        "snapshot remota corrupta — la sobreescribimos con la local: {e:#}"
+                        "remote snapshot corrupt — overwriting it with the local one: {e:#}"
                     );
                 }
             }
@@ -2144,7 +2144,7 @@ pub async fn upload_all(
     if !changed && remote_file_id.is_some() {
         tracing::info!(
             target: "cloud",
-            "upload_all: nada nuevo que subir — la nube ya tiene todos los vuelos locales"
+            "upload_all: nothing new to upload — the cloud already has all local flights"
         );
         // Nothing to upload → we emit a done with size 0 so the bar
         // closes cleanly (the frontend has its own safety net anyway).
@@ -2165,7 +2165,7 @@ pub async fn upload_all(
         report.uploaded_flights,
         report.uploaded_tracks,
         removed_flights,
-        if ledger_changed { "actualizado" } else { "sin cambios" },
+        if ledger_changed { "actualizado" } else { "no changes" },
         merged.flight_log.len(),
         payload.len() as f64 / 1_048_576.0,
     );
@@ -2420,7 +2420,7 @@ async fn merge_remote_snapshot(
     if va_stripped > 0 {
         tracing::info!(
             target: "cloud",
-            "download: {va_stripped} vuelo(s) bajados SIN nº de vuelo (mismo nº el mismo día que otro vuelo completado)"
+            "download: {va_stripped} flight(s) downloaded WITHOUT a flight number (same number on the same day as another completed flight)"
         );
     }
 
@@ -3029,8 +3029,8 @@ mod download_merge_tests {
         let by_start = |s: &str| rows.iter().find(|r| r.0 == s).cloned().unwrap();
         assert_eq!(by_start("2026-06-18T23:58:38Z").1.as_deref(), Some("384"));
         assert_eq!(by_start("2026-06-18T22:50:04Z").1, None);
-        assert_eq!(by_start("2026-06-18T22:50:04Z").2.as_deref(), Some("DAL384"), "el callsign se conserva");
-        assert_eq!(by_start("2026-06-27T16:08:52Z").1, None, "el local conserva su nº");
+        assert_eq!(by_start("2026-06-18T22:50:04Z").2.as_deref(), Some("DAL384"), "the callsign is kept");
+        assert_eq!(by_start("2026-06-27T16:08:52Z").1, None, "the local one keeps its number");
 
         // Idempotente: bajar otra vez no inserta nada.
         let again = merge_remote_snapshot(&pool, &snap).await.unwrap();
@@ -3053,7 +3053,7 @@ mod download_merge_tests {
             .fetch_all(&pool)
             .await
             .unwrap();
-        assert_eq!(kept, vec![(174,)], "sólo el más largo conserva el nº");
+        assert_eq!(kept, vec![(174,)], "only the longest one keeps the number");
     }
 
     /// Replay with a REAL snapshot (does not run by default):
@@ -3072,7 +3072,7 @@ mod download_merge_tests {
             Err(_) => mem_pool().await,
         };
         let before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM flight_log").fetch_one(&pool).await.unwrap();
-        let r = merge_remote_snapshot(&pool, &snap).await.expect("merge del snapshot real");
+        let r = merge_remote_snapshot(&pool, &snap).await.expect("merge of the real snapshot");
         let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM flight_log").fetch_one(&pool).await.unwrap();
         println!(
             "snapshot real: cloud={} nuevos={} omitidos={} tracks={} · vuelos en DB {} → {}",
@@ -3083,8 +3083,8 @@ mod download_merge_tests {
         assert_eq!(again.new_flights, 0);
         // And the auto-sync path with an empty DB (restore by id).
         let empty = mem_pool().await;
-        let rr = restore_snapshot(&empty, &snap).await.expect("restore del snapshot real");
-        println!("restore en DB vacía: vuelos={} tracks={}", rr.flights, rr.tracks);
+        let rr = restore_snapshot(&empty, &snap).await.expect("restore of the real snapshot");
+        println!("restore into empty DB: flights={} tracks={}", rr.flights, rr.tracks);
     }
 }
 
@@ -3201,7 +3201,7 @@ mod ledger_cloud_tests {
         // A deletes flight 1 (and a double charge): the cloud loses them.
         let before_f1 = techlog(&a).await;
         crate::flight_log::delete_entry(&a, f1).await.unwrap();
-        assert_ne!(techlog(&a).await, before_f1, "el Tech Log del vuelo 1 se revirtió en A");
+        assert_ne!(techlog(&a).await, before_f1, "the Tech Log of flight 1 was reverted on A");
         sqlx::query("DELETE FROM maintenance_log WHERE component = 'catering'").execute(&a).await.unwrap();
         ledger_sync::record(&a, KIND_MAINT, &ledger_sync::maint_key("ECTST", "catering", "2026-10-20T17:00:00Z"))
             .await
@@ -3221,14 +3221,14 @@ mod ledger_cloud_tests {
         assert_eq!(count(&b, "SELECT COUNT(*) FROM flight_log").await, 1);
         assert_eq!(count(&b, "SELECT COUNT(*) FROM mx_flight").await, 1);
         assert_eq!(count(&b, "SELECT COUNT(*) FROM maintenance_log").await, 1);
-        assert_eq!(techlog(&b).await, techlog(&a).await, "B quedó igual que A");
+        assert_eq!(techlog(&b).await, techlog(&a).await, "B ended up the same as A");
 
         // And it does not come back: not on downloading again, not on uploading from B, not from the old cloud.
         let again = merge_remote_snapshot(&b, &cloud2).await.unwrap();
         assert_eq!((again.new_flights, again.deleted_flights), (0, 0));
         assert!(!merge_for_upload(&b, via_cloud(&cloud2)).await.unwrap().changed, "B sin cambios no re-sube");
         let stale = merge_for_upload(&b, via_cloud(&cloud1)).await.unwrap();
-        assert_eq!(stale.snapshot.flight_log.len(), 1, "una nube vieja (otra versión) no lo resucita");
+        assert_eq!(stale.snapshot.flight_log.len(), 1, "an old cloud (another version) does not resurrect it");
         let old = merge_remote_snapshot(&b, &cloud1).await.unwrap();
         assert_eq!(old.new_flights, 0, "bajar una nube vieja tampoco");
     }
@@ -3246,7 +3246,7 @@ mod ledger_cloud_tests {
         let up = merge_for_upload(&a, Snapshot::default()).await.unwrap();
         let l = &up.snapshot.ledger;
         println!(
-            "libro: {} aviones · {} registros de vuelo · {} cobros · {} vistos · {} líneas GSX · {} políticas · {} traslados · {} reservas · {} días · {} ajustes",
+            "ledger: {} aircraft · {} flight records · {} charges · {} seen · {} GSX lines · {} policies · {} ferries · {} bookings · {} days · {} settings",
             l.airframes.len(), l.mx_flights.len(), l.maintenance_log.len(), l.techlog_seen.len(), l.gsx_lines.len(),
             l.policies.len(), l.ferries.len(), l.reservations.len(), l.auto_daily.len(), l.settings.len()
         );
@@ -3290,7 +3290,7 @@ mod ledger_cloud_tests {
         for x in &pa {
             let k = x.get("fkey").cloned();
             let Some(y) = pb.iter().find(|y| y.get("fkey").cloned() == k) else {
-                println!("P&L sólo en original: {k:?}");
+                println!("P&L only in the original: {k:?}");
                 diffs += 1;
                 continue;
             };
@@ -3303,7 +3303,7 @@ mod ledger_cloud_tests {
         }
         println!("diferencias de P&L: {diffs}");
         let money = "SELECT CAST(ROUND(SUM(net)) AS INTEGER) FROM flight_pnl";
-        println!("{:>22}: original {:>6} · PC nueva {:>6}", "neto de vuelos (USD)", count(&a, money).await, count(&b, money).await);
+        println!("{:>22}: original {:>6} · PC nueva {:>6}", "net of flights (USD)", count(&a, money).await, count(&b, money).await);
         assert!(!merge_for_upload(&b, via_cloud(&cloud)).await.unwrap().changed, "la PC nueva no re-sube");
     }
 

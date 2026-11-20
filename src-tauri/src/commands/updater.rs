@@ -95,7 +95,7 @@ pub async fn check_for_update(
     if is_local_dev_build() {
         tracing::info!(
             target: "updater",
-            "build local de desarrollo (target/ o debug) — se omite el chequeo de updates para evitar el loop de 'actualización pendiente'; usá SIMFLEET_FORCE_UPDATE_CHECK=1 para forzarlo"
+            "local development build (target/ or debug) — update check skipped to avoid the 'pending update' loop; use SIMFLEET_FORCE_UPDATE_CHECK=1 to force it"
         );
         return Ok(None);
     }
@@ -181,7 +181,7 @@ pub async fn install_update(
         .send()
         .await
         .map_err(|e| {
-            tracing::error!(target: "updater", "GET asset falló: {e:#}");
+            tracing::error!(target: "updater", "GET asset failed: {e:#}");
             crate::tr!("updater.downloadFailed", e = e)
         })?;
     if !resp.status().is_success() {
@@ -201,7 +201,7 @@ pub async fn install_update(
     );
 
     let mut file = tokio::fs::File::create(&installer_path).await.map_err(|e| {
-        tracing::error!(target: "updater", "create temp falló: {e}");
+        tracing::error!(target: "updater", "create temp failed: {e}");
         crate::tr!("updater.tempCreateFailed", e = e)
     })?;
 
@@ -211,11 +211,11 @@ pub async fn install_update(
     let mut downloaded: u64 = 0;
     while let Some(chunk_res) = stream.next().await {
         let chunk = chunk_res.map_err(|e| {
-            tracing::error!(target: "updater", "stream chunk falló: {e}");
+            tracing::error!(target: "updater", "stream chunk failed: {e}");
             crate::tr!("updater.downloadInterrupted", e = e)
         })?;
         file.write_all(&chunk).await.map_err(|e| {
-            tracing::error!(target: "updater", "write chunk falló: {e}");
+            tracing::error!(target: "updater", "write chunk failed: {e}");
             crate::tr!("updater.chunkWriteFailed", e = e)
         })?;
         downloaded += chunk.len() as u64;
@@ -243,7 +243,7 @@ pub async fn install_update(
     // It resolves correctly regardless of the drive (C: or D:) because it comes
     // from `std::env::current_exe()`, not from guessed paths.
     let current_exe = std::env::current_exe().map_err(|e| {
-        tracing::error!(target: "updater", "current_exe falló: {e}");
+        tracing::error!(target: "updater", "current_exe failed: {e}");
         crate::tr!("updater.currentExeFailed", e = e)
     })?;
     let exe_str = current_exe.to_string_lossy().into_owned();
@@ -264,7 +264,7 @@ pub async fn install_update(
         auto_restart,
     )
     .map_err(|e| {
-        tracing::error!(target: "updater", "no se pudo lanzar el orquestador: {e}");
+        tracing::error!(target: "updater", "could not launch the orchestrator: {e}");
         crate::tr!("updater.launchInstallerFailed", e = e)
     })?;
     tracing::info!(
@@ -558,7 +558,7 @@ pub async fn rollback_to_previous(
         updater::fetch_release_by_tag(&state.http, ROLLBACK_TAG)
             .await
             .map_err(|e| {
-                tracing::error!(target: "updater", "rollback fetch falló: {e:#}");
+                tracing::error!(target: "updater", "rollback fetch failed: {e:#}");
                 crate::tr!("updater.rollbackFetchFailed")
             })?
             .ok_or_else(|| crate::tr!("updater.rollbackNotFound"))?;

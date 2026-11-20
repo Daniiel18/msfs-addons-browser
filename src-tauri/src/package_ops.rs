@@ -153,7 +153,7 @@ pub async fn uninstall_by_folder(
         Err(e) => {
             tracing::warn!(
                 target: "install",
-                "uninstall: detect_all_community_folders falló ({:#}); sigo con candidatos de DB",
+                "uninstall: detect_all_community_folders failed ({:#}); continuing with DB candidates",
                 e
             );
         }
@@ -175,7 +175,7 @@ pub async fn uninstall_by_folder(
         if !already_listed(&candidates, &candidate) {
             tracing::debug!(
                 target: "install",
-                "uninstall: añadiendo candidato extra ({}): {}",
+                "uninstall: adding extra candidate ({}): {}",
                 label,
                 candidate.display()
             );
@@ -218,7 +218,7 @@ pub async fn uninstall_by_folder(
         if primary_is_link && !is_junction && !is_primary {
             tracing::info!(
                 target: "install",
-                "uninstall: omitido {} (carpeta real en otra Community; la primaria es enlace)",
+                "uninstall: skipped {} (real folder in another Community; the primary is a link)",
                 candidate.display()
             );
             continue;
@@ -228,7 +228,7 @@ pub async fn uninstall_by_folder(
                 target: "install",
                 path = %path_str,
                 reason = %reason,
-                "uninstall: sanity_check rechazó path"
+                "uninstall: sanity_check rejected path"
             );
             report.failed_paths.push(RemovalFailure {
                 path: path_str.clone(),
@@ -272,7 +272,7 @@ pub async fn uninstall_by_folder(
                     target: "install",
                     path = %path_str,
                     error = %e,
-                    "uninstall: fallo borrando"
+                    "uninstall: failure deleting"
                 );
                 report.failed_paths.push(RemovalFailure {
                     path: path_str,
@@ -432,7 +432,7 @@ fn toggle_layout_file(install_path: &Path, enabled: bool) -> std::io::Result<boo
     let changed = rename_layout(install_path, enabled)?;
     if let (true, Some(time)) = (changed, folder_time) {
         if let Err(e) = set_folder_time(install_path, time) {
-            tracing::debug!(target: "install", "toggle: fecha de {}: {e}", install_path.display());
+            tracing::debug!(target: "install", "toggle: date of {}: {e}", install_path.display());
         }
     }
     Ok(changed)
@@ -595,7 +595,7 @@ pub async fn set_package_enabled(
             Err(e) => {
                 tracing::warn!(
                     target: "install",
-                    "toggle: '{}' falló: {}",
+                    "toggle: '{}' failed: {}",
                     pkg.folder_name,
                     e
                 );
@@ -754,12 +754,12 @@ mod link_tests {
         let brazil = crate::link_conditions::LinkConditions { country: vec!["BR".into()], ..Default::default() };
 
         assert!(repo::set_addon_link_conditions(&pool, "a", "b", Some(&brazil)).await.unwrap());
-        assert!(!repo::set_addon_link_conditions(&pool, "a", "e", Some(&brazil)).await.unwrap(), "automático");
+        assert!(!repo::set_addon_link_conditions(&pool, "a", "e", Some(&brazil)).await.unwrap(), "automatic");
 
         let links = repo::list_addon_links(&pool).await.unwrap();
         let conditional = links.iter().find(|l| l.target_folder == "b").unwrap();
         assert_eq!(conditional.conditions.as_ref(), Some(&brazil));
-        assert_eq!(transitive_targets("a", &cascade_links(links)), ["a", "d", "e"], "b y lo que cuelga de b quedan fuera");
+        assert_eq!(transitive_targets("a", &cascade_links(links)), ["a", "d", "e"], "b and whatever hangs off b stay out");
 
         assert!(repo::set_addon_link_conditions(&pool, "a", "b", None).await.unwrap());
         let links = repo::list_addon_links(&pool).await.unwrap();
@@ -777,8 +777,8 @@ mod link_tests {
 
         let report = uninstall_by_folder(&pool, folder, false).await.unwrap();
 
-        assert!(std::fs::symlink_metadata(&link).is_err(), "el enlace se fue");
-        assert!(real.join("manifest.json").is_file(), "los archivos siguen");
+        assert!(std::fs::symlink_metadata(&link).is_err(), "the link is gone");
+        assert!(real.join("manifest.json").is_file(), "the files remain");
         assert_eq!(report.kept_targets.len(), 1);
         assert!(report.kept_targets[0].ends_with(folder));
         assert!(report.failed_paths.is_empty());
@@ -795,7 +795,7 @@ mod link_tests {
         let report = uninstall_by_folder(&pool, folder, true).await.unwrap();
 
         assert!(std::fs::symlink_metadata(&link).is_err());
-        assert!(!real.exists(), "se borró la carpeta real");
+        assert!(!real.exists(), "the real folder was deleted");
         assert!(report.kept_targets.is_empty());
         assert_eq!(report.removed_paths.len(), 2);
     }
@@ -811,7 +811,7 @@ mod link_tests {
         let report = uninstall_by_folder(&pool, folder, true).await.unwrap();
 
         assert!(std::fs::symlink_metadata(&link).is_err());
-        assert!(real.join("manifest.json").is_file(), "es del instalador");
+        assert!(real.join("manifest.json").is_file(), "belongs to the installer");
         assert_eq!(report.kept_targets.len(), 1);
     }
 
@@ -838,9 +838,9 @@ mod replace_tests {
     fn the_same_folder_is_never_removed() {
         let installed = folders(&[r"B:\Community\acme-airport"]);
         assert_eq!(folder_to_remove(Some("acme-airport"), &installed), None);
-        assert_eq!(folder_to_remove(Some("Acme-Airport"), &installed), None, "mayúsculas");
+        assert_eq!(folder_to_remove(Some("Acme-Airport"), &installed), None, "uppercase");
         let names = folders(&["otro", "acme-airport"]);
-        assert_eq!(folder_to_remove(Some("acme-airport"), &names), None, "archivo con varios");
+        assert_eq!(folder_to_remove(Some("acme-airport"), &names), None, "archive with several");
     }
 
     #[test]

@@ -210,7 +210,7 @@ pub async fn open_livery_browser(
                 let app = app_close_lv.clone();
                 tauri::async_runtime::spawn(async move {
                     if let Some(w) = app.get_webview_window(LIVERY_WIN) {
-                        tracing::info!(target: "livery", "descargas terminadas: se cierra la ventana de liveries");
+                        tracing::info!(target: "livery", "downloads finished: closing the liveries window");
                         let _ = w.destroy();
                     }
                 });
@@ -241,7 +241,7 @@ pub async fn open_livery_browser(
                     api.prevent_close();
                     LIVERY_CLOSING.store(true, Ordering::SeqCst);
                     let _ = w.hide();
-                    tracing::info!(target: "livery", "ventana de liveries oculta: la descarga sigue en Descargas");
+                    tracing::info!(target: "livery", "liveries window hidden: the download continues in Downloads");
                 }
             }
         });
@@ -656,7 +656,7 @@ pub(crate) fn handle_flightsim_download(
             }
             let _ = app_emit.emit("embedded-download://started", fname.clone());
             if let Some(spec) = spec {
-                tracing::info!(target: "livery", "descarga por SimFleet (directa): {} → {}", url, target.display());
+                tracing::info!(target: "livery", "download by SimFleet (direct): {} → {}", url, target.display());
                 run_direct(app_emit.clone(), id, spec, Some(webview.label().to_string()));
                 return false;
             }
@@ -1012,7 +1012,7 @@ pub(crate) fn open_hoster_download(
                     .map(|(_, v)| v.into_owned())
                     .filter(|t| !t.trim().is_empty())
                     .unwrap_or_else(|| crate::tr!("livery.hostNoText"));
-                tracing::warn!(target: "hoster", "VaultDrop no entregó el archivo: {said}");
+                tracing::warn!(target: "hoster", "VaultDrop did not deliver the file: {said}");
                 show_hoster_failure(&app_cancel, &label_cancel, &crate::tr!("livery.hostSaid", msg = said));
                 return false;
             }
@@ -1116,7 +1116,7 @@ pub(crate) fn open_hoster_download(
                         };
                         tracing::info!(
                             target: "hoster",
-                            "descarga DIRECTA [{}/{}] por reqwest: {} → {}",
+                            "DIRECT download [{}/{}] via reqwest: {} → {}",
                             idx + 1, total, url, target.display()
                         );
                         let _ = app_emit
@@ -1179,7 +1179,7 @@ pub(crate) fn open_hoster_download(
                                 tracing::info!(target: "hoster", "descarga interrumpida y reanudada");
                                 return;
                             }
-                            tracing::warn!(target: "hoster", "descarga WebView2 falló (ok=false)");
+                            tracing::warn!(target: "hoster", "WebView2 download failed (ok=false)");
                             show_hoster_failure(&app2, &label2, &crate::tr!("livery.downloadFailed"));
                         });
                         return true;
@@ -1241,7 +1241,7 @@ pub(crate) fn open_hoster_download(
     #[cfg(not(target_os = "windows"))]
     let _ = &win;
 
-    tracing::info!(target: "hoster", "navegador de descarga abierto → {}", url);
+    tracing::info!(target: "hoster", "download browser opened → {}", url);
     Ok(())
 }
 
@@ -1909,7 +1909,7 @@ fn run_direct(app: tauri::AppHandle, id: String, spec: ResumeSpec, retry_label: 
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
         if gave_up {
-            tracing::warn!(target: "download", "run_direct({}): anterior no terminó en 30s, abortando nueva", id);
+            tracing::warn!(target: "download", "run_direct({}): previous one did not finish in 30s, aborting the new one", id);
             return;
         }
         // After a restart, the app state may not be ready yet.
@@ -1948,7 +1948,7 @@ fn run_direct(app: tauri::AppHandle, id: String, spec: ResumeSpec, retry_label: 
             }
             (ResumeSpec::Flightsim { .. }, Err(e)) if e.starts_with(AUTH_FALLBACK) => {
                 // It asks for the session: it is retried in the window (if still open).
-                tracing::warn!(target: "livery", "el CDN pidió la sesión ({e}) → reintento en la ventana");
+                tracing::warn!(target: "livery", "the CDN asked for the session ({e}) → retrying in the window");
                 let _ = std::fs::remove_file(&target);
                 flightsim_webview_only().lock().unwrap().insert(url.clone());
                 external_job(&app, &id, HosterStatus::Failed(crate::tr!("livery.downloadFailed")));
@@ -1958,7 +1958,7 @@ fn run_direct(app: tauri::AppHandle, id: String, spec: ResumeSpec, retry_label: 
             }
             (_, Err(e)) => {
                 // What was downloaded stays: "Retry" continues from there.
-                tracing::warn!(target: "livery", "descarga directa falló: {e}");
+                tracing::warn!(target: "livery", "direct download failed: {e}");
                 let msg = match e.strip_prefix(PAGE_ERROR) {
                     Some(said) => crate::tr!("livery.hostSaid", msg = said),
                     None => crate::tr!("livery.downloadFailedRetry"),
@@ -2155,7 +2155,7 @@ fn fix_archive_extension(path: &Path) -> PathBuf {
         Ok(()) => {
             tracing::info!(
                 target: "hoster",
-                "extensión corregida por firma: {} → {}",
+                "extension corrected by signature: {} → {}",
                 path.display(), new_path.display()
             );
             new_path
@@ -2211,7 +2211,7 @@ fn join_parts(files: &[PathBuf], dir: &Path) -> std::io::Result<PathBuf> {
         let first = first.unwrap();
         tracing::info!(
             target: "hoster",
-            "multi-parte RAR: {} volúmenes → {}", files.len(), first.display()
+            "multi-part RAR: {} volumes → {}", files.len(), first.display()
         );
         return Ok(first);
     }
@@ -2345,12 +2345,12 @@ impl DirectCtx {
                 // instead of the file: what it says is shown.
                 Err(e) if e.starts_with(PAGE_ERROR) => {
                     let said = e[PAGE_ERROR.len()..].to_string();
-                    tracing::warn!(target: "hoster", "el hoster respondió con una página, no con el archivo: {said}");
+                    tracing::warn!(target: "hoster", "the host responded with a page, not the file: {said}");
                     let _ = std::fs::remove_file(&target);
                     show_hoster_failure(&ctx.app, &ctx.label, &crate::tr!("livery.hostSaid", msg = said));
                 }
                 Err(e) => {
-                    tracing::error!(target: "hoster", "descarga directa falló: {e}");
+                    tracing::error!(target: "hoster", "direct download failed: {e}");
                     show_hoster_failure(&ctx.app, &ctx.label, &crate::tr!("livery.downloadFailedConn"));
                 }
             }
@@ -2433,7 +2433,7 @@ fn advance_after_part(
         *i
     };
     if done < urls.len() {
-        tracing::info!(target: "hoster", "parte {}/{} lista — voy por la siguiente", done, urls.len());
+        tracing::info!(target: "hoster", "part {}/{} ready — moving on to the next", done, urls.len());
         // (v8.3) The window was hidden: it comes back for the next part (on
         // VaultDrop you have to press Download again).
         let part = crate::tr!("livery.partOf", i = done + 1, total = urls.len());
@@ -2762,7 +2762,7 @@ async fn fetch_direct_to_file(
         if !mid_fail && downloaded > 0 && (total == 0 || downloaded >= total) && magic_ok {
             tracing::info!(
                 target: "hoster",
-                "reqwest bajó {} bytes → {} (intento {})", downloaded, target.display(), attempt
+                "reqwest downloaded {} bytes → {} (attempt {})", downloaded, target.display(), attempt
             );
             return Ok(server_name);
         }

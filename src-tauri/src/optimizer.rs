@@ -445,7 +445,7 @@ mod tests {
         let many = parse_gpus(
             r#"[{"name":"AMD Radeon RX 7800 XT"},{"name":"AMD Radeon(TM) Graphics"},{"name":"Microsoft Basic Display Adapter"}]"#,
         );
-        assert_eq!(many.len(), 2, "el adaptador básico no cuenta");
+        assert_eq!(many.len(), 2, "the basic adapter does not count");
         assert!(parse_gpus("").is_empty());
     }
 
@@ -453,22 +453,22 @@ mod tests {
     fn the_system_wins_over_user_cfg() {
         let cfg = parse_user_cfg(USER_CFG, &[gpu("AMD Radeon RX 7800 XT")]);
         assert_eq!(cfg.adapter.as_deref(), Some("NVIDIA GeForce RTX 4090"));
-        assert!(cfg.other_adapter, "tu caso: el archivo nombra otra tarjeta");
+        assert!(cfg.other_adapter, "your case: the file names another card");
         assert!(!parse_user_cfg(USER_CFG, &[gpu("NVIDIA GeForce RTX 4090")]).other_adapter);
-        assert!(!parse_user_cfg(USER_CFG, &[]).other_adapter, "sin datos del sistema no se acusa a nadie");
+        assert!(!parse_user_cfg(USER_CFG, &[]).other_adapter, "with no system data nobody is accused");
     }
 
     #[test]
     fn the_key_settings_are_read() {
         let cfg = parse_user_cfg(USER_CFG, &[]);
-        assert_eq!(cfg.preset.as_deref(), Some("Custom"), "de {{Graphics, no de {{GraphicsVR");
+        assert_eq!(cfg.preset.as_deref(), Some("Custom"), "from {{Graphics, not from {{GraphicsVR");
         assert_eq!(cfg.anti_aliasing.as_deref(), Some("FSR"));
         assert_eq!(cfg.upscaling_mode.as_deref(), Some("QUALITY"));
         assert_eq!(cfg.frame_generation.as_deref(), Some("NONE"));
         assert_eq!(cfg.frame_limiter.as_deref(), Some("0"));
         assert_eq!(cfg.vsync, Some(false));
         let taa = parse_user_cfg("{Video\n\tAntiAliasing TAA\n\tFSRMode QUALITY\n}\n", &[]);
-        assert_eq!(taa.upscaling_mode, None, "sin reescalado no hay modo");
+        assert_eq!(taa.upscaling_mode, None, "without upscaling there is no mode");
         assert_eq!(parse_user_cfg("basura", &[]), SimSettings::default());
     }
 
@@ -490,7 +490,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let items = cache_items(&fake(tmp.path()));
         let ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
-        assert_eq!(ids, ["d3dscache", "amd_dxc", "rolling"], "sin NVIDIA ni Intel en este PC");
+        assert_eq!(ids, ["d3dscache", "amd_dxc", "rolling"], "no NVIDIA or Intel on this PC");
         assert_eq!((items[0].size_bytes, items[0].files), (150, 2));
         assert_eq!(items[2].size_bytes, 1000);
     }
@@ -505,7 +505,7 @@ mod tests {
 
         assert_eq!(done.len(), 1);
         assert_eq!((done[0].before_bytes, done[0].after_bytes, done[0].removed_files), (150, 0, 2));
-        assert!(root.join("Local/D3DSCache").is_dir(), "la carpeta se queda");
+        assert!(root.join("Local/D3DSCache").is_dir(), "the folder stays");
         assert!(!root.join("Local/D3DSCache/sub").exists());
         assert!(root.join("Local/AMD/DxcCache/c.bin").is_file(), "no estaba marcada");
         assert!(root.join(ROLLING_FILE).is_file());
@@ -553,7 +553,7 @@ mod tests {
 
     #[test]
     fn windows_values_are_named() {
-        assert_eq!(game_mode(None), "on", "sin la clave, Windows lo tiene activado");
+        assert_eq!(game_mode(None), "on", "without the key, Windows has it enabled");
         assert_eq!(game_mode(Some(0)), "off");
         assert_eq!(on_off(Some(0)), "off");
         assert_eq!(on_off(Some(1)), "on");

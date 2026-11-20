@@ -306,8 +306,8 @@ pub async fn refresh(app: &tauri::AppHandle, pool: &SqlitePool) -> Result<Accoun
     let state = result?;
     tracing::info!(
         target: "flightsim",
-        "cuenta de flightsim.to: {} ({} descarga(s) con versión nueva)",
-        if state.logged_in { "con sesión" } else { "SIN sesión" },
+        "flightsim.to account: {} ({} download(s) with a new version)",
+        if state.logged_in { "signed in" } else { "NOT signed in" },
         state.items.len()
     );
     if let Ok(json) = serde_json::to_string(&state) {
@@ -357,7 +357,7 @@ pub fn spawn_loop(app: tauri::AppHandle, pool: SqlitePool) {
         loop {
             if due(&pool).await {
                 if let Err(e) = refresh(&app, &pool).await {
-                    tracing::warn!(target: "flightsim", "cuenta de flightsim.to: no se pudo leer: {e}");
+                    tracing::warn!(target: "flightsim", "flightsim.to account: could not read: {e}");
                 }
             }
             tokio::time::sleep(Duration::from_secs(30 * 60)).await;
@@ -403,7 +403,7 @@ mod tests {
         ];
         let m = gsx_matches(&items, &installed);
         let got: Vec<(String, i64)> = m.iter().map(|(i, a)| (i.clone(), a.file_id)).collect();
-        assert_eq!(got, vec![("ESSA".into(), 1), ("LEMD".into(), 3)], "KMCI no está instalado; EHAM no es un perfil");
+        assert_eq!(got, vec![("ESSA".into(), 1), ("LEMD".into(), 3)], "KMCI is not installed; EHAM is not a profile");
         assert_eq!(icaos_in_title("GSX Profile - KMCI (gregmason)"), vec!["KMCI".to_string()]);
     }
 }

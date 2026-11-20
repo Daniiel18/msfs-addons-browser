@@ -261,7 +261,7 @@ impl GsxClient {
 
         let mut all: Vec<RawProfile> = first.data;
         tracing::info!(
-            "gsx: paginando catálogo — totalPages={}, first batch={}",
+            "gsx: paging catalog — totalPages={}, first batch={}",
             total_pages,
             all.len()
         );
@@ -278,7 +278,7 @@ impl GsxClient {
                     match this.fetch_page(page).await {
                         Ok(r) => Some(r.data),
                         Err(e) => {
-                            tracing::warn!("gsx: página {page} falló: {e:#}");
+                            tracing::warn!("gsx: page {page} failed: {e:#}");
                             None
                         }
                     }
@@ -293,7 +293,7 @@ impl GsxClient {
 
         let profiles: Vec<GsxProfile> = all.into_iter().map(GsxProfile::from).collect();
         tracing::info!(
-            "gsx: catálogo completo ({} perfiles, {}ms)",
+            "gsx: catalog complete ({} profiles, {}ms)",
             profiles.len(),
             started.elapsed().as_millis()
         );
@@ -422,7 +422,7 @@ pub async fn lookup_with_cache(
                         tracing::debug!("gsx: cache hit for {} ({} profiles)", key, parsed.len());
                         return Ok(parsed);
                     }
-                    tracing::debug!("gsx: cache miss revalidate (vacía/vieja) for {}", key);
+                    tracing::debug!("gsx: cache miss revalidate (empty/stale) for {}", key);
                 }
             }
         }
@@ -435,7 +435,7 @@ pub async fn lookup_with_cache(
         .cloned()
         .collect();
     tracing::info!(
-        "gsx: lookup({}) → {} match(es) en {} perfiles del catálogo",
+        "gsx: lookup({}) → {} match(es) in {} catalog profiles",
         key,
         matches.len(),
         catalog.len()
@@ -444,7 +444,7 @@ pub async fn lookup_with_cache(
     let payload = serde_json::to_string(&matches)?;
     if let Err(e) = repo::set_gsx_lookup(pool, &key, &payload).await {
         // If the cache fails we keep returning the hot result.
-        tracing::warn!("gsx: no se pudo escribir caché para {}: {e:#}", key);
+        tracing::warn!("gsx: could not write cache for {}: {e:#}", key);
     }
     Ok(matches)
 }

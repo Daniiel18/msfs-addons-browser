@@ -184,7 +184,7 @@ mod tests {
             push_to_talk_hotkey: Some("Alt,T".into()),
         };
         let mut rep = Report::default();
-        review_with(&d, "Micrófono (USB)", false, &mut rep, |_| panic!("la revisión no escribe"));
+        review_with(&d, "Micrófono (USB)", false, &mut rep, |_| panic!("the review does not write"));
         assert_eq!(rep.keys(Kind::Warn), ["adr.mic.pushToTalk", "adr.mic.lowVolume"]);
         assert_eq!(rep.keys(Kind::Would), ["adr.mic.device", "adr.mic.capture", "adr.mic.passthrough", "adr.mic.hotkey"]);
 
@@ -222,7 +222,7 @@ mod tests {
             ..Default::default()
         };
         let mut rep = Report::default();
-        review_with(&d, "Micrófono (USB)", true, &mut rep, |_| panic!("no hay nada que escribir"));
+        review_with(&d, "Micrófono (USB)", true, &mut rep, |_| panic!("there is nothing to write"));
         assert_eq!(rep.keys(Kind::Ok), ["adr.mic.ok"]);
     }
 }

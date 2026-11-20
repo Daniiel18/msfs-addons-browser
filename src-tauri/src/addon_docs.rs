@@ -225,7 +225,7 @@ mod tests {
         assert_eq!(doc("manual.docx", b"x".to_vec()).kind, "external");
         assert_eq!(doc("guide.html", b"x".to_vec()).kind, "external");
         let big = vec![b'a'; MAX_PREVIEW as usize + 1];
-        assert_eq!(doc("grande.txt", big).kind, "external", "demasiado para mostrarlo aquí");
+        assert_eq!(doc("grande.txt", big).kind, "external", "too much to show here");
     }
 
     fn found(files: &[&str]) -> Vec<String> {

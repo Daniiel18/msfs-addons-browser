@@ -46,12 +46,12 @@ export const useGsxLocalStore = create<GsxLocalState>((set, get) => ({
         installedIcaos: new Set(list.map((s) => s.toUpperCase())),
       });
     } catch (e) {
-      console.warn("gsxListInstalledIcaos falló:", e);
+      console.warn("gsxListInstalledIcaos failed:", e);
     }
     try {
       set({ profiles: await api.gsxLocalProfiles() });
     } catch (e) {
-      console.warn("gsxLocalProfiles falló:", e);
+      console.warn("gsxLocalProfiles failed:", e);
     }
   },
   async refreshUpdates() {
@@ -68,7 +68,7 @@ export const useGsxLocalStore = create<GsxLocalState>((set, get) => ({
       }
       set({ updates: map });
     } catch (e) {
-      console.warn("gsxCheckProfileUpdates falló:", e);
+      console.warn("gsxCheckProfileUpdates failed:", e);
     }
   },
   ackUpdate(icao) {

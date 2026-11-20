@@ -809,18 +809,18 @@ pub fn generate_on_install(
     description: Option<&str>,
 ) {
     let Some(desc) = description else {
-        tracing::info!("perf: {folder_name} instalado sin nota — config la hará el escáner");
+        tracing::info!("perf: {folder_name} installed without a note — the scanner will do the config");
         return;
     };
     match build_config(addon_dir, folder_name, icao, Some(desc)) {
         Some(cfg) if cfg.source != "local-scan" => match write_config(addon_dir, &cfg) {
             Ok(()) => tracing::info!(
-                "perf: config OK para {folder_name} → {} opción(es)",
+                "perf: config OK for {folder_name} → {} option(s)",
                 cfg.options.len()
             ),
-            Err(e) => tracing::warn!("perf: FALLÓ escribir config de {folder_name}: {e}"),
+            Err(e) => tracing::warn!("perf: FAILED to write config of {folder_name}: {e}"),
         },
-        _ => tracing::info!("perf: {folder_name} sin 'Optional Configuration' en la nota"),
+        _ => tracing::info!("perf: {folder_name} has no 'Optional Configuration' in the note"),
     }
 }
 
@@ -969,8 +969,8 @@ Disable Norse Static Aircraft on Taxiway U:\n\
         assert_eq!(sw.ops.len(), 2);
         let op1 = sw.ops.iter().find(|o| o.active_basename.contains("_1")).unwrap();
         let op2 = sw.ops.iter().find(|o| o.active_basename.contains("_2")).unwrap();
-        assert!(!op1.active_when_applied, "_1 debe apagarse al aplicar");
-        assert!(op2.active_when_applied, "_2 debe encenderse al aplicar");
+        assert!(!op1.active_when_applied, "_1 must be turned off when applying");
+        assert!(op2.active_when_applied, "_2 must be turned on when applying");
 
         // Disable completely: ambos apagados al aplicar.
         let dis = opts.iter().find(|o| o.label == "Disable Passengers completely").unwrap();

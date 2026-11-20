@@ -121,13 +121,13 @@ mod tests {
         assert_eq!(
             parse_folder("fs20-microsoft-airport-scvh"),
             Some(("microsoft".into(), "SCVH".into())),
-            "sin nombre detrás"
+            "no name behind it"
         );
-        assert_eq!(parse_folder("fs24-asobo-airport-c53-x"), Some(("asobo".into(), "C53".into())), "código corto");
+        assert_eq!(parse_folder("fs24-asobo-airport-c53-x"), Some(("asobo".into(), "C53".into())), "short code");
         assert_eq!(
             parse_folder("acme-airport-klax-los-angeles"),
             Some(("acme".into(), "KLAX".into())),
-            "de la tienda, sin prefijo de simulador"
+            "from the store, without a simulator prefix"
         );
     }
 

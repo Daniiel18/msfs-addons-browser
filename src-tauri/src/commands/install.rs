@@ -63,7 +63,7 @@ pub async fn install_archive(
     })
     .await
     .map_err(|e| {
-        tracing::error!(target: "install", "tarea de instalación panic: {e}");
+        tracing::error!(target: "install", "install task panicked: {e}");
         crate::tr!("installCmd.taskFailed", e = e)
     })?
     .map_err(|e| {
@@ -105,7 +105,7 @@ pub async fn install_archive(
         };
         if let Err(e) = repo::record_install(&state.db, &rec).await {
             tracing::warn!(
-                "no se pudo registrar instalación manual en DB ({}): {e:#}",
+                "could not record manual installation in DB ({}): {e:#}",
                 pkg.name
             );
         }

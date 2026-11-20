@@ -91,7 +91,7 @@ struct File {
 fn data() -> &'static File {
     static DATA: OnceLock<File> = OnceLock::new();
     DATA.get_or_init(|| {
-        serde_json::from_str(include_str!("../mx-catalogs/prices.json")).expect("mx-catalogs/prices.json válido")
+        serde_json::from_str(include_str!("../mx-catalogs/prices.json")).expect("valid mx-catalogs/prices.json")
     })
 }
 
@@ -233,7 +233,7 @@ pub async fn reprice_history_once(pool: &SqlitePool) {
     let tl = crate::techlog::reprice_history(pool).await;
     match (&mx, &tl) {
         (Ok(a), Ok(b)) => {
-            tracing::info!(target: "economy", "precios reales: {a} cobro(s) del Tech Log propio y {b} de TechLog recalculados");
+            tracing::info!(target: "economy", "real prices: {a} charge(s) from our own Tech Log and {b} from TechLog recalculated");
             let _ = sqlx::query("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?1, ?2, datetime('now'))")
                 .bind(KEY)
                 .bind(chrono::Utc::now().to_rfc3339())
@@ -245,7 +245,7 @@ pub async fn reprice_history_once(pool: &SqlitePool) {
                 }
             }
         }
-        _ => tracing::warn!(target: "economy", "precios reales: no se pudo recalcular el historial ({mx:?} / {tl:?})"),
+        _ => tracing::warn!(target: "economy", "real prices: could not recalculate the history ({mx:?} / {tl:?})"),
     }
 }
 
@@ -258,9 +258,9 @@ mod tests {
         // Figures with a public source.
         assert_eq!(part("GEN", Fleet::A320).unwrap().usd, 44_000.0, "IDG revisado (AJW)");
         assert_eq!(part("BATTERY", Fleet::B737).unwrap().usd, 20_880.0, "Saft 4579 (SkyGeek)");
-        assert_eq!(part("BRAKE", Fleet::B737).unwrap().usd, 48_000.0, "el 737 tiene su precio");
+        assert_eq!(part("BRAKE", Fleet::B737).unwrap().usd, 48_000.0, "the 737 has its price");
         assert_eq!(part("BRAKE", Fleet::Widebody).unwrap().usd, 52_000.0 * 1.8);
-        assert_eq!(part("AIMS", Fleet::Widebody).unwrap().usd, 250_000.0, "pieza sólo del 777: su precio");
+        assert_eq!(part("AIMS", Fleet::Widebody).unwrap().usd, 250_000.0, "part only on the 777: its price");
         assert!(part("NO_EXISTE", Fleet::A320).is_none());
     }
 
@@ -271,7 +271,7 @@ mod tests {
         assert_eq!(repair_cost("TYRE_MAIN", Fleet::A320, 85.0), Some((1_300.0f64 + 7.5 * 85.0).round()));
         assert_eq!(rate_for_icao(Some("KMIA")), 110.0);
         assert_eq!(rate_for_icao(Some("MDSD")), 85.0, "Caribe");
-        assert_eq!(rate_for_icao(Some("SKBO")), 85.0, "Sudamérica");
+        assert_eq!(rate_for_icao(Some("SKBO")), 85.0, "South America");
         assert_eq!(rate_for_icao(Some("RJTT")), 95.0);
         assert_eq!(rate_for_icao(Some("OMDB")), 95.0);
         assert_eq!(rate_for_icao(Some("EHAM")), 110.0);
@@ -282,7 +282,7 @@ mod tests {
     fn consumables_checks_and_findings() {
         // Aceite: 23,31 USD/qt + 0,25 h.
         assert_eq!(consumable_cost("ENG_OIL", 4.0, 110.0), (4.0f64 * 23.31 + 27.5).round());
-        assert_eq!(consumable_cost("ENG_OIL", 0.0, 110.0), 0.0, "nada servido, nada cobrado");
+        assert_eq!(consumable_cost("ENG_OIL", 0.0, 110.0), 0.0, "nothing served, nothing charged");
         // Catering, water and toilets done WITHOUT GSX (with GSX its receipt is charged).
         assert_eq!(consumable_cost("CATERING", 100.0, 110.0), 320.0);
         assert_eq!(consumable_cost("WASTE", 100.0, 110.0), 70.0);
@@ -313,7 +313,7 @@ mod tests {
         }
         reprice_history_once(&pool).await;
         let again: Vec<(String, String, f64)> = sqlx::query_as(q).fetch_all(&pool).await.unwrap();
-        assert_eq!(after, again, "sólo una vez");
+        assert_eq!(after, again, "only once");
     }
 
     /// All the parts of the A320 and 737 catalogs (own and TechLog's
@@ -329,7 +329,7 @@ mod tests {
                 .filter_map(|c| c["key"].as_str())
                 .filter(|k| part(k, Fleet::A320).is_none())
                 .collect();
-            assert!(missing.is_empty(), "sin precio: {missing:?}");
+            assert!(missing.is_empty(), "no price: {missing:?}");
         }
     }
 }

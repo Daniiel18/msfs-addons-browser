@@ -49,7 +49,7 @@ export function LiveUpdateBadge() {
           setUpdate(null);
         }
       } catch (e) {
-        console.warn("LiveUpdateBadge: check falló:", e);
+        console.warn("LiveUpdateBadge: check failed:", e);
       }
     };
     const t1 = setTimeout(check, 5_000);

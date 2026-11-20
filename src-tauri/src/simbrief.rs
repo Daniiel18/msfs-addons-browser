@@ -195,7 +195,7 @@ pub async fn refresh_latest(
 
     // (v4.20.0) Cache hygiene on every refresh — best-effort.
     if let Err(e) = cleanup_stale_ofps(pool).await {
-        tracing::debug!(target: "simbrief", "cleanup tras refresh falló: {e:#}");
+        tracing::debug!(target: "simbrief", "cleanup after refresh failed: {e:#}");
     }
 
     Ok(SimBriefRefreshResult {
@@ -283,7 +283,7 @@ pub async fn cleanup_stale_ofps(pool: &SqlitePool) -> anyhow::Result<u64> {
     .await?;
     let n = res.rows_affected();
     if n > 0 {
-        tracing::info!(target: "simbrief", "cleanup: {} OFP(s) viejos eliminados del caché", n);
+        tracing::info!(target: "simbrief", "cleanup: {} old OFP(s) removed from the cache", n);
     }
     Ok(n)
 }
@@ -751,7 +751,7 @@ pub async fn exclude_ofp(pool: &SqlitePool, ofp_id: &str) -> anyhow::Result<()> 
     .bind(ofp_id)
     .execute(pool)
     .await?;
-    tracing::info!(target: "simbrief", "OFP {} marcado como 'No es mío'", ofp_id);
+    tracing::info!(target: "simbrief", "OFP {} marked as 'Not mine'", ofp_id);
     Ok(())
 }
 
@@ -1322,7 +1322,7 @@ mod tests {
         assert_eq!(kok.ident, "KOK");
         assert_eq!(kok.fix_type.as_deref(), Some("wpt"));
         assert_eq!(kok.stage.as_deref(), Some("CLB"));
-        assert!(kok.is_sid_star, "KOK es parte de SID");
+        assert!(kok.is_sid_star, "KOK is part of SID");
         assert!((kok.lat - 51.09).abs() < 0.01);
         assert!((kok.lon - 2.65).abs() < 0.01);
         assert!(!f.route_fixes[1].is_sid_star, "TOC no es SID/STAR");

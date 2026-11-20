@@ -1,16 +1,15 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
-  // Theme toggle controlado por `html.classList`. El default es
-  // dark (igual que antes); cuando el usuario activa light en
-  // Settings, removemos la clase `dark` del root y los `dark:`
-  // modifiers en Tailwind dejan de aplicar.
+  // The theme follows `html.classList`. Dark is the default; when the user
+  // picks light in Settings the `dark` class leaves the root and Tailwind's
+  // `dark:` modifiers stop applying.
   darkMode: "class",
   theme: {
     extend: {
       colors: {
-        // (Rediseño F1) Acento turquesa #35CDB2 (= brand-500). Antes era
-        // verde #1ea45d; el verde "éxito" sigue viviendo en emerald-*.
+        // (Redesign F1) Turquoise accent #35CDB2 (= brand-500). It used to be
+        // green #1ea45d; the "success" green still lives in emerald-*.
         brand: {
           50:  "#eefcf9",
           100: "#d3f7ef",
@@ -24,10 +23,10 @@ export default {
           900: "#1a5850",
           950: "#0c3330",
         },
-        // (8.4.x) Grafito neutro en lugar del gris azulado de Tailwind: los
-        // `slate-*` fijos de toda la app siguen el modo oscuro nuevo sin
-        // tocar cada componente (el tema claro los sobreescribe por clase en
-        // globals.css). Misma luminosidad por tono, sin el tinte azul.
+        // (8.4.x) Neutral graphite instead of Tailwind's bluish grey: the
+        // fixed `slate-*` classes across the app follow the new dark mode
+        // without touching each component (the light theme overrides them by
+        // class in globals.css). Same lightness per shade, without the blue.
         slate: {
           50:  "#f5f5f7",
           100: "#ededf0",
@@ -41,17 +40,17 @@ export default {
           900: "#1c1c1e",
           950: "#0e0e10",
         },
-        // (Rediseño F1) Tokens del sistema visual. Los valores viven como
-        // variables CSS en globals.css (con variante `html.light`), así el
-        // tema claro se adapta sin overrides por clase.
+        // (Redesign F1) Design-system tokens. The values are CSS variables in
+        // globals.css (with an `html.light` variant), so the light theme
+        // adapts without per-class overrides.
         sf: {
           bg:      "rgb(var(--sf-bg) / <alpha-value>)",
           surface: "rgb(var(--sf-surface) / <alpha-value>)",
           raised:  "rgb(var(--sf-raised) / <alpha-value>)",
-          // (8.4.x) En oscuro el borde es blanco translúcido (como Bob):
-          // `--sf-border-alpha` multiplica la opacidad pedida (/60, /70…).
+          // (8.4.x) In dark mode borders are translucent white:
+          // `--sf-border-alpha` multiplies the requested opacity (/60, /70…).
           border:  "rgb(var(--sf-border) / calc(<alpha-value> * var(--sf-border-alpha, 1)))",
-          // (8.4.x) Barra lateral y barra superior (#232325 en oscuro).
+          // (8.4.x) Sidebar and top bar (#232325 in dark mode).
           sidebar: "rgb(var(--sf-sidebar) / <alpha-value>)",
           text:    "rgb(var(--sf-text) / <alpha-value>)",
           muted:   "rgb(var(--sf-muted) / <alpha-value>)",

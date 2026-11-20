@@ -42,7 +42,7 @@ export const useFlightsimUpdateStore = create<FlightsimUpdateState>((set, get) =
       }
       set({ updates: map, tracked: list, thumbs });
     } catch (e) {
-      console.warn("flightsimCheckUpdates falló:", e);
+      console.warn("flightsimCheckUpdates failed:", e);
     }
   },
   ackUpdate(folderName) {

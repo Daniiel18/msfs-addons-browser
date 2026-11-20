@@ -1,15 +1,14 @@
 [package]
 name = "simfleet"
 version = "9.1.0"
-description = "SimFleet â€” flight companion for MSFS: addons, FlightBook, SimBrief, GSX"
-authors = ["n0xful"]
+description = "SimFleet — flight companion for MSFS: addons, FlightBook, SimBrief, GSX"
+authors = ["Daniel Espinal"]
 edition = "2021"
 rust-version = "1.77"
 
-# (v3.0.0) Conservamos `msfs_addons_browser_lib` como nombre interno
-# del crate para evitar refactor de cientos de imports
-# `msfs_addons_browser_lib::*`. El binario final se llama "SimFleet"
-# via tauri.conf.json `productName`.
+# (v3.0.0) The library keeps its old crate name, `msfs_addons_browser_lib`,
+# so hundreds of `msfs_addons_browser_lib::*` paths stay valid. The binary is
+# named SimFleet through `productName` in tauri.conf.json.
 [lib]
 name = "msfs_addons_browser_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -18,22 +17,19 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# (19/10) "unstable" = multi-webview (Window::add_child): flightsim.to se
-# muestra DENTRO de Explore como un webview hijo de la ventana principal.
+# (19/10) "unstable" enables multi-webview (Window::add_child): flightsim.to is
+# shown inside Explore as a child webview of the main window.
 tauri = { version = "2", features = ["protocol-asset", "tray-icon", "unstable"] }
 tauri-plugin-shell = "2"
 tauri-plugin-opener = "2"
-# Selector de archivos nativo para el instalador manual ("Instalar desde
-# archivoâ€¦"). Usado sÃ³lo desde el frontend â€” aquÃ­ lo registramos para
-# que exista el endpoint IPC correspondiente.
+# Native file picker for the manual installer ("Install from file…"). Only the
+# frontend calls it; registering the plugin here exposes its IPC endpoint.
 tauri-plugin-dialog = "2"
-# Autostart con el SO â€” usado por la secciÃ³n Â«SettingsÂ» para que el
-# usuario active "arrancar con Windows". El plugin maneja la entrada
-# en `HKEY_CURRENT_USER\â€¦\Run` automÃ¡ticamente.
+# Start with Windows (Settings): the plugin manages the entry under
+# `HKEY_CURRENT_USER\…\Run`.
 tauri-plugin-autostart = "2"
-# (v2.2.0) Instancia Ãºnica â€” si el usuario abre la app y ya hay una
-# corriendo, le pasamos el control a la existente (la traemos al frente)
-# en vez de spawn un proceso nuevo.
+# (v2.2.0) Single instance: opening the app again brings the running one to the
+# front instead of starting a second process.
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -43,8 +39,8 @@ async-trait = "0.1"
 futures-util = "0.3"
 
 # TLS: use the OS-native backend (schannel on Windows, Secure Transport on
-# macOS). Avoids pulling in aws-lc-sys â€” which needs NASM at build time on
-# Windows â€” via librqbit's transitive rustls dep.
+# macOS). Avoids pulling in aws-lc-sys — which needs NASM at build time on
+# Windows — via librqbit's transitive rustls dep.
 reqwest = { version = "0.12", default-features = false, features = ["default-tls", "gzip", "brotli", "stream", "cookies"] }
 scraper = "0.20"
 url = "2"
@@ -52,26 +48,24 @@ urlencoding = "2"
 uuid = { version = "1", features = ["v4"] }
 
 zip = { version = "2", default-features = false, features = ["deflate", "aes-crypto"] }
-# (v4.0.1) gzip para comprimir el snapshot de cloud sync antes de
-# subirlo a Drive. La DB de tracks puede pesar cientos de MB; el JSON
-# comprime ~15-20x y evita el timeout de subida que el usuario reportÃ³.
+# (v4.0.1) gzip for the cloud sync snapshot before it goes to Drive: the
+# track database can weigh hundreds of MB, the JSON compresses ~15-20x and
+# the upload no longer times out.
 flate2 = "1"
-# Walker recursivo para zip de la carpeta Community en backup â€”
-# evita el ruido de glob/find a mano y respeta enlaces simbÃ³licos.
+# Recursive walker for the Community backup zip; follows symlinks properly.
 walkdir = "2"
-# Descompresores para los formatos que la escena MSFS usa mÃ¡s:
-#   Â· RAR â€” la mayorÃ­a de torrents de SceneryAddons/Simplaza llegan asÃ­.
-#     `unrar` envuelve el cÃ³digo C de RARLAB y maneja volÃºmenes
-#     mÃºltiples (foo.part1.rar + foo.part2.rarâ€¦) automÃ¡ticamente.
-#   Â· 7z  â€” ocasional pero comÃºn en paquetes grandes. `sevenz-rust2` es
-#     un fork puro-Rust, activo y sin dependencias nativas.
+# Extractors for the archive formats MSFS add-ons use most:
+#   · RAR — most torrents arrive like this. `unrar` wraps RARLAB's C code and
+#     handles multi-volume sets (foo.part1.rar + foo.part2.rar…).
+#   · 7z — occasional in large packages. `sevenz-rust2` is an active,
+#     pure-Rust fork with no native dependencies.
 unrar = "0.5"
 sevenz-rust2 = { version = "0.13", features = ["aes256"] }
 tempfile = "3"
 
 # Embedded BitTorrent client. Using default TLS (via reqwest/default-tls)
-# keeps us on schannel on Windows â€” the `rust-tls` feature pulls in
-# rustls â†’ aws-lc-sys, which requires NASM at build time on Windows.
+# keeps us on schannel on Windows — the `rust-tls` feature pulls in
+# rustls → aws-lc-sys, which requires NASM at build time on Windows.
 librqbit = { version = "8", default-features = false, features = ["default-tls"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 
@@ -83,86 +77,74 @@ anyhow = "1"
 thiserror = "1"
 regex = "1"
 once_cell = "1"
-# Encoding de thumbnails en data URLs (`data:image/jpeg;base64,...`).
-# Evita los problemas de scope del asset protocol con paths
-# arbitrarios en la carpeta Community.
+# Thumbnails as data URLs (`data:image/jpeg;base64,...`), so arbitrary paths
+# in the Community folder need no asset-protocol access.
 base64 = "0.22"
-# (v7.4.0) SHA-256 para no guardar en claro los correos de cuenta
-# (allowlist de cloud sync / detección de dueño) en el repo público —
-# solo comparamos hashes. Ver `owner_ids.rs`.
+# (v7.4.0) SHA-256: account e-mails (cloud sync allowlist, owner detection)
+# are compared as hashes and never stored in the clear. See `owner_ids.rs`.
 sha2 = "0.10"
-# ComparaciÃ³n de versiones para el chequeo de actualizaciones â€” el tag
-# de GitHub se parsea con `Version::parse` y se compara contra
-# `CARGO_PKG_VERSION`. Standard de facto en el ecosistema Rust.
+# Version comparison for the update check: the GitHub tag is parsed with
+# `Version::parse` and compared with `CARGO_PKG_VERSION`.
 semver = "1"
-# Parser CSV streaming para bajar y digerir el dataset de OurAirports
-# (https://davidmegginson.github.io/ourairports-data/airports.csv).
-# ~80k filas, ~7MB; en streaming es trivial.
+# Streaming CSV parser for the OurAirports dataset
+# (https://davidmegginson.github.io/ourairports-data/airports.csv),
+# ~80k rows, ~7 MB.
 csv = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "chrono"] }
 tracing-appender = "0.2"
 
-# Detector de procesos para saber si MSFS estÃ¡ corriendo. Lo
-# usamos como fallback rÃ¡pido (proceso detectado) y para saber
-# cuÃ¡ndo arrancar el FFI a SimConnect.
+# Process list: whether MSFS is running (a quick fallback, and when to start
+# the SimConnect client).
 sysinfo = { version = "0.32", default-features = false, features = ["system"] }
-# `libloading` carga `SimConnect.dll` en runtime sin necesidad de
-# bindgen/libclang en build â€” escribimos a mano las pocas signatures
-# que usamos. Cross-platform pero la implementaciÃ³n SimConnect sÃ³lo
-# se compila en Windows.
+# `libloading` loads `SimConnect.dll` at runtime with hand-written signatures
+# for the few calls used (no bindgen/libclang at build time). SimConnect
+# itself is only compiled on Windows; without the DLL the watcher stays
+# disconnected and retries, and the app keeps working.
 libloading = "0.8"
 
-# (v4.3.0) Lectura del registro para resolver el root de FSDT/GSX
-# (`HKCU\Software\Fsdreamteam\root`) y de ahÃ­ el archivo del menÃº de GSX,
-# que usamos para rellenar el gate cuando un aeropuerto no tiene perfil
-# GSX. SÃ³lo Windows; ya estaba en el Ã¡rbol como dep transitiva, asÃ­ que no
-# aÃ±ade coste de compilaciÃ³n.
+# (v4.3.0) Registry access: FSDT/GSX root (`HKCU\Software\Fsdreamteam\root`)
+# and from there GSX's menu file, used to fill the gate when an airport has no
+# GSX profile. Windows only; it was already in the tree as a transitive
+# dependency, so it adds no build time.
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
-# (v6.2.3) Acceso COM al WebView2 para desactivar F5/Ctrl+R (teclas aceleradoras
-# que el host maneja a nivel nativo, fuera del alcance del JS) y el menú
-# contextual. Versiones fijadas a las que ya usa Tauri/wry para que los tipos
-# COM unifiquen.
-# (v7) Discord Rich Presence — puro Rust, sin SDK nativo.
+# (v7) Discord Rich Presence — pure Rust, no native SDK.
 discord-rich-presence = "1.1.0"
+# (v6.2.3) COM access to WebView2 to turn off F5/Ctrl+R (accelerator keys the
+# host handles natively, out of reach of JS) and the context menu. Versions are
+# pinned to the ones Tauri/wry use so the COM types unify.
 webview2-com = "=0.38.2"
 windows-core = "=0.61.2"
-# (v6.2.5) SetWindowPos para forzar el OSD al tope del z-order (HWND_TOPMOST +
-# SWP_NOACTIVATE) y que salga SIEMPRE sobre el sim sin robarle el foco.
-# (v6.2.17) + Win32_Media_Audio / Win32_System_Com para la captura WASAPI
-# loopback (audio del sistema) que alimenta al encoder del grabador nuevo.
-# (19/10) + Foundation / Security_Credentials_UI / Win32_System_WinRT (Windows
-# Hello) y Win32_Security (LogonUserW) para el bloqueo de inicio (win_lock.rs).
-# + Win32_System_Registry: carpeta de instalación de Fenix/PMDG TechLog
-# (desinstalador de Windows) para la sincronía (techlog.rs).
-# (25/10) + Win32_System_Com_StructuredStorage: stream en memoria para la foto
-# de flightsim.to (CapturePreview); wry ya la compila en esta misma versión.
-# (02/11) + Win32_UI_Shell / Win32_System_Threading: secuencia de arranque
-# (ShellExecuteExW para abrir minimizado o como administrador, y el PID de lo
-# que abre para cerrarlo al salir del simulador).
+# Win32/WinRT features, by use:
+#   · (v6.2.5) SetWindowPos keeps the landing OSD above the sim without taking
+#     focus (HWND_TOPMOST + SWP_NOACTIVATE).
+#   · (v6.2.17) Win32_Media_Audio / Win32_System_Com: WASAPI loopback capture
+#     of the system audio for the landing recorder.
+#   · (19/10) Foundation / Security_Credentials_UI / Win32_System_WinRT
+#     (Windows Hello) and Win32_Security (LogonUserW) for the startup lock
+#     (win_lock.rs).
+#   · Win32_System_Registry: install folder of Fenix/PMDG TechLog (Windows
+#     uninstaller entries) for the sync (techlog.rs).
+#   · (25/10) Win32_System_Com_StructuredStorage: in-memory stream for the
+#     flightsim.to snapshot (CapturePreview); wry already builds it.
+#   · (02/11) Win32_UI_Shell / Win32_System_Threading: launch flow
+#     (ShellExecuteExW to open minimized or elevated, and the PID of what it
+#     opens, to close it after the sim).
+#   · (8.4.0) Media_* / Storage_*: trimming the landing clip with Windows'
+#     MediaTranscoder (clip_trim.rs), with no new crates.
+#   · (16/11) Graphics_Imaging: each clip's thumbnail as JPEG (clip_thumb.rs).
+#   · (16/11) Wmi / Variant / Ole: the graphics card and its driver
+#     (Win32_VideoController), and PropertiesSystem: each microphone's name,
+#     for the Adrenalin fix (adrenalin/system.rs).
 windows = { version = "=0.61.3", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_Storage_FileSystem", "Foundation", "Security_Credentials", "Security_Credentials_UI", "Win32_System_WinRT", "Win32_Security", "Win32_System_Registry", "Media_MediaProperties", "Media_Transcoding", "Storage", "Storage_FileProperties", "Storage_Streams", "Win32_UI_Shell", "Win32_System_Threading", "Graphics_Imaging", "Win32_System_Wmi", "Win32_System_Variant", "Win32_System_Ole", "Win32_UI_Shell_PropertiesSystem"] }
-# (16/11) + Wmi/Variant/Ole: la gráfica y su driver (Win32_VideoController) y
-# PropertiesSystem: el nombre de cada micrófono, para el arreglo de Adrenalin
-# (`adrenalin/system.rs`).
-# (16/11) + Graphics_Imaging: la miniatura de cada clip, a JPEG (`clip_thumb.rs`).
-# (8.4.0) Media_*/Storage_*: recorte del clip de aterrizaje con el
-# MediaTranscoder de Windows (ver `clip_trim.rs`) — sin crates nuevos.
-# (v6.2.17) Motor de grabación de "Best Landings": Windows Graphics Capture +
-# encoder H.264 por HARDWARE (Media Foundation) — el mismo stack que usa
-# ScreenRecorderLib (LandingToast). Reemplaza a windows-record 0.1, cuyo replay
-# buffer en RAM acumulaba memoria sin control a 60fps (hasta 20 GB → OOM →
-# crasheaba el sim). Aquí el encoder drena directo a disco: RAM plana a
-# cualquier fps y calidad configurable. El audio del sistema lo capturamos
-# nosotros vía WASAPI loopback (features Win32_Media_Audio/Win32_System_Com
-# del crate `windows`) y se lo empujamos al encoder.
+# (v6.2.17) "Best Landings" recorder: Windows Graphics Capture + HARDWARE
+# H.264 encoder (Media Foundation), the same stack as ScreenRecorderLib
+# (LandingToast). It replaced windows-record 0.1, whose in-RAM replay buffer
+# grew without bound at 60 fps (up to 20 GB → out of memory → the sim
+# crashed). The encoder writes straight to disk: flat RAM at any fps. The
+# system audio comes from our own WASAPI loopback capture.
 windows-capture = "2"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
-
-# SimConnect â€” sÃ³lo Windows. El crate `simconnect-sdk` carga la
-# `SimConnect.dll` que viene con MSFS en runtime; no aÃ±ade nada al
-# binario en otras plataformas (sÃ³lo se compila si target_os=windows).
-# Si la dll no estÃ¡ al ejecutar, `SimConnect::new()` falla y el
-# watcher queda en `Disconnected` reintentando â€” la app no se rompe.

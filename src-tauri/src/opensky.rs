@@ -186,7 +186,7 @@ pub async fn set_activation(pool: &SqlitePool, code: &str) -> Result<()> {
         .await?;
     store_activation(Some(norm));
     forget_token();
-    tracing::info!(target: "opensky", "código de activación aceptado");
+    tracing::info!(target: "opensky", "activation code accepted");
     Ok(())
 }
 
@@ -602,10 +602,10 @@ async fn sync_inner(pool: &SqlitePool, http: &reqwest::Client) -> Result<SyncRep
                 report.windows += 1;
                 report.kept += kept;
                 report.credits += cost;
-                tracing::info!(target: "opensky", "ventana {begin}: {total} vuelos, {kept} de tus aerolíneas · {cost} créditos · quedan {:?}", w.remaining);
+                tracing::info!(target: "opensky", "window {begin}: {total} flights, {kept} from your airlines · {cost} credits · {:?} left", w.remaining);
             }
             Err(FetchError::NoData) => {
-                tracing::debug!(target: "opensky", "ventana {begin}: 404, datos aún no publicados — se reintentará");
+                tracing::debug!(target: "opensky", "window {begin}: 404, data not yet published — will retry");
                 continue;
             }
             Err(FetchError::RateLimited(retry)) => {
@@ -632,13 +632,13 @@ async fn sync_inner(pool: &SqlitePool, http: &reqwest::Client) -> Result<SyncRep
 pub async fn run_cycle(pool: &SqlitePool, http: &reqwest::Client) {
     match sync(pool, http).await {
         Ok(r) if r.windows > 0 || r.stopped.is_some() => {
-            tracing::info!(target: "opensky", "sincronía: {} ventanas, {} vuelos, {} créditos, paró: {:?}", r.windows, r.kept, r.credits, r.stopped)
+            tracing::info!(target: "opensky", "sync: {} windows, {} flights, {} credits, stopped: {:?}", r.windows, r.kept, r.credits, r.stopped)
         }
         Ok(_) => {}
-        Err(e) => tracing::debug!(target: "opensky", "sincronía: {e:#}"),
+        Err(e) => tracing::debug!(target: "opensky", "sync: {e:#}"),
     }
     if let Err(e) = crate::aircraft_db::ensure_db(pool, http).await {
-        tracing::warn!(target: "aircraft_db", "base de aviones: {e:#}");
+        tracing::warn!(target: "aircraft_db", "aircraft database: {e:#}");
     }
     if let Err(e) = crate::aircraft_db::enrich_unknown(pool, http).await {
         tracing::debug!(target: "aircraft_db", "adsbdb: {e:#}");
@@ -649,7 +649,7 @@ pub async fn run_cycle(pool: &SqlitePool, http: &reqwest::Client) {
 /// activation code, it waits for the user to type it in Settings.
 pub fn spawn_loop(pool: SqlitePool, http: reqwest::Client) {
     if option_env!("SIMFLEET_OPENSKY_CLIENT_ID_X").is_none() {
-        tracing::info!(target: "opensky", "sin claves de OpenSky en esta build: vuelos reales desactivados");
+        tracing::info!(target: "opensky", "no OpenSky keys in this build: real flights disabled");
         return;
     }
     // (6.2d) Aterrizajes en vivo de aviones reservados mientras volaban.
@@ -662,7 +662,7 @@ pub fn spawn_loop(pool: SqlitePool, http: reqwest::Client) {
                     continue;
                 }
                 if let Err(e) = crate::ferry::poll_reservation_landings(&pool, &http).await {
-                    tracing::debug!(target: "ferry", "aterrizajes de reservas: {e:#}");
+                    tracing::debug!(target: "ferry", "booking landings: {e:#}");
                 }
             }
         });
@@ -670,7 +670,7 @@ pub fn spawn_loop(pool: SqlitePool, http: reqwest::Client) {
     tauri::async_runtime::spawn(async move {
         load_activation(&pool).await;
         if !is_configured() && needs_activation() {
-            tracing::info!(target: "opensky", "vuelos reales en espera del código de activación (Ajustes)");
+            tracing::info!(target: "opensky", "real flights waiting for the activation code (Settings)");
         }
         tokio::time::sleep(Duration::from_secs(60)).await;
         loop {
@@ -830,8 +830,8 @@ mod tests {
         assert_eq!(unseal(&sealed, Some("SFK7-QM2P-X9TD")).as_deref(), Some("noxful-api-client"));
         // With or without hyphens, lowercase: same code.
         assert_eq!(unseal(&sealed, Some("sfk7qm2px9td")).as_deref(), Some("noxful-api-client"));
-        assert_eq!(unseal(&sealed, Some("SFK7-QM2P-X9TE")), None, "código incorrecto");
-        assert_eq!(unseal(&sealed, None), None, "sin código");
+        assert_eq!(unseal(&sealed, Some("SFK7-QM2P-X9TE")), None, "wrong code");
+        assert_eq!(unseal(&sealed, None), None, "no code");
     }
 
     #[test]
@@ -841,8 +841,8 @@ mod tests {
         let now = day(1) + 23 * 3_600 + 13 * 60;
         let w = pending_windows(now, &HashSet::new());
         assert_eq!(w.len(), 24);
-        assert_eq!(w[0], day(1) - WINDOW_S, "la más nueva: 21/10 22:00");
-        assert_eq!(*w.last().unwrap(), day(-1), "la más vieja: 20/10 00:00");
+        assert_eq!(w[0], day(1) - WINDOW_S, "the newest: 21/10 22:00");
+        assert_eq!(*w.last().unwrap(), day(-1), "the oldest: 20/10 00:00");
         assert!(w.windows(2).all(|p| p[0] - p[1] == WINDOW_S));
         assert!(w.iter().all(|b| final_at(*b) <= now));
         // 23/10 03:00 UTC: 22/10 is not complete yet (6 h margin).
@@ -871,7 +871,7 @@ mod tests {
     fn real_cost_comes_from_the_remaining_header() {
         assert_eq!(actual_cost(Some(3_970), Some(3_940)), 30);
         assert_eq!(actual_cost(None, Some(3_940)), WINDOW_COST);
-        assert_eq!(actual_cost(Some(3_000), Some(3_500)), WINDOW_COST, "se renovó la cuota");
+        assert_eq!(actual_cost(Some(3_000), Some(3_500)), WINDOW_COST, "the quota was renewed");
         assert_eq!(actual_cost(Some(3_970), None), WINDOW_COST);
     }
 
@@ -880,9 +880,9 @@ mod tests {
         let set: HashSet<String> = ["WJA", "JBU"].iter().map(|s| s.to_string()).collect();
         assert_eq!(airline_of("WJA650  ", &set).as_deref(), Some("WJA"));
         assert_eq!(airline_of("jbu1234", &set).as_deref(), Some("JBU"));
-        assert_eq!(airline_of("DAL115", &set), None, "no está en Finanzas");
-        assert_eq!(airline_of("N657JB", &set), None, "matrícula");
-        assert_eq!(airline_of("WJA", &set), None, "sin número");
+        assert_eq!(airline_of("DAL115", &set), None, "not in Finanzas");
+        assert_eq!(airline_of("N657JB", &set), None, "registration");
+        assert_eq!(airline_of("WJA", &set), None, "no number");
         assert_eq!(airline_of("WJAX12", &set), None);
     }
 }

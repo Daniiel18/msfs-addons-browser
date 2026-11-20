@@ -1,42 +1,42 @@
-# Build de RELEASE limpio para SimFleet.
+﻿# Clean RELEASE build of SimFleet.
 #
-# Por qué: cada compilación deja artefactos en src-tauri/target (deps/ con
-# hashes viejos, .lib/.pdb de 2GB+, bundles). Entre muchos builds eso acumula
-# DECENAS de GB. Este script borra los artefactos viejos ANTES de compilar
-# (conservando SIEMPRE las carpetas data/ con la DB del usuario), compila el
-# instalador NSIS, y deja SÓLO el instalador de esta versión.
+# Why: every build leaves artifacts in src-tauri/target (deps/ with old hashes,
+# 2 GB+ .lib/.pdb files, bundles); over many builds that adds up to TENS of
+# GB. This script deletes the old artifacts BEFORE building (ALWAYS keeping
+# the data/ folders with the database), builds the NSIS installer and keeps
+# ONLY this version's installer.
 #
-# Uso:  powershell -File scripts/build-release.ps1
-# (Los builds de desarrollo con `npm run tauri dev` NO usan esto — mantienen el
-#  caché incremental para compilar rápido.)
+# Usage:  powershell -File scripts/build-release.ps1
+# (Development builds with `npm run tauri dev` don't use it: they keep the
+#  incremental cache to build fast.)
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
 try {
-    Write-Host "→ Limpiando artefactos viejos (conservando data/)..." -ForegroundColor Cyan
-    # Borra target_check si un check ad-hoc lo dejó.
+    Write-Host "→ Cleaning old artifacts (keeping data/)..." -ForegroundColor Cyan
+    # Deletes target_check if an ad-hoc check left it.
     Remove-Item "$root/src-tauri/target_check" -Recurse -Force -ErrorAction SilentlyContinue
-    # En cada perfil de target/, borra todo MENOS la carpeta data/ (DB + settings).
+    # In each target/ profile, deletes everything EXCEPT the data/ folder (database + settings).
     Get-ChildItem "$root/src-tauri/target" -Directory -ErrorAction SilentlyContinue | ForEach-Object {
         Get-ChildItem $_.FullName -Force -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -ne "data" } |
             Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    Write-Host "→ Compilando instalador NSIS..." -ForegroundColor Cyan
+    Write-Host "→ Building the NSIS installer..." -ForegroundColor Cyan
     npm run tauri:build -- --bundles nsis
 
     $nsis = "$root/src-tauri/target/release/bundle/nsis"
     $latest = Get-ChildItem "$nsis/*_x64-setup.exe" -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    # Borra instaladores viejos, deja sólo el más nuevo.
+    # Deletes older installers, keeps only the newest.
     Get-ChildItem "$nsis/*_x64-setup.exe" -ErrorAction SilentlyContinue |
         Where-Object { $_.FullName -ne $latest.FullName } |
         Remove-Item -Force -ErrorAction SilentlyContinue
 
     if ($latest) {
-        Write-Host "✓ Instalador: $($latest.FullName)" -ForegroundColor Green
+        Write-Host "✓ Installer: $($latest.FullName)" -ForegroundColor Green
     }
 }
 finally {

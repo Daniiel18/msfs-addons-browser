@@ -656,7 +656,7 @@ fn read_jsonc<T: for<'de> Deserialize<'de> + Default>(path: &Path) -> T {
         Ok(bytes) => {
             let text = String::from_utf8_lossy(&bytes);
             serde_json::from_str(&strip_jsonc(&text)).unwrap_or_else(|e| {
-                tracing::warn!(target: "techlog", "catálogo {} ilegible: {e}", path.display());
+                tracing::warn!(target: "techlog", "catalog {} unreadable: {e}", path.display());
                 T::default()
             })
         }
@@ -873,7 +873,7 @@ pub(crate) async fn open_snapshot(source: TlSource, db: &Path) -> Result<SqliteC
         std::fs::copy(db, &copy).with_context(|| format!("copiando {}", db.display()))?;
         if wal.is_file() {
             if let Err(e) = std::fs::copy(&wal, dir.join("techlog.db-wal")) {
-                tracing::debug!(target: "techlog", "WAL de {}: {e}", source.id());
+                tracing::debug!(target: "techlog", "WAL of {}: {e}", source.id());
             }
         }
         let mut conn = open_copy(&copy).await?;
@@ -2008,7 +2008,7 @@ pub async fn cabin(registration: &str) -> Result<Option<TlCabin>> {
     match api_get(source, "/api/cabin-systems").await {
         Ok(v) => Ok(Some(parse_cabin(&v))),
         Err(e) => {
-            tracing::debug!(target: "techlog", "{} sin página de cabina: {e}", source.id());
+            tracing::debug!(target: "techlog", "{} has no cabin page: {e}", source.id());
             Ok(None)
         }
     }
@@ -2080,7 +2080,7 @@ pub async fn readings(registration: &str) -> Result<Option<TlReadings>> {
     match api_get(source, "/api/fenix-readings").await {
         Ok(v) => Ok(Some(parse_readings(&v))),
         Err(e) => {
-            tracing::debug!(target: "techlog", "{} sin lecturas del Fenix: {e}", source.id());
+            tracing::debug!(target: "techlog", "{} has no Fenix readings: {e}", source.id());
             Ok(None)
         }
     }
@@ -2313,7 +2313,7 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
     if ok || applied > 0 {
         // What TechLog has already finished is charged (with work in progress, when it ends).
         if let Err(e) = sync_charges(pool, source).await {
-            tracing::warn!(target: "techlog", "cobros tras acción: {e}");
+            tracing::warn!(target: "techlog", "charges after action: {e}");
         }
     }
     Ok(TlActionResult { ok, message, queued: false })
@@ -2448,7 +2448,7 @@ async fn mark(pool: &SqlitePool, id: i64, status: &str, message: &str) {
     .execute(pool)
     .await;
     if let Err(e) = r {
-        tracing::warn!(target: "techlog", "cola: no se pudo marcar la orden {id}: {e}");
+        tracing::warn!(target: "techlog", "queue: could not mark order {id}: {e}");
     }
 }
 
@@ -2673,7 +2673,7 @@ pub async fn sync_charges(pool: &SqlitePool, source: TlSource) -> Result<u64> {
                 if let Some(af) = state.get("airframe") {
                     if let Some(r) = s(af, "registration").filter(|r| !r.is_empty()) {
                         busy_reg = Some(airframe_reg(&r));
-                        tracing::debug!(target: "techlog", "{}: cobros pospuestos solo para {r} (trabajo en curso)", source.id());
+                        tracing::debug!(target: "techlog", "{}: charges postponed only for {r} (work in progress)", source.id());
                     }
                 }
             }
@@ -2763,7 +2763,7 @@ async fn sync_charges_at(pool: &SqlitePool, source: TlSource, dir: &Path, db: &P
                     if let Err(e) = crate::ledger_sync::record(pool, crate::ledger_sync::KIND_MAINT, &mk).await {
                         tracing::warn!(target: "techlog", "anotar cobro quitado: {e:#}");
                     }
-                    tracing::info!(target: "techlog", "{} {reg}: quitado cobro doble de {component} (lo factura GSX)", source.id());
+                    tracing::info!(target: "techlog", "{} {reg}: removed double charge for {component} (GSX bills it)", source.id());
                 }
                 events.push(ChargeEvent { key, component, basis: Basis::Free, at });
                 continue;
@@ -2889,7 +2889,7 @@ async fn sync_charges_at(pool: &SqlitePool, source: TlSource, dir: &Path, db: &P
             .await?;
             tracing::info!(
                 target: "techlog",
-                "{} {reg}: historial de TechLog registrado ({} eventos, sin cobrar)",
+                "{} {reg}: TechLog history recorded ({} events, not charged)",
                 source.id(),
                 events.len()
             );
@@ -3002,7 +3002,7 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
             sqlx::query("DELETE FROM maintenance_log WHERE id = ?1").bind(id).execute(pool).await?;
             let key = crate::ledger_sync::maint_key(&reg, &component, &at);
             crate::ledger_sync::record(pool, crate::ledger_sync::KIND_MAINT, &key).await?;
-            tracing::info!(target: "techlog", "{reg} {component}: {old:.0} USD quitado (ya se cobraba aparte)");
+            tracing::info!(target: "techlog", "{reg} {component}: {old:.0} USD removed (already charged separately)");
             changed += 1;
             continue;
         }
@@ -3255,7 +3255,7 @@ async fn listen_events(
         .send()
         .await?
         .error_for_status()?;
-    tracing::info!(target: "techlog", "{} abierto: sincronía en vivo", source.app_name());
+    tracing::info!(target: "techlog", "{} open: live sync", source.app_name());
     let _ = app.emit("techlog://changed", source.id());
     invalidate_managed();
     // When it opens, whatever was queued.
@@ -3357,7 +3357,7 @@ mod tests {
             .map(|c| c.key.as_str())
             .filter(|k| part(k, Fleet::Widebody).is_none())
             .collect();
-        assert!(missing.is_empty(), "sin precio: {missing:?}");
+        assert!(missing.is_empty(), "no price: {missing:?}");
     }
 
     #[test]
@@ -3367,8 +3367,8 @@ mod tests {
             Basis::Defect { hours, .. } => Some(hours),
             _ => unreachable!(),
         };
-        assert_eq!(c("Servicing required: Tyre 1 pressure", 58.0), None, "lo cobra el servicio");
-        assert_eq!(c("Daily check overdue", 115.0), None, "lo cobra el check");
+        assert_eq!(c("Servicing required: Tyre 1 pressure", 58.0), None, "the service charges for it");
+        assert_eq!(c("Daily check overdue", 115.0), None, "the check charges for it");
         assert_eq!(c("Overspeed inspection (VMO/MMO)", 345.0), Some(3.0));
         assert_eq!(c("Captain's map light dim", 58.0), Some(0.5));
     }
@@ -3383,8 +3383,8 @@ mod tests {
             })
         };
         let r = |st: Value| readiness_of(&st, "PHBCL");
-        assert_eq!(r(state(false, None, true)), Readiness::Waiting("sim_closed"), "sim cerrado (el caso de la luz de mapa)");
-        assert_eq!(r(state(true, None, true)), Readiness::Waiting("not_loaded"), "sim abierto con otro avión");
+        assert_eq!(r(state(false, None, true)), Readiness::Waiting("sim_closed"), "sim closed (the map light case)");
+        assert_eq!(r(state(true, None, true)), Readiness::Waiting("not_loaded"), "sim open with another aircraft");
         assert_eq!(r(state(true, Some("C-GORP"), true)), Readiness::Waiting("not_loaded"));
         assert_eq!(r(state(true, Some("PH-BCL"), false)), Readiness::Waiting("not_parked"));
         assert_eq!(r(state(true, Some("PH-BCL"), true)), Readiness::Ready);

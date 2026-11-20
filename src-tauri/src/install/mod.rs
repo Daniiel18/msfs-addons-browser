@@ -136,7 +136,7 @@ pub fn install_archive(
         }
         let payload = persist_installer_payload(archive_path, extract_root, &installers)?;
         tracing::info!(
-            "install: archive es un instalador — primary={}",
+            "install: archive is an installer — primary={}",
             payload.primary_installer
         );
         return Ok(InstallResult {
@@ -253,7 +253,7 @@ fn swap_in(src: &Path, community: &Path, work: &Path, name: &str) -> anyhow::Res
     if had_previous {
         // The new one is in place: if this fails, the next startup cleans it up.
         if let Err(e) = remove_path(&old) {
-            tracing::warn!("install: queda {} por borrar: {e}", old.display());
+            tracing::warn!("install: {} left to delete: {e}", old.display());
         }
     }
     Ok(size)
@@ -297,7 +297,7 @@ pub fn recover_interrupted(community: &Path) {
     if !work.is_dir() {
         return;
     }
-    tracing::warn!("install: quedó un cambio a medias en {}", work.display());
+    tracing::warn!("install: a half-done change was left in {}", work.display());
     if let Ok(entries) = fs::read_dir(work.join("old")) {
         for entry in entries.flatten() {
             let target = community.join(entry.file_name());
@@ -773,7 +773,7 @@ mod place_tests {
 
         let pkg = community.join("acme-airport");
         assert_eq!(read(&pkg), "nuevo");
-        assert!(!pkg.join("solo-viejo.txt").exists(), "no se mezcla con lo viejo");
+        assert!(!pkg.join("solo-viejo.txt").exists(), "does not mix with the old");
         assert!(!community.join(WORK_DIR).exists());
     }
 
@@ -830,7 +830,7 @@ mod place_tests {
 
         place_package(&src, &community, "acme-airport").unwrap();
 
-        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "el enlace sigue");
+        assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "the link remains");
         assert_eq!(read(&link), "nuevo");
         assert_eq!(read(&real), "nuevo");
         assert!(!real.join("solo-viejo.txt").exists(), "no queda la copia vieja");

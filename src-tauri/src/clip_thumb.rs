@@ -122,7 +122,7 @@ mod tests {
         let saved = cached(dir.path(), "prueba").unwrap();
         let size = std::fs::metadata(&saved).unwrap().len();
         eprintln!("miniatura {} ({} bytes)", saved.display(), size);
-        assert!(size > 2_000 && size < 200_000, "una imagen de verdad y ligera: {size} bytes");
+        assert!(size > 2_000 && size < 200_000, "a real, light image: {size} bytes");
         assert!(url.starts_with("data:image/jpeg"));
         // The second time it comes from the saved copy.
         assert_eq!(data_url(dir.path(), "prueba", &clip).unwrap(), url);

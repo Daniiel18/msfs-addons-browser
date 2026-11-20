@@ -209,7 +209,7 @@ pub fn parse_ini(path: &Path) -> Vec<GsxParking> {
         Err(e) => {
             tracing::warn!(
                 target: "gsx_parking",
-                "no pude leer {}: {}",
+                "could not read {}: {}",
                 path.display(),
                 e
             );
@@ -422,7 +422,7 @@ pub fn find_nearest_parking(icao: &str, lat: f64, lon: f64) -> Option<GsxParking
     if parkings.is_empty() {
         tracing::debug!(
             target: "gsx_parking",
-            "{} → INI tiene 0 parkings con posición conocida ({})",
+            "{} → INI has 0 parkings with a known position ({})",
             icao,
             ini_path.display()
         );
@@ -449,7 +449,7 @@ pub fn find_nearest_parking(icao: &str, lat: f64, lon: f64) -> Option<GsxParking
     if dist_m > 75.0 {
         tracing::debug!(
             target: "gsx_parking",
-            "{} más cercano '{}' a {:.0}m (> 75m); no asumimos gate",
+            "{} nearest '{}' at {:.0}m (> 75m); not assuming a gate",
             icao,
             picked.name,
             dist_m
@@ -505,7 +505,7 @@ mod tests {
         let parsed = parse_ini(&ini);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(parsed[0].airlines, ["ACA", "MENZ"]);
-        assert!(parsed[1].airlines.is_empty(), "sin códigos: sirve a cualquiera");
+        assert!(parsed[1].airlines.is_empty(), "no codes: serves anyone");
     }
 
     #[test]

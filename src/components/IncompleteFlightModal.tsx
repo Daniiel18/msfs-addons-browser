@@ -66,7 +66,7 @@ export function IncompleteFlightModal() {
         await api.deleteFlightLogEntry(entry.id);
       }
     } catch (e) {
-      console.error("[IncompleteFlightModal] resolve falló:", e);
+      console.error("[IncompleteFlightModal] resolve failed:", e);
     } finally {
       setBusy(false);
       setQueue((q) => q.slice(1));

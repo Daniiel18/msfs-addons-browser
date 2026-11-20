@@ -77,9 +77,9 @@ pub async fn flight_closed(pool: &SqlitePool, app: &AppHandle, flight_id: i64, l
             // (21/10) The FlightBook score is computed before the
             // Tech Log record exists: it is recalculated for its rules.
             if let Err(e) = crate::scoring::score_flight(pool, flight_id).await {
-                tracing::debug!(target: "mx", "recalcular puntaje del vuelo {flight_id}: {e:#}");
+                tracing::debug!(target: "mx", "recalculate score of flight {flight_id}: {e:#}");
             }
         }
-        Err(e) => tracing::warn!(target: "mx", "no pude aplicar el vuelo {flight_id} al Tech Log: {e}"),
+        Err(e) => tracing::warn!(target: "mx", "could not apply flight {flight_id} to the Tech Log: {e}"),
     }
 }

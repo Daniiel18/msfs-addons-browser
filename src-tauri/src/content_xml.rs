@@ -448,7 +448,7 @@ async fn restore_file(pool: &SqlitePool, data_dir: &Path, user: &str, path: &Pat
     let mut wanted = load_wanted(pool, user).await;
     wanted.retain(|name, active| entries.iter().any(|e| e.name == *name && e.state == state_of(*active)));
     save_wanted(pool, user, &wanted).await?;
-    tracing::info!(target: "content", "Content.xml de {user}: restaurada la copia {file}");
+    tracing::info!(target: "content", "Content.xml of {user}: restored copy {file}");
     Ok(())
 }
 
@@ -561,7 +561,7 @@ mod tests {
         assert!(now.contains("b737max\" active=\"UserDisabled\""));
         let backups = list_backups(&data, "n0x");
         assert_eq!(backups.len(), 1);
-        assert_eq!(backups[0].disabled, 1, "la copia es el archivo de antes");
+        assert_eq!(backups[0].disabled, 1, "the copy is the earlier file");
         assert!(!root.join("n0x").join("Content.xml.simfleet-tmp").exists());
 
         // MSFS regenerates it: a warning is shown and it can be reapplied.

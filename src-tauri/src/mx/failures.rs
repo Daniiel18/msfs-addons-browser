@@ -684,12 +684,12 @@ fn titles(list: &[String]) -> String {
 
 fn report(app: &AppHandle, reg: &str, o: &Outcome) {
     for id in &o.unknown {
-        tracing::warn!(target: "mx", "{reg}: este avión no tiene el fallo {id} del catálogo");
+        tracing::warn!(target: "mx", "{reg}: this aircraft does not have failure {id} from the catalog");
     }
     if o.set.is_empty() && o.cleared.is_empty() {
         return;
     }
-    tracing::info!(target: "mx", "{reg}: fallos en el avión — puestos [{}], quitados [{}]", o.set.join(", "), o.cleared.join(", "));
+    tracing::info!(target: "mx", "{reg}: aircraft failures — set [{}], removed [{}]", o.set.join(", "), o.cleared.join(", "));
     let _ = app.emit("mx://changed", 0);
     if !o.set.is_empty() {
         crate::desktop_notice::show(
@@ -849,7 +849,7 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
                 }
                 Err(e) => {
                     // The normal case: the aircraft is still loading, or its CDU has no power.
-                    tracing::debug!(target: "mx", "{reg}: fallos en el avión sin aplicar todavía: {e:#}");
+                    tracing::debug!(target: "mx", "{reg}: aircraft failures not yet applied: {e:#}");
                     DIRTY.store(true, Ordering::Relaxed);
                     not_before = Instant::now() + RETRY;
                     set_state("unreachable");
@@ -1031,7 +1031,7 @@ mod tests {
     /// The failure and the degraded ones the catalog gives to an A320 part.
     fn ids(key: &str, pos: &str) -> (String, Vec<String>) {
         let def = catalog(Family::A320).component(key).unwrap_or_else(|| panic!("pieza {key}"));
-        (def.failure_id(pos).unwrap_or_else(|| panic!("{key} sin fallo")), def.degraded_ids(pos))
+        (def.failure_id(pos).unwrap_or_else(|| panic!("{key} without failure")), def.degraded_ids(pos))
     }
 
     #[test]
@@ -1111,7 +1111,7 @@ mod tests {
         // Already set: the reviews don't touch the CDU…
         let o = reconcile(&pool, &plane, Target::Pmdg737, "N737", true, false).await.unwrap();
         assert_eq!(o, Outcome::default());
-        assert!(plane.keys().is_empty(), "no se toca la CDU si no hay nada que cambiar");
+        assert!(plane.keys().is_empty(), "the CDU is not touched if there is nothing to change");
         // …except the check on loading the aircraft, which reads and changes nothing.
         reconcile(&pool, &plane, Target::Pmdg737, "N737", true, true).await.unwrap();
         let keys = plane.keys();
@@ -1183,7 +1183,7 @@ mod tests {
     fn the_a320_catalogue_names_its_failures() {
         let cat = catalog(Family::A320);
         let with_failure = cat.components.iter().filter(|c| c.failure.is_some() || c.failure_by_pos.is_some()).count();
-        assert!(with_failure > 120, "{with_failure} piezas con fallo");
+        assert!(with_failure > 120, "{with_failure} parts with a failure");
         let (pack1, _) = ids("PACK_REG", "1");
         assert_eq!(pack1, "F_PNEUMATIC_PACK_1_REG_FAULT");
         assert!(cat.components.iter().any(|c| c.degraded.as_ref().is_some_and(|d| !d.is_empty())));
@@ -1554,7 +1554,7 @@ mod tests {
         let o = reconcile(&pool, &fenix, Target::Fenix, "ECTST", true, true).await.unwrap();
         assert_eq!(o.cleared.len(), 1);
         assert!(!failed.lock().unwrap()[&pack1]);
-        assert!(failed.lock().unwrap()["F_MANUAL"], "el fallo manual no se toca");
+        assert!(failed.lock().unwrap()["F_MANUAL"], "the manual failure is not touched");
 
         // Gateway down (aircraft loading): error, and nothing is assumed set.
         part(&pool, "ECTST", "PACK_REG", "1", "Failed").await;

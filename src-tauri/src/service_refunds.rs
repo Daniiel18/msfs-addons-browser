@@ -195,7 +195,7 @@ pub async fn reconcile(pool: &SqlitePool, spans: &[Span], covers: &[Cover]) -> R
                     .await?;
                 let mk = crate::ledger_sync::maint_key(reg, &component, at);
                 crate::ledger_sync::revive(pool, crate::ledger_sync::KIND_MAINT, &mk).await?;
-                tracing::info!(target: "economy", "{reg}: {original} lo cobra GSX en esa escala → reembolso de {:.0} USD", -amount);
+                tracing::info!(target: "economy", "{reg}: {original} is charged by GSX at that stop → refund of {:.0} USD", -amount);
                 out.refunded.push(key.clone());
             }
         }
@@ -207,7 +207,7 @@ pub async fn reconcile(pool: &SqlitePool, spans: &[Span], covers: &[Cover]) -> R
         sqlx::query("DELETE FROM maintenance_log WHERE id = ?1").bind(id).execute(pool).await?;
         let mk = crate::ledger_sync::maint_key(reg, &format!("{REFUND_PREFIX}{original}"), at);
         crate::ledger_sync::record(pool, crate::ledger_sync::KIND_MAINT, &mk).await?;
-        tracing::info!(target: "economy", "{reg}: quitado el reembolso de {original} ({at}): GSX ya no lo cobra en esa escala");
+        tracing::info!(target: "economy", "{reg}: removed the refund for {original} ({at}): GSX no longer charges it at that stop");
         out.removed += 1;
     }
     Ok(out)
@@ -362,7 +362,7 @@ mod tests {
         let o = reconcile(&pool, &spans, &covers).await.unwrap();
         assert_eq!(o.refunded.len(), 2);
         let total: f64 = ledger(&pool).await.iter().map(|(_, c)| c).sum();
-        assert_eq!(total, 188.0, "agua y baños los cobra GSX; la limpieza no");
+        assert_eq!(total, 188.0, "water and toilets are charged by GSX; cleaning is not");
         // Idempotente.
         assert_eq!(reconcile(&pool, &spans, &covers).await.unwrap(), Outcome::default());
 
@@ -375,7 +375,7 @@ mod tests {
             .fetch_one(&pool)
             .await
             .unwrap();
-        assert_eq!(dead, 1, "la nube no debe devolver el reembolso quitado");
+        assert_eq!(dead, 1, "the cloud must not return the removed refund");
 
         // And if it is covered again, the refund comes back (and the deletion is revived).
         reconcile(&pool, &spans, &covers).await.unwrap();

@@ -31,7 +31,7 @@ export const useAiracUpdateStore = create<AiracUpdateState>((set, get) => ({
       const info = await api.airacCheckUpdate();
       set({ info });
     } catch (e) {
-      console.warn("airacCheckUpdate falló:", e);
+      console.warn("airacCheckUpdate failed:", e);
     }
   },
 

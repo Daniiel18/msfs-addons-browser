@@ -18,7 +18,7 @@ export const useSimContentStore = create<SimContentState>((set) => ({
       const airports = await api.simAirports();
       set({ airports, icaos: new Set(airports.map((a) => a.icao)) });
     } catch (e) {
-      console.warn("simAirports falló:", e);
+      console.warn("simAirports failed:", e);
     }
   },
 }));

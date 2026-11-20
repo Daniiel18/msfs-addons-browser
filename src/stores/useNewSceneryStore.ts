@@ -136,7 +136,7 @@ export const useNewSceneryStore = create<NewSceneryState>((set, get) => ({
     const lists = await Promise.all(
       RADAR_SOURCES.map((src) =>
         freshIn(src, simVersion, dismissed).catch((e) => {
-          console.warn(`newScenery.check(${src.id}) falló:`, e);
+          console.warn(`newScenery.check(${src.id}) failed:`, e);
           return [];
         }),
       ),
