@@ -174,6 +174,19 @@ pub async fn install_update(
         return Err(crate::tr!("updater.urlNotGithub"));
     }
 
+    // The installer runs only if it matches the SHA-256 GitHub published for
+    // it. The expected value comes from the release read by the backend (the
+    // latest release is read again when this session has not seen it yet).
+    let mut expected = updater::expected_sha256(&asset_url);
+    if expected.is_none() {
+        let _ = updater::check_latest(&state.http).await;
+        expected = updater::expected_sha256(&asset_url);
+    }
+    let Some(expected) = expected else {
+        tracing::error!(target: "updater", "no published SHA-256 for {asset_url}: not installed");
+        return Err(crate::tr!("updater.noChecksum"));
+    };
+
     let resp = state
         .http
         .get(&asset_url)
@@ -206,9 +219,11 @@ pub async fn install_update(
     })?;
 
     use futures_util::StreamExt;
+    use sha2::Digest;
     use tokio::io::AsyncWriteExt;
     let mut stream = resp.bytes_stream();
     let mut downloaded: u64 = 0;
+    let mut hasher = sha2::Sha256::new();
     while let Some(chunk_res) = stream.next().await {
         let chunk = chunk_res.map_err(|e| {
             tracing::error!(target: "updater", "stream chunk failed: {e}");
@@ -218,6 +233,7 @@ pub async fn install_update(
             tracing::error!(target: "updater", "write chunk failed: {e}");
             crate::tr!("updater.chunkWriteFailed", e = e)
         })?;
+        hasher.update(&chunk);
         downloaded += chunk.len() as u64;
 
         // Emit progress. If it fails, it is not fatal: we only lose a tick.
@@ -232,6 +248,16 @@ pub async fn install_update(
     }
     file.flush().await.map_err(|e| e.to_string())?;
     drop(file);
+    let actual = format!("{:x}", hasher.finalize());
+    if actual != expected {
+        tracing::error!(
+            target: "updater",
+            "SHA-256 mismatch for {asset_url}: expected {expected}, got {actual}; installer deleted"
+        );
+        let _ = std::fs::remove_file(&installer_path);
+        return Err(crate::tr!("updater.checksumMismatch"));
+    }
+    tracing::info!(target: "updater", "installer SHA-256 verified ({actual})");
     tracing::info!(
         target: "updater",
         "descarga completa ({} bytes) → {}",

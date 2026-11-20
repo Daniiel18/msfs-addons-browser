@@ -15,7 +15,7 @@ sure you are running the newest release before reporting an issue.
 | < 7.4.0 | ❌ |
 
 Download the latest installer from the
-[Releases page](https://github.com/Daniiel18/msfs-addons-browser/releases).
+[Releases page](https://github.com/Daniiel18/SimFleet/releases).
 
 ## Reporting a Vulnerability
 
@@ -23,11 +23,11 @@ Download the latest installer from the
 issue for anything that could put users at risk before a fix is available.
 
 - **Preferred:** open a private
-  [GitHub Security Advisory](https://github.com/Daniiel18/msfs-addons-browser/security/advisories/new).
+  [GitHub Security Advisory](https://github.com/Daniiel18/SimFleet/security/advisories/new).
   This keeps the details confidential until a fix is ready.
 - **Non-sensitive reports** (hardening suggestions, low-risk findings) can be
   filed as a regular
-  [GitHub issue](https://github.com/Daniiel18/msfs-addons-browser/issues).
+  [GitHub issue](https://github.com/Daniiel18/SimFleet/issues).
 
 ### What to Include
 

@@ -1,0 +1,61 @@
+name: Tests
+
+# Type-checks the frontend and runs the backend's unit tests on every push to
+# main and on pull requests. Windows runner: the backend uses Win32/WinRT
+# APIs. Release builds stay local (scripts/build-release.ps1), so their
+# credentials never leave the owner's machine.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version files agree
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          grep -q "\"version\": \"$v\"" src-tauri/tauri.conf.json || { echo "::error::tauri.conf.json is not $v"; exit 1; }
+          grep -q "^version = \"$v\"" src-tauri/Cargo.toml || { echo "::error::Cargo.toml is not $v"; exit 1; }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+
+      - name: Frontend types
+        run: npx tsc --noEmit -p .
+
+      - name: Translations (es/en keys)
+        run: >
+          node -e "const es=require('./src/lib/i18n/es.json'),en=require('./src/lib/i18n/en.json');
+          const d=Object.keys(es).filter(k=>!(k in en)).concat(Object.keys(en).filter(k=>!(k in es)));
+          if(d.length){console.error('keys in one language only:',d.join(', '));process.exit(1)}"
+
+      # The backend embeds the built frontend (tauri.conf.json frontendDist).
+      - name: Frontend build
+        run: npx vite build
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Backend tests
+        working-directory: src-tauri
+        run: cargo test --lib

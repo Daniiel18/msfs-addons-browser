@@ -22,7 +22,7 @@ fn client() -> &'static reqwest::Client {
             .user_agent(concat!(
                 "SimFleet/",
                 env!("CARGO_PKG_VERSION"),
-                " (+https://github.com/Daniiel18/msfs-addons-browser)"
+                " (+https://github.com/Daniiel18/SimFleet)"
             ))
             .timeout(std::time::Duration::from_secs(15))
             .build()

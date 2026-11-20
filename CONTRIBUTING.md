@@ -12,7 +12,7 @@ Please read the licensing note at the end before opening a pull request.
 
 Bugs are tracked on GitHub. Open a report here:
 
-**https://github.com/Daniiel18/msfs-addons-browser/issues/new/choose**
+**https://github.com/Daniiel18/SimFleet/issues/new/choose**
 
 Pick the **Bug report** template and fill it in as completely as you can. A good
 report usually includes:
@@ -41,7 +41,7 @@ privacy problem — contact the author directly instead.
 Feature ideas are welcome. Open a new issue with the **Feature request**
 template at the same link:
 
-**https://github.com/Daniiel18/msfs-addons-browser/issues/new/choose**
+**https://github.com/Daniiel18/SimFleet/issues/new/choose**
 
 Describe the problem you're trying to solve, not just the solution you have in
 mind — the "why" helps shape the best fix. Note which simulator(s) and workflow
@@ -78,8 +78,9 @@ incremental.
 
 Other useful scripts:
 
-- `npm run dev` — frontend/demo UI only, in a plain browser. Downloads and
-  installs are disabled in this mode by design (see the demo API note below).
+- `npm run dev` — the interface alone, in a plain browser, on sample data.
+  Downloads and installs are disabled in this mode by design (see the demo API
+  note below).
 - `npm run tauri:build` — produce release bundles. Output installer:
   `src-tauri/target/release/bundle/nsis/SimFleet_<version>_x64-setup.exe`
   (an MSI is produced as well).
@@ -127,13 +128,13 @@ order on startup.
 implementations:
 
 - `realApi` — the real desktop backend, calling Rust through `invoke`.
-- `demoApi` — a browser-only stub used by the public demo build, which has no
-  Rust backend and no filesystem access.
+- `demoApi` — a browser-only stub used when the interface runs without the
+  desktop shell (`npm run dev`): no Rust backend, no filesystem access.
 
 `export const api = isTauri ? realApi : demoApi;` selects between them.
 
 Because both objects are typed as `Api`, **adding a method to the interface
-without adding a `demoApi` stub breaks the demo build's TypeScript compile.** So
+without adding a `demoApi` stub breaks the TypeScript compile.** So
 whenever you add or change a command:
 
 1. Add/adjust the method on the `Api` interface.
@@ -141,8 +142,8 @@ whenever you add or change a command:
 3. Add a matching stub in `demoApi` — return plausible sample data or a safe
    no-op. Downloads and installs stay disabled in demo mode.
 
-Build the frontend (`npm run build`) before opening your PR to confirm the demo
-build still type-checks.
+Build the frontend (`npm run build`) before opening your PR to confirm it
+still type-checks.
 
 ---
 
@@ -152,7 +153,7 @@ build still type-checks.
    (`fix/gsx-icao-lookup`, `feat/logbook-filter`, etc.).
 2. Make your change, keeping commits focused and messages clear.
 3. Confirm it builds: `npm run tauri:dev` for the app, and `npm run build` to
-   verify the demo/frontend type-checks.
+   verify the frontend type-checks.
 4. **Open a pull request against the `dev` branch** (not `main`).
 5. **Reference the issue** your PR addresses (e.g. "Fixes #123"). If there's no
    issue yet, open one first so the change can be discussed.

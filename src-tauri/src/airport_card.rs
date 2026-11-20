@@ -329,7 +329,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("simfleet-airport-photos-{}", std::process::id()));
         // Like the app: Wikipedia rejects requests without a User-Agent.
         let http = reqwest::Client::builder()
-            .user_agent("SimFleet/3.0 (+https://github.com/Daniiel18/msfs-addons-browser)")
+            .user_agent("SimFleet/3.0 (+https://github.com/Daniiel18/SimFleet)")
             .build()
             .unwrap();
         for item in icaos.split(',') {

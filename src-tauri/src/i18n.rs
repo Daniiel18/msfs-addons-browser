@@ -490,6 +490,8 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("updater.downloadInterrupted", "descarga interrumpida: {e}", "download interrupted: {e}"),
     ("updater.launchInstallerFailed", "no se pudo lanzar el instalador: {e}", "could not launch the installer: {e}"),
     ("updater.tempCreateFailed", "no se pudo crear el archivo temporal: {e}", "could not create the temporary file: {e}"),
+    ("updater.noChecksum", "Esta versión no publica la suma de comprobación de su instalador, así que la app no la instala. Descárgala desde la página de la versión.", "This version doesn't publish its installer's checksum, so the app won't install it. Download it from the release page."),
+    ("updater.checksumMismatch", "El instalador descargado no coincide con el publicado (su suma SHA-256 es distinta) y se ha borrado. Vuelve a intentarlo o descárgalo desde la página de la versión.", "The downloaded installer doesn't match the published one (its SHA-256 differs) and was deleted. Try again or download it from the release page."),
     ("updater.urlNotGithub", "La URL de actualización no es de GitHub; cancelado por seguridad.", "The update URL is not from GitHub; cancelled for security."),
     ("updater.rollbackFetchFailed", "No se pudo consultar la versión anterior en GitHub.", "Could not fetch the previous version from GitHub."),
     ("updater.rollbackNotFound", "No se encontró la versión anterior en GitHub.", "Previous version not found on GitHub."),

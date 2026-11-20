@@ -15,18 +15,50 @@
 //!
 //! This can migrate to the official plugin once a pipeline exists; for
 //! now, version comparison + URL is enough.
+//!
+//! Every installer is checked before it runs: GitHub publishes the SHA-256
+//! of each release asset (`digest`), which is remembered here when a release
+//! is read and compared with the downloaded file (`expected_sha256`). An
+//! asset without a published checksum is not installed from the app.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-/// Owner/repo of the project. Kept in code and not in a setting
-/// because the update URL is not something the user should be able
-/// to change — and because it is read before the UI exists.
-///
-/// If the repo moves, this constant is updated and recompiled.
-const OWNER_REPO: &str = "Daniiel18/msfs-addons-browser";
+/// Repository the releases are published in. Kept in code and not in a
+/// setting because the update URL is not something the user should be able
+/// to change — and because it is read before the UI exists. Releases live
+/// in the public `SimFleet` repository; the source repository is private.
+const OWNER_REPO: &str = "Daniiel18/SimFleet";
 
-const UA: &str = "SimFleet/9.0 (+https://github.com/Daniiel18/msfs-addons-browser)";
+const UA: &str = "SimFleet/9 (+https://github.com/Daniiel18/SimFleet)";
+
+/// SHA-256 (lower-case hex) published by GitHub for each asset URL seen in a
+/// release read in this session.
+static EXPECTED: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+/// The published SHA-256 of an asset read in this session, if GitHub gave one.
+pub fn expected_sha256(asset_url: &str) -> Option<String> {
+    EXPECTED.lock().ok()?.as_ref()?.get(asset_url).cloned()
+}
+
+fn remember_digests(assets: &[GhAsset]) {
+    let Ok(mut guard) = EXPECTED.lock() else { return };
+    let map = guard.get_or_insert_with(HashMap::new);
+    for a in assets {
+        if let Some(hex) = a.digest.as_deref().and_then(sha256_of_digest) {
+            map.insert(a.browser_download_url.clone(), hex);
+        }
+    }
+}
+
+/// `"sha256:ABC…"` → `"abc…"` (64 hex characters), anything else → `None`.
+fn sha256_of_digest(digest: &str) -> Option<String> {
+    let hex = digest.strip_prefix("sha256:")?.to_ascii_lowercase();
+    (hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit())).then_some(hex)
+}
 
 /// Maximum acceptable time for the version query to block the
 /// home screen. Raised from 8s → 20s in v0.1.12 because some
@@ -79,6 +111,9 @@ struct GhRelease {
 struct GhAsset {
     name: String,
     browser_download_url: String,
+    /// `"sha256:<hex>"`, computed by GitHub when the asset is uploaded.
+    #[serde(default)]
+    digest: Option<String>,
 }
 
 /// Queries the GitHub API. Returns `Some(info)` only if the latest
@@ -110,6 +145,7 @@ pub async fn check_latest(http: &reqwest::Client) -> anyhow::Result<Option<Updat
     }
 
     let release: GhRelease = resp.json().await?;
+    remember_digests(&release.assets);
     if release.draft || release.prerelease {
         tracing::debug!("updater: latest release is draft/pre-release, ignoring");
         return Ok(None);
@@ -195,6 +231,7 @@ pub async fn fetch_release_by_tag(
     }
 
     let release: GhRelease = resp.json().await?;
+    remember_digests(&release.assets);
     let asset_url = pick_windows_asset(&release.assets);
     Ok(Some((release.html_url, asset_url)))
 }
@@ -220,4 +257,24 @@ fn pick_windows_asset(assets: &[GhAsset]) -> Option<String> {
     by_ext(".exe")
         .or_else(|| by_ext(".msix"))
         .or_else(|| by_ext(".msi"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn github_digests_are_read_as_sha256_hex() {
+        let hex = "ab".repeat(32);
+        assert_eq!(sha256_of_digest(&format!("sha256:{}", hex.to_uppercase())), Some(hex.clone()));
+        assert_eq!(sha256_of_digest("sha512:00"), None);
+        assert_eq!(sha256_of_digest("sha256:xyz"), None);
+        remember_digests(&[GhAsset {
+            name: "SimFleet_9.2.0_x64-setup.exe".into(),
+            browser_download_url: "https://github.com/x/y/setup.exe".into(),
+            digest: Some(format!("sha256:{hex}")),
+        }]);
+        assert_eq!(expected_sha256("https://github.com/x/y/setup.exe"), Some(hex));
+        assert_eq!(expected_sha256("https://github.com/x/y/other.exe"), None);
+    }
 }

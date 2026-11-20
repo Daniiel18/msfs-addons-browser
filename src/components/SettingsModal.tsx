@@ -1004,7 +1004,7 @@ export function SettingsModal({
                     <button
                       onClick={() =>
                         void api.openExternal(
-                          "https://github.com/Daniiel18/msfs-addons-browser/releases/latest",
+                          "https://github.com/Daniiel18/SimFleet/releases/latest",
                         )
                       }
                       className="text-brand-300 hover:underline"
