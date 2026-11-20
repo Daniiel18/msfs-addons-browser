@@ -72,7 +72,7 @@ pub struct CompDef {
     pub failure: Option<String>,
     /// Position → failure ID map when each position has a different ID.
     pub failure_by_pos: Option<HashMap<String, String>>,
-    /// IDs de fallos degradados (parciales / intermitentes).
+    /// IDs of degraded failures (partial / intermittent).
     pub degraded: Option<Vec<String>>,
     /// (16/11) Degraded, it drops for this long (s) at its stress moment and comes back.
     pub pulse_sec: Option<f64>,
@@ -339,7 +339,7 @@ impl Catalog {
 }
 
 // ---------------------------------------------------------------------------
-// (02/11) Etapa 5b — asientos de pasajero (Cabina propia)
+// (02/11) Stage 5b — passenger seats (own Cabin)
 // ---------------------------------------------------------------------------
 
 /// Parts of each seat. Their life is in OCCUPIED cycles: they only wear on

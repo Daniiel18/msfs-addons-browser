@@ -54,7 +54,7 @@ pub struct DropItem {
     /// MSFS: everything is saved in the folder the user chooses) |
     /// "external_rest" (what is left over alongside MSFS content: exe, readme…).
     pub kind: String,
-    /// Texto humano enriquecido: "EDDF · Aerosoft (VDGS · python handler)".
+    /// Enriched human-readable text: "EDDF · Aerosoft (VDGS · python handler)".
     pub label: String,
     /// Detected ICAO (only for gsx_profile and community_package).
     pub icao: Option<String>,
@@ -113,7 +113,7 @@ pub struct DropCommitReport {
     /// (v6.1) Aircraft configs (iFly/PMDG) installed in their `work` folder.
     #[serde(default)]
     pub installed_configs: Vec<String>,
-    /// (v6.2.45) Liveries PMDG/iFly instaladas en Community (formato abierto).
+    /// (v6.2.45) PMDG/iFly liveries installed in Community (open format).
     #[serde(default)]
     pub installed_liveries: Vec<String>,
     /// (v7.2.0) Absolute paths of the Community PACKAGES created for the
@@ -242,7 +242,7 @@ pub fn inspect(
         });
     }
 
-    // .zip / .rar / .7z → extraer y enumerar.
+    // .zip / .rar / .7z → extract and enumerate.
     if !matches!(ext.as_str(), "zip" | "rar" | "7z") {
         anyhow::bail!("{}", crate::tr!("dropInstall.unsupportedExt", ext = ext));
     }
@@ -783,7 +783,7 @@ fn extract_7z(src: &Path, dest: &Path, password: Option<&str>) -> anyhow::Result
 }
 
 // =============================================================================
-// Aplanado de archivos anidados (zip-of-zips)
+// Flattening of nested archives (zip-of-zips)
 // =============================================================================
 
 fn is_archive_ext(p: &Path) -> bool {
@@ -1429,14 +1429,14 @@ fn detect_ini_owner(file_path: &Path) -> &'static str {
     }
     let content = match std::fs::read_to_string(file_path) {
         Ok(s) => s,
-        // Algunos .ini de PMDG/iFly traen bytes no-UTF8: leemos lossy.
+        // Some PMDG/iFly .ini files carry non-UTF8 bytes: we read them lossily.
         Err(_) => match std::fs::read(file_path) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(_) => return "unknown_ini",
         },
     };
     let c = content.to_ascii_lowercase();
-    // iFly — secciones/claves inconfundibles.
+    // iFly — unmistakable sections/keys.
     if c.contains("[cabinanno")
         || c.contains("joysticksensitivity")
         || c.contains("iru_alignment")
@@ -1447,7 +1447,7 @@ fn detect_ini_owner(file_path: &Path) -> &'static str {
     {
         return "ifly_config";
     }
-    // PMDG — displays/opciones del FMC.
+    // PMDG — FMC displays/options.
     if c.contains("pfd_")
         || c.contains("glass_pfd")
         || c.contains("lastposvalid")
@@ -1515,7 +1515,7 @@ fn classify_gsx_file(file_path: &Path, extract_root: &Path) -> anyhow::Result<Dr
         }
     }
 
-    // Por filename suffix.
+    // By filename suffix.
     if stem_lower.contains("novdgs") || stem_lower.contains("no_vdgs") || stem_lower.contains("no-vdgs") {
         variants.push(crate::tr!("dropInstall.withoutVdgs"));
     } else if stem_lower.contains("vdgs") {
@@ -2078,7 +2078,7 @@ mod external_tests {
         assert!(dest.join("Navdata").join("2610-r001.zip").is_file());
         assert!(!dest.join("Navdata").join("2610-r001").exists());
 
-        // Segundo guardado: no sobrescribe.
+        // Second save: does not overwrite.
         let again = save_external(&job, &dest, None).unwrap();
         assert_eq!(PathBuf::from(&again.path), dest.join("Navdata (2)"));
     }

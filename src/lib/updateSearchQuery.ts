@@ -49,8 +49,8 @@ export function deriveUpdateSearchQuery(icao: string, title: string): string {
     .map((w) => w.replace(/[^A-Za-z0-9]/g, ""))
     .filter((w) => w.length >= 3 && !GENERIC_STOPWORDS.has(w.toLowerCase()));
 
-  // Primeros dos tokens significativos — suele bastar para
-  // discriminar (ej. "iniBuilds A350" o "Fenix A320").
+  // First two meaningful tokens — usually enough to tell
+  // them apart (e.g. "iniBuilds A350" or "Fenix A320").
   const picked = tokens.slice(0, 2).join(" ").trim();
   return picked || t;
 }

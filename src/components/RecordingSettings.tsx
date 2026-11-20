@@ -126,7 +126,7 @@ export function RecordingSettings() {
               (8.4.0) The duration is fixed: the whole approach is recorded and on
               saving it is trimmed to 30 s before the touchdown + 10 s after. */}
 
-          {/* Carpeta */}
+          {/* Folder */}
           <Field label={t("rec.folder")}>
             <div className="flex items-center gap-2">
               <div className="min-w-0 flex-1 truncate rounded-md border border-sf-border bg-sf-bg/40 px-2 py-1.5 font-mono text-[11px] text-sf-text/90">
@@ -148,7 +148,7 @@ export function RecordingSettings() {
             </div>
           </Field>
 
-          {/* Estado del motor */}
+          {/* Engine status */}
           <div className="flex items-center gap-1.5 rounded-lg border border-sf-border bg-sf-bg/40 px-2.5 py-2 text-[11px]">
             {engine?.available ? (
               <>

@@ -203,7 +203,7 @@ export function DiskCleanupModal({ onClose }: Props) {
           </header>
 
           <div className="flex-1 overflow-y-auto px-5 py-4">
-            {/* Escenarios nunca volados */}
+            {/* Scenery never flown */}
             <h3 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sf-muted">
               <Plane className="h-3.5 w-3.5 text-amber-300" />
               {t("cleanup.scenery.title")}
@@ -291,7 +291,7 @@ export function DiskCleanupModal({ onClose }: Props) {
               </ul>
             )}
 
-            {/* Grabaciones de aterrizaje */}
+            {/* Landing recordings */}
             <h3 className="mb-2 mt-5 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sf-muted">
               <Video className="h-3.5 w-3.5 text-fuchsia-300" />
               {t("cleanup.clips.title")}

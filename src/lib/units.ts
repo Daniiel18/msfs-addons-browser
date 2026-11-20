@@ -34,7 +34,7 @@ export type {
 
 // Conversion factors from the canonical unit.
 const NM_TO_KM = 1.852;
-const NM_TO_MI = 1.150779; // nm → millas terrestres
+const NM_TO_MI = 1.150779; // nm → statute miles
 const FT_TO_M = 0.3048;
 const KT_TO_KMH = 1.852;
 const KT_TO_MPH = 1.150779;

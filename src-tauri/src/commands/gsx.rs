@@ -143,7 +143,7 @@ pub async fn gsx_list_installed_icaos() -> Result<Vec<String>, String> {
                 continue;
             }
 
-            // Camino 2 — leer el contenido. Buscar ICAO.bgl.
+            // Method 2 — read the contents. Look for ICAO.bgl.
             if let Ok(content) = std::fs::read_to_string(&path) {
                 if let Some(icao) = icao_from_afcad_path(&content) {
                     out.insert(icao);

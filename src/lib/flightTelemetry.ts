@@ -62,7 +62,7 @@ export function engineModel(model: string | null): { name: string; fan: number; 
 }
 
 export interface TelemetryPoint {
-  /** % del vuelo (0..100). */
+  /** % of the flight (0..100). */
   t: number;
   phase: string;
   altFt: number;
@@ -120,7 +120,7 @@ export function deriveTelemetry(
   // More heat if the engine is worn or if it was a demanding flight.
   const wear = Math.max(0, 100 - engineHealth);
   const heat = Math.min(100, Math.round(45 + wear * 0.5 + r() * 12));
-  const maxEgtC = Math.round(620 + wear * 1.6 + r() * 40); // °C pico (despegue)
+  const maxEgtC = Math.round(620 + wear * 1.6 + r() * 40); // peak °C (takeoff)
   const avgN1 = Math.round(80 + r() * 6);
 
   const series: TelemetryPoint[] = PHASES.map((p) => {

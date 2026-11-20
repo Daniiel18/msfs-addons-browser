@@ -70,7 +70,7 @@ pub struct Paths {
     pub cn: PathBuf,
     /// `%LOCALAPPDATA%\ATI\ACE\APL\User.blb`: what the driver applies.
     pub user_blb: PathBuf,
-    /// `Documentos\Arreglo-Adrenalin`: ajustes guardados y copias.
+    /// `Documentos\Arreglo-Adrenalin`: saved settings and backups.
     pub fix_dir: PathBuf,
     pub radeon_exe: PathBuf,
     pub mode: Mode,
@@ -154,7 +154,7 @@ fn pass(paths: &Paths, ctx: &Ctx, apply: bool) -> Report {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
-    /// Todo estaba bien.
+    /// Everything was fine.
     Clean,
     /// Something was fixed and it holds.
     Changed,
@@ -477,7 +477,7 @@ async fn permission_notice_once(app: &AppHandle, pool: &SqlitePool) {
     let _ = crate::settings_kv::set(pool, PERMISSION_NOTICE, &now_iso()).await;
 }
 
-// ---------------------------------------------------------------- Estado
+// ---------------------------------------------------------------- Status
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static LAST_SKIP: Mutex<Option<(String, Skip)>> = Mutex::new(None);

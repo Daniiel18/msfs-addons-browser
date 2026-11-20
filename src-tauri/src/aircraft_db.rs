@@ -30,7 +30,7 @@ const ADSBDB_RETRY_DAYS: i64 = 30;
 /// "Seen flying" window for the fleet.
 const FLEET_DAYS: i64 = 30;
 
-// ───────────────────────────── Filtro del CSV ─────────────────────────────
+// ─────────────────────────────── CSV filter ───────────────────────────────
 
 #[derive(Debug, Clone, PartialEq)]
 struct DbRow {
@@ -97,7 +97,7 @@ fn parse_zip(path: &std::path::Path) -> Result<Vec<DbRow>> {
     Ok(out)
 }
 
-// ───────────────────────────── Descarga ─────────────────────────────
+// ───────────────────────────── Download ─────────────────────────────
 
 async fn opensky_rows(pool: &SqlitePool) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM aircraft_db WHERE source = 'opensky'")
@@ -281,7 +281,7 @@ pub async fn enrich_unknown(pool: &SqlitePool, http: &reqwest::Client) -> Result
     Ok(done)
 }
 
-// ───────────────────────────── Flota ─────────────────────────────
+// ───────────────────────────── Fleet ─────────────────────────────
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

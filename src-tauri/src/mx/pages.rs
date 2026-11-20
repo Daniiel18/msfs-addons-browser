@@ -292,7 +292,7 @@ pub async fn own_flight_detail(pool: &SqlitePool, registration: &str, flight_id:
         }
     }
 
-    // Traza (cada 10 s): perfil, despegue y toma.
+    // Track (every 10 s): profile, takeoff and touchdown.
     let track: Vec<Pt> = sqlx::query(
         "SELECT ts, alt_ft, ias_kt, gs_kt, vs_fpm, g_force, wind_dir_deg, wind_speed_kt
          FROM flight_log_track WHERE flight_id = ?1 ORDER BY ts",

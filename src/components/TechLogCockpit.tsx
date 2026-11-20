@@ -101,7 +101,7 @@ export function TechLogCockpit({ data, refreshKey }: { data: TechLogAircraft; re
   const [name, setName] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [openPanel, setOpenPanel] = useState<string | null>(null);
-  // (03/11) Zona abierta en el modal.
+  // (03/11) Zone open in the modal.
   const [zoneFocus, setZoneFocus] = useState<string | null>(null);
   // (02/11) Own Tech Log: the simulator's standard switches.
   const own = data.source === "simfleet";
@@ -305,7 +305,7 @@ function ProfileBar({
         </label>
       </div>
 
-      {/* Perfiles */}
+      {/* Profiles */}
       <div className="flex flex-wrap items-center gap-1.5">
         {cp.profiles.map((x) => (
           <button
@@ -379,7 +379,7 @@ function ProfileBar({
         </div>
       )}
 
-      {/* Guardar / leer / restaurar */}
+      {/* Save / read / restore */}
       <div className="flex flex-wrap items-center gap-1.5">
         <input
           value={name}
@@ -665,7 +665,7 @@ function CockpitSchematic({
       <line x1="210" y1="49" x2="210" y2="104" stroke="rgba(56,189,248,0.35)" strokeWidth="1" />
       {/* Overhead panel (on the ceiling, drawn at the top) */}
       <Zone k="overhead" x={140} y={8} w={140} h={44} />
-      {/* Visera y panel principal */}
+      {/* Glareshield and main panel */}
       <Zone k="glareshield" x={60} y={108} w={300} h={26} r={6} inline />
       <Zone k="main" x={44} y={140} w={332} h={42} r={6} ly={158} />
       {/* Main panel screens (decoration) */}
@@ -674,7 +674,7 @@ function CockpitSchematic({
       ))}
       {/* Pedestal between the seats */}
       <Zone k="pedestal" x={176} y={188} w={68} h={56} r={6} ly={212} />
-      {/* Asientos */}
+      {/* Seats */}
       {[78, 286].map((x) => (
         <g key={x} fill="none" style={{ stroke: LINE }} strokeWidth="1.2">
           <rect x={x} y={196} width={56} height={44} rx={10} />

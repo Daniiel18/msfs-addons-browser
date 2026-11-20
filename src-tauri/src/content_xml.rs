@@ -328,7 +328,7 @@ async fn write_guard() -> Result<()> {
 pub struct ContentPackage {
     pub name: String,
     pub active: bool,
-    /// `base` | `system`. `None`: se puede cambiar.
+    /// `base` | `system`. `None`: can be changed.
     pub locked: Option<&'static str>,
     pub kind: &'static str,
 }

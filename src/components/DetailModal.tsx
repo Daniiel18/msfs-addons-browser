@@ -22,7 +22,7 @@ interface Props {
   onTab?: (id: string) => void;
   /** Buttons to the right of the title. */
   actions?: ReactNode;
-  /** Barra fija abajo a la derecha. */
+  /** Fixed bar at the bottom right. */
   footer?: ReactNode;
   /** Above another open modal. */
   zClass?: string;

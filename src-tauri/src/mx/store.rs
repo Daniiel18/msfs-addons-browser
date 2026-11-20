@@ -215,7 +215,7 @@ fn consume(c: &mut Comp, def: &CompDef, r: &Rates, share: f64) {
 }
 
 // ---------------------------------------------------------------------------
-// Acceso a datos
+// Data access
 // ---------------------------------------------------------------------------
 
 async fn load_airframe(pool: &SqlitePool, reg: &str) -> Result<Option<Airframe>> {
@@ -1247,7 +1247,7 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
         }
     }
 
-    // 3) Efectos: excedencias + aterrizajes.
+    // 3) Effects: exceedances + landings.
     let mut effects = std::mem::take(&mut rec.effects);
     for l in &rec.landings {
         effects.extend(landing_effects(l, cat, &a.variant, &mut events));
@@ -1328,7 +1328,7 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
         }
     }
 
-    // 8) Defectos de excedencias / aterrizajes.
+    // 8) Defects from exceedances / landings.
     for (mel, pos, detail) in raises {
         let src = if mel.starts_with("05-51") || mel.starts_with("32-1") { "Landing" } else { "Exceedance" };
         raise(pool, cat, &reg, mel, pos.as_deref(), src, None, &detail, Some(rec.flight_id)).await?;
@@ -1377,7 +1377,7 @@ pub async fn commit_flight(pool: &SqlitePool, mut rec: FlightRecord, landing_fpm
         }
     }
 
-    // 10) Guardar todo.
+    // 10) Save everything.
     for c in &comps {
         save_component(pool, c).await?;
     }
@@ -1736,7 +1736,7 @@ async fn in_flight(pool: &SqlitePool, reg: &str) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Acciones
+// Actions
 // ---------------------------------------------------------------------------
 
 /// (24/10) Real price to replace or repair a part (`maint_prices`): at
@@ -2094,7 +2094,7 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
 }
 
 // ---------------------------------------------------------------------------
-// Vistas
+// Views
 // ---------------------------------------------------------------------------
 
 fn consumable_views(a: &Airframe) -> Vec<TlConsumable> {
@@ -2601,7 +2601,7 @@ pub async fn flight_report(pool: &SqlitePool, flight_id: i64) -> Result<Option<c
     }))
 }
 
-/// Fecha/hora en RFC 3339 o en el formato SQLite "AAAA-MM-DD HH:MM:SS" (UTC).
+/// Date/time in RFC 3339 or in the SQLite format "YYYY-MM-DD HH:MM:SS" (UTC).
 fn parse_any_utc(s: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(s)
         .map(|d| d.with_timezone(&Utc))
@@ -2864,7 +2864,7 @@ mod tests {
         aircraft_view(&pool, "EC-TST", Some("Boeing 737-8")).await.unwrap();
         let seats0 = seat_wears(pool.clone()).await;
         assert!(seats0.len() > 700, "737-8 cabin: {} seat parts", seats0.len());
-        // Vuelo 1: aterrizaje duro + VMO (defectos NO-GO, desgaste fuerte).
+        // Flight 1: hard landing + VMO (NO-GO defects, heavy wear).
         commit_flight(
             &pool,
             FlightRecord {
@@ -2885,7 +2885,7 @@ mod tests {
         .await
         .unwrap();
         let after1 = wears(pool.clone()).await;
-        // Vuelo 2: normal.
+        // Flight 2: normal.
         commit_flight(
             &pool,
             FlightRecord {

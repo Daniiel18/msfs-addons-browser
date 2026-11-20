@@ -99,7 +99,7 @@ const isCrew = (identity: string) => identity === "daniel" || identity === "hect
 export async function loadAvatar(identity: string): Promise<string | null> {
   const local = readLocal(identity);
   if (!isCrew(identity)) return local;
-  // Fetch nube en segundo plano (no bloquea el retorno local).
+  // Cloud fetch in the background (doesn't block the local return).
   void (async () => {
     const c = getClient();
     if (!c) return;
@@ -115,7 +115,7 @@ export async function loadAvatar(identity: string): Promise<string | null> {
         emit(identity, data.data_url);
       }
     } catch {
-      /* tabla inexistente / offline → solo local */
+      /* missing table / offline → local only */
     }
   })();
   return local;

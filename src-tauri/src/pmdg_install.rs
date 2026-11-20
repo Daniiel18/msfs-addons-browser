@@ -225,7 +225,7 @@ pub fn resolve_livery(dir: &Path) -> Option<LiveryInfo> {
         }
     }
 
-    // --- iFly: aircraft.cfg con base_container hacia iFly ---
+    // --- iFly: aircraft.cfg with base_container pointing to iFly ---
     if has_aircraft_cfg {
         let cfg = read_lossy(&dir.join_ci("aircraft.cfg")?).to_ascii_lowercase();
         if cfg.contains("ifly 737-max8") || cfg.contains("ifly-aircraft-737max8") {
@@ -422,7 +422,7 @@ fn sanitize_atc_id(raw: String) -> String {
 
 /// Windows FILETIME (100ns ticks since 1601-01-01) of the mtime.
 fn filetime_ticks(meta: &std::fs::Metadata) -> u64 {
-    // Offset segundos entre 1601-01-01 y 1970-01-01.
+    // Offset in seconds between 1601-01-01 and 1970-01-01.
     const EPOCH_DIFF: u64 = 11_644_473_600;
     meta.modified()
         .ok()

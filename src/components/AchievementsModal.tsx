@@ -62,7 +62,7 @@ function AchievementCard({ a }: { a: AchievementProgress }) {
               : `→ ${fmt(a.id, a.nextThreshold ?? 0)}`}
           </span>
         </div>
-        {/* pips de niveles conseguidos */}
+        {/* pips for the levels achieved */}
         <div className="mt-1.5 flex gap-[3px]">
           {a.tiers.map((_, i) => (
             <span

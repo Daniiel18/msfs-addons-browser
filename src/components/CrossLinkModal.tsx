@@ -107,7 +107,7 @@ export function CrossLinkModal({
         </div>
 
         <div className="p-5">
-          {/* Lista de paquetes a enlazar */}
+          {/* List of packages to link */}
           <ul className="max-h-40 space-y-1 overflow-y-auto">
             {offer.packages.map((p) => (
               <li

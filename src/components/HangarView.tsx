@@ -888,7 +888,7 @@ function AircraftDetail({
   // (v6.1 #26) Aircraft photo (planespotters by registration) as the banner background.
   const photo = useAircraftPhoto(ac.registration ?? null);
   // (v6.1) REAL services charged (maintenance_log, the same ones as
-  // Finanzas): History and Documents. (20/10) Stage 4: the invented
+  // Finances): History and Documents. (20/10) Stage 4: the invented
   // maintenance (deriveMaintenance) and the old system's components are no longer
   // used here: everything comes from the Tech Log (Fenix/PMDG TechLog or SimFleet's).
   const tlEpoch = useTechLogStore((s) => s.epoch);
@@ -1378,7 +1378,7 @@ function EngineDiagram({ tel }: { tel: FlightTelemetry }) {
 
           {/* Core: casing + shafts */}
           <path d={`M100 ${cy - coreR} L255 ${cy - coreR * 0.78} L288 ${cy - coreR * 0.5} L288 ${cy + coreR * 0.5} L255 ${cy + coreR * 0.78} L100 ${cy + coreR} Z`} fill="url(#engCore)" stroke="#2c2c2e" strokeWidth="1" />
-          {/* Compresor (etapas decrecientes) */}
+          {/* Compressor (decreasing stages) */}
           {Array.from({ length: 7 }, (_, i) => {
             const x = 108 + i * 10;
             const h = coreR * (0.95 - i * 0.07);
@@ -1386,7 +1386,7 @@ function EngineDiagram({ tel }: { tel: FlightTelemetry }) {
           })}
           {/* Combustion chamber (hot) */}
           <rect x="186" y={cy - coreR * 0.82} width="26" height={coreR * 1.64} rx="5" fill="url(#engHot)" stroke={hotColor} strokeWidth="1" />
-          {/* Turbina (etapas calientes) */}
+          {/* Turbine (hot stages) */}
           {Array.from({ length: 4 }, (_, i) => {
             const x = 218 + i * 9;
             const h = coreR * (0.6 + i * 0.06);
@@ -1394,17 +1394,17 @@ function EngineDiagram({ tel }: { tel: FlightTelemetry }) {
           })}
           {/* Glow of the hot zone */}
           <ellipse cx="206" cy={cy} rx="58" ry={coreR * 1.5} fill="url(#engHot)" opacity="0.55" />
-          {/* Cono de salida + tobera */}
+          {/* Exhaust cone + nozzle */}
           <path d={`M288 ${cy - coreR * 0.5} L320 ${cy} L288 ${cy + coreR * 0.5} Z`} fill="url(#engCore)" stroke="#2c2c2e" strokeWidth="1" />
         </g>
       )}
 
-      {/* Etiqueta del motor */}
+      {/* Engine label */}
       <g transform="translate(20,18)">
         <rect x="0" y="0" width={tel.engineName.length * 6.6 + 16} height="18" rx="9" fill="#141416" fillOpacity="0.7" stroke="#3a3a3c" />
         <text x="8" y="13" fill="#e0e0e4" fontSize="11" fontWeight="600">{tel.engines}× {tel.engineName}</text>
       </g>
-      {/* Etiqueta zona caliente */}
+      {/* Hot section label */}
       {!turboprop && (
         <g transform={`translate(160,${cy + fanR * 1.12 + 8})`}>
           <rect x="0" y="0" width="118" height="17" rx="8" fill={hotColor} fillOpacity="0.2" stroke={hotColor} strokeOpacity="0.6" />
@@ -1611,7 +1611,7 @@ function ReportModal({ ac, report, hoursTotal, onClose }: {
         onClick={(e) => e.stopPropagation()}
         className="hangar-print-area w-full max-w-3xl rounded-2xl bg-white p-8 text-slate-900 shadow-2xl"
       >
-        {/* Encabezado del taller */}
+        {/* Workshop header */}
         <div className="flex items-start justify-between border-b-2 pb-4" style={{ borderColor: r.shop.color }}>
           <div className="flex items-center gap-3">
             <span className="flex h-12 w-12 items-center justify-center rounded-lg text-lg font-black text-white" style={{ backgroundColor: r.shop.color }}>
@@ -1640,13 +1640,13 @@ function ReportModal({ ac, report, hoursTotal, onClose }: {
           <Field2 k={t("hangar.docs.next_due")} v={`${fmtDate(r.nextDueDate)} (${r.nextDueHours} h)`} />
         </div>
 
-        {/* Resumen */}
+        {/* Summary */}
         <div className="mt-4">
           <div className="text-xs font-semibold uppercase tracking-wide text-sf-muted">{t("hangar.docs.summary")}</div>
           <p className="mt-1 text-sm">{r.summary}</p>
         </div>
 
-        {/* Tabla de piezas */}
+        {/* Parts table */}
         <table className="mt-4 w-full text-left text-sm">
           <thead>
             <tr className="border-b border-slate-300 text-xs uppercase tracking-wide text-sf-muted">
@@ -1670,7 +1670,7 @@ function ReportModal({ ac, report, hoursTotal, onClose }: {
           </tbody>
         </table>
 
-        {/* Totales */}
+        {/* Totals */}
         <div className="mt-4 ml-auto w-56 space-y-1 text-sm">
           <Row k={t("hangar.docs.parts")} v={money(r.partsCost)} />
           <Row k={t("hangar.docs.labor")} v={money(r.laborCost)} />
@@ -1682,7 +1682,7 @@ function ReportModal({ ac, report, hoursTotal, onClose }: {
 
         <p className="mt-6 text-[10px] text-sf-muted">{t("hangar.docs.disclaimer")}</p>
 
-        {/* Acciones (no se imprimen) */}
+        {/* Actions (not printed) */}
         <div className="mt-6 flex justify-end gap-2 print:hidden">
           <button onClick={onClose} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm text-sf-muted/70 hover:bg-slate-100">
             <X className="h-4 w-4" />
@@ -1802,7 +1802,7 @@ function FlightMapSvg({ flights }: { flights: FlightLogEntry[] }) {
           </g>
         );
       })}
-      {/* Rutas */}
+      {/* Routes */}
       {flights.map((f, i) => {
         if (f.originLat == null || f.destinationLat == null || f.destinationLon == null) return null;
         const x1 = px(f.originLon), y1 = py(f.originLat);
@@ -1812,7 +1812,7 @@ function FlightMapSvg({ flights }: { flights: FlightLogEntry[] }) {
           <path key={i} d={`M${x1} ${y1} Q${mx2} ${my2} ${x2} ${y2}`} fill="none" stroke="#1d4ed8" strokeOpacity="0.55" strokeWidth="1.4" />
         );
       })}
-      {/* Aeropuertos */}
+      {/* Airports */}
       {[...airports.entries()].map(([icao, [lat, lon]], i) => (
         <g key={i}>
           <circle cx={px(lon)} cy={py(lat)} r="3.4" fill="#dc2626" stroke="#fff" strokeWidth="1" />
@@ -1897,13 +1897,13 @@ function AircraftReportModal({
           <RKpi k={t("hangar.health_general")} v={tl ? `${Math.round(tl.condition.avgRemainingPct)}%` : "—"} />
         </div>
 
-        {/* Mapa de rutas */}
+        {/* Route map */}
         <div className="mt-5">
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-sf-muted">{t("hangar.report.routes")}</h3>
           <FlightMapSvg flights={flights} />
         </div>
 
-        {/* (20/10) Mantenimiento: estado real del Tech Log. */}
+        {/* (20/10) Maintenance: real status from the Tech Log. */}
         {tl && (
           <div className="mt-5">
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-sf-muted">
@@ -1939,7 +1939,7 @@ function AircraftReportModal({
           </div>
         )}
 
-        {/* Vuelos recientes */}
+        {/* Recent flights */}
         <div className="mt-5">
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-sf-muted">{t("hangar.report.recent")}</h3>
           <table className="w-full text-left text-sm">
@@ -2062,7 +2062,7 @@ function FpmTrendCard({ ac }: { ac: HangarAircraft }) {
           </ResponsiveContainer>
         </div>
       )}
-      {/* Leyenda */}
+      {/* Legend */}
       <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 border-t border-sf-border pt-1.5 text-[11px]">
         <Legend color={GRADE_COLOR.butter} label={t("hangar.fpm.butter")} n={counts.butter ?? 0} />
         <Legend color={GRADE_COLOR.acceptable} label={t("hangar.fpm.acceptable")} n={counts.acceptable ?? 0} />

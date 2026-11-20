@@ -56,7 +56,7 @@ interface TourStep {
 /** Returns the localized tour steps. Re-derive on language change. */
 function buildSteps(): TourStep[] {
   return [
-    // 0 — Bienvenida (centrado).
+    // 0 — Welcome (centered).
     {
       title: t("tour.welcome.title"),
       body: t("tour.welcome.body"),
@@ -120,7 +120,7 @@ function buildSteps(): TourStep[] {
       body: t("tour.flightbook.body"),
       placement: "right",
     },
-    // 6 — Notificaciones (chrome global).
+    // 6 — Notifications (global chrome).
     {
       target: "[data-tour-id='header-notifications']",
       title: t("tour.notifications.title"),
@@ -401,7 +401,7 @@ function computeTooltipPosition(
     };
   }
   const TOOLTIP_W = 360;
-  const TOOLTIP_H = 220; // estimado
+  const TOOLTIP_H = 220; // estimated
   const GAP = 14;
 
   let top: number;

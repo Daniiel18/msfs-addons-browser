@@ -18,7 +18,7 @@ pub fn email_hash(email: &str) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-/// Cuentas autorizadas a sincronizar con Google Drive (cloud sync).
+/// Accounts authorized to sync with Google Drive (cloud sync).
 const SYNC_WHITELIST_SHA256: &[&str] = &[
     "49ea667c377c19574300ebe1945be5c0afd3aee066a48a0f712164537a6bf5a6",
     "e556446ffdc7dda7b2b6c764e5792bf1a5c106b5433aeada09aaf5698fbc8220",

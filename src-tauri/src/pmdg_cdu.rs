@@ -87,7 +87,7 @@ impl Model {
             digit1: u32,
             letter_a: u32,
         }
-        // Tras NEXT van 1…9, ".", "0", "+/-", A…Z, espacio, DEL, "/" y CLR.
+        // After NEXT come 1…9, ".", "0", "+/-", A…Z, space, DEL, "/" and CLR.
         let l = match self {
             Model::Ng3 => Layout { menu: 17, exec: 22, prev: 25, digit1: 27, letter_a: 39 },
             Model::B777 => Layout { menu: 22, exec: 21, prev: 24, digit1: 26, letter_a: 38 },

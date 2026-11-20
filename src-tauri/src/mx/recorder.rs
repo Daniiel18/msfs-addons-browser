@@ -85,7 +85,7 @@ pub struct FlightEvent {
 #[derive(Debug, Clone)]
 pub enum Target {
     Key(&'static str),
-    /// Piezas del tren (GEAR_*, LGCIU, amortiguadores).
+    /// Gear parts (GEAR_*, LGCIU, shock absorbers).
     Gear,
     /// Engine hot section (HPT, NGV, combustor).
     HotSection,
@@ -173,7 +173,7 @@ struct Session {
     prev_gear: Option<bool>,
     last_ground_t: f64,
     last_td_t: Option<f64>,
-    // Aterrizaje en curso
+    // Landing in progress
     td: Option<LandingRec>,
     td_t: f64,
     td_rollout_s: f64,
@@ -498,7 +498,7 @@ impl Session {
             self.apu_was = apu_on;
         }
 
-        // --- Mandos: tren y flaps ------------------------------------------
+        // --- Controls: gear and flaps --------------------------------------
         let flaps_idx = if x.valid { x.flaps_index.round() as i64 } else { (s.flaps_pct * 4.0).round() as i64 };
         if let Some(p) = self.prev_flaps {
             if p != flaps_idx {
@@ -513,7 +513,7 @@ impl Session {
         }
         self.prev_gear = Some(s.gear_handle_down);
 
-        // --- Despegue / aterrizaje ------------------------------------------
+        // --- Takeoff / landing ----------------------------------------------
         if s.on_ground {
             self.last_ground_t = t;
             if s.gs > 30.0 && s.n1[0].max(s.n1[1]) > 75.0 && !self.takeoff_stress_done && self.td.is_none() {
@@ -553,7 +553,7 @@ impl Session {
             self.airborne = false;
             let is_bounce = self.last_td_t.is_some_and(|tdt| t - tdt < 6.0) && self.td.is_some();
             if !is_bounce {
-                // Toque nuevo.
+                // New touchdown.
                 self.finish_landing();
                 let crab = if x.valid && x.body_vz_fps.abs() >= 1.0 {
                     x.body_vx_fps.atan2(x.body_vz_fps).to_degrees()
@@ -604,7 +604,7 @@ impl Session {
             }
         }
 
-        // --- Excedencias -----------------------------------------------------
+        // --- Exceedances -----------------------------------------------------
         let airborne = self.airborne;
         let ias = s.ias;
         // VMO / MMO (or the simulator's warning if there is no limit).
@@ -642,7 +642,7 @@ impl Session {
         let in_air_settled = airborne && s.agl_ft > 15.0 && t - self.last_ground_t > 3.0;
         self.check(s, "GMAX", in_air_settled && s.g > gmax + 0.05, t, s.g, gmax, 0.3);
         self.check(s, "GMIN", in_air_settled && s.g < common.g_min_clean - 0.05, t, -s.g, -common.g_min_clean, 0.3);
-        // Cerca del suelo
+        // Near the ground
         self.check(s, "POD", s.agl_ft < 3.0 && s.gs > 40.0 && s.bank_deg.abs() > common.bank_near_ground_deg, t, s.bank_deg.abs(), common.bank_near_ground_deg, 0.2);
         if lim.tailstrike_pitch > 0.0 {
             self.check(s, "TAILSTRIKE", s.on_ground && s.gs > 40.0 && s.pitch_up_deg > lim.tailstrike_pitch, t, s.pitch_up_deg, lim.tailstrike_pitch, 0.1);
@@ -668,7 +668,7 @@ impl Session {
                 self.check(s, key, s.on_ground && x.rev_pct[i] > 50.0 && s.n1[i] > 55.0 && s.gs < common.reverse_min_kt - 10.0, t, s.gs, common.reverse_min_kt, 1.5);
             }
         }
-        // Motores
+        // Engines
         for i in 0..2 {
             let (k_toga, k_n1, k_egt, k_hot) = match i {
                 0 => ("TOGA_TIME_1", "N1_1", "EGT_1", "HOT_START_1"),

@@ -100,7 +100,7 @@ fn cache() -> &'static Cache {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
-/// Tras un escaneo puede haber addons nuevos o actualizados.
+/// After a scan there may be new or updated addons.
 pub fn invalidate() {
     *cache().lock().unwrap_or_else(|e| e.into_inner()) = None;
 }

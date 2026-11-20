@@ -88,7 +88,7 @@ export function preloadLocale(): Locale {
     stored =
       typeof localStorage !== "undefined" ? localStorage.getItem(LS_KEY) : null;
   } catch {
-    // SecurityError en algunos contextos (iframe sandbox, etc).
+    // SecurityError in some contexts (iframe sandbox, etc).
     stored = null;
   }
   const setting: LocaleSetting =

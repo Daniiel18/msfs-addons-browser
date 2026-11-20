@@ -15,7 +15,7 @@ export function cleanAtcType(s: string | null | undefined): string | null {
   const t = s.trim();
   if (!t) return null;
 
-  // MSFS 2024: "ATCCOM.ATC_NAME <FABRICANTE>.<n>.text" → extrae el fabricante.
+  // MSFS 2024: "ATCCOM.ATC_NAME <MANUFACTURER>.<n>.text" → extracts the manufacturer.
   const m = t.match(/ATC_NAME\s+(.+?)\.\d+\.text\s*$/i);
   if (m) {
     const name = titleCase(m[1].replace(/[._]+/g, " ").trim());

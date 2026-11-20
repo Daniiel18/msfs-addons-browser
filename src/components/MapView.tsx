@@ -130,7 +130,7 @@ export function MapView() {
       if (v) localStorage.setItem(SEARCH_FILTER_KEY, v);
       else localStorage.removeItem(SEARCH_FILTER_KEY);
     } catch {
-      // localStorage no disponible — el estado en memoria sigue ok.
+      // localStorage unavailable — the in-memory state is still fine.
     }
   };
   const [gsxFilter, setGsxFilterState] = useState<"all" | "gsx" | "no-gsx">(
@@ -142,7 +142,7 @@ export function MapView() {
       if (v === "all") localStorage.removeItem(GSX_FILTER_KEY);
       else localStorage.setItem(GSX_FILTER_KEY, v);
     } catch {
-      // localStorage no disponible — el estado en memoria sigue ok.
+      // localStorage unavailable — the in-memory state is still fine.
     }
   };
   // (v4.0.0 — P3.1) We need the set of ICAOs with GSX at the parent
@@ -461,7 +461,7 @@ export function MapView() {
             ["==", ["get", "hasUpdate"], true],
             "#f59e0b", // amber: update available (max priority)
             ["==", ["get", "hasGsx"], false],
-            "#ef4444", // rojo — sin perfil GSX
+            "#ef4444", // red — no GSX profile
             "#10b981", // green: up to date and with GSX
           ],
           "circle-radius": 6,
@@ -1083,7 +1083,7 @@ function Sidebar({
 }) {
   const gsxInstalledIcaos = useGsxLocalStore((s) => s.installedIcaos);
   const gsxProfiles = useGsxLocalStore((s) => s.profiles);
-  // (v6.2.44) Perfiles GSX con update disponible (ICAO upper → info).
+  // (v6.2.44) GSX profiles with an update available (ICAO upper → info).
   const gsxUpdates = useGsxLocalStore((s) => s.updates);
   const gsxAckUpdate = useGsxLocalStore((s) => s.ackUpdate);
   const toggleGsx = (target: "gsx" | "no-gsx") => {
@@ -1266,8 +1266,8 @@ function Sidebar({
             className="w-full rounded-md border border-sf-border bg-sf-bg/50 py-1.5 pl-7 pr-2 text-xs text-sf-text placeholder:text-sf-muted focus:border-brand-500/40 focus:outline-none focus:ring-1 focus:ring-brand-500/30"
           />
         </div>
-        {/* (v4.0.0 — P2) Chips GSX / NO GSX. Mutuamente exclusivos.
-            Click en el chip activo lo desactiva → vuelve a "all". */}
+        {/* (v4.0.0 — P2) GSX / NO GSX chips. Mutually exclusive.
+            Clicking the active chip turns it off → back to "all". */}
         <div className="flex flex-wrap gap-1.5">
           <GsxFilterChip
             active={gsxFilter === "gsx"}

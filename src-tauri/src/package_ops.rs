@@ -484,7 +484,7 @@ fn rename_layout(install_path: &Path, enabled: bool) -> std::io::Result<bool> {
     let off = install_path.join("layout.json.disabled");
     if enabled {
         if on.exists() {
-            return Ok(false); // ya activo
+            return Ok(false); // already active
         }
         if off.exists() {
             std::fs::rename(&off, &on)?;

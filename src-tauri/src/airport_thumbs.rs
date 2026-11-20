@@ -224,7 +224,7 @@ async fn fetch_sized(
             .await
         {
             Ok(r) => r,
-            Err(e) => return Err(e.into()), // red — transitorio, reintentar luego
+            Err(e) => return Err(e.into()), // network — transient, retry later
         };
         if !resp.status().is_success() {
             continue; // 404 → try next term
@@ -408,7 +408,7 @@ async fn fetch_from_flightsimto(
         .send()
         .await?;
     if resp.status().is_server_error() {
-        // 5xx: transitorio → Err para reintentar (no marcar `.none`).
+        // 5xx: transient → Err to retry (don't mark `.none`).
         anyhow::bail!("flightsim.to search {} → {}", query, resp.status());
     }
     if !resp.status().is_success() {

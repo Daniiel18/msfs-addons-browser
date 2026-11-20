@@ -24,7 +24,7 @@ use sqlx::SqlitePool;
 /// Labor rate with no known location (USD/h).
 pub const DEFAULT_LABOR: f64 = 110.0;
 
-/// Flota a efectos de precio.
+/// Fleet for pricing purposes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Fleet {
     A320,
@@ -98,11 +98,11 @@ fn data() -> &'static File {
 /// Price of a part for a fleet.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PartPrice {
-    /// Intercambio / unidad revisada (USD).
+    /// Exchange / overhauled unit (USD).
     pub usd: f64,
     /// Fraction of the price that it costs to repair it in the shop.
     pub repair: f64,
-    /// Horas-hombre de quitar y poner.
+    /// Man-hours to remove and install.
     pub mh: f64,
 }
 
@@ -181,7 +181,7 @@ pub fn finding_material(key: &str) -> f64 {
         .unwrap_or(0.0)
 }
 
-/// Defecto rectificado: horas del MEL × tarifa + material.
+/// Rectified defect: MEL hours × rate + material.
 pub fn defect_cost(hours: f64, material: f64, rate: f64) -> f64 {
     (hours * rate + material).round()
 }
@@ -200,7 +200,7 @@ pub fn region_of(icao: &str) -> &'static str {
     }
 }
 
-/// Tarifa (USD/h) del aeropuerto `icao`.
+/// Rate (USD/h) for airport `icao`.
 pub fn rate_for_icao(icao: Option<&str>) -> f64 {
     let l = &data().labor;
     icao.and_then(|i| l.regions.get(region_of(i)))
@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn consumables_checks_and_findings() {
-        // Aceite: 23,31 USD/qt + 0,25 h.
+        // Oil: 23.31 USD/qt + 0.25 h.
         assert_eq!(consumable_cost("ENG_OIL", 4.0, 110.0), (4.0f64 * 23.31 + 27.5).round());
         assert_eq!(consumable_cost("ENG_OIL", 0.0, 110.0), 0.0, "nothing served, nothing charged");
         // Catering, water and toilets done WITHOUT GSX (with GSX its receipt is charged).

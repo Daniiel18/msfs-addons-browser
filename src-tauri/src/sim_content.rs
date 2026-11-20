@@ -42,7 +42,7 @@ fn parse_folder(folder: &str) -> Option<(String, String)> {
     valid.then(|| (publisher.to_string(), code.to_ascii_uppercase()))
 }
 
-/// Carpetas de contenido junto a Community.
+/// Content folders next to Community.
 fn roots_beside(community: &Path) -> Vec<PathBuf> {
     let Some(base) = community.parent() else {
         return Vec::new();

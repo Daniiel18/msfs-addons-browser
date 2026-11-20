@@ -20,7 +20,7 @@ use super::{failures, recorder, store};
 /// One parts write at a time: the in-flight evaluation or the close.
 pub(crate) static WRITE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Un fallo intermitente en curso.
+/// An intermittent failure in progress.
 #[derive(Debug, Clone)]
 struct Pulse {
     reg: String,

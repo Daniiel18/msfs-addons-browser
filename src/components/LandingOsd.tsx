@@ -71,7 +71,7 @@ export function LandingOsd() {
         }
         position = cfg.osdPosition;
       } catch {
-        /* usar default */
+        /* use default */
       }
 
       setData(p);
@@ -182,7 +182,7 @@ export function LandingOsd() {
               )}
             </div>
 
-            {/* Viento (flecha relativa al rumbo + nudos) */}
+            {/* Wind (arrow relative to heading + knots) */}
             {data.windKt != null && (
               <div className="mt-2 flex items-center justify-center gap-1.5 text-lg font-semibold text-sky-300">
                 <ArrowUp

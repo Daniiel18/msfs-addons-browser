@@ -322,7 +322,7 @@ export function MapAirportCard({
           </AnimatePresence>
         </div>
 
-        {/* (19/10) Gates y parkings del perfil GSX instalado. */}
+        {/* (19/10) Gates and parking spots from the installed GSX profile. */}
         {gsxParkings && (
           <GsxParkingList
             data={gsxParkings}

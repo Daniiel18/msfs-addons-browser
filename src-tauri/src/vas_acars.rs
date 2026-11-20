@@ -61,19 +61,19 @@ const SOURCE_LABEL: &str = "vas-acars";
 /// Each `.bin` contains hundreds or thousands of these (sampling ~5s).
 #[derive(Debug, Clone)]
 pub struct VasTrackSample {
-    /// Timestamp UNIX en segundos (campo f3 del protobuf).
+    /// UNIX timestamp in seconds (protobuf field f3).
     pub ts_epoch: i64,
     pub lat: f64,
     pub lon: f64,
     /// Altitude in meters MSL (field f16). None if it was not extracted.
     pub altitude_m: Option<f32>,
-    /// Ground Speed en kt (campo f53).
+    /// Ground Speed in kt (field f53).
     pub ground_speed_kt: Option<f32>,
-    /// True Airspeed en kt (campo f23).
+    /// True Airspeed in kt (field f23).
     pub true_airspeed_kt: Option<f32>,
-    /// True heading en grados (campo f13).
+    /// True heading in degrees (field f13).
     pub heading_deg: Option<f32>,
-    /// On-ground flag (campo f21).
+    /// On-ground flag (field f21).
     pub on_ground: Option<bool>,
 }
 
@@ -389,7 +389,7 @@ pub struct VasImportReport {
 /// real operator name or the registration.
 fn strip_quality_suffix(s: &str) -> &str {
     let trimmed = s.trim();
-    // Detecta `(4K)`, `(8K)`, `(HD)`, `[4K]` al final.
+    // Detects `(4K)`, `(8K)`, `(HD)`, `[4K]` at the end.
     for suffix_marker in &[" (4K)", " (8K)", " (HD)", " [4K]", " [8K]", " [HD]"] {
         if let Some(stripped) = trimmed.strip_suffix(suffix_marker) {
             return stripped;
@@ -540,7 +540,7 @@ const ENGINE_VARIANT_TOKENS: &[&str] =
 /// Format: `(pax, cargo_kg, fuel_used_kg)`.
 fn estimate_payload(aircraft_path: &str) -> Option<(i64, i64, i64)> {
     let p = aircraft_path.to_lowercase();
-    // Wide-body trijet/quadjet → vuelos largos, mucho fuel + carga
+    // Wide-body trijet/quadjet → long flights, lots of fuel + cargo
     if p.contains("a380") {
         return Some((450, 18_000, 215_000));
     }
@@ -571,7 +571,7 @@ fn estimate_payload(aircraft_path: &str) -> Option<(i64, i64, i64)> {
     if p.contains("787-9") || p.contains("787_9") || p.contains("787") {
         return Some((280, 11_000, 65_000));
     }
-    // Narrow-body — vuelos cortos/medios
+    // Narrow-body — short/medium flights
     if p.contains("a321neo") || p.contains("fenixa321") || p.contains("aircraft-a321") {
         return Some((200, 4_500, 16_000));
     }
@@ -635,7 +635,7 @@ fn estimate_payload(aircraft_path: &str) -> Option<(i64, i64, i64)> {
 #[allow(dead_code)]
 fn estimate_peak_metrics(aircraft_path: &str) -> Option<(i64, i64, i64)> {
     let p = aircraft_path.to_lowercase();
-    // Wide-body — cruise alto
+    // Wide-body — high cruise
     if p.contains("a380") {
         return Some((-180, 510, 480));
     }
@@ -648,7 +648,7 @@ fn estimate_peak_metrics(aircraft_path: &str) -> Option<(i64, i64, i64)> {
     if p.contains("747") {
         return Some((-220, 530, 500));
     }
-    // Narrow-body — cruise medio
+    // Narrow-body — medium cruise
     if p.contains("a320")
         || p.contains("a321")
         || p.contains("a319")
@@ -673,7 +673,7 @@ fn estimate_peak_metrics(aircraft_path: &str) -> Option<(i64, i64, i64)> {
 /// = what is left.
 fn extract_airline(livery: &str) -> Option<String> {
     let cleaned = strip_quality_suffix(livery);
-    // Normaliza `_` a espacio para liveries `FenixA320_LANCCBAA`.
+    // Normalizes `_` to a space for liveries like `FenixA320_LANCCBAA`.
     let normalized = cleaned.replace('_', " ");
     let without_model = strip_model_prefix(&normalized);
     let tokens: Vec<&str> = without_model.split_whitespace().collect();
@@ -759,7 +759,7 @@ pub fn detect_flights() -> Vec<VasFlightCandidate> {
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
-        // Skip backups (.bin.zip) y cualquier no-.bin.
+        // Skip backups (.bin.zip) and anything that is not .bin.
         if !name.ends_with(".bin") || name.ends_with(".bin.zip") {
             continue;
         }
@@ -1132,7 +1132,7 @@ fn parse_track_payload(data: &[u8]) -> Option<VasFlightTrack> {
 
     while pos < data.len() {
         let Some((key, np)) = read_varint(data, pos) else {
-            // Varint malformado — intenta resync.
+            // Malformed varint — try to resync.
             flush_sample!(cur, track, last_field);
             match find_next_sample_marker(data, pos + 1) {
                 Some(sync) => {
@@ -1493,8 +1493,8 @@ enum ImportOutcome {
     SkippedInvalid(String),
 }
 
-/// Procesa un solo `.bin`: parse track → valida → resuelve metadata →
-/// INSERT/UPDATE en flight_log → guarda track points.
+/// Processes a single `.bin`: parse track → validate → resolve metadata →
+/// INSERT/UPDATE in flight_log → store track points.
 async fn import_one(
     pool: &SqlitePool,
     cand: &VasFlightCandidate,
@@ -2005,13 +2005,13 @@ async fn derive_and_persist_phases(
         return Ok(());
     }
 
-    // Borrar phases previas para idempotencia en re-imports.
+    // Delete previous phases for idempotency on re-imports.
     sqlx::query("DELETE FROM flight_log_phase WHERE flight_id = ?1")
         .bind(flight_id)
         .execute(pool)
         .await?;
 
-    // Calcular max_alt para distinguir cruise vs climb/descent.
+    // Compute max_alt to tell cruise from climb/descent.
     let max_alt_ft = track
         .samples
         .iter()
@@ -2112,7 +2112,7 @@ fn classify_phase(
             "climb"
         }
     } else {
-        // alt_ft >= max_alt_ft, casi crucero
+        // alt_ft >= max_alt_ft, near cruise
         "cruise"
     }
 }
@@ -2287,7 +2287,7 @@ mod tests {
     fn rejects_non_registration_tokens() {
         // "DELTA" is not a reg — it contains no digit or dash.
         assert!(!is_registration_like("DELTA"));
-        // "LUFTHANSA" tampoco.
+        // Neither is "LUFTHANSA".
         assert!(!is_registration_like("LUFTHANSA"));
         // FenixA320_LANCCBAA — "LANCCBAA" is 8 chars, all letters, with
         // no dash or digits → it is not reg-like (correctly).
@@ -2355,7 +2355,7 @@ mod tests {
                         && t.first_position().is_some()
                         && t.last_position().is_some();
                     if viable {
-                        // Comprobar distancia tambien
+                        // Check distance too
                         let (o_lat, o_lon) = t.first_position().unwrap();
                         let (d_lat, d_lon) = t.last_position().unwrap();
                         let dist = crate::flight_log::haversine_nm(

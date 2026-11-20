@@ -108,7 +108,7 @@ function IncompleteFlightCard({
       style: {
         version: 8,
         sources: {
-          // (v7.4.2) Antes CARTO `dark_all` (ahora exige API key).
+          // (v7.4.2) Previously CARTO `dark_all` (it now requires an API key).
           "esri-dark": {
             type: "raster",
             tiles: [
@@ -262,7 +262,7 @@ function IncompleteFlightCard({
             </div>
           </div>
 
-          {/* Acciones */}
+          {/* Actions */}
           <div className="flex items-center justify-end gap-2 pt-1">
             <button
               onClick={() => onResolve(false)}

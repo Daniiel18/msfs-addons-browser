@@ -268,7 +268,7 @@ export function SettingsModal({
     const wrappers = Array.from(root.children) as HTMLElement[];
     for (const w of wrappers) {
       const body = w.querySelector(":scope > .space-y-2");
-      if (!body) continue; // banner de error u otros — no tocar
+      if (!body) continue; // error banner or something else — leave it alone
       // (v6.2.22) If the section's TITLE matches ("GSX", "Backup"…), the
       // whole section is shown with all its options.
       const title = (
@@ -765,13 +765,13 @@ export function SettingsModal({
                 </div>
               </Section>
 
-              {/* (19/10) Etapa 3B — Tech Log de SimFleet. */}
+              {/* (19/10) Stage 3B — SimFleet's Tech Log. */}
               <Section navKey="maintenance" title={t("settings.section.maintenance")} icon={<Wrench className="h-3.5 w-3.5" />}>
                 <MxWearRateSetting />
                 <MxFailuresSetting />
               </Section>
 
-              {/* (v8.3 · Etapa 6.2a) Vuelos reales de OpenSky (tu cuenta). */}
+              {/* (v8.3 · Stage 6.2a) Real OpenSky flights (your account). */}
               <Section navKey="real_flights" title={t("settings.section.real_flights")} icon={<Radar className="h-3.5 w-3.5" />}>
                 <OpenSkySetting />
               </Section>
@@ -1783,7 +1783,7 @@ function CloudSyncPanel({
     phase: "upload" | "download";
     pct: number;
     sizeMb: number; // real transferred size (0 until done)
-    mbps: number; // velocidad real (0 hasta done)
+    mbps: number; // real speed (0 until done)
   } | null>(null);
   // Timestamp of the start of the operation, to derive real MB/s.
   const opStartRef = useRef<number>(0);
@@ -1987,7 +1987,7 @@ function CloudSyncPanel({
           🧪 {t("settings.cloud.test_env_hint")}
         </div>
       )}
-      {/* Estado actual */}
+      {/* Current status */}
       <div className="rounded-md border border-sf-border bg-sf-surface px-3 py-2.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -2377,7 +2377,7 @@ function MsfsLogbookRow({
     } catch (e) {
       console.error("[logbook] vas import error:", e);
       onFeedback(t("settings.msfs_logbook.error", { message: String(e) }), "error");
-      setVasImport(null); // limpiar barra en caso de error
+      setVasImport(null); // clear the bar on error
     }
   };
 

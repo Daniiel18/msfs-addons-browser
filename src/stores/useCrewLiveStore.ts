@@ -16,7 +16,7 @@ import type { VsPos } from "./useLiveVsStore";
  */
 
 export interface CrewPilot {
-  /** "daniel" | "hector" (perfil del piloto). */
+  /** "daniel" | "hector" (pilot profile). */
   identity: string;
   name: string;
 }

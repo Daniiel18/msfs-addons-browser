@@ -73,7 +73,7 @@ export interface VsMetrics {
  *  so the card shows the correct photo/registration. */
 export interface VsAircraft {
   registration: string | null; // real registration from the sim (for the photo)
-  aircraftType: string | null; // tipo (ej. "B38M")
+  aircraftType: string | null; // type (e.g. "B38M")
   airlineName: string | null; // real airline (name or ICAO, for the logo)
 }
 
@@ -416,7 +416,7 @@ function savePersisted(name: string, data: VsPersisted) {
   try {
     localStorage.setItem(VS_STORE_PREFIX + name, JSON.stringify(data));
   } catch {
-    /* localStorage lleno o no disponible — el duelo sigue en memoria */
+    /* localStorage full or unavailable — the duel stays in memory */
   }
 }
 
@@ -513,7 +513,7 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
       .then(
         () => {},
         () => {},
-      ); // ignora errores (tabla ausente / RLS / red)
+      ); // ignore errors (missing table / RLS / network)
   };
 
   // Reads the persisted results of THIS flight and merges them. If the rival
@@ -569,7 +569,7 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
             persist();
           }
         },
-        () => {}, // ignora errores
+        () => {}, // ignore errors
       );
   };
 
@@ -718,7 +718,7 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
     });
 
     channel = ch;
-    // (v6.2.3) Carga inmediata de resultados persistidos (rival offline incluido).
+    // (v6.2.3) Immediate load of persisted results (offline rival included).
     fetchPersistedResults(name, self);
   },
 

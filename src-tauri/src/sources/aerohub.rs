@@ -197,7 +197,7 @@ fn browse_url(page: usize, kind: Option<&str>) -> String {
     }
 }
 
-/// Tarjeta del listado (`a.tile`).
+/// Listing card (`a.tile`).
 struct Tile {
     page_url: String,
     name: String,

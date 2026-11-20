@@ -52,7 +52,7 @@ fn dev_matches(addon: &Addon, creator: &str, folder: &str) -> bool {
     if !cr.is_empty() && (rd.contains(&cr) || cr.contains(&rd)) {
         return true;
     }
-    // Primer token del developer ("Aerosoft") presente en folder/creator.
+    // First token of the developer ("Aerosoft") present in folder/creator.
     let first = norm(dev.split_whitespace().next().unwrap_or(""));
     if first.len() >= 3 && (fd.contains(&first) || cr.contains(&first)) {
         return true;
@@ -86,7 +86,7 @@ async fn resolve_page_url(
                     .unwrap_or(false)
         })
         .collect();
-    // 1) Coincidencia por developer.
+    // 1) Match by developer.
     if let Some(a) = hits.iter().find(|a| dev_matches(a, creator, folder)) {
         return Some(a.page_url.clone());
     }
@@ -94,7 +94,7 @@ async fn resolve_page_url(
     if hits.len() == 1 {
         return Some(hits[0].page_url.clone());
     }
-    // 3) Varios devs y ninguno coincide → no adivinar.
+    // 3) Several devs and none matches → don't guess.
     None
 }
 

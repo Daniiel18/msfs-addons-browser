@@ -454,7 +454,7 @@ export function LinkMapView({
     );
   }, [loaded, members, visibleLinks, byFolder, positions, airports, airportLayout, setNodes, setEdges]);
 
-  // Crear arista arrastrando verde → azul.
+  // Create an edge by dragging green → blue.
   const onConnect = useCallback(
     async (conn: Connection) => {
       if (!conn.source || !conn.target || conn.source === conn.target) return;
@@ -483,7 +483,7 @@ export function LinkMapView({
   );
   const pickedLink = links.find((l) => l.id === pickedLinkId) ?? null;
 
-  // Borrar aristas seleccionadas (tecla Delete / Backspace).
+  // Delete the selected edges (Delete / Backspace key).
   const onEdgesDelete = useCallback(
     async (deleted: Edge[]) => {
       try {
@@ -738,7 +738,7 @@ export function LinkMapView({
     // container fills the viewport minus the header + sticky nav
     // + metrics + view chips (~10rem).
     <div className="relative h-full min-h-[560px] overflow-hidden rounded-2xl border border-sf-border bg-sf-bg/60">
-      {/* Barra superior del lienzo — contadores + acciones. */}
+      {/* Canvas top bar — counters + actions. */}
       <div className="absolute left-3 top-3 z-10 flex items-center gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-950/80 px-2.5 py-1.5 text-[11px] text-sf-text/90 ring-1 ring-sf-border backdrop-blur">
           <GitBranch className="h-3 w-3 text-amber-300" />
@@ -853,7 +853,7 @@ export function LinkMapView({
         </div>
       )}
 
-      {/* Lienzo React Flow. */}
+      {/* React Flow canvas. */}
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -1243,7 +1243,7 @@ function layoutAirportZone(airports: CommunityPackage[]): AirportZoneLayout {
     const list = byCont.get(cont);
     if (!list || list.length === 0) continue;
     list.sort((a, b) => (a.icao ?? "").localeCompare(b.icao ?? ""));
-    // Pocas columnas → clusters cuadrados/compactos, no tiras largas.
+    // Few columns → square/compact clusters, not long strips.
     const cols = Math.min(6, Math.max(3, Math.ceil(Math.sqrt(list.length))));
     headers.push({
       id: `hdr:${cont}`,
@@ -1275,7 +1275,7 @@ function brandOf(item: AddonItem): "airbus" | "boeing" | "other" | "misc" {
   if (/\b(boeing|7[3-9][0-9](?:[\s-]?(?:max|er|lr|f))?|b73[6-9]|b74[78]|b75[7]|b76[7]|b77[7]|b78[7]|dreamliner|salty\s*747)\b/.test(hay)) {
     return "boeing";
   }
-  // Otros aviones reales.
+  // Other real aircraft.
   if (
     item.t === "AIRCRAFT" ||
     item.t === "LIVERY" ||
@@ -1326,7 +1326,7 @@ function layoutWithDagre(
     return direct;
   };
 
-  // Buckets disjuntos por marca.
+  // Disjoint buckets per brand.
   const buckets: Record<string, string[]> = {
     airbus: [],
     other: [],

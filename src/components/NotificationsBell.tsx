@@ -129,7 +129,7 @@ export function NotificationsBell() {
   const reopenGsxOffer = useGsxOfferStore((s) => s.reopen);
   const clearGsxOffer = useGsxOfferStore((s) => s.clearPending);
 
-  // (v6.2.11) Avisos de "Crew VS listo" (duelos completados, ambos aterrizaron).
+  // (v6.2.11) "Crew VS ready" notices (completed duels, both landed).
   const duelNotices = useLiveVsStore((s) => s.duelNotices);
   const dismissDuelNotice = useLiveVsStore((s) => s.dismissDuelNotice);
 
@@ -193,7 +193,7 @@ export function NotificationsBell() {
   const openPreflight = usePreflightStore((s) => s.setOpen);
   const showPreflight = preflightIssues > 0;
 
-  // (Ajustes 19/10) Instalaciones aparcadas (clic fuera del modal).
+  // (Settings 19/10) Parked installs (click outside the modal).
   const pendingInstalls = useInstallQueueStore((s) => s.pending);
   const openPendingInstall = useInstallQueueStore((s) => s.openPending);
 
@@ -365,7 +365,7 @@ export function NotificationsBell() {
                 </div>
               )}
 
-              {/* Pendiente: instalaciones aparcadas y pre-vuelo. */}
+              {/* Pending: parked installs and pre-flight. */}
               {pendingCount > 0 && (
                 <Group title={t("notifications.group.pending")} count={pendingCount}>
                   {pendingInstalls.map((b) => (
@@ -407,7 +407,7 @@ export function NotificationsBell() {
                 </Group>
               )}
 
-              {/* Actualizaciones. */}
+              {/* Updates. */}
               {updatesCount > 0 && (
                 <Group title={t("notifications.group.updates")} count={updatesCount}>
                   {showAppUpdate && appUpdate && (
@@ -540,7 +540,7 @@ export function NotificationsBell() {
                 </Group>
               )}
 
-              {/* Flota y vuelos: mantenimiento y Crew VS. */}
+              {/* Fleet and flights: maintenance and Crew VS. */}
               {fleetCount > 0 && (
                 <Group
                   title={t("notifications.group.fleet")}
@@ -616,7 +616,7 @@ export function NotificationsBell() {
                 </Group>
               )}
 
-              {/* Sugerencias: FPS y perfiles GSX ofrecidos. */}
+              {/* Suggestions: FPS and offered GSX profiles. */}
               {suggestCount > 0 && (
                 <Group title={t("notifications.group.suggestions")} count={suggestCount}>
                   {fpsNotices.map((n) => (
@@ -726,7 +726,7 @@ export function NotificationsBell() {
 }
 
 // ---------------------------------------------------------------------------
-// Piezas del panel
+// Panel parts
 // ---------------------------------------------------------------------------
 
 interface AddonItem {

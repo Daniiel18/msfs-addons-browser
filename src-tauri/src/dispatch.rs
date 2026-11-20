@@ -40,7 +40,7 @@ pub struct ContentSet {
     pub name: String,
     /// `user` | `restore`.
     pub kind: String,
-    /// Encendidos al guardar.
+    /// Those turned on when saving.
     pub enabled: Vec<String>,
     /// All those that existed when saving.
     pub known: Vec<String>,
@@ -60,7 +60,7 @@ pub struct DispatchState {
     pub pending_restore: Option<i64>,
     /// (03/11) Also turn on the scenery of the OFP's alternate.
     pub use_alternate: bool,
-    /// (04/11) Viaje de varias paradas activo.
+    /// (04/11) Active multi-stop trip.
     pub trip: Option<DispatchTrip>,
     /// (05/11) Scenery chosen per airport when several are turned on.
     pub scenery_choices: Vec<SceneryChoice>,
@@ -156,7 +156,7 @@ pub async fn pending_restore(pool: &SqlitePool) -> Result<Option<i64>> {
 }
 
 // ---------------------------------------------------------------------------
-// Estado
+// State
 // ---------------------------------------------------------------------------
 
 fn parse_list(raw: &str) -> Vec<String> {
@@ -298,7 +298,7 @@ fn livery_cache() -> &'static LiveryCache {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
-/// Tras un escaneo puede haber liveries nuevas.
+/// After a scan there may be new liveries.
 pub fn invalidate_liveries() {
     *livery_cache().lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
@@ -349,7 +349,7 @@ pub async fn set_keep(pool: &SqlitePool, folder: &str, keep: bool) -> Result<Vec
 }
 
 // ---------------------------------------------------------------------------
-// Conjuntos
+// Sets
 // ---------------------------------------------------------------------------
 
 /// What there is now: (turned on, all). Only addons that can be turned off.
@@ -441,7 +441,7 @@ async fn prune_restore_points(pool: &SqlitePool) -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Aplicar
+// Apply
 // ---------------------------------------------------------------------------
 
 fn unique(list: Vec<String>) -> Vec<String> {

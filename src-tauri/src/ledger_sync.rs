@@ -63,7 +63,7 @@ pub struct AirframeDoc {
 }
 
 impl AirframeDoc {
-    /// Creado al verlo y nunca usado (ni vuelos ni mantenimiento).
+    /// Created when it was seen and never used (no flights, no maintenance).
     fn blank(&self) -> bool {
         s(&self.airframe, "lastSeenAt").is_empty() && self.defects.is_empty() && self.checks.is_empty() && self.servicing.is_empty()
     }
@@ -124,7 +124,7 @@ fn obj(v: &mut Value) -> &mut Map<String, Value> {
 }
 
 // ---------------------------------------------------------------------------
-// Claves estables de vuelos y borrados
+// Stable keys for flights and deletions
 // ---------------------------------------------------------------------------
 
 /// Keys of a flight, identical to those of the cloud snapshot:
@@ -375,7 +375,7 @@ pub async fn revive_readded(pool: &SqlitePool) -> Result<usize> {
 }
 
 // ---------------------------------------------------------------------------
-// Exportar
+// Export
 // ---------------------------------------------------------------------------
 
 async fn rows(pool: &SqlitePool, sql: &str, reg: Option<&str>) -> Result<Vec<Value>> {
@@ -523,7 +523,7 @@ pub async fn export(pool: &SqlitePool) -> Result<Ledger> {
 }
 
 // ---------------------------------------------------------------------------
-// Unir dos libros
+// Merge two ledgers
 // ---------------------------------------------------------------------------
 
 fn k_mxf(v: &Value) -> String {
@@ -647,7 +647,7 @@ pub fn merge(a: &Ledger, b: &Ledger, tombs: &[Tombstone]) -> Ledger {
 }
 
 // ---------------------------------------------------------------------------
-// Aplicar en esta PC
+// Apply on this PC
 // ---------------------------------------------------------------------------
 
 fn camel_to_snake(s: &str) -> String {

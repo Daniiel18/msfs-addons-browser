@@ -1,10 +1,10 @@
-/** Punto del mapa: [lon, lat]. */
+/** Map point: [lon, lat]. */
 export type Pt = [number, number];
 
 const EARTH_NM = 3440.065;
 const RAD = Math.PI / 180;
 
-/** Distancia great-circle en NM. */
+/** Great-circle distance in NM. */
 export function gcNm(a: Pt, b: Pt): number {
   const dLat = (b[1] - a[1]) * RAD;
   const dLon = (b[0] - a[0]) * RAD;

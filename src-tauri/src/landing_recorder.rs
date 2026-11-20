@@ -566,8 +566,8 @@ mod capture_engine {
         let rate = fmt.nSamplesPerSec;
         let channels = fmt.nChannels as usize;
         let bits = fmt.wBitsPerSample;
-        // wFormatTag: 1 = PCM · 3 = IEEE float · 0xFFFE = EXTENSIBLE (mirar
-        // el SubFormat: data1 == 3 → float, == 1 → PCM).
+        // wFormatTag: 1 = PCM · 3 = IEEE float · 0xFFFE = EXTENSIBLE (check
+        // the SubFormat: data1 == 3 → float, == 1 → PCM).
         let tag = fmt.wFormatTag as u32;
         let is_float = match tag {
             3 => true,
@@ -692,7 +692,7 @@ mod capture_engine {
         }
 
         let started = Instant::now();
-        let mut sent: u64 = 0; // muestras (frames de audio) enviadas
+        let mut sent: u64 = 0; // samples (audio frames) sent
         while !stop.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(10));
             // Drain all the pending packets.

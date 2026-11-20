@@ -574,7 +574,7 @@ mod tests {
         assert_eq!(s.drivers, drivers().unwrap());
         assert_eq!(s.signature, signature(&blb(&["0x0300::55", "0x1300::60"])));
 
-        // Nada distinto.
+        // Nothing different.
         let mut rep = Report::default();
         review(&p, &sim(), &drivers(), false, &mut rep);
         assert_eq!(rep.keys(Kind::Ok), ["adr.profile.same"], "{:?}", rep.lines);

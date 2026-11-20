@@ -822,7 +822,7 @@ function FlightCard({ lastFlight }: { lastFlight: FlightLogEntry | null }) {
         ))}
       </div>
     </button>
-    {/* (19/10) Cuenta SimBrief compartida: descartar un plan ajeno. */}
+    {/* (19/10) Shared SimBrief account: discard someone else's plan. */}
     {kind === "next" && latestOfp && (
       <button
         onClick={() => void useSimBriefStore.getState().excludeOfp(latestOfp.ofpId)}
@@ -1402,7 +1402,7 @@ function HealthCenter({
         </div>
       ) : (
         <div className="space-y-3.5">
-          {/* Franja resumen */}
+          {/* Summary strip */}
           <div className="flex items-center gap-3 rounded-xl border border-rose-500/15 bg-rose-500/[0.06] px-3 py-2.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-500/15">
               <AlertCircle className="h-5 w-5 text-rose-300" />

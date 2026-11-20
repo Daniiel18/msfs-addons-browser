@@ -111,7 +111,7 @@ fn on_click(app: &AppHandle, url: &tauri::Url) {
     let action = parts.next().unwrap_or_default();
     let id = parts.next().and_then(|s| s.parse::<u64>().ok());
     if action == "open" {
-        // `get_window`: la ventana principal puede tener 2 webviews (flightsim.to).
+        // `get_window`: the main window can have 2 webviews (flightsim.to).
         if let Some(main) = app.get_window("main") {
             let _ = main.unminimize();
             let _ = main.show();

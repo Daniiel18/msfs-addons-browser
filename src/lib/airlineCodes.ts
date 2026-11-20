@@ -48,7 +48,7 @@ export const ICAO_TO_IATA: Record<string, string> = {
   GLO: "G3", // GOL
   CMP: "CM", // Copa
   SKU: "H2", // Sky Airline
-  // ─ Europa (red) ─
+  // ─ Europe (network) ─
   BAW: "BA", // British Airways
   SHT: "BA", // BA Shuttle
   AFR: "AF", // Air France
@@ -82,7 +82,7 @@ export const ICAO_TO_IATA: Record<string, string> = {
   BTI: "BT", // airBaltic
   LGL: "LG", // Luxair
   VIR: "VS", // Virgin Atlantic
-  // ─ Europa (low-cost) ─
+  // ─ Europe (low-cost) ─
   RYR: "FR", // Ryanair
   EZY: "U2", // easyJet
   EZS: "DS", // easyJet Switzerland
@@ -100,7 +100,7 @@ export const ICAO_TO_IATA: Record<string, string> = {
   JAF: "TB", // TUI fly Belgium
   TFL: "OR", // TUI fly Netherlands
   VOE: "V7", // Volotea
-  // ─ Medio Oriente ─
+  // ─ Middle East ─
   UAE: "EK", // Emirates
   ETD: "EY", // Etihad
   QTR: "QR", // Qatar Airways
@@ -122,7 +122,7 @@ export const ICAO_TO_IATA: Record<string, string> = {
   RAM: "AT", // Royal Air Maroc
   DAH: "AH", // Air Algérie
   TAR: "TU", // Tunisair
-  // ─ Asia (este) ─
+  // ─ Asia (east) ─
   CCA: "CA", // Air China
   CES: "MU", // China Eastern
   CSN: "CZ", // China Southern
@@ -148,7 +148,7 @@ export const ICAO_TO_IATA: Record<string, string> = {
   AAR: "OZ", // Asiana
   ABL: "BX", // Air Busan
   JNA: "LJ", // Jin Air
-  // ─ Asia (sur / sureste) ─
+  // ─ Asia (south / southeast) ─
   AIC: "AI", // Air India
   AXB: "IX", // Air India Express
   IGO: "6E", // IndiGo
@@ -195,7 +195,7 @@ export const ICAO_TO_IATA: Record<string, string> = {
 export function icaoToIata(icao?: string | null): string | null {
   if (!icao) return null;
   const k = icao.toUpperCase().trim();
-  // Curado primero (mejor calidad / modernos), luego la base OpenFlights.
+  // Curated first (better quality / modern), then the OpenFlights database.
   return ICAO_TO_IATA[k] ?? OF_ICAO_TO_IATA[k] ?? null;
 }
 
@@ -338,7 +338,7 @@ const NAME_KEYWORD_TO_IATA: ReadonlyArray<readonly [string, string]> = [
   ["gol ", "G3"],
   ["copa", "CM"],
   ["sky airline", "H2"],
-  // Europa
+  // Europe
   ["lufthansa", "LH"],
   ["klm", "KL"],
   ["iberia express", "I2"],
@@ -377,7 +377,7 @@ const NAME_KEYWORD_TO_IATA: ReadonlyArray<readonly [string, string]> = [
   ["condor", "DE"],
   ["tui ", "BY"],
   ["volotea", "V7"],
-  // Medio Oriente
+  // Middle East
   ["emirates", "EK"],
   ["etihad", "EY"],
   ["qatar", "QR"],

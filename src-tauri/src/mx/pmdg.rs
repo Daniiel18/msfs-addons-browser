@@ -87,19 +87,19 @@ impl Screen {
         self.page_mark().map_or(1, |(_, _, n)| n)
     }
 
-    /// Texto junto a una tecla izquierda (`<TEXTO`).
+    /// Text next to a left key (`<TEXT`).
     fn left(&self, row: usize) -> Option<String> {
         let rest = self.lines[row].strip_prefix('<')?;
         Some(rest.split("  ").next().unwrap_or(rest).trim().to_string())
     }
 
-    /// Texto junto a una tecla derecha (`TEXTO>`).
+    /// Text next to a right key (`TEXT>`).
     fn right(&self, row: usize) -> Option<String> {
         let rest = self.lines[row].trim_end().strip_suffix('>')?;
         Some(rest.rsplit("  ").next().unwrap_or(rest).trim().to_string())
     }
 
-    /// Tecla izquierda cuyo texto cumple `is`.
+    /// Left key whose text satisfies `is`.
     fn left_key(&self, is: impl Fn(&str) -> bool) -> Option<String> {
         KEY_ROWS
             .iter()
@@ -139,7 +139,7 @@ impl Screen {
 
 /// What the navigation needs from a CDU.
 pub trait CduPort {
-    /// Pantalla actual.
+    /// Current screen.
     fn screen(&mut self) -> Result<Screen>;
     /// Presses a key and returns the screen it leaves.
     fn press(&mut self, key: &str) -> Result<Screen>;

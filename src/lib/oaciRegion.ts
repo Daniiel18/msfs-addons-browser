@@ -36,7 +36,7 @@ export interface AirportRegion {
   /** Readable country/zone name already resolved to the active language.
    *  E.g. "Spain", "Dominican Rep.". */
   label: string;
-  /** Continente/macro-zona para agrupar y colorear. */
+  /** Continent/macro-zone for grouping and coloring. */
   continent: Continent;
 }
 
@@ -62,7 +62,7 @@ const COUNTRY_2: Record<string, { code: string; labelKey: string; continent: Con
   MR: { code: "CR", labelKey: "region.country.MR", continent: "central_america" },
   MP: { code: "PA", labelKey: "region.country.MP", continent: "central_america" },
   MZ: { code: "BZ", labelKey: "region.country.MZ", continent: "central_america" },
-  // Caribe
+  // Caribbean
   MD: { code: "DO", labelKey: "region.country.MD", continent: "caribbean" },
   MT: { code: "HT", labelKey: "region.country.MT", continent: "caribbean" },
   MU: { code: "CU", labelKey: "region.country.MU", continent: "caribbean" },
@@ -102,7 +102,7 @@ const COUNTRY_2: Record<string, { code: string; labelKey: string; continent: Con
   SN: { code: "BR", labelKey: "region.country.SB", continent: "south_america" },
   SS: { code: "BR", labelKey: "region.country.SB", continent: "south_america" },
   SW: { code: "BR", labelKey: "region.country.SB", continent: "south_america" },
-  // Europa
+  // Europe
   LE: { code: "ES", labelKey: "region.country.LE", continent: "europe" },
   GC: { code: "ES", labelKey: "region.country.GC", continent: "europe" },
   LF: { code: "FR", labelKey: "region.country.LF", continent: "europe" },
@@ -139,7 +139,7 @@ const COUNTRY_2: Record<string, { code: string; labelKey: string; continent: Con
   EE: { code: "EE", labelKey: "region.country.EE", continent: "europe" },
   BI: { code: "IS", labelKey: "region.country.BI", continent: "europe" },
   BG: { code: "GL", labelKey: "region.country.BG", continent: "north_america" },
-  // Rusia / CIS
+  // Russia / CIS
   UU: { code: "RU", labelKey: "region.country.UU", continent: "europe" },
   UL: { code: "RU", labelKey: "region.country.UU", continent: "europe" },
   UW: { code: "RU", labelKey: "region.country.UU", continent: "europe" },
@@ -148,7 +148,7 @@ const COUNTRY_2: Record<string, { code: string; labelKey: string; continent: Con
   UD: { code: "AM", labelKey: "region.country.UD", continent: "asia" },
   UG: { code: "GE", labelKey: "region.country.UG", continent: "asia" },
   UT: { code: "UZ", labelKey: "region.country.UT", continent: "asia" },
-  // Oriente Medio
+  // Middle East
   OM: { code: "AE", labelKey: "region.country.OM", continent: "middle_east" },
   OT: { code: "QA", labelKey: "region.country.OT", continent: "middle_east" },
   OB: { code: "BH", labelKey: "region.country.OB", continent: "middle_east" },

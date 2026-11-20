@@ -35,7 +35,7 @@ use std::path::PathBuf;
 #[derive(Clone, Copy)]
 struct AirlineProfile {
     name: &'static str,
-    /// Valor base USD ("banco") — market-cap real aprox. 2024 o estimado.
+    /// Base value in USD ("bank") — approximate real 2024 market cap, or estimated.
     valuation_usd: f64,
     lowcost: bool,
     /// CARGO operator (no passengers). Changes the whole economic model.
@@ -68,7 +68,7 @@ static KNOWN: Lazy<HashMap<&'static str, AirlineProfile>> = Lazy::new(|| {
     add("WJA", "WestJet", 2.5 * B, true);
     add("SCX", "Sun Country", 1.0 * B, true);
     add("VOI", "Volaris", 1.5 * B, true);
-    // ── Europa (legacy / red) ──
+    // ── Europe (legacy / network) ──
     add("DLH", "Lufthansa", 8.0 * B, false);
     add("BAW", "British Airways", 14.0 * B, false);
     add("IBE", "Iberia", 6.0 * B, false);
@@ -84,7 +84,7 @@ static KNOWN: Lazy<HashMap<&'static str, AirlineProfile>> = Lazy::new(|| {
     add("AEE", "Aegean Airlines", 1.0 * B, false);
     add("VIR", "Virgin Atlantic", 2.0 * B, false);
     add("AFL", "Aeroflot", 3.0 * B, false);
-    // ── Europa (low-cost) ──
+    // ── Europe (low-cost) ──
     add("RYR", "Ryanair", 25.0 * B, true);
     add("EZY", "easyJet", 5.0 * B, true);
     add("WZZ", "Wizz Air", 3.0 * B, true);
@@ -116,7 +116,7 @@ static KNOWN: Lazy<HashMap<&'static str, AirlineProfile>> = Lazy::new(|| {
     add("AXM", "AirAsia", 2.0 * B, true);
     add("JST", "Jetstar", 2.0 * B, true);
     add("IGO", "IndiGo", 20.0 * B, true);
-    add("SVA", "Saudia", 8.0 * B, false); // ICAO correcto de Saudia
+    add("SVA", "Saudia", 8.0 * B, false); // Saudia's correct ICAO
     add("PGT", "Pegasus", 3.0 * B, true);
     add("SCO", "Scoot", 1.0 * B, true);
     add("VJC", "VietJet Air", 2.0 * B, true);
@@ -293,7 +293,7 @@ fn looks_like_registration(tok: &str) -> bool {
 /// not as a livery.
 fn extract_icao_from_text(text: &str) -> Option<&'static str> {
     let low = text.to_ascii_lowercase();
-    // 1) Nombre por palabra clave (cubre nombres largos: "scandinavian"…).
+    // 1) Name by keyword (covers long names: "scandinavian"…).
     if let Some((_, ic)) = NAME_TO_ICAO.iter().find(|(kw, _)| low.contains(kw)) {
         return Some(ic);
     }
@@ -617,7 +617,7 @@ pub(crate) fn classify(model: Option<&str>) -> (Size, u32) {
     if has("TU-154") || has("TU154") || has("TU-204") || has("TU204") {
         return (Size::Narrow, 170);
     }
-    // ── Narrowbody / por defecto ──
+    // ── Narrowbody / default ──
     if has("A318") {
         return (Size::Narrow, 107);
     }
@@ -672,7 +672,7 @@ pub(crate) fn burn_per_nm(size: Size) -> f64 {
     }
 }
 
-// ──────────────────────────────── Recibos GSX ────────────────────────────────
+// ──────────────────────────────── GSX receipts ───────────────────────────────
 
 // (24/10) Solid accounting: each LINE of each receipt goes to at most ONE
 // flight. Before, a handling receipt with one flight's deboarding and the
@@ -1362,7 +1362,7 @@ fn auto_services(lowcost: bool, cargo: bool) -> AirlinePolicy {
             extra_baggage: true,
         };
     }
-    // Legacy / tradicional.
+    // Legacy / traditional.
     AirlinePolicy {
         maintenance_level: 1,
         snacks: true,
@@ -1449,7 +1449,7 @@ fn distance_nm(e: &FlightLogEntry, size: Size) -> f64 {
                 Size::Narrow => 440.0,
                 Size::Regional => 300.0,
             };
-            return hours * cruise * 0.9; // descuenta ascenso/descenso
+            return hours * cruise * 0.9; // deducts climb/descent
         }
     }
     300.0
@@ -1544,7 +1544,7 @@ fn compute_cargo_pnl(
         });
     // Freight rate per kg for the whole trip (rises with distance).
     let revenue_tickets = payload * (0.80 + 0.0006 * d);
-    let revenue_ancillary = payload * 0.05; // express/prioridad/seguro
+    let revenue_ancillary = payload * 0.05; // express/priority/insurance
 
     let (cost_fuel, fuel_kg, fuel_price_kg) = fuel_cost(e, gsx, size, d);
     // There is no catering on cargo (unless GSX billed it).
@@ -1592,11 +1592,11 @@ fn compute_pnl(e: &FlightLogEntry, res: &Resolved, gsx: &GsxCosts, policy: &Airl
     let pax = estimate_pax(e, seats, res.lowcost);
     let paxf = pax as f64;
 
-    // ── Ingresos de billetes ──
+    // ── Ticket revenue ──
     let (revenue_tickets, base_ancillary) = if res.lowcost {
         let fare = 22.0 + 0.095 * d;
         let tickets = paxf * fare;
-        let ancillary = paxf * (10.0 + 0.008 * d); // base ancillary LCC (sin servicios add-on)
+        let ancillary = paxf * (10.0 + 0.008 * d); // LCC ancillary base (no add-on services)
         (tickets, ancillary)
     } else {
         let econ = 38.0 + 0.135 * d;
@@ -1614,7 +1614,7 @@ fn compute_pnl(e: &FlightLogEntry, res: &Resolved, gsx: &GsxCosts, policy: &Airl
     let (svc_rev, svc_cost) = service_economics(policy, res.lowcost, d, paxf);
     let revenue_ancillary = base_ancillary + svc_rev;
 
-    // ── Costes ──
+    // ── Costs ──
     let (cost_fuel, fuel_kg, fuel_price_kg) = fuel_cost(e, gsx, size, d);
     let cat_est = if res.lowcost { paxf * 2.0 } else { paxf * (4.0 + 0.0015 * d) };
     let cost_catering = gsx.catering.unwrap_or(cat_est) + svc_cost;
@@ -1625,7 +1625,7 @@ fn compute_pnl(e: &FlightLogEntry, res: &Resolved, gsx: &GsxCosts, policy: &Airl
     };
     let cost_handling = handling_cost(gsx, handling_est);
     let cost_maintenance = block_hours(e, d) * maint_rate(size) * policy.maintenance_mult();
-    let cost_fees = landing_fee(size) + d * 1.2 + paxf * 22.0; // landing + nav + tasas pax
+    let cost_fees = landing_fee(size) + d * 1.2 + paxf * 22.0; // landing + nav + pax fees
 
     let revenue = revenue_tickets + revenue_ancillary;
     let costs = cost_fuel + cost_catering + cost_handling + cost_maintenance + cost_fees;
@@ -1728,7 +1728,7 @@ fn holistic_satisfaction(acc: &LedgerAcc, policy: &AirlinePolicy) -> f64 {
         return (base + maint - hard_ratio * 18.0).clamp(15.0, 100.0);
     }
     let mut s = base + policy.satisfaction_delta();
-    // Fiabilidad: aterrizajes duros y rebotes molestan a los pasajeros.
+    // Reliability: hard landings and bounces annoy passengers.
     if acc.flights > 0 {
         let hard_ratio = acc.hard as f64 / acc.flights as f64;
         let bounce_ratio = acc.bounced as f64 / acc.flights as f64;
@@ -1950,7 +1950,7 @@ async fn refresh_auto_days(
             t.cost_handling += pnl.cost_handling;
             t.cost_maintenance += pnl.cost_maintenance;
             t.cost_fees += pnl.cost_fees;
-            // Pasajeros estimados (los cargueros reales no llevan) y carga.
+            // Estimated passengers (real freighters carry none) and cargo.
             t.pax += if cargo { 0 } else { pnl.pax };
             t.cargo_kg += pnl.cargo_kg;
             if t.hourly.is_empty() {
@@ -2412,13 +2412,13 @@ pub struct AirlineLedger {
     pub lowcost: bool,
     /// Cargo operator (no passengers; revenue from freight).
     pub cargo: bool,
-    /// Valor base USD ("banco").
+    /// Base value in USD ("bank").
     pub valuation: f64,
     pub revenue: f64,
     pub costs: f64,
     /// `revenue - costs` acumulado.
     pub net: f64,
-    /// `valuation + net` — saldo actual.
+    /// `valuation + net` — current balance.
     pub balance: f64,
     pub flights: i64,
     pub passengers: i64,
@@ -2558,7 +2558,7 @@ pub async fn list_economy(pool: &SqlitePool) -> Result<Vec<AirlineLedger>> {
 pub struct BalancePoint {
     /// Timestamp ISO-8601 del evento.
     pub t: String,
-    /// Saldo ("banco") acumulado tras este evento.
+    /// Balance ("bank") accumulated after this event.
     pub balance: f64,
     /// (v8.3) Balance without aircraft purchases: the curve is drawn with this
     /// value so each flight is noticeable (purchases go as marks).
@@ -2926,11 +2926,11 @@ mod auto_ops_tests {
         assert_eq!(jbu.last_fleet, 3);
         assert!((jbu.cost_fixed - 3.0 * 8_000.0).abs() < 1e-6, "{}", jbu.cost_fixed);
         assert!(jbu.revenue_tickets > 0.0 && jbu.cost_fuel > 0.0);
-        // Idempotente: recalcular no duplica.
+        // Idempotent: recalculating does not duplicate.
         refresh_auto_days(&pool, &flights, &learned, &policies).await.unwrap();
         assert_eq!(load_auto_totals(&pool).await.unwrap()["JBU"].flights, 3);
 
-        // (v8.3) Pasajeros estimados y neto por hora UTC (24 horas).
+        // (v8.3) Estimated passengers and net per UTC hour (24 hours).
         assert!(jbu.pax > 300, "3 A320 flights: {}", jbu.pax);
         assert_eq!(jbu.cargo_kg, 0.0);
         let hourly: String = sqlx::query_scalar("SELECT hourly FROM auto_daily WHERE airline_key = 'JBU'")

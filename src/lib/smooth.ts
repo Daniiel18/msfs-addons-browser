@@ -111,7 +111,7 @@ export function segmentTrackCoords(points: LngLatTs[]): LngLat[][] {
         prev.epoch != null &&
         (epoch - prev.epoch) / 1000 > MAX_TS_GAP_SECONDS;
       if (geoJump || tsGap) {
-        flush(); // corta: el bloque siguiente arranca traza nueva.
+        flush(); // cut: the next block starts a new trace.
       }
     }
     cur.push([p.lon, p.lat]);

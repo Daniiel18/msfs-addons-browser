@@ -428,7 +428,7 @@ pub async fn lookup_with_cache(
         }
     }
 
-    // Miss o vencida → recargar.
+    // Miss or expired → reload.
     let catalog = client.catalog().await?;
     let matches: Vec<GsxProfile> = GsxClient::match_by_icao(&catalog, &key)
         .into_iter()

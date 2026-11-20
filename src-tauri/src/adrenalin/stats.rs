@@ -124,7 +124,7 @@ impl Sqlite {
         struct Fin(&'static Api, Stmt);
         impl Drop for Fin {
             fn drop(&mut self) {
-                // SAFETY: sentencia preparada por `prepare_v2`.
+                // SAFETY: statement prepared by `prepare_v2`.
                 unsafe { (self.0.finalize)(self.1) };
             }
         }
@@ -138,7 +138,7 @@ impl Sqlite {
             .collect();
         for (i, a) in args.iter().enumerate() {
             let n = i as c_int + 1;
-            // SAFETY: SQLite copia el texto (SQLITE_TRANSIENT).
+            // SAFETY: SQLite copies the text (SQLITE_TRANSIENT).
             let rc = unsafe {
                 match a {
                     Arg::Int(v) => (api.bind_int64)(st, n, *v),

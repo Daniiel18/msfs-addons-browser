@@ -27,7 +27,7 @@ export interface GsxOffer {
 }
 
 interface GsxOfferState {
-  /** Oferta actualmente abierta en el modal (o null). */
+  /** Offer currently open in the modal (or null). */
   offer: GsxOffer | null;
   /** Offers closed WITHOUT selecting a profile → they stay as a notice in the bell
    *  until the user opens or dismisses them. */

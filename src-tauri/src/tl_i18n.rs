@@ -302,7 +302,7 @@ mod tests {
             assert!(sentence("Daily check overdue").starts_with("Check diario"));
             let s = sentence("CYYC → CYEG, 0:46 block. Daily check overdue.");
             assert!(s.contains("de bloque") && s.contains("Check diario"), "{s}");
-            // TechLog 2.2: avisos nuevos y lecturas.
+            // TechLog 2.2: new warnings and readings.
             assert_eq!(
                 sentence("Engine 2 oil pressure 11 psi (least 13 psi)"),
                 "Motor 2: presión de aceite 11 psi (mínimo 13 psi)"
@@ -310,7 +310,7 @@ mod tests {
             assert_eq!(name("Green pressure"), "Presión verde");
             assert_eq!(name("Battery 1"), "Batería 1");
             assert_eq!(sentence("⚠ Daily check overdue"), "⚠ Check diario vencido");
-            // (16/11) Fallos en vuelo e intermitentes.
+            // (16/11) In-flight and intermittent failures.
             let s = sentence("Pack 1 temperature control valve failed: gave way at takeoff");
             assert!(s.ends_with(": falló, cedió en el despegue") && !s.contains("valve"), "{s}");
             let s = sentence("Pack 2 temperature control valve gave out at takeoff for 120 s and came back");

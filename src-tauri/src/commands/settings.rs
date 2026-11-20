@@ -286,8 +286,8 @@ fn is_valid_key(key: &str) -> bool {
             | "pref_minimize_to_tray"
             | "pref_desktop_notices"
             | "pref_onboarding_completed"
-            // `pref_theme`: "dark" | "light" — controla CSS class
-            // en <html> (Tailwind class-based dark mode).
+            // `pref_theme`: "dark" | "light" — controls the CSS class
+            // on <html> (Tailwind class-based dark mode).
             | "pref_theme"
             // (v3.1.0) UI language: "auto" | "es" | "en".
             | "pref_language"

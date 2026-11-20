@@ -821,7 +821,7 @@ type DropFlowResult =
   | { path: string; state: "awaiting_modal"; items: number }
   | { path: string; state: "installed"; report: DropCommitReport }
   | { path: string; state: "cancelled" }
-  // (Ajustes 19/10) Aparcada en Notificaciones (clic fuera del modal).
+  // (Settings 19/10) Parked in Notifications (click outside the modal).
   | { path: string; state: "pending" }
   | { path: string; state: "error"; error: string };
 

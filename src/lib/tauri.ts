@@ -248,7 +248,7 @@ interface Api {
    *  launches the installation. Returns `null` if the user cancelled the
    *  picker; the UI distinguishes that case from a real error. */
   installFromFile: () => Promise<InstallResult | null>;
-  /** Lista persistente de paquetes instalados (torrent + manuales). */
+  /** Persistent list of installed packages (torrent + manual). */
   listInstalled: () => Promise<InstalledAddon[]>;
   /** Removes a row from the history. It does not touch the disk. */
   forgetInstall: (id: string) => Promise<void>;
@@ -327,7 +327,7 @@ interface Api {
   techlogFlightSave: (registration: string, flightId: number, kind: "log" | "json", path: string) => Promise<void>;
   /** (01/11) Deletes a flight in TechLog (irreversible). */
   techlogFlightDelete: (registration: string, flightId: number) => Promise<TechLogActionResult>;
-  /** (02/11) Etapa 6 — secuencias de arranque. */
+  /** (02/11) Stage 6 — launch sequences. */
   launchSequences: () => Promise<LaunchSequence[]>;
   launchSequenceSave: (sequence: LaunchSequence) => Promise<LaunchSequence[]>;
   launchSequenceDelete: (id: number) => Promise<LaunchSequence[]>;
@@ -504,7 +504,7 @@ interface Api {
    *  successful installation and with the user's confirmation. */
   deleteDroppedArchive: (archivePath: string) => Promise<void>;
 
-  // Actualizaciones
+  // Updates
   /** Checks against GitHub Releases whether there is a version greater than the
    *  installed one. Returns `null` when we are up to date or when the
    *  query failed (offline, GitHub down, etc.). */
@@ -538,14 +538,14 @@ interface Api {
   airportMetar: (icao: string) => Promise<AirportMetar | null>;
   /** (06/11) Type of some addons; `null` goes back to the detected one. */
   setAddonsUserType: (folders: string[], userType: AddonUserType | null) => Promise<void>;
-  /** (06/11) Pone y quita etiquetas en unos addons. */
+  /** (06/11) Adds and removes tags on some addons. */
   editAddonsTags: (folders: string[], add: string[], remove: string[]) => Promise<void>;
   /** (24/10) FlightBook airport card. */
   /** (26/10) `flightIds`: only those flights (airline filter). */
   airportCard: (icao: string, flightIds?: number[] | null) => Promise<AirportCardData>;
   /** (24/10) Airport photo (local cached path) or null. */
   airportPhoto: (icao: string, name: string | null) => Promise<string | null>;
-  /** (26/10) Pistas y helipuertos del aeropuerto (OurAirports). */
+  /** (26/10) The airport's runways and helipads (OurAirports). */
   airportRunways: (icao: string) => Promise<AirportRunway[]>;
 
   // Community
@@ -577,7 +577,7 @@ interface Api {
   listCommunityPackages: () => Promise<CommunityPackage[]>;
   /** (v6.1) Liveries inside a pack (parses its aircraft.cfg). */
   packLiveries: (installPath: string) => Promise<PackLivery[]>;
-  /** Devuelve las updates conocidas (compara cache vs instalado). */
+  /** Returns the known updates (compares cache vs installed). */
   listAvailableUpdates: () => Promise<AvailableUpdate[]>;
   /** Does an active sweep: queries for each installed ICAO. */
   refreshUpdatesForInstalled: () => Promise<RefreshSummary>;
@@ -617,7 +617,7 @@ interface Api {
   ) => Promise<ToggleReport>;
   /** (v4.25.0) Link Map edges (auto from the manifest + manual). */
   listAddonLinks: () => Promise<AddonLink[]>;
-  /** (v4.25.0) Crea una arista manual source → target. */
+  /** (v4.25.0) Creates a manual source → target edge. */
   addAddonLink: (sourceFolder: string, targetFolder: string) => Promise<void>;
   /** (05/11) Sets or removes the condition of a manual link. */
   setAddonLinkConditions: (
@@ -625,14 +625,14 @@ interface Api {
     targetFolder: string,
     conditions: LinkConditions | null,
   ) => Promise<void>;
-  /** (v4.25.0) Elimina una arista (auto o manual). */
+  /** (v4.25.0) Deletes an edge (auto or manual). */
   removeAddonLink: (
     sourceFolder: string,
     targetFolder: string,
   ) => Promise<void>;
   /** (v4.25.0) Persisted positions of the Link Map nodes. */
   listAddonNodePositions: () => Promise<AddonNodePosition[]>;
-  /** (v4.25.0) Guarda posiciones tras un drag (upsert masivo). */
+  /** (v4.25.0) Saves positions after a drag (bulk upsert). */
   saveAddonNodePositions: (positions: AddonNodePosition[]) => Promise<void>;
   /** (v5.0.0) Reads/generates the addon's performance (FPS) manifest.
    *  `null` if the scenery has no detectable optional objects. */
@@ -723,7 +723,7 @@ interface Api {
    *  a directory (the app names it with a timestamp) or a specific
    *  .zip. */
   backupCommunity: (destPath: string) => Promise<BackupResult>;
-  /** Exporta el inventario a CSV / TXT / JSON. */
+  /** Exports the inventory to CSV / TXT / JSON. */
   exportAddons: (destPath: string, format: ExportFormat) => Promise<ExportResult>;
   /** Native «save as» dialog: returns the chosen path or null if
    *  the user cancelled. */
@@ -796,7 +796,7 @@ interface Api {
   ferryCancel: (id: number) => Promise<void>;
   /** (v8.3 · 6.2d) Reserves the aircraft: on landing it stays for the user. */
   aircraftReserve: (registration: string) => Promise<Reservation>;
-  /** (v8.3 · 6.2d) Cancela una reserva activa. */
+  /** (v8.3 · 6.2d) Cancels an active reservation. */
   aircraftReservationCancel: (id: number) => Promise<void>;
   /** (v8.3 · Stage 6.2a) State of the OpenSky real flights. */
   openskyStatus: () => Promise<OpenSkyStatus>;
@@ -814,7 +814,7 @@ interface Api {
   airlineFleetMaintenance: (key: string) => Promise<AircraftMaint[]>;
   /** (v6.1) Real maintenance history of a registration. */
   aircraftMaintenanceHistory: (registration: string) => Promise<MaintRecord[]>;
-  /** (v6 #2a) Perfil del piloto + nivel/XP. */
+  /** (v6 #2a) Pilot profile + level/XP. */
   pilotProfile: () => Promise<PilotProfile>;
   /** (v6 #2b) Best Landings recording config. */
   recordingConfig: () => Promise<RecordingConfig>;
@@ -1868,7 +1868,7 @@ const demoApi: Api = {
   async techlogFlightDelete() {
     return { ok: false, message: "Demo." };
   },
-  // (02/11) Demo: secuencias en memoria; «Lanzar» no abre nada.
+  // (02/11) Demo: sequences in memory; «Launch» opens nothing.
   async launchSequences() {
     return demoLaunchSequences;
   },
@@ -3020,7 +3020,7 @@ const demoApi: Api = {
     ];
   },
   async aircraftPhoto() {
-    return null; // sin red en modo demo
+    return null; // no network in demo mode
   },
   async gsxCheckUpdate() {
     return {

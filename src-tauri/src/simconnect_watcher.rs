@@ -448,7 +448,7 @@ mod windows_simconnect {
         /// `altitude_ft` for a consistent `max_altitude_ft`.
         indicated_alt_ft: f64,
         ground_velocity_kt: f64,
-        on_ground: f64, // bool en SimConnect viene como float64 0.0/1.0
+        on_ground: f64, // bool in SimConnect comes as float64 0.0/1.0
         vertical_speed_fpm: f64,
         true_airspeed_kt: f64,
         /// `PLANE HEADING DEGREES TRUE` — true heading 0..360°.
@@ -500,8 +500,8 @@ mod windows_simconnect {
         /// `PLANE BANK DEGREES` — bank also in RADIANS. Same
         /// conversion.
         bank_radians: f64,
-        /// `G FORCE` — multiplicador G actual (1.0 reposo, >2 turn
-        /// agresivo).
+        /// `G FORCE` — current G multiplier (1.0 at rest, >2 aggressive
+        /// turn).
         g_force: f64,
         /// `AIRSPEED INDICATED` in knots — the aircraft's IAS bug
         /// reading. Different from AIRSPEED TRUE (which we already capture in
@@ -519,15 +519,15 @@ mod windows_simconnect {
         spoilers_handle_pct: f64,
         /// `LIGHT NAV` — bool 0/1. Navigation lights.
         light_nav: f64,
-        /// `LIGHT BEACON` — bool 0/1. Beacon rojo rotatorio.
+        /// `LIGHT BEACON` — bool 0/1. Rotating red beacon.
         light_beacon: f64,
-        /// `LIGHT TAXI` — bool 0/1. Luz de taxi (rodaje).
+        /// `LIGHT TAXI` — bool 0/1. Taxi light (taxiing).
         light_taxi: f64,
         /// `LIGHT LANDING` — bool 0/1. Landing lights (the
         /// bright ones that come on below 10k ft and during takeoff).
         light_landing: f64,
-        /// `LIGHT STROBE` — bool 0/1. Strobes (flashes blancos en
-        /// punta de ala).
+        /// `LIGHT STROBE` — bool 0/1. Strobes (white flashes on the
+        /// wingtips).
         light_strobe: f64,
         /// `TRANSPONDER CODE:1` — BCD code of the XPDR. We'll treat it
         /// as i64 when persisting (4 digits).
@@ -783,7 +783,7 @@ mod windows_simconnect {
     const REQUEST_ID_LVARS: u32 = 10;
     /// First client event id (own Cockpit).
     const COCKPIT_EVENT_BASE: u32 = 9000;
-    /// -1 = sin dato, 0 = suelto, 1 = puesto.
+    /// -1 = no data, 0 = released, 1 = set.
     static FBW_PARK_BRAKE: std::sync::atomic::AtomicI8 = std::sync::atomic::AtomicI8::new(-1);
     /// The loaded aircraft is a FlyByWire (by its title).
     static AIRCRAFT_IS_FBW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -962,7 +962,7 @@ mod windows_simconnect {
                 }
                 _ => None,
             };
-            // Sufijo opcional (1=A, 2=B…).
+            // Optional suffix (1=A, 2=B…).
             let suffix_char: String = match self.suffix {
                 n if (1..=26).contains(&n) => {
                     ((b'A' + (n as u8 - 1)) as char).to_string()
@@ -1054,7 +1054,7 @@ mod windows_simconnect {
             // but was left open, so it appears in the FlightBook without waiting
             // for the app to restart.
             finalize_landed_open_sync(&pool, &app);
-            // Marca desconectado y emite evento al frontend.
+            // Mark as disconnected and emit an event to the frontend.
             mark_disconnected(&app, &state);
             std::thread::sleep(Duration::from_secs(10));
         }
@@ -1226,14 +1226,14 @@ mod windows_simconnect {
         }
         let _guard = Guard { lib, handle };
 
-        // Add data definitions — orden coincide con AircraftData.
+        // Add data definitions — order matches AircraftData.
         let units_deg = sc::cstr("degrees");
         let units_feet = sc::cstr("feet");
         let units_knots = sc::cstr("knots");
         let units_bool = sc::cstr("bool");
         let units_fpm = sc::cstr("feet per minute");
         let units_pounds = sc::cstr("pounds");
-        // (v3.6.7 N2) "feet per second" para PLANE TOUCHDOWN NORMAL VELOCITY.
+        // (v3.6.7 N2) "feet per second" for PLANE TOUCHDOWN NORMAL VELOCITY.
         let units_fps = sc::cstr("feet per second");
         // (v3.7.0 Phase O) Units for the new VAS-aligned simvars.
         // SimConnect quirk: PITCH/BANK DEGREES come in RADIANS — the
@@ -1253,9 +1253,9 @@ mod windows_simconnect {
         let units_celsius = sc::cstr("celsius");
         let units_pph = sc::cstr("pounds per hour");
         let units_psi = sc::cstr("psi");
-        // (v4.0.0 P7.7) "seconds" para ABSOLUTE TIME (replay detection).
+        // (v4.0.0 P7.7) "seconds" for ABSOLUTE TIME (replay detection).
         let units_seconds = sc::cstr("seconds");
-        // (v4.0.0 P7.9) Units para weather AMBIENT.
+        // (v4.0.0 P7.9) Units for weather AMBIENT.
         let units_millibars = sc::cstr("millibars");
         let units_meters = sc::cstr("meters");
 
@@ -1367,13 +1367,13 @@ mod windows_simconnect {
             ("SIMULATION RATE", units_number.as_c_str()),
             ("IS SLEW ACTIVE", units_bool.as_c_str()),
             ("ABSOLUTE TIME", units_seconds.as_c_str()),
-            // (v4.0.0 P7.7 iter 2) Replay externo (Flight Recorder 3rd-party).
+            // (v4.0.0 P7.7 iter 2) External replay (3rd-party Flight Recorder).
             ("IS LATITUDE LONGITUDE FREEZE ON", units_bool.as_c_str()),
             ("IS ALTITUDE FREEZE ON", units_bool.as_c_str()),
             ("IS ATTITUDE FREEZE ON", units_bool.as_c_str()),
-            // (v4.0.0 P7.8) AGL para derive_scoring_phase.
+            // (v4.0.0 P7.8) AGL for derive_scoring_phase.
             ("PLANE ALT ABOVE GROUND", units_feet.as_c_str()),
-            // (v4.0.0 P7.9) Weather AMBIENT — orden = campos del struct.
+            // (v4.0.0 P7.9) Weather AMBIENT — order = the struct's fields.
             ("AMBIENT WIND DIRECTION", units_deg.as_c_str()),
             ("AMBIENT WIND VELOCITY", units_knots.as_c_str()),
             ("AMBIENT TEMPERATURE", units_celsius.as_c_str()),
@@ -1930,7 +1930,7 @@ mod windows_simconnect {
             }
         }
 
-        // Marca conectado.
+        // Mark as connected.
         update_connected(state, app, true);
 
         // Poll loop. The SimConnect API is pull — we call
@@ -2483,7 +2483,7 @@ mod windows_simconnect {
                             flew_high = false;
                         }
 
-                        // Mantener buffer ~30 frames (~500ms a 60fps).
+                        // Keep a buffer of ~30 frames (~500ms at 60fps).
                         if vs_now.is_finite() {
                             if stream_b_recent_vs.len() >= 30 {
                                 stream_b_recent_vs.pop_front();
@@ -2622,7 +2622,7 @@ mod windows_simconnect {
                         continue;
                     }
 
-                    // (02/11) Etapa 5b — interruptores del Cockpit propio.
+                    // (02/11) Stage 5b — switches of the own Cockpit.
                     if request_id == REQUEST_ID_COCKPIT {
                         let base = unsafe {
                             let header_size =
@@ -2704,7 +2704,7 @@ mod windows_simconnect {
                         continue;
                     }
 
-                    // (19/10) Etapa 3A — flujos del Tech Log propio.
+                    // (19/10) Stage 3A — data streams of the own Tech Log.
                     if request_id == REQUEST_ID_MX
                         || request_id == REQUEST_ID_MX_BRAKES
                         || request_id == REQUEST_ID_MX_WARN
@@ -3389,8 +3389,8 @@ mod windows_simconnect {
                         "FACILITY_DATA req={} type={} is_list={} item={} list_size={}",
                         req_id, ntype, is_list, item_idx, list_size
                     );
-                    // (v3.4.5) Parsear separadamente AIRPORT (centro del
-                    // aeropuerto) y TAXI_PARKING (bias offsets en metros).
+                    // (v3.4.5) Parse AIRPORT (center of the airport) and
+                    // TAXI_PARKING (bias offsets in meters) separately.
                     let base = unsafe {
                         (p_data as *const u8).add(
                             std::mem::size_of::<sc::SIMCONNECT_RECV_FACILITY_DATA>() - 4,
@@ -3857,7 +3857,7 @@ mod windows_simconnect {
         ];
         let any_n2_high = n2_slots.iter().any(|v| *v >= 50.0);
         let all_n2_below_5 = n2_slots.iter().all(|v| *v < 5.0);
-        // (v2.2.0) PUSHBACK STATE enum 0..3 — copia local del packed field.
+        // (v2.2.0) PUSHBACK STATE enum 0..3 — local copy of the packed field.
         let pushback_raw = data.pushback_state;
         let in_pushback = pushback_raw >= 0.5 && pushback_raw < 2.5;
 
@@ -3977,7 +3977,7 @@ mod windows_simconnect {
         // machine transition does it.
         if matches!(*phase, FlightPhase::Landed) && *post_touchdown_ticks_remaining > 0 {
             *post_touchdown_ticks_remaining -= 1;
-            // Lee simvar otra vez.
+            // Read the simvar again.
             let live_simvar = data.touchdown_normal_velocity_fps;
             let live_simvar_fpm = if live_simvar.is_finite() && live_simvar < -0.01 {
                 Some((live_simvar * 60.0) as i64)
@@ -4100,7 +4100,7 @@ mod windows_simconnect {
             {
                 FlightPhase::BlockOut
             }
-            // OFF — takeoff desde BlockOut (camino normal).
+            // OFF — takeoff from BlockOut (normal path).
             (FlightPhase::BlockOut, false, gs) if gs >= 30.0 => FlightPhase::Airborne,
             // OFF — takeoff without a previous BlockOut (spawn-in-air,
             // teleport, app opened mid-flight). Compat fallback
@@ -4125,7 +4125,7 @@ mod windows_simconnect {
             (FlightPhase::Airborne, true, gs) if gs < 50.0 => FlightPhase::BlockOut,
             // Touch-and-go.
             (FlightPhase::Landed, false, gs) if gs >= 30.0 => FlightPhase::Airborne,
-            // Cancelar BlockOut sin despegar.
+            // Cancel BlockOut without taking off.
             _ if blockout_should_cancel => FlightPhase::OnGround,
             // IN — engine shutdown completo o timeout idle.
             _ if landed_should_finish => FlightPhase::OnGround,
@@ -5058,7 +5058,7 @@ mod windows_simconnect {
             let indicated_alt = data.indicated_alt_ft;
             st.current_alt_ft = Some(indicated_alt as i64);
             st.current_ground_speed_kt = Some(gs as i64);
-            // (v1.1.4) Heading 0..360 — copia local del field packed.
+            // (v1.1.4) Heading 0..360 — local copy of the packed field.
             let heading = data.heading_deg;
             // Normalizes to the range [0, 360) — SimConnect occasionally
             // returns out-of-range values during init.
@@ -5763,7 +5763,7 @@ mod windows_simconnect {
         let role = pending.role;
         let name_c = name.clone();
         tokio::spawn(async move {
-            // 1) Actualiza SharedState (visible inmediatamente en UI).
+            // 1) Update SharedState (immediately visible in the UI).
             {
                 let mut guard = state_c.lock().await;
                 guard.status.current_gate = Some(name_c.clone());
@@ -5933,7 +5933,7 @@ mod windows_simconnect {
                         "approach".to_string()
                     }
                 } else if alt_ft <= 3000.0 {
-                    // VS ≈ 0 bajo: normalmente final approach steady.
+                    // VS ≈ 0 and low: usually a steady final approach.
                     "approach".to_string()
                 } else if alt_ft > 10_000.0 {
                     "cruise".to_string()
@@ -5948,7 +5948,7 @@ mod windows_simconnect {
                 } else if gs >= 3.0 {
                     "taxi_in".to_string()
                 } else if !any_engine_running {
-                    // (v6.2.7) Parado + motores APAGADOS = realmente en puerta.
+                    // (v6.2.7) Stopped + engines OFF = really at the gate.
                     "parking".to_string()
                 } else {
                     // (v6.2.7) Stopped with engines ON = merely halted
@@ -6072,7 +6072,7 @@ mod windows_simconnect {
                 } else {
                     // vs ≈ 0
                     if agl_ft < 1800.0 {
-                        // Nivelado bajo = final approach (steady glide).
+                        // Level and low = final approach (steady glide).
                         Some("final_approach".to_string())
                     } else if msl_ft >= 10_000.0 {
                         Some("cruise".to_string())
@@ -6087,7 +6087,7 @@ mod windows_simconnect {
             }
             FlightPhase::Landed => {
                 if gs >= 40.0 {
-                    // Rollout justo tras el touchdown.
+                    // Rollout right after touchdown.
                     Some("landing".to_string())
                 } else if gs >= 3.0 {
                     Some("taxi_in".to_string())

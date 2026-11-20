@@ -186,7 +186,7 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
                 // mods that carry geometry without being aircraft.
                 if r.has_flight_model {
                     aircraft_count += 1;
-                    1 // Aviones
+                    1 // Aircraft
                 } else {
                     // No flight model → livery or mod. A livery signal
                     // (title "livery/liveries/repaint" or base_container OUTSIDE
@@ -209,7 +209,7 @@ async fn compute_stats(pool: &SqlitePool) -> anyhow::Result<DashboardStats> {
                         liveries_count += 1;
                         2 // Liveries
                     } else {
-                        4 // Sonido / Misc (mod de cabina/luces/texturas)
+                        4 // Sound / Misc (cabin/lights/textures mod)
                     }
                 }
             }
@@ -350,7 +350,7 @@ pub struct OrphanLivery {
     pub base: Option<String>,
 }
 
-/// Reporte de salud completo.
+/// Full health report.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HealthReport {
@@ -407,7 +407,7 @@ pub async fn health_move_to_sim(
     if let Some(parent) = dst.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    // Rename directo (mismo disco); si falla (cross-drive), copiar + borrar.
+    // Direct rename (same disk); if it fails (cross-drive), copy + delete.
     if std::fs::rename(&src, &dst).is_err() {
         copy_dir_all(&src, &dst).map_err(|e| e.to_string())?;
         std::fs::remove_dir_all(&src).map_err(|e| e.to_string())?;

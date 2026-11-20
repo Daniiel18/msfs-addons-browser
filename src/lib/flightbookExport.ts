@@ -67,7 +67,7 @@ function buildRouteMap(entries: FlightLogEntry[]): string {
   const dotEls = [...dots.values()]
     .map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5" fill="#f5f5f7"/>`)
     .join("");
-  // Graticule suave cada 30° lon / 30° lat.
+  // Subtle graticule every 30° lon / 30° lat.
   const grid: string[] = [];
   for (let lon = -180; lon <= 180; lon += 30) {
     const x = ((lon + 180) / 360) * W;

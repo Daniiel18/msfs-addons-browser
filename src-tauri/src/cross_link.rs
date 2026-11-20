@@ -39,7 +39,7 @@ pub struct CrossLinkOffer {
     pub other_label: String,
     /// Destination Community folder where the junctions will be created.
     pub other_community: String,
-    /// Paquetes a enlazar.
+    /// Packages to link.
     pub packages: Vec<CrossLinkPkg>,
 }
 
@@ -126,7 +126,7 @@ pub fn build_offer_for_paths(install_paths: &[String]) -> Option<CrossLinkOffer>
     let pkgs: Vec<CrossLinkPkg> = install_paths
         .iter()
         .filter_map(|p| {
-            // Destino 2020 + paquete nativo de 2024 → no ofrecer (no carga).
+            // 2020 destination + native 2024 package → don't offer it (it doesn't load).
             if other_is_2020 && is_msfs2024_native_pkg(p) {
                 tracing::info!(
                     target: "cross_link",
@@ -191,7 +191,7 @@ pub struct CrossLinkResult {
     pub linked: Vec<String>,
     /// Packages that already existed at the destination (they are respected, not touched).
     pub skipped: Vec<String>,
-    /// Fallos como `"nombre: motivo"`.
+    /// Failures as `"name: reason"`.
     pub failed: Vec<String>,
 }
 

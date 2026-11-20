@@ -26,7 +26,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::dispatch::DispatchChanges;
 
 // ---------------------------------------------------------------------------
-// Secuencias
+// Sequences
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -73,7 +73,7 @@ fn stay() -> String {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchSequence {
-    /// 0 = nueva.
+    /// 0 = new.
     #[serde(default)]
     pub id: i64,
     pub name: String,
@@ -342,7 +342,7 @@ pub async fn delete(pool: &SqlitePool, id: i64) -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
-// Apps encontradas en el PC
+// Apps found on the PC
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize)]
@@ -1109,7 +1109,7 @@ fn post_close(_pids: &HashSet<u32>) -> usize {
     0
 }
 
-/// `taskkill` como administrador (Windows pide permiso).
+/// `taskkill` as administrator (Windows asks for permission).
 fn elevated_taskkill(pids: &[u32], force: bool) {
     let mut params: String = pids.iter().map(|p| format!("/PID {p} ")).collect();
     if force {
@@ -1143,7 +1143,7 @@ fn shell_exec(file: &str, params: &str, dir: Option<&Path>, verb: Option<&str>, 
         ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWMINNOACTIVE, SW_SHOWNORMAL};
-    // ShellExecuteEx puede delegar en extensiones del Shell: pide COM iniciado.
+    // ShellExecuteEx may delegate to Shell extensions: it needs COM initialized.
     struct Com(bool);
     impl Drop for Com {
         fn drop(&mut self) {
@@ -1428,7 +1428,7 @@ pub async fn test_step(pool: &SqlitePool, step: LaunchStep) -> Result<&'static s
 }
 
 // ---------------------------------------------------------------------------
-// La secuencia en marcha
+// The running sequence
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize)]

@@ -26,7 +26,7 @@ pub enum HelloOutcome {
     Canceled,
     /// Hello unavailable / not configured / disabled → use a password.
     Unavailable,
-    /// Demasiados intentos fallidos.
+    /// Too many failed attempts.
     RetriesExhausted,
     Failed,
 }
@@ -65,7 +65,7 @@ pub async fn lock_verify_password(password: String) -> Result<bool, String> {
         .await
         .map_err(|e| e.to_string())?;
     if !ok {
-        // Freno a intentos en bucle.
+        // Throttle attempts made in a loop.
         tokio::time::sleep(std::time::Duration::from_millis(900)).await;
     }
     tracing::info!(target: "lock", "password verification: {}", if ok { "ok" } else { "fallida" });

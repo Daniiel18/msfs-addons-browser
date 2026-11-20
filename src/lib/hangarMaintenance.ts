@@ -50,7 +50,7 @@ const MECHANICS = [
 export interface GearComponent {
   key: string;
   label: string;
-  /** 0..100 desgaste (100 = nuevo invertido → mostramos salud = 100-wear). */
+  /** 0..100 wear (100 = new, inverted → we show health = 100-wear). */
   healthPct: number;
   status: "good" | "watch" | "alert";
   /** Hours until the next service (can be negative = overdue). */
@@ -136,7 +136,7 @@ export function deriveMaintenance(ac: HangarAircraft): MaintenanceData {
   const cycles = ac.flights ?? 0;
   const rng = mulberry32(hashSeed(`${ac.registration ?? ac.model ?? ac.key}`));
 
-  // ── Componentes ──────────────────────────────────────────────────────────
+  // ── Components ───────────────────────────────────────────────────────────
   const gearHealth = ac.healthPct; // already derived from hard landings
   const engineHealth = Math.max(20, 100 - Math.round((hours % 4000) / 40));
   const brakesHealth = Math.max(

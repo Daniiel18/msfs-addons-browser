@@ -117,7 +117,7 @@ export function FlightBookView() {
       if (next == null) localStorage.removeItem(SELECTED_FLIGHT_KEY);
       else localStorage.setItem(SELECTED_FLIGHT_KEY, String(next));
     } catch {
-      // localStorage no disponible — el estado en memoria sigue ok.
+      // localStorage not available — the in-memory state is still fine.
     }
   };
   // (v3.2.0) Delete confirmation modal: replaces window.confirm
@@ -999,7 +999,7 @@ function SelectedFlightPanel({
 }) {
   const [editing, setEditing] = useState(false);
   const reload = useFlightLogStore((s) => s.reload);
-  // (v3.28.0 P7.11) Formateadores de unidades reactivos.
+  // (v3.28.0 P7.11) Reactive unit formatters.
   const u = useUnits();
   // (8.4.x) Video of this flight's landing (if it was recorded).
   const startClips = useLandingClipsStore((s) => s.start);
@@ -1154,7 +1154,7 @@ function SelectedFlightPanel({
               {entry.destinationIcao ?? "?"}
             </span>
           </div>
-          {/* AIRCRAFT + REGISTRATION + DATE — medium peso, secundario. */}
+          {/* AIRCRAFT + REGISTRATION + DATE — medium weight, secondary. */}
           <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
             {(entry.aircraftAtcType || entry.aircraftTitle) && (
               <span className="text-sm font-medium text-sf-text">
@@ -1335,7 +1335,7 @@ function SelectedFlightPanel({
                 )}
               </div>
 
-              {/* ── COLUMNA DERECHA: aeronave ── */}
+              {/* ── RIGHT COLUMN: aircraft ── */}
               <DetailBlock title={t("fb.block.aircraft")} icon="aircraft">
                 <div className="space-y-3">
                   <AircraftThumb
@@ -1667,7 +1667,7 @@ function persistCache(store: Record<string, PlanespottersEntry>): void {
   try {
     localStorage.setItem(PLANESPOTTERS_STORAGE_KEY, JSON.stringify(store));
   } catch {
-    // localStorage lleno o disabled — ignoramos, mem cache sigue ok.
+    // localStorage full or disabled — we ignore it, the mem cache is still fine.
   }
 }
 
@@ -1859,7 +1859,7 @@ function AircraftSilhouette({
       ? "h-24 w-24 drop-shadow-lg"
       : "h-12 w-12 drop-shadow";
   if (family === "wide") {
-    // Wide-body: fuselaje grueso + 4 winglets sutiles.
+    // Wide-body: thick fuselage + 4 subtle winglets.
     return (
       <svg viewBox="0 0 64 64" className={common} aria-hidden>
         <g fill={fill} stroke={fill} strokeWidth="0.5">
@@ -2165,7 +2165,7 @@ function gateOnly(gate: string | null): string {
 function shortGate(gate: string): string {
   // New format: "Stand · 320° 280m de EBBR": already short.
   if (gate.startsWith("Stand")) return gate;
-  // Formato legacy: "Position: 50.9012, 4.4844"
+  // Legacy format: "Position: 50.9012, 4.4844"
   const m = gate.match(/^Position:\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/);
   if (!m) return gate;
   const lat = Number(m[1]).toFixed(2);

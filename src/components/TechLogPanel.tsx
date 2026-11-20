@@ -757,7 +757,7 @@ export function TechLogPanel({
 
       {/* (23/10) TechLog 2.1: the live cabin of the loaded Fenix moved to
           Cabin → Systems (01/11, as in TechLog). */}
-      {/* (23/10) TechLog 2.2: lecturas en vivo del Fenix. */}
+      {/* (23/10) TechLog 2.2: live readings from the Fenix. */}
 
       {/* (03/11) Each group is a card; its detail opens separately. */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -858,7 +858,7 @@ export function TechLogPanel({
           {detail === "parts" && partsDetail}
           {detail === "consumables" && consumablesDetail}
           {detail === "checks" && checksDetail}
-          {/* (23/10) TechLog 2.2: lecturas en vivo del Fenix. */}
+          {/* (23/10) TechLog 2.2: live readings from the Fenix. */}
           {detail === "readings" && <ReadingsSection registration={data.registration} />}
         </DetailModal>
       )}
@@ -995,7 +995,7 @@ export function CabinSection({ registration }: { registration: string }) {
         title: r.ok ? t("techlog.cabin.set_done") : t("techlog.cabin.set_refused"),
         message: r.message || undefined,
       });
-      // El Fenix tarda unos segundos en reflejarlo.
+      // The Fenix takes a few seconds to reflect it.
       window.setTimeout(() => void load(), 2_000);
     } catch (e) {
       pushToast({ kind: "error", title: t("techlog.cabin.set_refused"), message: actionError(String(e)) });
@@ -1098,7 +1098,7 @@ export function CabinSection({ registration }: { registration: string }) {
         <Empty icon={<Clock className="h-4 w-4" />} text={t("techlog.cabin.waiting")} />
       ) : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          {/* Agua y residuos. */}
+          {/* Water and waste. */}
           <div className="space-y-2">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-sf-muted">{t("techlog.cabin.water_waste")}</div>
             <div className="flex gap-3">

@@ -241,7 +241,7 @@ pub async fn start_oauth(
     http: reqwest::Client,
     app: AppHandle,
 ) -> anyhow::Result<OauthStart> {
-    // (v3.1.0) Credenciales desde build env > DB fallback.
+    // (v3.1.0) Credentials from build env > DB fallback.
     let (client_id_opt, client_secret_opt) = resolve_credentials(&pool).await?;
     let client_id = client_id_opt
         .filter(|s| !s.is_empty())
@@ -818,8 +818,8 @@ async fn download_sync_file(
     if !resp.status().is_success() {
         return Err(drive_error_for_response(resp).await);
     }
-    // (v4.0.1) El snapshot puede venir gzipeado (nuevo) o en texto plano
-    // (snapshots viejos). `maybe_gunzip_to_string` detecta por magic bytes.
+    // (v4.0.1) The snapshot may come gzipped (new) or in plain text
+    // (old snapshots). `maybe_gunzip_to_string` detects it by magic bytes.
     let bytes = resp.bytes().await?.to_vec();
     // (v4.14.1 #2) Final event with the downloaded size (compressed) so that
     // the frontend shows real MB/s.
@@ -926,7 +926,7 @@ pub async fn purge(
 // Snapshot model
 // =============================================================================
 
-/// (24/10) v3: + libro (`ledger`) y borrados (`deleted`).
+/// (24/10) v3: + ledger (`ledger`) and deletions (`deleted`).
 const SNAPSHOT_VERSION: u32 = 3;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -1048,7 +1048,7 @@ pub(crate) fn row_to_json(row: &sqlx::sqlite::SqliteRow) -> serde_json::Value {
             // BLOB and others are serialized as base64 if needed; for
             // now we do not use blobs in flight_log.
             "BLOB" => serde_json::Value::Null,
-            // TEXT y cualquier cosa desconocida → string.
+            // TEXT and anything unknown → string.
             _ => row
                 .try_get::<String, _>(i)
                 .ok()
@@ -1302,8 +1302,8 @@ async fn restore_snapshot(pool: &SqlitePool, snap: &Snapshot) -> anyhow::Result<
         .bind(json_f64(row, "lon").unwrap_or(0.0))
         .bind(json_i64(row, "altFt"))
         .bind(
-            // (v2.2.0) Compat: snapshots viejas usan "groundSpeedKt",
-            // las nuevas (dynamic row_to_json) usan "gsKt". Aceptar ambas.
+            // (v2.2.0) Compat: old snapshots use "groundSpeedKt",
+            // new ones (dynamic row_to_json) use "gsKt". Accept both.
             json_i64(row, "gsKt")
                 .or_else(|| json_i64(row, "groundSpeedKt")),
         )
@@ -1606,7 +1606,7 @@ pub async fn test_connection(
         ),
     });
 
-    // Paso 2 — Refresh token
+    // Step 2 — Refresh token
     let refresh_token = crate::settings_kv::try_get(pool, KEY_REFRESH_TOKEN).await.ok().flatten();
     if refresh_token.is_none() {
         steps.push(CloudTestStep {
@@ -1626,7 +1626,7 @@ pub async fn test_connection(
         detail: crate::tr!("cloudSync.refreshTokenSaved"),
     });
 
-    // Paso 3 — Access token (refresh)
+    // Step 3 — Access token (refresh)
     let access_token = match fresh_access_token(pool, http).await {
         Ok(t) => {
             steps.push(CloudTestStep {
@@ -1651,7 +1651,7 @@ pub async fn test_connection(
         }
     };
 
-    // Paso 4 — userinfo (no requiere Drive API)
+    // Step 4 — userinfo (does not require the Drive API)
     match http
         .get("https://www.googleapis.com/oauth2/v2/userinfo")
         .bearer_auth(&access_token)
@@ -1699,7 +1699,7 @@ pub async fn test_connection(
         }
     }
 
-    // Paso 5 — drive/about (requiere Drive API + scope drive.appdata)
+    // Step 5 — drive/about (requires the Drive API + drive.appdata scope)
     match http
         .get("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress),storageQuota(usage,limit)")
         .bearer_auth(&access_token)
@@ -2838,7 +2838,7 @@ pub async fn load_from_folder(
 }
 
 // =============================================================================
-// Crypto helpers — sin nuevas crates
+// Crypto helpers — no new crates
 // =============================================================================
 
 fn random_url_safe_string(len: usize) -> String {
@@ -3032,7 +3032,7 @@ mod download_merge_tests {
         assert_eq!(by_start("2026-06-18T22:50:04Z").2.as_deref(), Some("DAL384"), "the callsign is kept");
         assert_eq!(by_start("2026-06-27T16:08:52Z").1, None, "the local one keeps its number");
 
-        // Idempotente: bajar otra vez no inserta nada.
+        // Idempotent: downloading again inserts nothing.
         let again = merge_remote_snapshot(&pool, &snap).await.unwrap();
         assert_eq!(again.new_flights, 0);
     }

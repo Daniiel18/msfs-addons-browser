@@ -1,5 +1,5 @@
 //! (v6.1) Per-aircraft maintenance — SINGLE source shared by the Hangar
-//! (silhouette with wear zones) and by Finanzas (EFB-style service panel).
+//! (silhouette with wear zones) and by Finances (EFB-style service panel).
 //!
 //! The wear of each component is derived from the FLIGHTS of that registration
 //! since the last service (PMDG EFB style, but uniform for 737/777/
@@ -24,7 +24,7 @@ struct CompSpec {
     per_flight: f64,
     hard_extra: f64,
     per_hour: f64,
-    /// Coste del servicio (USD).
+    /// Service cost (USD).
     cost: f64,
     /// Silhouette zone it lights up (engines/gears/fuselage/nose/tail).
     zone: &'static str,
@@ -48,7 +48,7 @@ const COMPONENTS: &[CompSpec] = &[
 pub struct MaintComponent {
     pub id: String,
     pub zone: String,
-    /// Desgaste 0-100.
+    /// Wear 0-100.
     pub wear_pct: f64,
     /// "ok" (<50) / "watch" (50-80) / "due" (>=80).
     pub status: String,
@@ -65,7 +65,7 @@ pub struct MaintComponent {
 pub struct RealTelemetry {
     /// Number of flights of this registration that contributed real engine telemetry.
     pub flights_with_data: i64,
-    /// Ciclos (despegues/aterrizajes ≈ vuelos contados).
+    /// Cycles (takeoffs/landings ≈ flights counted).
     pub cycles: i64,
     /// Accumulated flight hours.
     pub hours: f64,
@@ -208,7 +208,7 @@ fn wear_for(
         if let Some(svc) = last_service {
             if let Some(started) = parse_dt(&f.started_at) {
                 if started <= *svc {
-                    continue; // anterior al servicio → no cuenta
+                    continue; // before the service → does not count
                 }
             }
         }
@@ -487,7 +487,7 @@ pub async fn fleet_maintenance(pool: &SqlitePool, airline_key: &str) -> Result<V
 pub struct MaintAlert {
     pub registration: String,
     pub model: Option<String>,
-    /// Airline it is attributed to (for the deep link to Finanzas).
+    /// Airline it is attributed to (for the deep link to Finances).
     pub airline_key: Option<String>,
     pub airline_name: Option<String>,
     /// Worst component and its wear — what is shown on the card.
@@ -590,7 +590,7 @@ pub async fn maintenance_alerts(pool: &SqlitePool) -> Result<Vec<MaintAlert>> {
             });
         }
     }
-    // Peor primero.
+    // Worst first.
     out.sort_by(|a, b| {
         b.wear_pct
             .partial_cmp(&a.wear_pct)
@@ -603,8 +603,8 @@ pub async fn maintenance_alerts(pool: &SqlitePool) -> Result<Vec<MaintAlert>> {
 /// life, a component at 100% cannot keep flying. When wear
 /// reaches 100, the airline performs the service AUTOMATICALLY: it is inserted into
 /// `maintenance_log` (resets the wear) and its cost — at the rate of that
-/// airline's maintenance level — enters Finanzas' accounts.
-/// Runs at the start of each `recompute()` (every time Finanzas is opened).
+/// airline's maintenance level — enters the accounts in Finances.
+/// Runs at the start of each `recompute()` (every time Finances is opened).
 pub async fn auto_service_worn(pool: &SqlitePool) -> Result<u64> {
     // (19/10) Stage 3: the old auto-service no longer charges; maintenance
     // is handled by SimFleet's Tech Log (`mx`) and Fenix/PMDG TechLog.
@@ -704,7 +704,7 @@ pub struct MaintRecord {
 }
 
 /// REAL maintenance history of a registration (what was done in
-/// Finanzas) — so that the Hangar (Maintenance/History/Documents) shows
+/// Finances) — so that the Hangar (Maintenance/History/Documents) shows
 /// the same. Most recent first.
 pub async fn maintenance_history(pool: &SqlitePool, registration: &str) -> Result<Vec<MaintRecord>> {
     let reg = normalize_reg(registration);

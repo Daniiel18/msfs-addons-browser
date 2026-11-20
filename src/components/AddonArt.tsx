@@ -96,7 +96,7 @@ const PATHS: Record<SilhouetteKind, string> = {
   // hinted with a round tip.
   regional:
     "M100 16 L106 22 L112 30 L116 32 L162 36 L116 40 L112 44 L110 54 L140 58 L110 62 L108 66 L104 70 L100 72 L96 70 L92 66 L90 62 L60 58 L90 54 L88 44 L84 40 L38 36 L84 32 L88 30 L94 22 Z",
-  // GA (Cessna 172): ala alta, fuselaje corto.
+  // GA (Cessna 172): high wing, short fuselage.
   ga: "M100 26 L106 30 L112 34 L116 36 L172 38 L116 40 L112 42 L108 56 L130 60 L108 62 L100 68 L92 62 L70 60 L92 56 L88 42 L84 40 L28 38 L84 36 L88 34 L94 30 Z",
   // Panel / instrumentos: silueta de tablet/EFB.
   panel:

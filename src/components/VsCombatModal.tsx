@@ -133,7 +133,7 @@ export function VsCombatModal({
           </button>
         </div>
 
-        {/* Cuerpo: dos fichas + VS central */}
+        {/* Body: two cards + central VS */}
         <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-0">
           <PilotCard
             pilot={self}
@@ -304,7 +304,7 @@ function PilotCard({
 
   return (
     <div className="flex flex-col gap-2 p-4">
-      {/* Foto / silueta */}
+      {/* Photo / silhouette */}
       <div
         className={`relative flex aspect-[3/2] w-full items-center justify-center overflow-hidden rounded-xl border border-sf-border bg-gradient-to-br from-slate-900 to-slate-950 ring-1 ${ring}`}
       >

@@ -120,7 +120,7 @@ interface AppState {
   addonsSeedFilter: string | null;
   /** Jumps to the Addons tab with a preloaded filter. */
   jumpToAddon: (filter: string) => void;
-  /** Limpia la semilla tras consumirla. */
+  /** Clears the seed after consuming it. */
   clearAddonsSeed: () => void;
 
   /** (v6.2.35) Request to open the Crew VS of a specific flight — set

@@ -28,7 +28,7 @@ pub struct GsxRemoteStatus {
     pub connected: bool,
     /// IP:port where it answered.
     pub host: Option<String>,
-    /// Fase/estado detectado (boarding, deboarding, pushback, …).
+    /// Detected phase/state (boarding, deboarding, pushback, …).
     pub status: Option<String>,
     /// Percentage 0..100 if it could be extracted.
     pub percent: Option<i64>,
@@ -133,7 +133,7 @@ fn parse_status(body: &str) -> (Option<String>, Option<i64>) {
     .find(|kw| lower.contains(**kw))
     .map(|kw| kw.to_string());
     let percent = {
-        // primer entero 0..100 seguido de '%'
+        // first integer 0..100 followed by '%'
         let re = regex::Regex::new(r"(\d{1,3})\s*%").ok();
         re.and_then(|re| {
             re.captures(body)
@@ -159,7 +159,7 @@ pub async fn gsx_remote_status(
             }
         }
     }
-    // 2) Descubre por sondeo.
+    // 2) Discover by probing.
     if let Some(ip) = discover_host().await {
         if let Ok(mut g) = LAST_HOST.lock() {
             *g = Some(ip.clone());

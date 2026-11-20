@@ -17,7 +17,7 @@ const INSTALLER_FOLDERS: [&str; 6] = [
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FolderLink {
-    /// Carpeta real.
+    /// Real folder.
     pub target: PathBuf,
     /// The real folder belongs to an installer.
     pub managed: bool,
@@ -71,7 +71,7 @@ fn is_managed(link_name: &str, target: &Path) -> bool {
 pub(crate) mod tests {
     use super::*;
 
-    /// Crea una junction real.
+    /// Creates a real junction.
     #[cfg(windows)]
     pub(crate) fn junction(link: &Path, target: &Path) {
         let made = std::process::Command::new("cmd")

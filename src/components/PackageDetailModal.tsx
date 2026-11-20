@@ -396,7 +396,7 @@ export function PackageDetailModal({ pkg, update, onClose }: Props) {
                   </button>
                   {multi && liveryMenuOpen && (
                     <>
-                      {/* Clic fuera → cierra. */}
+                      {/* Click outside → close. */}
                       <div
                         className="fixed inset-0 z-10"
                         onClick={() => setLiveryMenuOpen(false)}

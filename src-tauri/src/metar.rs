@@ -21,7 +21,7 @@ pub struct AirportMetar {
     /// `VFR`, `MVFR`, `IFR` o `LIFR`.
     pub category: Option<String>,
     pub temp_c: Option<f64>,
-    /// Grados de tres cifras, o `VRB`.
+    /// Three-digit degrees, or `VRB`.
     pub wind_dir: Option<String>,
     pub wind_kt: Option<f64>,
     pub gust_kt: Option<f64>,

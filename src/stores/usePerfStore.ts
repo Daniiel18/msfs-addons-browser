@@ -14,9 +14,9 @@ import { api } from "../lib/tauri";
  * again. It caches by `folderName` so it does not re-scan what it has already seen.
  */
 interface PerfState {
-  /** folderName → true si tiene objetos opcionales. */
+  /** folderName → true if it has optional objects. */
   optimizable: Set<string>;
-  /** folderName ya escaneados (tengan o no opciones) — evita re-escaneo. */
+  /** folderName entries already scanned (with or without options) — avoids re-scanning. */
   scanned: Set<string>;
   scanning: boolean;
   /** Scans the ones missing from the given list and updates the set. */

@@ -73,7 +73,7 @@ export function AirlineLogo({
     );
   }
 
-  // 2× para nitidez en pantallas HiDPI.
+  // 2× for sharpness on HiDPI screens.
   const px = Math.round(size * 2);
   const src = stage === "avs" ? avsUrl(iata, px) : daisyconUrl(iata, px);
   return (

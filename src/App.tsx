@@ -216,7 +216,7 @@ export default function App() {
       if (on) localStorage.setItem("simfleet.explore.fsto", "1");
       else localStorage.removeItem("simfleet.explore.fsto");
     } catch {
-      // localStorage no disponible — el estado en memoria sigue ok.
+      // localStorage unavailable — the in-memory state is still fine.
     }
   };
 
@@ -283,7 +283,7 @@ export default function App() {
           if (!cancelled) clearThumbnailCache();
         });
         unsubs.push(u3);
-        // (v6 #1) Oferta de cross-link 2020/2024 tras instalar doble-compat.
+        // (v6 #1) 2020/2024 cross-link offer after a dual-compat install.
         const u4 = await api.onCrossLinkOffer((offer) => {
           if (!cancelled) setCrossLinkOffer(offer);
         });
@@ -650,7 +650,7 @@ export default function App() {
         }
       });
 
-      // FASE 1 — sources + bootstraps de DB en paralelo.
+      // PHASE 1 — sources + DB bootstraps in parallel.
       const sourcesPromise = (async () => {
         const s = await api.listSources();
         if (cancelled) return;
@@ -1071,9 +1071,9 @@ export default function App() {
             view === "search" ? "mx-auto max-w-[1600px]" : ""
           }`}
         >
-          {/* (v4.29.0) Dashboard y Search pueden tener contenido alto;
-              envolvemos en wrapper scrolleable INTERNO. Map, Addons y
-              FlightBook ya tienen sus propios layouts h-full. */}
+          {/* (v4.29.0) Dashboard and Search can have tall content;
+              we wrap them in an INNER scrollable wrapper. Map, Addons and
+              FlightBook already have their own h-full layouts. */}
           {view === "dashboard" && (
             <div className="h-full overflow-y-auto">
               <DashboardView />
@@ -1198,7 +1198,7 @@ export default function App() {
       <CommandPalette onOpenSettings={openSettings} />
       {/* (v6.2.34) "Ready to fly?" pre-flight — auto-alert for the day's OFP. */}
       <PreflightHost />
-      {/* (02/11) Etapa 6: secuencia de arranque (editor y progreso). */}
+      {/* (02/11) Stage 6: launch sequence (editor and progress). */}
       <LaunchEditorHost />
       <LaunchProgressCard />
       <DispatchHost />
@@ -1237,7 +1237,7 @@ export default function App() {
           instance we persist the seen version (once per
           update); in SAFE MODE we do not, so that it always reappears. */}
       {/* (v6.2.55) What's New REMOVED entirely (user's request). */}
-      {/* (v6 — #1) Oferta de cross-link 2020/2024 tras instalar doble-compat. */}
+      {/* (v6 — #1) 2020/2024 cross-link offer after a dual-compat install. */}
       {crossLinkOffer && (
         <CrossLinkModal
           offer={crossLinkOffer}

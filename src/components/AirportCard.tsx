@@ -767,7 +767,7 @@ function pickClip(clips: LandingClip[], d: AirportCardData, regs: Set<string> | 
   return [...here].sort((a, b) => soft(b) - soft(a))[0];
 }
 
-/** Rumbo verdadero (0–360) de `a` a `b`, ambos `[lat, lon]`. */
+/** True bearing (0–360) from `a` to `b`, both `[lat, lon]`. */
 function bearing(a: [number, number], b: [number, number]): number {
   const r = Math.PI / 180;
   const [φ1, φ2, Δλ] = [a[0] * r, b[0] * r, (b[1] - a[1]) * r];

@@ -55,7 +55,7 @@ fn list<'a>(v: &'a Value, k: &str) -> &'a [Value] {
 }
 
 pub(crate) fn col_f64(r: &SqliteRow, c: &str) -> Option<f64> {
-    // SQLite puede guardarlo como real, entero o texto.
+    // SQLite may store it as real, integer or text.
     r.try_get::<Option<f64>, _>(c)
         .ok()
         .flatten()
@@ -201,7 +201,7 @@ pub struct TlCockpit {
     pub registration: Option<String>,
     /// The simulator has the aircraft: it can be read and moved.
     pub connected: bool,
-    /// Tarea en curso de TechLog ("Reading"…); `None` = libre.
+    /// TechLog's current task ("Reading"…); `None` = idle.
     pub busy: Option<String>,
     /// TechLog's last sentence about the cockpit.
     pub last: Option<String>,
@@ -380,7 +380,7 @@ pub struct TlSeat {
     pub row: i64,
     pub letter: String,
     pub cycles: f64,
-    /// Piezas rotas del asiento.
+    /// The seat's broken parts.
     pub broken: Vec<String>,
     /// Life remaining on its most worn part (%).
     pub worst_remaining_pct: Option<f64>,
@@ -424,7 +424,7 @@ pub struct TlFitting {
     pub repairs_left: Option<i64>,
     pub repair_to_pct: Option<f64>,
     pub worn: bool,
-    /// Trabajo en curso en TechLog (tal cual lo da).
+    /// Work in progress in TechLog (as it reports it).
     pub work: Option<Value>,
 }
 
@@ -622,7 +622,7 @@ pub async fn cabin_plan(pool: &SqlitePool, registration: &str) -> TlCabinPage {
 pub struct TlSeatInfo {
     /// Passenger seats of the aircraft.
     pub total: i64,
-    /// Asientos bloqueados ("12C"…).
+    /// Blocked seats ("12C"…).
     pub blocked: Vec<String>,
 }
 
@@ -680,7 +680,7 @@ pub async fn seat_info(pool: &SqlitePool, registration: &str) -> Result<Option<T
 }
 
 // ---------------------------------------------------------------------------
-// Vuelos
+// Flights
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -714,7 +714,7 @@ pub struct TlFlightRow {
     pub distance_nm: Option<f64>,
     pub max_alt_ft: Option<f64>,
     pub landing: Option<TlLandingSummary>,
-    /// Eventos de aviso o alerta (no informativos).
+    /// Warning or alert events (not informational).
     pub warnings: i64,
     /// Defects and restrictions the flight left behind.
     pub effects: i64,
@@ -902,7 +902,7 @@ pub struct TlFlightDetail {
     pub zfw_kg: Option<f64>,
     pub tow_kg: Option<f64>,
     pub lw_kg: Option<f64>,
-    /// Despegue y tomas tal cual los guarda TechLog.
+    /// Takeoff and landings as TechLog stores them.
     pub takeoff: Option<Value>,
     pub landings: Vec<Value>,
     pub summary: Option<String>,
@@ -914,8 +914,8 @@ pub struct TlFlightDetail {
     pub track: Option<TlTrack>,
     /// There is a text log of the flight.
     pub has_log: bool,
-    /// (02/11) Etapa 5b, vuelos del Tech Log propio: combustible gastado
-    /// (SimFleet no guarda OUT/OFF/ON/IN) y puntos perdidos por regla.
+    /// (02/11) Stage 5b, own Tech Log flights: fuel used
+    /// (SimFleet doesn't store OUT/OFF/ON/IN) and points lost per rule.
     pub fuel_burn_kg: Option<f64>,
     pub score_items: Vec<TlScoreItem>,
 }

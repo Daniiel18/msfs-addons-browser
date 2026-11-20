@@ -189,7 +189,7 @@ function InFlightMap(p: MapProps) {
     return unwrap(pts);
   }, [p.origin, p.dest, p.fixes]);
 
-  // Ruta del plan y aeropuertos.
+  // Plan route and airports.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -233,7 +233,7 @@ function InFlightMap(p: MapProps) {
     });
   }, [ready, p.ownTrack, p.friendTrack]);
 
-  // Aviones.
+  // Aircraft.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -447,7 +447,7 @@ function fpmTone(fpm: number): string {
   return fpm > -100 ? "text-cyan-300" : fpm > -300 ? "text-emerald-300" : fpm > -400 ? "text-amber-300" : "text-rose-400";
 }
 
-// ───────────────────────────── pantalla ─────────────────────────────
+// ────────────────────────────── screen ──────────────────────────────
 
 export function InFlightView() {
   const u = useUnits();
@@ -461,7 +461,7 @@ export function InFlightView() {
   const openPreflight = usePreflightStore((s) => s.setOpen);
   const push = useToastStore((s) => s.push);
 
-  // ── Vivo / plan / vuelo hecho ──
+  // ── Live / plan / completed flight ──
   const live = !!status?.simconnectConnected && status.currentLat != null && status.currentLon != null;
   const liveEntry = live ? (entries.find((e) => e.endedAt === null) ?? null) : null;
   const liveRoute = live && status ? effectiveRoute(status, ofps) : null;
@@ -616,7 +616,7 @@ export function InFlightView() {
     return Math.round(gcNm([own.lon, own.lat], [mate.pos.lon, mate.pos.lat]));
   }, [own, mate]);
 
-  // ── Mapa: seguir / encuadrar ──
+  // ── Map: follow / fit ──
   const [follow, setFollow] = useState(false);
   const [fitSignal, setFitSignal] = useState(0);
   const [focusFriend, setFocusFriend] = useState(0);
@@ -680,7 +680,7 @@ export function InFlightView() {
     );
   };
 
-  // ── Estado ──
+  // ── Status ──
   const phase = phaseDisplay(status?.phaseLabel ?? null);
   const remainingNm =
     own && destPt ? gcNm([own.lon, own.lat], [destPt.lon, destPt.lat]) : status?.distanceNm ?? null;
@@ -828,7 +828,7 @@ export function InFlightView() {
           </div>
         )}
 
-        {/* Controles del mapa. */}
+        {/* Map controls. */}
         <div className="absolute right-3 top-12 flex flex-col gap-1.5">
           {own && (
             <button
@@ -883,7 +883,7 @@ export function InFlightView() {
             </div>
           ) : (
             <div className="grid grid-cols-1 divide-y divide-sf-border lg:grid-cols-[1.05fr_1.4fr_0.95fr] lg:divide-x lg:divide-y-0">
-              {/* Vuelo */}
+              {/* Flight */}
               <Column title={t("inflight.col.flight")}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate font-mono text-sm font-semibold text-sf-text">{callsign ?? "—"}</span>
@@ -1014,7 +1014,7 @@ export function InFlightView() {
                 </div>
               </Column>
 
-              {/* Estado */}
+              {/* Status */}
               <Column title={t("inflight.col.state")} className="flex flex-col">
                 {resultEntry ? (
                   <div className="flex flex-1 flex-col">

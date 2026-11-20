@@ -35,7 +35,7 @@ interface PaletteItem {
   label: string;
   sublabel?: string;
   icon: React.ReactNode;
-  /** Texto extra buscable (folder, icao, creator). */
+  /** Extra searchable text (folder, icao, creator). */
   haystack: string;
   run: () => void;
 }
@@ -91,7 +91,7 @@ export function CommandPalette({ onOpenSettings }: Props) {
     };
   }, []);
 
-  // Al abrir: limpiar y enfocar.
+  // On open: clear and focus.
   useEffect(() => {
     if (open) {
       setQuery("");
@@ -292,7 +292,7 @@ export function CommandPalette({ onOpenSettings }: Props) {
     setActive(0);
   }, [query]);
 
-  // Mantener el activo visible.
+  // Keep the active item visible.
   useEffect(() => {
     const el = listRef.current?.querySelector(`[data-idx="${active}"]`);
     (el as HTMLElement | null)?.scrollIntoView({ block: "nearest" });

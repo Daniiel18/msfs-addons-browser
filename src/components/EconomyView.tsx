@@ -46,7 +46,7 @@ import { MaintenanceModal } from "./AircraftMaintenance";
 import { FleetPanel } from "./FleetPanel";
 import { useUnits } from "../lib/units";
 
-// ───────────────────────────── helpers de formato ────────────────────────────
+// ───────────────────────────── formatting helpers ────────────────────────────
 
 const usdCompact = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -117,7 +117,7 @@ const COST_COLORS = {
   handling: "#a855f7",
   maintenance: "#14b8a6",
   fees: "#7a7a80",
-  // (v8.3) Traslados (vuelos de posicionamiento).
+  // (v8.3) Ferries (positioning flights).
   ferry: "#0ea5e9",
   // (v8.3 · 6.2c) Fixed fleet costs (autonomous operation).
   fixed: "#e11d48",
@@ -938,7 +938,7 @@ function AirlineDetail({
       {/* Balance history (bank over time) */}
       <BalanceHistoryCard led={led} version={curveVer} />
 
-      {/* Ingresos vs Costes */}
+      {/* Revenue vs Costs */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <BreakdownCard
           title={t("economy.revenue.heading")}

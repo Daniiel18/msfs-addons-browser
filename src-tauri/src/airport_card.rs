@@ -282,7 +282,7 @@ mod tests {
         let mut c = flight(3, "CYVR", "CYYC", "2026-10-22T10:00:00Z");
         c.landing_fpm = Some(87); // saved as positive by an old version
         c.arrival_gate = Some("22".into());
-        let d = flight(4, "KJFK", "KBOS", "2026-10-23T10:00:00Z"); // no toca CYYC
+        let d = flight(4, "KJFK", "KBOS", "2026-10-23T10:00:00Z"); // doesn't touch CYYC
         let e = flight(5, "CYYC", "CYYZ", "2026-10-19T10:00:00Z");
         let pax = HashMap::from([(1, 150), (2, 140), (3, 120), (4, 100), (5, 160)]);
         let gsx = vec![
@@ -320,7 +320,7 @@ mod tests {
         }
     }
 
-    /// Con red (no corre por defecto):
+    /// Needs the network (does not run by default):
     ///   PHOTO_ICAOS="KJFK=John F. Kennedy International Airport,CYYC" cargo test --lib airport_photo_real -- --ignored --nocapture
     #[tokio::test]
     #[ignore]

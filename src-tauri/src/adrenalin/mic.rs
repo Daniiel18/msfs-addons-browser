@@ -37,7 +37,7 @@ pub struct Dvr {
     pub push_to_talk: Option<i64>,
     pub push_to_talk_hotkey: Option<String>,
     pub volume: Option<i64>,
-    /// Atajo por defecto (`HKLM\SOFTWARE\AMD\DVR`).
+    /// Default hotkey (`HKLM\SOFTWARE\AMD\DVR`).
     pub default_hotkey: Option<String>,
 }
 

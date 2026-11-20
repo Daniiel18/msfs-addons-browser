@@ -499,7 +499,7 @@ pub async fn refresh_for_installed(
     let mut tasks: Vec<(String, Arc<dyn Source>)> = Vec::new();
     for icao in &icaos {
         for source in sources {
-            // Skip Simplaza para ICAOs — no tiene aeropuertos.
+            // Skip Simplaza for ICAOs — it has no airports.
             if source.id() == "simplaza" {
                 continue;
             }
@@ -627,7 +627,7 @@ pub async fn refresh_for_installed(
         }));
     }
 
-    // Recoger resultados — `join_all` para esperar a todas.
+    // Collect results — `join_all` to wait for all of them.
     for h in handles {
         match h.await {
             Ok(Some(QueryOutcome::Ok { addons_seen })) => {
@@ -803,7 +803,7 @@ fn pick_best_for_icao<'a>(addons: &'a [Addon], query: &str) -> Option<&'a Addon>
                 return false;
             }
             if looks_like_icao {
-                // Fase 1: ICAO match estricto.
+                // Phase 1: strict ICAO match.
                 return a
                     .icao
                     .as_deref()
@@ -1112,7 +1112,7 @@ mod tests {
         assert!(!is_newer("1.0.0", "2026.01.03"));
     }
 
-    /// (25/10) ChasePlane: "26.33.5" instalado, "2026.39.1.16" en aerohub.
+    /// (25/10) ChasePlane: "26.33.5" installed, "2026.39.1.16" on aerohub.
     #[test]
     fn a_two_digit_year_meets_its_four_digit_version() {
         assert!(is_newer("2026.39.1.16", "26.33.5"));

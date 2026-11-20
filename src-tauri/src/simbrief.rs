@@ -28,9 +28,9 @@ use sqlx::SqlitePool;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouteFix {
-    /// Identificador (p.ej. "KOK", "SOVAR", "TOC"). Puede repetirse.
+    /// Identifier (e.g. "KOK", "SOVAR", "TOC"). It may repeat.
     pub ident: String,
-    /// Tipo SimBrief: "apt" | "wpt" | "vor" | "ndb" | "ltlg" | etc.
+    /// SimBrief type: "apt" | "wpt" | "vor" | "ndb" | "ltlg" | etc.
     pub fix_type: Option<String>,
     pub lat: f64,
     pub lon: f64,
@@ -83,8 +83,8 @@ pub struct SimBriefFlight {
     /// the OFP's units). `<weights><cargo>` or
     /// `<weights><freight_added>` when present.
     pub cargo_kg: Option<i64>,
-    /// Combustible planificado a quemar (`enroute_burn + taxi`) en
-    /// **kg**. Equivalente al "block fuel burn" que muestra GSX.
+    /// Planned fuel to burn (`enroute_burn + taxi`) in
+    /// **kg**. Equivalent to the "block fuel burn" that GSX shows.
     pub fuel_burn_kg: Option<i64>,
     /// `"lbs"` or `"kgs"` — from the OFP. For debug only; the kg fields
     /// above are already normalized.
@@ -348,7 +348,7 @@ pub async fn find_recent_for_origin(
 pub struct ScoredOfp {
     pub ofp: SimBriefFlight,
     pub score: i32,
-    /// Lista de pares (factor, puntos). Factor ej: "reg", "type", "fuel".
+    /// List of (factor, points) pairs. Factor e.g.: "reg", "type", "fuel".
     pub breakdown: Vec<(String, i32)>,
 }
 
@@ -544,7 +544,7 @@ pub async fn score_simbrief_candidates(
         breakdown.push(("fuel".to_string(), fuel_pts));
         score += fuel_pts;
 
-        // 4. Freshness — lineal de 20 (0h viejo) a 0 (24h viejo)
+        // 4. Freshness — linear from 20 (0h old) to 0 (24h old)
         let fresh_pts = ofp
             .generated_at
             .as_deref()
@@ -558,7 +558,7 @@ pub async fn score_simbrief_candidates(
         breakdown.push(("freshness".to_string(), fresh_pts));
         score += fresh_pts;
 
-        // Log estructurado por candidato.
+        // Structured log per candidate.
         tracing::info!(
             target: "simbrief",
             "score ofp_id={} pilot={} reg={:?} ac={:?} score={} breakdown={:?}",
@@ -573,10 +573,10 @@ pub async fn score_simbrief_candidates(
         scored.push(ScoredOfp { ofp, score, breakdown });
     }
 
-    // Ordenar por score desc.
+    // Sort by score desc.
     scored.sort_by(|a, b| b.score.cmp(&a.score));
 
-    // Filtrar viables.
+    // Filter the viable ones.
     let viable: Vec<ScoredOfp> = scored
         .into_iter()
         .filter(|s| s.score >= SCORE_THRESHOLD)
@@ -771,10 +771,10 @@ pub async fn ownership_filter(pool: &SqlitePool) -> OwnershipFilter {
         .map(|e| crate::owner_ids::is_owner(e))
         .unwrap_or(false);
     let rule = if is_owner {
-        // Soy Jose → el amigo (Hector) usa 357 → excluirlo.
+        // I'm Jose → the friend (Hector) uses 357 → exclude it.
         OwnershipRule::Exclude(vec![FRIEND_FLIGHT_NUMBER.to_string()])
     } else {
-        // Correo distinto o ausente → soy Hector → conservar solo 357.
+        // Different or missing email → I'm Hector → keep only 357.
         OwnershipRule::KeepOnly(vec![FRIEND_FLIGHT_NUMBER.to_string()])
     };
     OwnershipFilter {
@@ -844,7 +844,7 @@ static TAG_AIRCRAFT: Lazy<Regex> = Lazy::new(|| tag_re("aircraft"));
 static TAG_WEIGHTS: Lazy<Regex> = Lazy::new(|| tag_re("weights"));
 static TAG_FUEL: Lazy<Regex> = Lazy::new(|| tag_re("fuel"));
 static TAG_PARAMS: Lazy<Regex> = Lazy::new(|| tag_re("params"));
-// (v3.32.0 #4/#6) Weather + alterno + NOTAMs.
+// (v3.32.0 #4/#6) Weather + alternate + NOTAMs.
 static TAG_WEATHER: Lazy<Regex> = Lazy::new(|| tag_re("weather"));
 static TAG_ALTERNATE: Lazy<Regex> = Lazy::new(|| tag_re("alternate"));
 static TAG_NOTAMS: Lazy<Regex> = Lazy::new(|| tag_re("notams"));
@@ -928,7 +928,7 @@ pub fn parse_ofp_xml(xml: &str, pilot_id: &str) -> Option<SimBriefFlight> {
     let destination_lon: f64 = inner_tag(dest_block, "pos_long")?.parse().ok()?;
     let destination_name = inner_tag(dest_block, "name");
 
-    // Aircraft block puede no estar — fallback a None.
+    // Aircraft block may be missing — fallback to None.
     let aircraft_block = TAG_AIRCRAFT
         .captures(xml)
         .and_then(|c| c.get(1))
@@ -1364,7 +1364,7 @@ mod tests {
         let xml = "<OFP><general/></OFP>";
         assert!(parse_ofp_xml(xml, "1").is_none());
     }
-    // ---- (19/10) Propiedad + anclaje por aeropuerto ----------------------
+    // ---- (19/10) Ownership + airport anchoring ---------------------------
 
     fn ofp_for(id: &str, flight: &str, origin: &str) -> SimBriefFlight {
         SimBriefFlight {

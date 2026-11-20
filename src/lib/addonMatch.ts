@@ -81,7 +81,7 @@ function shareAircraftModel(a: string, b: string): boolean {
   if (bm.length === 0) return false;
   for (const x of am) {
     for (const y of bm) {
-      // Match exacto o por prefijo (A350 ⊂ A350900).
+      // Exact or prefix match (A350 ⊂ A350900).
       if (x === y || x.startsWith(y) || y.startsWith(x)) return true;
     }
   }

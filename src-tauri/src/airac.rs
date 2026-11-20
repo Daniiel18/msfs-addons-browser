@@ -30,7 +30,7 @@ const AIRAC_INSTALLED_KEY: &str = "airac_installed_cycle";
 pub struct AiracUpdateInfo {
     pub installed_cycle: String,
     pub latest_cycle: String,
-    pub effective_date: String, // ISO YYYY-MM-DD del ciclo vigente
+    pub effective_date: String, // ISO YYYY-MM-DD of the current cycle
     pub has_update: bool,
     /// (v7.4.2) Where `installed_cycle` comes from: `"navigraph"` (read from the
     /// navdata installed in Community) or `"manual"` (mark saved when

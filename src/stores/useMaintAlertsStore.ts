@@ -13,7 +13,7 @@ import { api, isTauri, type MaintAlert } from "../lib/tauri";
 
 const DISMISS_KEY = "simfleet.maint.dismissed.v1";
 
-type DismissMap = Record<string, number>; // "REG|component" -> wearPct al descartar
+type DismissMap = Record<string, number>; // "REG|component" -> wearPct at dismissal
 
 function loadDismissed(): DismissMap {
   try {

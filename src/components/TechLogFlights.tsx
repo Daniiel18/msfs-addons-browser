@@ -44,7 +44,7 @@ import { useUnits, type Units } from "../lib/units";
 const DETAIL_TABS = ["report", "summary", "timeline", "takeoff", "systems", "wear", "profile"] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
 
-/** Series del perfil: validadas (daltonismo y contraste) en claro y grafito. */
+/** Profile series: validated (color blindness and contrast) in light and graphite. */
 const SERIES = { ias: "#22a893", gs: "#8b5cf6" };
 /** States of a touchdown (always with a label: never just the color). */
 const TD = { soft: "#34d399", firm: "#fbbf24", hard: "#fb7185" };

@@ -213,9 +213,9 @@ export function UpdateBanner() {
           </button>
         </div>
         <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-          {/* Progress + notes wrappers heredados del bloque anterior */}
+          {/* Progress + notes wrappers inherited from the previous block */}
 
-          {/* Progress bar + estado mientras la descarga corre. */}
+          {/* Progress bar + status while the download is running. */}
           {installing && progress && (
             <div className="mb-2 mt-1 space-y-1 pl-9">
               <div className="flex items-center justify-between text-[11px] text-emerald-100">
@@ -302,9 +302,9 @@ function parseMarkdownLines(md: string): string[] {
   for (const raw of md.split("\n")) {
     let line = raw.trim();
     if (!line) continue;
-    // Headings: quita los `#` iniciales
+    // Headings: strip the leading `#`
     line = line.replace(/^#+\s*/, "");
-    // Bullets: quita marcadores `-`, `*`, `+`
+    // Bullets: strip the `-`, `*`, `+` markers
     line = line.replace(/^[-*+]\s+/, "");
     // Strips basic emphasis (**bold**, *italic*, _italic_, `code`)
     line = line

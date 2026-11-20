@@ -84,7 +84,7 @@ pub async fn my_aircraft(pool: &SqlitePool) -> Result<HashMap<String, MyAircraft
         }
     }
     let mut out: HashMap<String, MyAircraft> = HashMap::new();
-    // 1) Vuelos del FlightBook.
+    // 1) FlightBook flights.
     for r in sqlx::query(
         "SELECT aircraft_registration AS reg, COALESCE(aircraft_model, aircraft_atc_type) AS model
            FROM flight_log WHERE aircraft_registration IS NOT NULL AND TRIM(aircraft_registration) <> ''

@@ -616,7 +616,7 @@ fn find_primary_archive(root: &Path) -> Option<PathBuf> {
         {
             return Some(first.clone());
         }
-        // 3b: .rar sin infijo `.partN.` (primer volumen viejo estilo).
+        // 3b: .rar without a `.partN.` infix (old-style first volume).
         if let Some((plain, _)) = rars.iter().find(|(p, _)| {
             ext_of(p) == "rar" && !has_part_infix(p)
         }) {

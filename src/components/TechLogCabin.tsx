@@ -13,7 +13,7 @@ import { DetailModal } from "./DetailModal";
  * (01/11) Stage 5a — Fenix/PMDG TechLog «Cabin» page in SimFleet:
  * seat map colored by their remaining life, galleys, lavatories and
  * cabin systems with their life bars and their orders (repair /
- * replace, the same as parts, charged in Finanzas). «Systems»
+ * replace, the same as parts, charged in Finances). «Systems»
  * is the Fenix's live cabin that used to be in Status. The map is
  * SimFleet's own drawing.
  */
@@ -639,7 +639,7 @@ function SeatMap({
         <Spot type="galley" end="AFT" x={W - 64} y={midY - 14} w={22} h={28} label="G" />
         <Spot type="lav" end="AFT" x={W - 64} y={Y0 - 2} w={22} h={18} label="L" />
         <Spot type="crew" end="AFT" x={W - 64} y={H - Y0 - 16} w={22} h={14} label="FA" />
-        {/* Asientos */}
+        {/* Seats */}
         {Array.from({ length: rows }, (_, i) => i + 1).map((row) => (
           <g key={row}>
             {letters.map((letter, li) => {

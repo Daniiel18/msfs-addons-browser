@@ -588,10 +588,10 @@ pub mod repo {
         /// (06/11) User's labels (JSON).
         #[sqlx(default)]
         pub user_tags_json: Option<String>,
-        /// (v4.29.0) Ruta absoluta del thumbnail resuelto durante el
-        /// scan (`<pkg>/thumbnail.jpg`, `SimObjects/Airplanes/*/…`, o
-        /// `layout.json` fallback). NULL → frontend pinta silueta
-        /// premium. `package_thumbnail` lee este path: O(1) en runtime.
+        /// (v4.29.0) Absolute path of the thumbnail resolved during the
+        /// scan (`<pkg>/thumbnail.jpg`, `SimObjects/Airplanes/*/…`, or the
+        /// `layout.json` fallback). NULL → the frontend draws the premium
+        /// silhouette. `package_thumbnail` reads this path: O(1) at runtime.
         #[sqlx(default)]
         pub thumbnail_path: Option<String>,
         pub airport_name: Option<String>,
@@ -1427,7 +1427,7 @@ pub mod repo {
         Ok(all)
     }
 
-    // ─────────── download_jobs (v0.1.21 — resume tras cierre) ───────────
+    // ─────────── download_jobs (v0.1.21 — resume after close) ───────────
 
     /// Persists a job's current state — used both when creating
     /// and when updating. INSERT OR REPLACE so that each call

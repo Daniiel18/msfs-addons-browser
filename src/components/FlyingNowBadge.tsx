@@ -144,7 +144,7 @@ export function FlyingNowBadge() {
         <span>{live ? phase.short : "MSFS · no OFP"}</span>
       )}
 
-      {/* En tierra: gate + phase label. */}
+      {/* On the ground: gate + phase label. */}
       {live && hasFlight && showGate && (
         <span className={`font-mono text-[10px] ${phase.subClass}`}>
           · {status.currentGate}
@@ -156,7 +156,7 @@ export function FlyingNowBadge() {
         </span>
       )}
 
-      {/* En vuelo: NM restantes + ETA. */}
+      {/* In flight: remaining NM + ETA. */}
       {live && nmRemaining != null && !onGround && (
         <span className={`font-mono text-[10px] ${phase.subClass}`}>
           · {Math.round(u.conv.distance(nmRemaining))}{u.unit.distance}
@@ -168,7 +168,7 @@ export function FlyingNowBadge() {
         </span>
       )}
 
-      {/* Siempre (en vivo): FL + GS. */}
+      {/* Always (live): FL + GS. */}
       {live && flText && (
         <span className={`font-mono text-[10px] ${phase.subClass}`}>
           · {flText}
@@ -197,7 +197,7 @@ function haversineNm(
   lat2: number,
   lon2: number,
 ): number {
-  const R = 3440.065; // radio Tierra en NM
+  const R = 3440.065; // Earth radius in NM
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(lat2 - lat1);
   const dLon = toRad(lon2 - lon1);
@@ -260,8 +260,8 @@ export function phaseDisplay(phase: string | null): {
   arrowClass: string;
   subClass: string;
 } {
-  // Paletas: sky (en tierra preparando) / emerald (en vuelo activo) /
-  // amber (taxi, transiciones) / slate (preflight/deboarding).
+  // Palettes: sky (on the ground, preparing) / emerald (actively flying) /
+  // amber (taxi, transitions) / slate (preflight/deboarding).
   const palettes = {
     slate: {
       toneClass: "border-slate-600/60 bg-slate-700/30 text-slate-200",

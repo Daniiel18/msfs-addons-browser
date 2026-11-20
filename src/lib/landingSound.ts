@@ -133,6 +133,6 @@ export function playLandingSound() {
     rumble(c, t + 0.05, { dur: 1.3, gain: 0.2 });
     reverse(c, t + 0.5, { dur: 1.5, gain: 0.24 });
   } catch {
-    /* audio no disponible — ignorar */
+    /* audio not available — ignore */
   }
 }

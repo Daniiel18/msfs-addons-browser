@@ -295,7 +295,7 @@ unsafe fn core_audio_mics() -> anyhow::Result<Vec<Mic>> {
     Ok(out)
 }
 
-// ---------------------------------------------------------------- Carpetas
+// ---------------------------------------------------------------- Folders
 
 /// The user's Documents (even if redirected to OneDrive).
 pub fn documents() -> Option<PathBuf> {
@@ -422,7 +422,7 @@ pub fn backup(paths: &Paths) -> anyhow::Result<PathBuf> {
     Ok(dest)
 }
 
-// ---------------------------------------------------------------- Tarea del script
+// ---------------------------------------------------------------- Script task
 
 /// The script's scheduled task is still installed.
 pub fn old_task_exists() -> bool {
@@ -586,7 +586,7 @@ mod tests {
         assert_eq!(xml.matches("<Exec>").count(), 1, "a single action");
     }
 
-    /// En este PC: `cargo test --lib adrenalin::system -- --ignored --nocapture`.
+    /// On this PC: `cargo test --lib adrenalin::system -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn this_pc() {

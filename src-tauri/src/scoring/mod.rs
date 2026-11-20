@@ -826,8 +826,8 @@ pub async fn finalize_after_finish(
         ),
     }
 
-    // Auto-upload to cloud (non-blocking — spawn detached). Toma el
-    // reqwest::Client del AppState compartido (Manager::state).
+    // Auto-upload to cloud (non-blocking — spawn detached). Takes the
+    // reqwest::Client from the shared AppState (Manager::state).
     let pool_c = pool.clone();
     let app_c = app.clone();
     tokio::spawn(async move {

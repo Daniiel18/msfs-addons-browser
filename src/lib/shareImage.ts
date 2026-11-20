@@ -52,7 +52,7 @@ export async function svgToPngBlob(
 
 export async function copyImageToClipboard(blob: Blob): Promise<boolean> {
   try {
-    // ClipboardItem puede no existir en runtimes viejos.
+    // ClipboardItem may not exist in old runtimes.
     const CI = (window as unknown as { ClipboardItem?: typeof ClipboardItem })
       .ClipboardItem;
     if (!CI || !navigator.clipboard?.write) return false;

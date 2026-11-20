@@ -98,7 +98,7 @@ export function GsxOfferModal() {
     popular: profiles.length >= 2 && maxDl > 0 && (p.downloads ?? 0) === maxDl,
     compatible: isCompatible(p.title, offer?.sceneryCreator ?? null),
   });
-  // Compatibles primero, luego por descargas desc.
+  // Compatible ones first, then by downloads desc.
   const cards = profiles
     .map(decorate)
     .sort(

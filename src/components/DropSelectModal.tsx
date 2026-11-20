@@ -283,7 +283,7 @@ export function DropSelectModal({
     await cancelAll();
   };
 
-  // (Ajustes 19/10) Cierre no destructivo: queda pendiente en Notificaciones.
+  // (Settings 19/10) Non-destructive close: it stays pending in Notifications.
   function deferOrCancel() {
     if (installing || deleting || deletePrompt) return;
     if (onDefer) onDefer();

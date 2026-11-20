@@ -162,11 +162,11 @@ export function AddonsView() {
     try {
       localStorage.setItem(CATEGORY_KEY, typeFilter);
     } catch {
-      // localStorage lleno: sigue en memoria.
+      // localStorage full: it stays in memory.
     }
   }, [typeFilter]);
   const [menu, setMenu] = useState(false);
-  // (04/11) Etapa 9: orden por nombre, fecha o estrellas.
+  // (04/11) Stage 9: sort by name, date or stars.
   const [sort, setSortState] = useState<AddonSort>(() => readSort(SORT_KEY));
   const setSort = (s: AddonSort) => {
     setSortState(s);
@@ -194,7 +194,7 @@ export function AddonsView() {
     try {
       localStorage.setItem("simfleet.addons.view", view);
     } catch {
-      // localStorage lleno — el estado vive en memoria igualmente.
+      // localStorage full — the state lives in memory anyway.
     }
   }, [view]);
 
@@ -451,8 +451,8 @@ export function AddonsView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* (v4.33.0) Search find-in-page. Contador actual/total + flechas
-                que hacen scroll a la card/fila siguiente/anterior. */}
+            {/* (v4.33.0) Search find-in-page. Current/total counter + arrows
+                that scroll to the next/previous card/row. */}
             {(view === "grid" || view === "list") && (
               <FindSearch
                 value={filter}
@@ -892,7 +892,7 @@ export function formatStorage(bytes: number): string {
 // Aircraft Liveries section (v3.0.0 / v3.1.0)
 // ----------------------------------------------------------------------------
 
-/** Mapa de vendor → label amigable + accent color. */
+/** Map of vendor → friendly label + accent color. */
 function vendorLabel(vendor: string): { name: string; tone: string } {
   switch (vendor) {
     case "pmdg":
@@ -922,7 +922,7 @@ function vendorLabel(vendor: string): { name: string; tone: string } {
 }
 
 function modelLabel(vendor: string, m: string): string {
-  // PMDG conocidos.
+  // Known PMDG models.
   const pmdgMap: Record<string, string> = {
     "738": "737-800",
     "739": "737-900",
@@ -1141,7 +1141,7 @@ function LiveryCard({
 
   return (
     <li className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-sf-border bg-sf-bg/60 transition-colors hover:border-brand-500/40 hover:bg-sf-surface">
-      {/* Thumbnail rectangular arriba (~16:9), igual que PackageCard. */}
+      {/* Rectangular thumbnail on top (~16:9), same as PackageCard. */}
       <div className="relative h-28 w-full overflow-hidden bg-sf-surface">
         {liv.thumbnailDataUrl ? (
           <img
@@ -1700,7 +1700,7 @@ function PackageCard({
 }
 
 // ----------------------------------------------------------------------------
-// Helpers de tipo (icono, label, badge color)
+// Type helpers (icon, label, badge color)
 // ----------------------------------------------------------------------------
 
 function typeIcon(t: DerivedType, className = "h-3.5 w-3.5"): React.ReactNode {

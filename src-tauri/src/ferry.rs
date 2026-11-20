@@ -81,7 +81,7 @@ pub struct AircraftLocation {
     pub real: bool,
     /// (6.2d) Mode-S code of the real aircraft (if it is in the aircraft database).
     pub icao24: Option<String>,
-    /// (6.2d) Reserva activa.
+    /// (6.2d) Active reservation.
     pub reservation: Option<Reservation>,
     /// (6.2d) Live state of the real aircraft (only filled in by `location_live`).
     pub live: Option<LiveInfo>,
@@ -140,7 +140,7 @@ struct FerryEv {
 #[derive(Debug, Clone)]
 struct ResEv {
     reserved: DateTime<Utc>,
-    /// Fin (liberada, cancelada o vencida). `None` = activa.
+    /// End (released, cancelled or expired). `None` = active.
     until: Option<DateTime<Utc>>,
     landed: Option<(DateTime<Utc>, String)>,
 }
@@ -1069,7 +1069,7 @@ mod tests {
         let tr = vec![ferry(7, "KBOS", "KJFK", "2026-10-21T09:00:00Z", "2026-10-21T10:30:00Z")];
         assert!(plan_auto(&fl, &tr, &[], since).is_empty());
 
-        // Pedido a otro aeropuerto (KEWR) → se cobra KEWR→KJFK.
+        // Ordered to another airport (KEWR) → KEWR→KJFK is charged.
         let tr = vec![ferry(8, "KBOS", "KEWR", "2026-10-21T08:00:00Z", "2026-10-21T09:00:00Z")];
         let needs = plan_auto(&fl, &tr, &[], since);
         assert_eq!((needs[0].from.as_str(), needs[0].to.as_str()), ("KEWR", "KJFK"));

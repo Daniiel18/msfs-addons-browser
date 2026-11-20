@@ -80,7 +80,7 @@ pub async fn mx_failures_set_enabled(state: State<'_, AppState>, enabled: bool) 
         .map_err(|e| e.to_string())
 }
 
-/// Ritmo de desgaste actual (piezas, cabina).
+/// Current wear rate (parts, cabin).
 #[tauri::command]
 pub async fn mx_get_wear_rates(state: State<'_, AppState>) -> Result<(f64, f64), String> {
     Ok(crate::mx::store::get_wear_rates(&state.db).await)

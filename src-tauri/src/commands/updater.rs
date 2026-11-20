@@ -345,7 +345,7 @@ fn launch_update_orchestrator(
     let log_path = cache_dir.join("relaunch.log");
     let script_path = cache_dir.join("simfleet-update.ps1");
 
-    // Escapado para strings PowerShell single-quoted: ' → ''.
+    // Escaping for single-quoted PowerShell strings: ' → ''.
     let esc = |s: &str| s.replace('\'', "''");
     let installer_s = esc(&installer.to_string_lossy());
     let exe_s = esc(exe_path);

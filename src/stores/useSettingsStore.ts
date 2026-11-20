@@ -184,7 +184,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     try {
       await api.setAppSetting(dbKey, value ? "1" : "0");
     } catch (e) {
-      // Revertir y reportar.
+      // Revert and report.
       set({ settings: prev, lastError: String(e) });
     }
   },

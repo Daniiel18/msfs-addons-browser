@@ -22,7 +22,7 @@ import type { GsxLocalProfile, GsxProfileUpdate } from "../lib/types";
 interface GsxLocalState {
   /** Set of ICAOs with at least one .ini profile in the folder. */
   installedIcaos: Set<string>;
-  /** (05/11) Perfiles del disco. */
+  /** (05/11) Profiles on disk. */
   profiles: GsxLocalProfile[];
   /** ICAO(upper) → update info, ONLY those with `hasUpdate`. */
   updates: Map<string, GsxProfileUpdate>;

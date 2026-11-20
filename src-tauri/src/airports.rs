@@ -136,7 +136,7 @@ pub async fn ensure_dataset_with_app(
         return Ok(());
     }
 
-    // Intento 1: recurso bundleado (`resources/airports.csv`).
+    // Attempt 1: bundled resource (`resources/airports.csv`).
     if let Some(handle) = app {
         match try_load_bundled(pool, handle).await {
             Ok(true) => {
@@ -152,7 +152,7 @@ pub async fn ensure_dataset_with_app(
         }
     }
 
-    // Intento 2: download HTTP.
+    // Attempt 2: HTTP download.
     tracing::info!(target: "airports", "downloading dataset from {}", SOURCE_URL);
     let body = http
         .get(SOURCE_URL)
@@ -225,7 +225,7 @@ async fn needs_refresh(pool: &SqlitePool) -> anyhow::Result<bool> {
         return Ok(true);
     }
 
-    // Caso 2: tenemos datos → mirar timestamp.
+    // Case 2: we have data → check the timestamp.
     let value: Option<String> =
         sqlx::query_scalar("SELECT value FROM settings WHERE key = ?1")
             .bind(SETTING_KEY)

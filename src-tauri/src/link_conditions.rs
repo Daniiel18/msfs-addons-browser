@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 pub struct LinkConditions {
     /// ISO country code: `BR`.
     pub country: Vec<String>,
-    /// Aeropuerto de salida, parada o llegada: `SBGR`.
+    /// Departure, stop or arrival airport: `SBGR`.
     pub airport: Vec<String>,
-    /// Tipo ICAO del plan: `B738`.
+    /// ICAO type of the plan: `B738`.
     pub aircraft: Vec<String>,
     /// ICAO airline of the callsign: `WJA`.
     pub airline: Vec<String>,

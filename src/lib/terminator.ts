@@ -52,7 +52,7 @@ function sunPosition(date: Date): { dec: number; subLon: number } {
   const dec = Math.asin(Math.sin(e) * Math.sin(L));
   const ra = Math.atan2(Math.sin(L) * Math.cos(e), Math.cos(L));
   const theta0 = RAD * (280.16 + 360.9856235 * d);
-  // H = θ₀ + λ − α = 0 en el punto subsolar → λ = α − θ₀.
+  // H = θ₀ + λ − α = 0 at the subsolar point → λ = α − θ₀.
   const subLon = Math.atan2(Math.sin(ra - theta0), Math.cos(ra - theta0));
   return { dec, subLon };
 }

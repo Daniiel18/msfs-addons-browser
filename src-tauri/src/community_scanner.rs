@@ -609,7 +609,7 @@ fn thumbnail_from_layout(root: &Path) -> Option<String> {
             continue;
         };
         let mut chars = after.chars();
-        // saltar al primer "
+        // skip to the first "
         while let Some(c) = chars.next() {
             if c == '"' {
                 break;
@@ -636,7 +636,7 @@ fn thumbnail_from_layout(root: &Path) -> Option<String> {
 
 fn parse_manifest(path: &Path) -> anyhow::Result<RawManifest> {
     let raw = std::fs::read_to_string(path)?;
-    // M11: algunos manifests traen BOM UTF-8 al inicio.
+    // M11: some manifests come with a UTF-8 BOM at the start.
     let raw = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
     let parsed: RawManifest = serde_json::from_str(raw)?;
     Ok(parsed)
@@ -958,7 +958,7 @@ fn extract_icao(text: &str) -> Option<String> {
     // and some vendors use the plural `developer-airports-ICAO-…`
     // (e.g. `awdesigns-airports-tncm-tffg-saint-martin`).
     for (i, cand) in &candidates {
-        // Match "AIRPORT-" / "AIRPORT_" / "AIRPORT " — 8 chars antes.
+        // Match "AIRPORT-" / "AIRPORT_" / "AIRPORT " — 8 chars before.
         if *i >= 8 {
             let prefix = &bytes[*i - 8..*i];
             if prefix.starts_with(b"AIRPORT")
@@ -967,7 +967,7 @@ fn extract_icao(text: &str) -> Option<String> {
                 return Some(cand.clone());
             }
         }
-        // (v3.1.3) Match "AIRPORTS-" plural — 9 chars antes.
+        // (v3.1.3) Match "AIRPORTS-" plural — 9 chars before.
         if *i >= 9 {
             let prefix = &bytes[*i - 9..*i];
             if prefix.starts_with(b"AIRPORTS")
@@ -1365,13 +1365,13 @@ pub async fn sync_to_db(pool: &SqlitePool, report: &ScanReport) -> anyhow::Resul
         let mut seeded = 0usize;
         for pkg in report.packages.iter().filter(|p| is_addon(p)) {
             let mut sources: Vec<&str> = Vec::new();
-            // Nivel 1 — dependencias del manifest.
+            // Level 1 — manifest dependencies.
             for dep in &pkg.dependency_names {
                 if let Some(s) = by_lower.get(&dep.to_lowercase()) {
                     sources.push(s);
                 }
             }
-            // Nivel 2 — base_container del aircraft.cfg.
+            // Level 2 — base_container from aircraft.cfg.
             for bc in &pkg.base_containers {
                 if let Some(s) = owner_of_container.get(&bc.to_lowercase()) {
                     sources.push(s);
@@ -1962,7 +1962,7 @@ mod tests {
         assert_eq!(out[0].registration.as_deref(), Some("Y-BBBB"), "manda [FLTSIM]");
     }
 
-    /// Encender y apagar renombra `layout.json`: la fecha no debe moverse.
+    /// Enabling and disabling renames `layout.json`: the date must not change.
     #[test]
     fn toggling_does_not_change_the_update_date() {
         let tmp = tempfile::tempdir().unwrap();

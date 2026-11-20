@@ -301,9 +301,9 @@ fn op_from_segment(seg: &str) -> Option<NoteOp> {
     let (active_tok, disabled_tok, active_on_right) = match (left, right) {
         (Some(l), Some(r)) => {
             if is_active_token(&l) {
-                (l, r, false) // A.bgl -> A.disabled  (aplicar = desactivar)
+                (l, r, false) // A.bgl -> A.disabled  (apply = disable)
             } else if is_active_token(&r) {
-                (r, l, true) // A.off -> A.bgl       (aplicar = activar)
+                (r, l, true) // A.off -> A.bgl       (apply = enable)
             } else {
                 (l.clone(), r, false)
             }
@@ -386,7 +386,7 @@ fn parse_note_options(text: &str) -> Vec<NoteOption> {
         if has_file {
             if let Some(opt) = cur.as_mut() {
                 if let Some(op) = op_from_segment(stripped) {
-                    // dedup por basename
+                    // dedup by basename
                     if !opt.ops.iter().any(|o| o.active_basename == op.active_basename) {
                         opt.ops.push(op);
                     }
@@ -463,7 +463,7 @@ fn sibling_rel(active_rel: &str, filename: &str) -> String {
     }
 }
 
-/// `basename_activo(lower) → ruta relativa ACTIVA`.
+/// `active_basename(lower) → ACTIVE relative path`.
 fn index_bgls(addon_dir: &Path) -> HashMap<String, String> {
     let mut map = HashMap::new();
     walk_index(addon_dir, addon_dir, 0, &mut map);
@@ -551,7 +551,7 @@ fn walk_local(
 }
 
 // ---------------------------------------------------------------------------
-// Archivos activo / desactivado
+// Active / disabled files
 // ---------------------------------------------------------------------------
 
 fn disabled_path(active: &Path) -> PathBuf {
@@ -682,7 +682,7 @@ fn build_config(
                 .map(|path| PerfOp {
                     disabled_path: format!("{path}.off"), // local: .bgl.off convention
                     path,
-                    active_when_applied: false, // local = "quitar"
+                    active_when_applied: false, // local = "remove"
                 })
                 .collect();
             if ops.is_empty() {
@@ -958,7 +958,7 @@ Disable Norse Static Aircraft on Taxiway U:\n\
 • ENGM_StaticAircraft_Norse.bgl -> ENGM_StaticAircraft_Norse.off\n";
         let opts = parse_note_options(note);
         let labels: Vec<&str> = opts.iter().map(|o| o.label.as_str()).collect();
-        // 4 opciones, INCLUIDOS los swaps (texto literal).
+        // 4 options, swaps INCLUDED (literal text).
         assert_eq!(opts.len(), 4, "{labels:?}");
         assert!(labels.contains(&"Switch from High to Medium Passenger Density"));
         assert!(labels.contains(&"Disable Passengers completely"));
@@ -972,7 +972,7 @@ Disable Norse Static Aircraft on Taxiway U:\n\
         assert!(!op1.active_when_applied, "_1 must be turned off when applying");
         assert!(op2.active_when_applied, "_2 must be turned on when applying");
 
-        // Disable completely: ambos apagados al aplicar.
+        // Disable completely: both off when applied.
         let dis = opts.iter().find(|o| o.label == "Disable Passengers completely").unwrap();
         assert_eq!(dis.ops.len(), 2);
         assert!(dis.ops.iter().all(|o| !o.active_when_applied));

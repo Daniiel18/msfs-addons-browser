@@ -32,7 +32,7 @@ pub enum Set {
     Value(&'static str),
     /// Toggle event: only sent if the real value is different.
     Toggle(&'static str),
-    /// APU: arrancar / apagar.
+    /// APU: start / shut down.
     Apu,
     /// Transponder code (BCD16).
     Xpdr,
@@ -237,7 +237,7 @@ fn command(s: &Switch, now: Option<f64>, target: f64) -> Option<(&'static str, u
 }
 
 // ---------------------------------------------------------------------------
-// Perfiles (base de SimFleet)
+// Profiles (SimFleet's database)
 // ---------------------------------------------------------------------------
 
 struct Profile {

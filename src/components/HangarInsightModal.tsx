@@ -26,7 +26,7 @@ export interface InsightTarget {
   title: string;
   /** Logo o bandera. */
   img?: string | null;
-  /** ICAO of the airline (logo and Finanzas) or of the airport. */
+  /** ICAO of the airline (logo and Finances) or of the airport. */
   code?: string | null;
 }
 

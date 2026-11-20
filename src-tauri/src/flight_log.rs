@@ -56,10 +56,10 @@ pub struct FlightLogEntry {
     /// Maximum true airspeed (knots) — useful to tell the aircraft's real
     /// performance apart from what the wind adds/removes.
     pub max_true_airspeed_kt: Option<i64>,
-    /// Parking spot / gate de salida — formato "GATE A12", "RAMP 3"
-    /// o `Position: lat,lon` cuando no detectamos parking conocido.
+    /// Departure parking spot / gate — format "GATE A12", "RAMP 3"
+    /// or `Position: lat,lon` when we don't detect a known parking spot.
     pub departure_gate: Option<String>,
-    /// Parking spot / gate de llegada.
+    /// Arrival parking spot / gate.
     pub arrival_gate: Option<String>,
     /// Passengers carried — manual (GSX integration is left
     /// for a future release). Editable via `update_flight_log_entry`.
@@ -91,7 +91,7 @@ pub struct FlightLogEntry {
     /// = imported but OOOI data is missing or a duplicate was discarded;
     /// it is preserved in the DB but the UI hides it by default.
     pub status: String,
-    /// (v3.6.0 Epic E) Puntaje total alcanzado.
+    /// (v3.6.0 Epic E) Total score achieved.
     pub score_total: Option<i64>,
     /// (v3.6.0) Maximum possible score (the sum of `points_max` of
     /// all the rules evaluated for this flight).
@@ -1032,7 +1032,7 @@ pub struct TrackPointInsert {
     /// The evaluator filters by this column instead of doing a fragile
     /// temporal JOIN against flight_log_phase. None for legacy routes.
     pub scoring_phase: Option<String>,
-    /// (v4.0.0 P7.9) Weather AMBIENT capturado en este sample.
+    /// (v4.0.0 P7.9) AMBIENT weather captured in this sample.
     pub wind_dir_deg: Option<i64>,
     pub wind_speed_kt: Option<i64>,
     pub oat_c: Option<f64>,
@@ -1423,11 +1423,11 @@ pub struct HangarAircraft {
     pub avg_landing_fpm: Option<f64>,
     /// Worst (most negative) touchdown FPM recorded.
     pub worst_landing_fpm: Option<i64>,
-    /// Nº de aterrizajes duros (grade == "hard").
+    /// Number of hard landings (grade == "hard").
     pub hard_landings: i64,
     /// Gear health 0..100 derived from landing wear.
     pub health_pct: i64,
-    /// Estado derivado: "good" | "watch" | "alert".
+    /// Derived status: "good" | "watch" | "alert".
     pub health: String,
     pub last_flight_at: Option<String>,
     /// Airport of the most recent flight (for the aircraft's "location").
@@ -1436,7 +1436,7 @@ pub struct HangarAircraft {
     pub last_airport_name: Option<String>,
     /// Last ≤10 landings (oldest→most recent order) for the FPM chart.
     pub recent_landings: Vec<HangarLanding>,
-    /// (v8.3) Traslado en curso: destino y hora de llegada.
+    /// (v8.3) Ferry in progress: destination and arrival time.
     pub ferry_to_icao: Option<String>,
     pub ferry_arrives_at: Option<String>,
 }
@@ -1472,7 +1472,7 @@ pub struct HangarAnalytics {
     pub total_time_s: i64,
     /// Number of recorded landings (flights with landing_fpm).
     pub total_landings: i64,
-    /// FPM promedio global de aterrizaje.
+    /// Overall average landing FPM.
     pub global_avg_fpm: Option<f64>,
     /// (v6.1 #33) COMPLETE fleet sorted by number of flights. The frontend
     /// shows the top 10 by default and allows searching the rest.
@@ -1493,7 +1493,7 @@ pub struct HangarAnalytics {
 fn gear_health_pct(butter: i64, acceptable: i64, hard: i64) -> i64 {
     let total = butter + acceptable + hard;
     if total == 0 {
-        return 100; // sin aterrizajes registrados → asumimos nuevo
+        return 100; // no landings recorded → we assume it's new
     }
     // Each acceptable subtracts 3, each hard subtracts 12 (clamped to 0..100).
     (100 - acceptable * 3 - hard * 12).clamp(0, 100)
@@ -2104,7 +2104,7 @@ pub async fn hangar_insight(pool: &SqlitePool, filter: &InsightFilter) -> anyhow
 
     let mut out = HangarInsight::default();
     let (mut fpm_sum, mut fpm_n) = (0i64, 0i64);
-    // clave -> (label, code, vuelos)
+    // key -> (label, code, flights)
     let mut airlines: HashMap<String, (String, Option<String>, i64)> = HashMap::new();
     let mut types: HashMap<String, (String, i64)> = HashMap::new();
     let mut dests: HashMap<String, (String, i64)> = HashMap::new();
@@ -2256,7 +2256,7 @@ pub struct PilotProfile {
     pub email: Option<String>,
     pub total_xp: i64,
     pub level: i64,
-    /// XP acumulada dentro del nivel actual.
+    /// XP accumulated within the current level.
     pub xp_in_level: i64,
     /// XP needed to complete the current level.
     pub xp_for_next: i64,
@@ -2311,7 +2311,7 @@ pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
 
     let total_xp = ((total_points as f64) * XP_PER_POINT).round() as i64;
 
-    // Nivel + progreso recorriendo la curva.
+    // Level + progress by walking the curve.
     let mut level = 1i64;
     let mut remaining = total_xp;
     loop {

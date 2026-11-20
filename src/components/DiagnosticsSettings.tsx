@@ -129,7 +129,7 @@ export function DiagnosticsSettings() {
           }`}
         />
 
-        {/* Teclado PIN clicable */}
+        {/* Clickable PIN keypad */}
         <div className="mx-auto grid w-44 grid-cols-3 gap-1.5">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
             <button
@@ -185,7 +185,7 @@ export function DiagnosticsSettings() {
 
   return (
     <div className="space-y-2">
-      {/* ── Subsistemas internos ── */}
+      {/* ── Internal subsystems ── */}
       <p className="text-[11px] font-semibold uppercase tracking-wider text-sf-muted">
         {t("diag.subsystems")}
       </p>

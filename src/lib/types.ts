@@ -135,9 +135,9 @@ export interface CrossLinkPkg {
 export interface CrossLinkOffer {
   /** "msfs2020" | "msfs2024" — the OTHER version (target of the link). */
   otherVersion: string;
-  /** Etiqueta legible ("MSFS 2020" / "MSFS 2024"). */
+  /** Human-readable label ("MSFS 2020" / "MSFS 2024"). */
   otherLabel: string;
-  /** Carpeta Community destino. */
+  /** Target Community folder. */
   otherCommunity: string;
   packages: CrossLinkPkg[];
 }
@@ -175,7 +175,7 @@ export interface HangarAircraft {
   avgLandingFpm: number | null;
   worstLandingFpm: number | null;
   hardLandings: number;
-  /** Salud del tren 0..100. */
+  /** Landing gear health 0..100. */
   healthPct: number;
   /** "good" | "watch" | "alert" */
   health: string;
@@ -184,12 +184,12 @@ export interface HangarAircraft {
   lastIcao: string | null;
   lastAirportName: string | null;
   recentLandings: HangarLanding[];
-  /** (v8.3) Traslado en curso: destino y hora de llegada (ISO). */
+  /** (v8.3) Ferry in progress: destination and arrival time (ISO). */
   ferryToIcao: string | null;
   ferryArrivesAt: string | null;
 }
 
-/** (v6 #2a) Hangar — aeropuerto frecuentado. */
+/** (v6 #2a) Hangar — frequently visited airport. */
 export interface HangarAirport {
   icao: string;
   name: string | null;
@@ -248,7 +248,7 @@ export interface HangarAnalytics {
   totalTimeS: number;
   totalLandings: number;
   globalAvgFpm: number | null;
-  /** (v6.1 #33) Flota completa ordenada; el frontend pinta top 10 + busca. */
+  /** (v6.1 #33) Full fleet, sorted; the frontend renders the top 10 + search. */
   aircraft: HangarAircraft[];
   airports: HangarAirport[];
   topDestinations: HangarAirport[];
@@ -262,7 +262,7 @@ export interface HangarAnalytics {
  *  v6.2.18: the clip covers the whole final approach, with no trimming. */
 export interface RecordingConfig {
   enabled: boolean;
-  /** 0 = Arriba · 1 = Abajo (OSD) */
+  /** 0 = Top · 1 = Bottom (OSD) */
   osdPosition: number;
   outputPath: string;
   /** Also capture the microphone (not supported by the new engine). */
@@ -299,7 +299,7 @@ export interface LandingClip {
   flightId?: number | null;
 }
 
-/** (v6 #2a) Perfil del piloto + nivel/XP. */
+/** (v6 #2a) Pilot profile + level/XP. */
 export interface PilotProfile {
   /** "daniel" | "hector" (the crew) | "guest" (any other installation: no crew features). */
   identity: string;
@@ -430,14 +430,14 @@ export interface SimBriefFlight {
   paxCount: number | null;
   /** Planned payload in kg (normalized from lbs if applicable). */
   cargoKg: number | null;
-  /** Combustible planificado a quemar (taxi+enroute) en kg. */
+  /** Planned fuel to burn (taxi+enroute) in kg. */
   fuelBurnKg: number | null;
   /** "lbs" or "kgs" from the OFP — traceability only. */
   units: string | null;
   /** (v4.17.0) Registration of the OFP — used by the link's double
    *  validation and shown in the confirmation modal. */
   aircraftReg?: string | null;
-  /** (03/11) Aeropuertos alternativos del plan, en orden. */
+  /** (03/11) The plan's alternate airports, in order. */
   alternateIcaos?: string[];
   /** (v4.10.0) Route plan points (navlog). Empty if the OFP
    *  has no navlog. Used to draw the planned route on the map. */
@@ -521,7 +521,7 @@ export interface AppSettings {
   /** Notices in a small window over the desktop and the sim. */
   desktopNotices: boolean;
   onboardingCompleted: boolean;
-  /** Tema visual: "dark" o "light". */
+  /** Visual theme: "dark" or "light". */
   theme: string;
   /** (v3.1.0) UI language: "auto" | "es" | "en". Auto resolves
    *  against `navigator.language` on first launch. */
@@ -536,7 +536,7 @@ export interface AppSettings {
   unitVs: string;
   unitDistance: string;
   unitPressure: string;
-  /** (v3.28.0 P7.11) Unidad de temperatura: "C" | "F". */
+  /** (v3.28.0 P7.11) Temperature unit: "C" | "F". */
   tempUnit: string;
   autostartEnabled: boolean;
   simbriefPilotId: string | null;
@@ -549,7 +549,7 @@ export interface AppSettings {
   /** (v6 #3) Live VS — credenciales de Supabase Realtime (multiplayer). */
   vsSupabaseUrl: string;
   vsSupabaseKey: string;
-  /** (v7) Discord Rich Presence activo. */
+  /** (v7) Discord Rich Presence enabled. */
   discordRpcEnabled: boolean;
   /** (v7) Application ID of the Discord portal. */
   discordAppId: string;
@@ -613,7 +613,7 @@ export interface FlightLogEntry {
    *  it comes from the summary; for SimConnect from the cross-match with the SimBrief
    *  OFP when the flight starts. */
   flightNumber: string | null;
-  /** (v3.6.0) Callsign ATC ("DAL115"). Misma fuente que flightNumber. */
+  /** (v3.6.0) ATC callsign ("DAL115"). Same source as flightNumber. */
   callsign: string | null;
   /** (v3.6.0) Airline ICAO (3 letters: "DAL", "IBE"). Canonical
    *  for grouping by airline — more robust than `aircraftAirline`. */
@@ -665,7 +665,7 @@ export interface ScoreItem {
   pointsMax: number;
   passed: boolean;
   severity: string;
-  /** (v4.1.0) Estado de checklist: "done" (✓) | "missed" (✗) | "na" (—). */
+  /** (v4.1.0) Checklist status: "done" (✓) | "missed" (✗) | "na" (—). */
   status: string;
   evidence: unknown;
 }
@@ -700,20 +700,20 @@ export interface AirlineKpis {
  *  GSX fees) by consuming the current flights. The screen doesn't exist yet;
  *  this is the contract it will consume when built. */
 export interface AirlineLedger {
-  /** Clave de ledger (ICAO o nombre normalizado). */
+  /** Ledger key (ICAO or normalized name). */
   key: string;
   icao: string | null;
   name: string;
   lowcost: boolean;
   /** Cargo operator (no passengers; freight revenue). */
   cargo: boolean;
-  /** Valor base USD ("banco"). */
+  /** Base value in USD ("bank"). */
   valuation: number;
   revenue: number;
   costs: number;
   /** `revenue - costs` acumulado. */
   net: number;
-  /** `valuation + net` — saldo actual. */
+  /** `valuation + net` — current balance. */
   balance: number;
   flights: number;
   passengers: number;
@@ -866,7 +866,7 @@ export interface AircraftLocation {
   real: boolean;
   /** (6.2d) Mode-S code of the real aircraft (if it is in the aircraft database). */
   icao24: string | null;
-  /** (6.2d) Reserva activa. */
+  /** (6.2d) Active reservation. */
   reservation: Reservation | null;
   /** (6.2d) The real aircraft right now (live OpenSky), if it could be seen. */
   live: { airborne: boolean; callsign: string | null } | null;
@@ -879,7 +879,7 @@ export interface Reservation {
   expiresAt: string;
   /** It was actually flying when it was booked. */
   airborne: boolean;
-  /** Aterrizaje detectado en vivo. */
+  /** Landing detected live. */
   landedIcao: string | null;
   landedAt: string | null;
 }
@@ -888,7 +888,7 @@ export interface Reservation {
 export interface BalancePoint {
   /** Timestamp ISO-8601 del evento. */
   t: string;
-  /** Saldo ("banco") acumulado tras este evento. */
+  /** Balance ("bank") accumulated after this event. */
   balance: number;
   /** (v8.3) Balance without aircraft purchases: the curve is drawn with this value
    *  so each flight is noticeable; purchases go as marks. */
@@ -921,11 +921,11 @@ export interface MaintComponent {
   id: string;
   /** Silhouette zone: engines/gears/fuselage. */
   zone: string;
-  /** Desgaste 0-100. */
+  /** Wear 0-100. */
   wearPct: number;
   /** ok / watch / due. */
   status: string;
-  /** Coste del servicio (USD). */
+  /** Service cost (USD). */
   actionCost: number;
 }
 
@@ -934,11 +934,11 @@ export interface MaintComponent {
 export interface RealTelemetry {
   /** Number of flights that contributed real engine telemetry. */
   flightsWithData: number;
-  /** Ciclos (≈ vuelos). */
+  /** Cycles (≈ flights). */
   cycles: number;
   /** Accumulated flight hours. */
   hours: number;
-  /** Pico de EGT (°C) registrado. */
+  /** Peak EGT (°C) recorded. */
   peakEgtC: number | null;
   /** Peak oil temperature (°C). */
   peakOilTempC: number | null;
@@ -962,7 +962,7 @@ export interface AircraftMaint {
   telemetry: RealTelemetry;
 }
 
-/** (v6.1) Servicio de mantenimiento realmente hecho (historial real). */
+/** (v6.1) Maintenance service actually performed (real history). */
 export interface MaintRecord {
   component: string;
   cost: number;
@@ -1551,7 +1551,7 @@ export interface TechLogDefect {
   failure: string | null;
   placard: string | null;
   restrictions: string | null;
-  /** (06/11) TechLog 1.2: informe escrito del defecto. */
+  /** (06/11) TechLog 1.2: written report of the defect. */
   report?: string | null;
   /** (06/11) TechLog 1.2: when the spare part arrives (live only). */
   partsExpectedUtc?: string | null;
@@ -1611,19 +1611,19 @@ export interface TechLogCheck {
   dueUtc: string | null;
   overdue: boolean;
   hoursLeft: number | null;
-  /** (13/11) TechLog 1.3.5: chequeo pesado (A-check, C-check). */
+  /** (13/11) TechLog 1.3.5: heavy check (A-check, C-check). */
   heavy?: boolean;
   /** (13/11) Work hours of the check. */
   workHours?: number | null;
   /** (13/11) Interval in flight hours. */
   intervalFh?: number | null;
-  /** (13/11) Intervalo en ciclos. */
+  /** (13/11) Interval in cycles. */
   intervalFc?: number | null;
   /** (13/11) Interval in days. */
   intervalDays?: number | null;
   /** (13/11) Due by flight hours. */
   dueFh?: number | null;
-  /** (13/11) Vencimiento por ciclos. */
+  /** (13/11) Due by cycles. */
   dueFc?: number | null;
 }
 
@@ -1654,13 +1654,13 @@ export interface TechLogExtras {
   llpCycles?: number | null;
   /** (13/11) % thrust loss per engine. */
   thrustLossPct?: number[];
-  /** (13/11) Ciclo AIRAC activo. */
+  /** (13/11) Active AIRAC cycle. */
   navCycle?: string | null;
   /** (13/11) Capabilities of the loaded aircraft ("cockpit:pmdg", "perf:pmdg"…). */
   capabilities?: string[];
   /** (13/11) Active conditions (structural damage, etc.). */
   conditions?: unknown[];
-  /** (13/11) Carga de motores. */
+  /** (13/11) Engine load. */
   engineLoad?: TechLogEngineLoad | null;
 }
 
@@ -1668,7 +1668,7 @@ export interface TechLogAircraft {
   source: TechLogSource;
   appName: string;
   tabletUrl: string;
-  /** TechLog abierto. */
+  /** TechLog is open. */
   running: boolean;
   /** This aircraft is the active one of an open TechLog → possible actions. */
   active: boolean;
@@ -1804,7 +1804,7 @@ export interface PmdgEula {
   text: string;
 }
 
-/** (20/10) Orden en cola para Fenix/PMDG TechLog. */
+/** (20/10) Queued order for Fenix/PMDG TechLog. */
 export interface TechLogPendingOrder {
   id: number;
   source: TechLogSource;
@@ -1831,7 +1831,7 @@ export interface TechLogCabin {
   values: Record<string, number>;
 }
 
-/** (23/10) Lecturas en vivo del Fenix (TechLog 2.2, `/api/fenix-readings`). */
+/** (23/10) Live readings from the Fenix (TechLog 2.2, `/api/fenix-readings`). */
 export interface TechLogReadings {
   live: boolean;
   groups: {
@@ -1862,7 +1862,7 @@ export interface TechLogFlight {
   dispatchViolation: boolean;
 }
 
-// ── (01/11) Etapa 5a: pantallas Cockpit, Cabina y Vuelos de Fenix/PMDG TechLog ──
+// ── (01/11) Stage 5a: Cockpit, Cabin and Flights screens of Fenix/PMDG TechLog ──
 
 /** Where the aircraft is for its TechLog: `live` = it is its active aircraft. */
 export type TechLogPageState = "live" | "not_active" | "closed" | "unsupported" | "unmanaged";
@@ -1905,7 +1905,7 @@ export interface TechLogCockpit {
   registration: string | null;
   /** The simulator has the aircraft: it can be read and moved. */
   connected: boolean;
-  /** Tarea en curso de TechLog; `null` = libre. */
+  /** TechLog task in progress; `null` = idle. */
   busy: string | null;
   last: string | null;
   /** «Restore on loading cold and dark» (general). */
@@ -1954,7 +1954,7 @@ export interface TechLogSeat {
   row: number;
   letter: string;
   cycles: number;
-  /** Piezas rotas del asiento. */
+  /** Broken parts of the seat. */
   broken: string[];
   /** Life left of its most worn part (%). */
   worstRemainingPct: number | null;
@@ -1985,7 +1985,7 @@ export interface TechLogFitting {
   repairsLeft: number | null;
   repairToPct: number | null;
   worn: boolean;
-  /** Trabajo en curso en TechLog. */
+  /** Work in progress in TechLog. */
   work: unknown;
 }
 
@@ -2039,7 +2039,7 @@ export interface TechLogFlightRow {
   distanceNm: number | null;
   maxAltFt: number | null;
   landing: TechLogLandingSummary | null;
-  /** Eventos de aviso o alerta. */
+  /** Caution or warning events. */
   warnings: number;
   /** Defects and restrictions the flight left behind. */
   effects: number;
@@ -2333,7 +2333,7 @@ export interface DropItem {
   kind: string;
   label: string;
   icao: string | null;
-  /** (v2.1.1) Variantes detectadas (VDGS, noVDGS, handler, locale, etc). */
+  /** (v2.1.1) Detected variants (VDGS, noVDGS, handler, locale, etc). */
   variants: string[];
   sourcePath: string;
   relativePath: string;
@@ -2374,7 +2374,7 @@ export interface DropCommitReport {
   installedPackages: string[];
   /** (v6.1) Aircraft configs (iFly/PMDG) installed in their work folder. */
   installedConfigs?: string[];
-  /** (v6.2.45) Liveries PMDG/iFly instaladas en Community (formato abierto). */
+  /** (v6.2.45) PMDG/iFly liveries installed in Community (open format). */
   installedLiveries?: string[];
   errors: string[];
 }
@@ -2411,7 +2411,7 @@ export interface CloudOauthCompletedEvent {
 export interface CloudProgress {
   /** "upload" | "download". */
   phase: "upload" | "download";
-  /** Bytes transferidos hasta ahora. */
+  /** Bytes transferred so far. */
   transferred: number;
   /** Total size in bytes. 0 = unknown. */
   total: number;
@@ -2569,7 +2569,7 @@ export interface AddonDocPreview {
   text: string | null;
 }
 
-/** (07/11) Etapa F — `Content.xml` de MSFS 2024. */
+/** (07/11) Stage F — MSFS 2024's `Content.xml`. */
 export interface ContentChange {
   name: string;
   active: boolean;
@@ -2634,7 +2634,7 @@ export interface LaunchStep {
 }
 
 export interface LaunchSequence {
-  /** 0 = nueva. */
+  /** 0 = new. */
   id: number;
   name: string;
   /** ICAO types of the OFP that use it (A20N, B738…). */
@@ -2727,7 +2727,7 @@ export interface DispatchState {
   pendingRestore: number | null;
   /** (03/11) Also turn on the alternate's scenery. */
   useAlternate: boolean;
-  /** (04/11) Viaje de varias paradas activo. */
+  /** (04/11) Active multi-stop trip. */
   trip: DispatchTrip | null;
   /** (05/11) Scenery chosen per airport when several are turned on. */
   sceneryChoices: SceneryChoice[];

@@ -75,7 +75,7 @@ pub struct VasFlightSummary {
     pub registration: Option<String>,
     /// ICAO type code (ej. "A339", "B738", "A359")
     pub aircraft_icao_type: Option<String>,
-    /// Nombre largo (ej. "Airbus A330-941" — con sub-variant)
+    /// Long name (e.g. "Airbus A330-941" — with sub-variant)
     pub aircraft_long_name: Option<String>,
     /// Nombre corto (ej. "Airbus A330-900neo")
     pub aircraft_short_name: Option<String>,
@@ -190,7 +190,7 @@ pub fn load_index() -> HashMap<String, VasFlightSummary> {
                 if let Some(summary) = parse_flight_message(window) {
                     index.insert(summary.uuid.clone(), summary);
                 }
-                pos += 38; // saltea este record y sigue
+                pos += 38; // skip this record and continue
                 continue;
             }
         }
@@ -215,7 +215,7 @@ fn looks_like_uuid(b: &[u8]) -> bool {
     if b[8] != b'-' || b[13] != b'-' || b[18] != b'-' || b[23] != b'-' {
         return false;
     }
-    // Resto debe ser hex
+    // The rest must be hex
     for (i, &c) in b.iter().enumerate() {
         if i == 8 || i == 13 || i == 18 || i == 23 {
             continue;
@@ -525,7 +525,7 @@ fn parse_aircraft(payload: &[u8], out: &mut VasFlightSummary) {
                 pos += ln;
                 match field {
                     1 => {
-                        // Registration — preferimos f1 sobre f2 (suelen ser iguales).
+                        // Registration — we prefer f1 over f2 (they are usually the same).
                         if out.registration.is_none() {
                             out.registration = utf8(chunk);
                         }

@@ -430,7 +430,7 @@ interface FlightInput {
   useAlternate: boolean;
   /** Aircraft chosen for this flight: folder or `SIM_AIRCRAFT`. */
   pick: string | undefined;
-  /** (05/11) Escenario recordado por aeropuerto. */
+  /** (05/11) Remembered scenery per airport. */
   sceneryChoices?: SceneryChoice[];
   /** (05/11) Country of the flight's airports, for the conditions. */
   countries?: Record<string, string>;

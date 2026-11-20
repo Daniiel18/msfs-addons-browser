@@ -299,7 +299,7 @@ function LaunchEditorModal() {
         </header>
 
         <div className="grid min-h-0 flex-1 grid-cols-[220px_minmax(0,1fr)]">
-          {/* Secuencias */}
+          {/* Sequences */}
           <aside className="flex min-h-0 flex-col border-r border-sf-border">
             <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
               {sequences.map((s) => {
@@ -343,7 +343,7 @@ function LaunchEditorModal() {
             </div>
           </aside>
 
-          {/* La secuencia elegida */}
+          {/* The chosen sequence */}
           {draft ? (
             <div className="flex min-h-0 flex-col">
               <SequenceHeader

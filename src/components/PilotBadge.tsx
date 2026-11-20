@@ -120,7 +120,7 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
             </button>
           </div>
 
-          {/* Nivel + XP */}
+          {/* Level + XP */}
           <div className="mt-4 rounded-xl border border-sf-border bg-sf-surface p-3">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-sf-text">

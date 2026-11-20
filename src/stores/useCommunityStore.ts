@@ -129,7 +129,7 @@ export const useCommunityStore = create<CommunityState>((set, get) => ({
     }
   },
 
-  /** Refresh activo contra fuentes (queries HTTP cacheadas 6h). */
+  /** Active refresh against the sources (HTTP queries cached 6h). */
   async refreshUpdatesActive() {
     set({ refreshing: true, lastRefreshError: null });
     try {

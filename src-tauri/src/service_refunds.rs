@@ -2,7 +2,7 @@
 //!
 //! Potable water, lavatories and catering can be ordered in the Tech Log
 //! (SimFleet's or Fenix/PMDG TechLog) AND in GSX: the aircraft is serviced
-//! once, but Finanzas charged them twice (the Tech Log when ordered and
+//! once, but Finances charged them twice (the Tech Log when ordered and
 //! GSX's receipt when split per flight). User's decision: GSX charges.
 //!
 //! How: the Tech Log charge stays in the history and, if in the SAME
@@ -153,7 +153,7 @@ pub async fn reconcile(pool: &SqlitePool, spans: &[Span], covers: &[Cover]) -> R
     .await?;
     // Refunds that should exist: (registration, original component, date) → amount.
     let mut wanted: HashMap<(String, String, String), f64> = HashMap::new();
-    // Reembolsos que existen: misma clave → (id, importe).
+    // Existing refunds: same key → (id, amount).
     let mut existing: HashMap<(String, String, String), (i64, f64)> = HashMap::new();
     for r in &rows {
         let reg: String = r.try_get("registration").unwrap_or_default();

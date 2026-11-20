@@ -457,7 +457,7 @@ pub async fn set_addons_user_type(
     crate::addon_meta::set_type(&state.db, &folders, user_type.as_deref()).await.map_err(|e| e.to_string())
 }
 
-/// (06/11) Pone y quita etiquetas en unos addons.
+/// (06/11) Adds and removes tags on a set of addons.
 #[tauri::command]
 pub async fn edit_addons_tags(
     folders: Vec<String>,
@@ -601,7 +601,7 @@ pub async fn package_thumbnail(
                 return encode_image_as_data_url(p).ok();
             }
         }
-        // Fallback puntual (paquete actualizado fuera del scan).
+        // One-off fallback (package updated outside the scan).
         let path_str = find_thumbnail(std::path::Path::new(&install_path), 0)?;
         encode_image_as_data_url(std::path::Path::new(&path_str))
             .inspect_err(|e| {

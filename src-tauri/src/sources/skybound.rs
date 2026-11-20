@@ -283,7 +283,7 @@ impl SkyboundSource {
     ///     (`url` = part 1, `parts` = the rest) that the embedded browser downloads IN
     ///     ORDER and joins before installing.
     ///   · **mirror/backup** → loose method marked "(mirror)".
-    ///   · **Skybound file** (downloadType direct) → "Skybound (directo)".
+    ///   · **Skybound file** (downloadType direct) → "Skybound (direct)".
     /// This way Skybound's mirrors behave like SceneryAddons': one clean
     /// button per real download, without noise or loose parts that fail.
     fn extract_downloads(doc: &serde_json::Value) -> Vec<DownloadMethod> {
@@ -407,7 +407,7 @@ impl SkyboundSource {
             return Vec::new();
         }
 
-        // 3. Agrupa multi-parte (misma base, >=2 partes). Dedup por URL.
+        // 3. Group the multi-part entries (same base, >=2 parts). Dedup by URL.
         let mut groups: std::collections::BTreeMap<String, Vec<(u32, usize)>> =
             std::collections::BTreeMap::new();
         for (i, r) in raws.iter().enumerate() {
@@ -420,7 +420,7 @@ impl SkyboundSource {
         let mut used: std::collections::HashSet<usize> = std::collections::HashSet::new();
         let mut seen_url: std::collections::HashSet<String> = std::collections::HashSet::new();
 
-        // 3a. Grupos multi-parte reales (>=2 partes), ordenados por N.
+        // 3a. Real multi-part groups (>=2 parts), sorted by N.
         for (base, mut items) in groups {
             items.sort_by_key(|(n, _)| *n);
             // Indices of ALL the members BEFORE dedup — to mark them as used
@@ -483,7 +483,7 @@ impl SkyboundSource {
             } else if l.contains("mirror") || l.contains("backup") {
                 format!("{} (mirror)", r.host)
             } else if !r.label.trim().is_empty() && !starts_digit {
-                // Etiqueta con nombre propio (Liveries, Update…) → mostrarla.
+                // Label with a proper name (Liveries, Update…) → show it.
                 format!("{} · {}", r.host, r.label.trim())
             } else {
                 r.host.clone()

@@ -8,14 +8,14 @@ use serde::{Deserialize, Serialize};
 pub enum Kind {
     /// Title of a step.
     Step,
-    /// Ya estaba bien.
+    /// It was already fine.
     Ok,
     Info,
     Warn,
     Fail,
     /// It would have to be changed (review).
     Would,
-    /// Cambiado.
+    /// Changed.
     Done,
 }
 

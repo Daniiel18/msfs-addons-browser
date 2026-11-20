@@ -19,7 +19,7 @@ pub mod live;
 pub mod pmdg;
 // (16/11) PMDG EULA and `EnableCDUBroadcast` in the aircraft options.
 pub mod pmdg_setup;
-// (02/11) Etapa 5b: Vuelos, Cabina y Cockpit del Tech Log propio.
+// (02/11) Stage 5b: Flights, Cabin and Cockpit of the own Tech Log.
 pub mod pages;
 pub mod recorder;
 pub mod store;

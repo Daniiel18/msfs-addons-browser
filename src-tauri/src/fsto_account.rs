@@ -53,7 +53,7 @@ pub struct AccountState {
     pub items: Vec<AccountItem>,
 }
 
-/// Fila tal cual la da `my-downloads`.
+/// Row exactly as `my-downloads` returns it.
 #[derive(Deserialize)]
 struct RawItem {
     file_id: i64,
@@ -152,7 +152,7 @@ pub async fn dismiss(pool: &SqlitePool, file_ids: &[i64]) {
     }
 }
 
-// ─────────────────────────── emparejar lo instalado ───────────────────────────
+// ───────────────────────── matching what is installed ─────────────────────────
 
 /// 4-letter words in a title that can be an ICAO.
 pub fn icaos_in_title(title: &str) -> Vec<String> {
@@ -194,7 +194,7 @@ pub fn gsx_matches(items: &[AccountItem], installed: &[(String, String)]) -> Vec
     out
 }
 
-// ─────────────────────────── leer la cuenta ───────────────────────────
+// ───────────────────────── reading the account ────────────────────────
 
 /// One read at a time.
 static IN_FLIGHT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());

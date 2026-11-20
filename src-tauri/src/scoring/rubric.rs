@@ -291,7 +291,7 @@ pub static RULES: &[Rule] = &[
         evaluator: eval_predep_ample_time,
     },
     // ============================================================
-    // PUSHBACK (160 pts) — Durante el pushback
+    // PUSHBACK (160 pts) — During pushback
     // ============================================================
     Rule {
         id: "pushback_nav_light",
@@ -319,7 +319,7 @@ pub static RULES: &[Rule] = &[
         evaluator: eval_pushback_doors_closed,
     },
     // ============================================================
-    // TAXI-OUT (80 pts) — Rodaje a la pista
+    // TAXI-OUT (80 pts) — Taxi to the runway
     // ============================================================
     Rule {
         id: "taxi_out_speed",
@@ -562,7 +562,7 @@ pub static RULES: &[Rule] = &[
         evaluator: eval_landing_touchdown_g,
     },
     // ============================================================
-    // TAXI-IN (80 pts) — Rollout + rodaje a gate
+    // TAXI-IN (80 pts) — Rollout + taxi to the gate
     // ============================================================
     Rule {
         id: "taxi_in_landing_light_off",
@@ -593,7 +593,7 @@ pub static RULES: &[Rule] = &[
         evaluator: eval_taxi_in_taxi_light,
     },
     // ============================================================
-    // ARRIVED (190 pts) — En gate, motores apagados
+    // ARRIVED (190 pts) — At the gate, engines off
     // ============================================================
     Rule {
         id: "arrived_parking_brake",
@@ -929,7 +929,7 @@ fn samples_arrived<'a>(ctx: &'a FlightContext) -> Vec<&'a TrackSample> {
 }
 
 // =============================================================================
-// Helpers — aggregations de campos opcionales
+// Helpers — aggregations of optional fields
 // =============================================================================
 
 /// True if **any** sample of the slice has the extractor Some — used
@@ -1950,8 +1950,8 @@ fn eval_landing_smooth(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
     };
     let evidence = json!({ "landing_fpm": fpm, "category": category });
     match fpm {
-        f if f > -600 => pass(rule, evidence), // suave o firme → ✓
-        f if f > -1000 => partial(rule, rule.points_max / 2, evidence), // duro
+        f if f > -600 => pass(rule, evidence), // smooth or firm → ✓
+        f if f > -1000 => partial(rule, rule.points_max / 2, evidence), // hard
         _ => fail(rule, "fail", 0, evidence), // structural damage
     }
 }
@@ -2213,7 +2213,7 @@ fn eval_taxi_in_taxi_light(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
 }
 
 // =============================================================================
-// Evaluadores — ARRIVED (en gate, motores off)
+// Evaluators — ARRIVED (at the gate, engines off)
 // =============================================================================
 
 fn eval_arrived_parking_brake(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
@@ -2235,7 +2235,7 @@ fn eval_arrived_parking_brake(ctx: &FlightContext, rule: &Rule) -> ScoreItem {
                 samples.push(s);
             }
         } else {
-            break; // en cuanto encontramos movimiento, paramos
+            break; // as soon as we find movement, we stop
         }
     }
     if samples.is_empty() {
@@ -2397,7 +2397,7 @@ mod tests {
     #[test]
     fn gear_down_is_checked_from_1000_ft_above_the_runway() {
         let mut t = Vec::new();
-        // Pista a 1.000 ft MSL. Tren arriba a 1.800 ft AGL, abajo desde 1.200.
+        // Runway at 1,000 ft MSL. Gear up at 1,800 ft AGL, down from 1,200.
         t.push(TrackSample { alt_ft: Some(2_800), gear_down: Some(false), ..s(0, "final_approach") });
         t.push(TrackSample { alt_ft: Some(2_500), gear_down: Some(false), ..s(1, "final_approach") });
         for (i, a) in [2_200, 1_900, 1_500, 1_200].into_iter().enumerate() {
@@ -2412,7 +2412,7 @@ mod tests {
 
     #[test]
     fn parking_brake_released_for_the_pushback_still_counts() {
-        // Puesto 90 s seguidos y luego suelto 5 min esperando el pushback.
+        // Set for 90 s straight, then released for 5 min while waiting for the pushback.
         let mut t: Vec<TrackSample> = (0..10)
             .map(|i| TrackSample { parking_brake: Some(true), ..s(i, "pre_departure") })
             .collect();

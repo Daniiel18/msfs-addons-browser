@@ -190,10 +190,10 @@ export function silhouetteFor(variant: string, model?: string | null): Silhouett
 }
 
 interface Shape {
-  w: number; // ancho del fuselaje
+  w: number; // fuselage width
   top: number;
   bottom: number;
-  nose: number; // largo del morro
+  nose: number; // nose length
   tailStart: number; // where the tail starts to narrow
   wing: { rootLead: number; rootTrail: number; span: number; tipLead: number; tipTrail: number };
   stab: { rootLead: number; rootTrail: number; span: number; tipLead: number; tipTrail: number };
@@ -443,7 +443,7 @@ function AircraftDiagram({
           <path d={surface(CX + (side * s.w) / 2 * 0.8, s.stab, side)} />
         </g>
       ))}
-      {/* Motores */}
+      {/* Engines */}
       {engines.map((e) => (
         <g key={e.n}>
           <rect
@@ -459,20 +459,20 @@ function AircraftDiagram({
           {e.prop && <line x1={e.x - 22} x2={e.x + 22} y1={e.y - 3} y2={e.y - 3} stroke="#68686e" strokeWidth={2} />}
         </g>
       ))}
-      {/* Fuselaje */}
+      {/* Fuselage */}
       <path d={fuselagePath(s)} fill="#1c1c1e" stroke="#68686e" strokeWidth={1.4} />
       {/* Fin (seen from above: a line) */}
       <line x1={CX} x2={CX} y1={s.stab.rootLead - 24} y2={s.bottom - 6} stroke="#68686e" strokeWidth={2.5} strokeLinecap="round" />
-      {/* Cabina */}
+      {/* Cockpit */}
       <path
         d={`M ${CX - s.w * 0.28} ${s.top + s.nose * 0.55} Q ${CX} ${s.top + s.nose * 0.3} ${CX + s.w * 0.28} ${s.top + s.nose * 0.55} L ${CX + s.w * 0.24} ${s.top + s.nose * 0.68} Q ${CX} ${s.top + s.nose * 0.55} ${CX - s.w * 0.24} ${s.top + s.nose * 0.68} Z`}
         fill="#2a4a6b"
       />
-      {/* Tren */}
+      {/* Gear */}
       {gearRects(CX, s.noseGear, gearTone("nose"), "gn")}
       {gearRects(CX - s.mainGear.x, s.mainGear.y, gearTone("left"), "gl")}
       {gearRects(CX + s.mainGear.x, s.mainGear.y, gearTone("right"), "gr")}
-      {/* Marcas de fallo */}
+      {/* Failure marks */}
       {marks.map((m) => (
         <g key={m.key} className="cursor-pointer" onClick={() => m.system && onSystem(m.system)}>
           <title>{m.items.join("\n")}</title>
@@ -487,7 +487,7 @@ function AircraftDiagram({
           )}
         </g>
       ))}
-      {/* Etiquetas de motores y APU */}
+      {/* Engine and APU labels */}
       {engines.map((e) =>
         pill(
           e.x + (e.x < CX ? -6 : 6),
@@ -505,7 +505,7 @@ function AircraftDiagram({
 }
 
 // ---------------------------------------------------------------------------
-// Motores
+// Engines
 // ---------------------------------------------------------------------------
 
 function EgtGauge({ value }: { value: number | undefined }) {
@@ -673,7 +673,7 @@ function EngineCard({
 }
 
 // ---------------------------------------------------------------------------
-// Ruedas y frenos
+// Wheels and brakes
 // ---------------------------------------------------------------------------
 
 function Tyre({ p, brake }: { p: TechLogPart; brake?: TechLogPart }) {
@@ -742,7 +742,7 @@ function WheelsBrakes({ parts }: { parts: TechLogPart[] }) {
 }
 
 // ---------------------------------------------------------------------------
-// Vista completa
+// Full view
 // ---------------------------------------------------------------------------
 
 export type TechLogStatusView = "aircraft" | "engines" | "wheels" | "systems";
@@ -778,7 +778,7 @@ export function TechLogStatus({
   renderActions: (p: TechLogPart) => ReactNode;
   /** (03/11) Which part is shown: each one is a tab of the detail. */
   view: TechLogStatusView;
-  /** Sistema a abrir al llegar a «Sistemas». */
+  /** System to open on reaching «Systems». */
   focusSystem?: string | null;
   onGo: (view: TechLogStatusView, system?: string) => void;
 }) {
@@ -883,7 +883,7 @@ export function TechLogStatus({
       {view === "engines" && enginesPanel}
       {view === "wheels" && <WheelsBrakes parts={parts} />}
 
-      {/* Sistemas */}
+      {/* Systems */}
       {view === "systems" && <section className="rounded-xl border border-sf-border bg-sf-bg/40 p-4">
         <header className="mb-3 flex flex-wrap items-center gap-2">
           <h3 className="text-[11px] font-semibold uppercase tracking-wide text-sf-muted">

@@ -515,7 +515,7 @@ fn extract_to(archive: &Path, dest: &Path) -> anyhow::Result<()> {
 
 fn extract_zip(archive: &Path, dest: &Path, password: Option<&str>) -> anyhow::Result<()> {
     if let Some(pw) = password {
-        // Descifrado por entrada (ZipCrypto/AES).
+        // Per-entry decryption (ZipCrypto/AES).
         let file = fs::File::open(archive)
             .with_context(|| crate::tr!("install.openArchiveFailed", path = archive.display()))?;
         let mut zip = zip::ZipArchive::new(file).context(crate::tr!("install.zipReadFailed"))?;

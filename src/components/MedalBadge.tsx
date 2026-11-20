@@ -15,7 +15,7 @@ export const TIERS = [
 
 const LOCKED = { a: "#5b6675", b: "#333d4c", ring: "#4a5565" };
 
-/** Iconos (trazo, viewBox 24x24) — uno por logro. */
+/** Icons (stroke, viewBox 24x24) — one per achievement. */
 const ICONS: Record<string, string> = {
   plane:
     "M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z",
@@ -92,7 +92,7 @@ export function MedalBadge({
           <stop offset="1" stopColor={locked ? "#262628" : "#2c2c2e"} />
         </linearGradient>
       </defs>
-      {/* cintas */}
+      {/* ribbons */}
       <path d="M31 2h13l12 34-14 8z" fill={`url(#r-${uid})`} />
       <path d="M69 2H56L44 36l14 8z" fill={`url(#r-${uid})`} opacity="0.72" />
       {/* disco */}
@@ -132,7 +132,7 @@ export function MedalBadge({
         strokeWidth="1"
         opacity="0.55"
       />
-      {/* brillo */}
+      {/* shine */}
       {!locked && (
         <path
           d="M50 35a31 31 0 0 0-21.9 52.9A31 31 0 0 1 50 35z"
@@ -140,7 +140,7 @@ export function MedalBadge({
           opacity="0.16"
         />
       )}
-      {/* icono */}
+      {/* icon */}
       <g
         transform="translate(50 66) scale(.95) translate(-12 -12)"
         fill="none"
@@ -151,7 +151,7 @@ export function MedalBadge({
       >
         <path d={path} />
       </g>
-      {/* pips de nivel */}
+      {/* level pips */}
       {Array.from({ length: n }, (_, i) => (
         <circle
           key={i}

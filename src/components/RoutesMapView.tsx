@@ -189,7 +189,7 @@ function readMapCamera(): MapCamera | null {
       };
     }
   } catch {
-    // localStorage no disponible o JSON corrupto — vista por defecto.
+    // localStorage unavailable or corrupt JSON — default view.
   }
   return null;
 }
@@ -1902,7 +1902,7 @@ export function RoutesMapView({
       }
       replayClockRef.current = clock;
       positionReplayAt(clock);
-      // React state throttleado (~8fps) para slider/lectura.
+      // Throttled React state (~8fps) for the slider/readout.
       if (ended || now - replayUiRef.current > 120) {
         replayUiRef.current = now;
         setReplayClock(clock);
@@ -2403,7 +2403,7 @@ export function RoutesMapView({
   );
 }
 
-/** (v4.18.0) Distancia great-circle en NM (haversine). */
+/** (v4.18.0) Great-circle distance in NM (haversine). */
 function gcNm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R_NM = 3440.065;
   const toRad = (d: number) => (d * Math.PI) / 180;
@@ -2478,7 +2478,7 @@ function LiveFlightPanel({
     doneNm != null && remainNm != null && doneNm + remainNm > 0
       ? Math.min(100, (doneNm / (doneNm + remainNm)) * 100)
       : null;
-  // ETA en HORA LOCAL del PC: restante / GS.
+  // ETA in the PC's LOCAL TIME: remaining / GS.
   const gs = status.currentGroundSpeedKt;
   let etaLocal: string | null = null;
   if (remainNm != null && gs != null && gs > 30) {
@@ -2610,7 +2610,7 @@ function LiveFlightPanel({
             </div>
           </div>
 
-          {/* Aeropuertos + aeronave */}
+          {/* Airports + aircraft */}
           <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px]">
             <div className="rounded-lg bg-sf-surface/70 px-2 py-1.5">
               <div className="font-mono font-semibold text-sf-text">

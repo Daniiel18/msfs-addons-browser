@@ -201,7 +201,7 @@ export function derivedType(p: CommunityPackage): DerivedType {
     return "MISC";
   }
 
-  // 9) Texturas/mods por keyword aunque no declaren AIRCRAFT.
+  // 9) Textures/mods by keyword even if they don't declare AIRCRAFT.
   if (TEXTURE_MOD_RE.test(hay)) return "MISC";
 
   // 10) Textual livery signals (wrongly declared manifest).

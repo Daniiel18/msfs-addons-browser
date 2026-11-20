@@ -59,7 +59,7 @@ export function SplashScreen({
   appUpdate: UpdateInfo | null;
   /** True while the installer download is in progress. */
   installing: boolean;
-  /** Bytes descargados / totales del installer en curso. */
+  /** Downloaded / total bytes of the installer in progress. */
   updateProgress: { downloadedBytes: number; totalBytes: number | null } | null;
   /** (v2.1.0) Callback receives the auto-restart preference. */
   onInstallUpdate: (autoRestart: boolean) => void;
@@ -67,7 +67,7 @@ export function SplashScreen({
   /** (19/10) Startup lock with the Windows account. */
   lock?: SplashLock;
 }) {
-  // (v2.1.0) Auto-restart tras instalar (default true).
+  // (v2.1.0) Auto-restart after installing (default true).
   const [autoRestart, setAutoRestart] = useState(true);
   const [showChangelog, setShowChangelog] = useState(false);
   const total = tasks.length;
@@ -112,7 +112,7 @@ export function SplashScreen({
       className="fixed inset-0 z-50 overflow-hidden bg-sf-bg text-sf-text"
     >
       <div data-tauri-drag-region className="relative flex h-full w-full flex-col">
-        {/* Fondo: brillo turquesa + trazos de ruta */}
+        {/* Background: turquoise glow + route strokes */}
         <div
           className="pointer-events-none absolute -top-24 left-1/2 h-80 w-80 -translate-x-1/2 rounded-full bg-brand-500/15 blur-3xl"
           aria-hidden
@@ -222,7 +222,7 @@ export function SplashScreen({
             </motion.div>
           )}
 
-          {/* Descarga del instalador */}
+          {/* Installer download */}
           {installing && updateProgress && (
             <motion.div
               initial={{ opacity: 0, y: 8 }}
@@ -258,7 +258,7 @@ export function SplashScreen({
             </motion.div>
           )}
 
-          {/* Progreso del bootstrap */}
+          {/* Bootstrap progress */}
           {!showUpdateBanner && !installing && (
             <div className="mt-6 w-full max-w-[300px]">
               <div className="relative h-1 w-full overflow-hidden rounded-full bg-sf-raised">

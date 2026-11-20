@@ -82,7 +82,7 @@ enum Metric {
 }
 
 const DEFS: &[Def] = &[
-    // — Vuelos —
+    // — Flights —
     Def { id: "flights_total", category: "flights", icon: "plane", metric: Metric::TotalFlights, tiers: &[10.0, 50.0, 100.0, 250.0, 500.0] },
     Def { id: "hours_total", category: "flights", icon: "clock", metric: Metric::TotalHours, tiers: &[10.0, 50.0, 100.0, 250.0, 500.0] },
     Def { id: "distance_total", category: "flights", icon: "route", metric: Metric::TotalNm, tiers: &[5_000.0, 25_000.0, 100_000.0, 500_000.0] },
@@ -96,7 +96,7 @@ const DEFS: &[Def] = &[
     Def { id: "distinct_airports", category: "exploration", icon: "pin", metric: Metric::DistinctAirports, tiers: &[10.0, 25.0, 50.0, 100.0, 200.0] },
     Def { id: "distinct_countries", category: "exploration", icon: "globe", metric: Metric::DistinctCountries, tiers: &[3.0, 10.0, 25.0, 50.0] },
     Def { id: "international_flights", category: "exploration", icon: "border", metric: Metric::InternationalFlights, tiers: &[1.0, 25.0, 100.0] },
-    // — Aviones —
+    // — Aircraft —
     Def { id: "distinct_types", category: "aircraft", icon: "layers", metric: Metric::DistinctTypes, tiers: &[3.0, 10.0, 25.0] },
     Def { id: "hours_on_type", category: "aircraft", icon: "wrench", metric: Metric::HoursOnType, tiers: &[25.0, 100.0, 500.0] },
     Def { id: "max_altitude", category: "aircraft", icon: "alt", metric: Metric::MaxAltitude, tiers: &[30_000.0, 38_000.0, 43_000.0] },
@@ -104,7 +104,7 @@ const DEFS: &[Def] = &[
     Def { id: "distinct_airlines", category: "airline", icon: "swap", metric: Metric::DistinctAirlines, tiers: &[3.0, 10.0, 25.0] },
     Def { id: "skyteam_flights", category: "airline", icon: "star", metric: Metric::SkyteamFlights, tiers: &[1.0, 25.0, 100.0] },
     Def { id: "skyteam_hubs", category: "airline", icon: "building", metric: Metric::SkyteamHubs, tiers: &[1.0, 5.0, 10.0, 15.0] },
-    // — Hitos —
+    // — Milestones —
     Def { id: "long_haul_flights", category: "milestones", icon: "takeoff", metric: Metric::LongHaul, tiers: &[1.0, 10.0, 50.0] },
     Def { id: "pilot_level", category: "milestones", icon: "award", metric: Metric::PilotLevel, tiers: &[5.0, 10.0, 25.0, 50.0] },
     Def { id: "grade_a_flights", category: "milestones", icon: "trophy", metric: Metric::GradeAFlights, tiers: &[1.0, 10.0, 50.0, 100.0] },

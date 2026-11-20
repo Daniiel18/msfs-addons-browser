@@ -136,7 +136,7 @@ pub async fn techlog_flight(
 }
 
 // ---------------------------------------------------------------------------
-// (01/11) Etapa 5a: pantallas Cockpit, Cabina y Vuelos (Hangar → Mantenimiento)
+// (01/11) Stage 5a: Cockpit, Cabin and Flights screens (Hangar → Maintenance)
 // ---------------------------------------------------------------------------
 
 /// Cockpit (profiles) of the aircraft: live only if it is the active one of its TechLog.
@@ -152,7 +152,7 @@ pub async fn techlog_cockpit(state: State<'_, AppState>, registration: String) -
     }
 }
 
-/// Orden al cockpit (leer, guardar, restaurar, perfiles, mandos).
+/// Order to the cockpit (read, save, restore, profiles, controls).
 #[tauri::command]
 pub async fn techlog_cockpit_action(
     state: State<'_, AppState>,

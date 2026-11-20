@@ -44,7 +44,7 @@ const DAILY_BUDGET: i64 = 1_200;
 const RETENTION_S: i64 = 35 * 86_400;
 const LOOP_EVERY: Duration = Duration::from_secs(30 * 60);
 
-// ───────────────────────────── Claves ─────────────────────────────
+// ───────────────────────────── Keys ─────────────────────────────
 
 /// Decrypts a value from `build.rs::seal`: `seed:ciphertext` (no code) or
 /// `v2:salt:check:ciphertext` (with an activation code; `None` if the code is
@@ -266,7 +266,7 @@ struct WindowResp {
 
 #[derive(Debug)]
 enum FetchError {
-    /// Cuota agotada: esperar `retry_after` segundos.
+    /// Quota exhausted: wait `retry_after` seconds.
     RateLimited(Option<u64>),
     /// 404: data for that window not yet published.
     NoData,
@@ -313,7 +313,7 @@ async fn fetch_window(http: &reqwest::Client, begin: i64, end: i64) -> Result<Wi
     Err(FetchError::Other(anyhow!("{}", crate::tr!("opensky.tokenRejected"))))
 }
 
-// ───────────────────────── Estado en vivo (6.2d) ─────────────────────────
+// ───────────────────────── Live state (6.2d) ─────────────────────────
 
 /// Live state of an aircraft according to OpenSky (`/states/all?icao24=`).
 #[derive(Debug, Clone, Serialize)]
@@ -652,7 +652,7 @@ pub fn spawn_loop(pool: SqlitePool, http: reqwest::Client) {
         tracing::info!(target: "opensky", "no OpenSky keys in this build: real flights disabled");
         return;
     }
-    // (6.2d) Aterrizajes en vivo de aviones reservados mientras volaban.
+    // (6.2d) Live landings of aircraft booked while they were flying.
     {
         let (pool, http) = (pool.clone(), http.clone());
         tauri::async_runtime::spawn(async move {
@@ -682,7 +682,7 @@ pub fn spawn_loop(pool: SqlitePool, http: reqwest::Client) {
     });
 }
 
-// ───────────────────────────── Estado ─────────────────────────────
+// ───────────────────────────── State ─────────────────────────────
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

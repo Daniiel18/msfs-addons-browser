@@ -78,7 +78,7 @@ pub fn content_root() -> Option<PathBuf> {
     std::env::var_os("SIMFLEET_CONTENT_ROOT").map(PathBuf::from)
 }
 
-/// (07/11) `SIMFLEET_CONTENT_REAL`: deja escribir el `Content.xml` real en pruebas.
+/// (07/11) `SIMFLEET_CONTENT_REAL`: lets the real `Content.xml` be written in the test environment.
 pub fn content_real() -> bool {
     std::env::var_os("SIMFLEET_CONTENT_REAL").is_some()
 }

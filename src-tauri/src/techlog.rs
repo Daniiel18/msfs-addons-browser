@@ -2,7 +2,7 @@
 //!
 //! For aircraft that have TechLog, TechLog is the SOURCE OF TRUTH for
 //! maintenance (the user's decision): SimFleet shows its state in the
-//! Hangar, stops applying its own wear to them and charges in Finanzas what
+//! Hangar, stops applying its own wear to them and charges in Finances what
 //! TechLog does (services, repairs, replacements, defects, checks).
 //!
 //! (06/11) TechLog 1.2 merges the two apps into one (`localhost:7720`, a single
@@ -38,7 +38,7 @@ use sqlx::{ConnectOptions, Connection, Row, SqliteConnection, SqlitePool};
 use tauri::Emitter;
 
 // ---------------------------------------------------------------------------
-// Fuentes e instalaciones
+// Sources and installations
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -406,13 +406,13 @@ pub struct TlExtras {
     pub llp_cycles: Option<f64>,
     /// (13/11) % thrust loss per engine.
     pub thrust_loss_pct: Vec<f64>,
-    /// (13/11) Ciclo AIRAC activo ("2611 (ends 2026-11-25)").
+    /// (13/11) Active AIRAC cycle ("2611 (ends 2026-11-25)").
     pub nav_cycle: Option<String>,
     /// (13/11) Capacities of the loaded aircraft.
     pub capabilities: Vec<String>,
     /// (13/11) Active conditions (damage, engine, etc.).
     pub conditions: Vec<Value>,
-    /// (13/11) Carga de motores.
+    /// (13/11) Engine load.
     pub engine_load: Option<TlEngineLoad>,
 }
 
@@ -940,7 +940,7 @@ pub struct TlDefect {
     pub failure: Option<String>,
     pub placard: Option<String>,
     pub restrictions: Option<String>,
-    /// (06/11) TechLog 1.2: informe escrito del defecto.
+    /// (06/11) TechLog 1.2: the defect's written report.
     pub report: Option<String>,
     /// (06/11) TechLog 1.2: when the spare part arrives (live only).
     pub parts_expected_utc: Option<String>,
@@ -1040,7 +1040,7 @@ pub struct TlConsumable {
     pub fills: bool,
     /// "ok" | "low" | "below_min"
     pub status: String,
-    /// Valor para `POST /api/service`.
+    /// Value for `POST /api/service`.
     pub service_kind: String,
     pub service_label: String,
     /// (23/10) The level is tracked by the sim's aircraft and TechLog only follows it
@@ -1063,13 +1063,13 @@ pub struct TlCheck {
     pub work_hours: Option<f64>,
     /// (13/11) Interval in flight hours.
     pub interval_fh: Option<f64>,
-    /// (13/11) Intervalo en ciclos.
+    /// (13/11) Interval in cycles.
     pub interval_fc: Option<f64>,
     /// (13/11) Interval in days.
     pub interval_days: Option<i64>,
     /// (13/11) Due by flight hours.
     pub due_fh: Option<f64>,
-    /// (13/11) Vencimiento por ciclos.
+    /// (13/11) Due by cycles.
     pub due_fc: Option<f64>,
 }
 
@@ -1098,7 +1098,7 @@ pub struct TechLogAircraft {
     pub parts: Vec<TlPart>,
     /// (26/10) All parts (status view: engines, wheels, systems).
     pub all_parts: Vec<TlPart>,
-    /// (26/10) Horas, ciclos y arranques por motor; APU, bloque, aterrizajes.
+    /// (26/10) Hours, cycles and starts per engine; APU, block, landings.
     pub stats: TlStats,
     pub condition: TlCondition,
     pub consumables: Vec<TlConsumable>,
@@ -1346,7 +1346,7 @@ async fn aircraft_from_db(
     };
     let now = Utc::now();
 
-    // Defectos abiertos y diferidos.
+    // Open and deferred defects.
     let defect_rows = sqlx::query(
         "SELECT * FROM defect WHERE airframe_id = ?1 AND status IN ('Open','Deferred') ORDER BY raised_utc",
     )
@@ -1570,7 +1570,7 @@ async fn aircraft_from_db(
 }
 
 // ---------------------------------------------------------------------------
-// API en vivo
+// Live API
 // ---------------------------------------------------------------------------
 
 fn http() -> &'static reqwest::Client {
@@ -2177,7 +2177,7 @@ pub struct TlActionRequest {
     pub action: String,
     pub id: Option<i64>,
     pub ids: Option<Vec<i64>>,
-    /// Fecha `AAAA-MM-DD` para diferir.
+    /// Date `YYYY-MM-DD` to defer until.
     pub until: Option<String>,
     /// `serviceKind` of the consumable or key of the check.
     pub key: Option<String>,
@@ -2520,7 +2520,7 @@ async fn drain_queue(app: &tauri::AppHandle, pool: &SqlitePool, source: TlSource
 }
 
 // ---------------------------------------------------------------------------
-// Cobros en Finanzas
+// Charges in Finances
 // ---------------------------------------------------------------------------
 
 // (24/10) Prices come from `maint_prices` (parts at exchange price,
@@ -2658,7 +2658,7 @@ struct ChargeEvent {
     at: String,
 }
 
-/// Reads TechLog's maintenance events and charges in Finanzas those that
+/// Reads TechLog's maintenance events and charges in Finances those that
 /// SimFleet had not yet seen. The first time per aircraft it only records the
 /// history (without charging). Returns how many it charged.
 pub async fn sync_charges(pool: &SqlitePool, source: TlSource) -> Result<u64> {
@@ -3019,7 +3019,7 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
 }
 
 // ---------------------------------------------------------------------------
-// Vuelos de TechLog (FlightBook)
+// TechLog flights (FlightBook)
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize)]
@@ -3128,7 +3128,7 @@ pub async fn flight_for(
             app_name: source.app_name().into(),
             flight_id: fid,
             status: opt_str(&r, "status").unwrap_or_default(),
-            // SQLite puede guardarla como entero, real o texto.
+            // SQLite may store it as an integer, real or text.
             score: r
                 .try_get::<Option<f64>, _>("score")
                 .ok()
@@ -3146,7 +3146,7 @@ pub async fn flight_for(
 }
 
 // ---------------------------------------------------------------------------
-// Estado general + escucha en vivo
+// Overall status + live listening
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize)]
@@ -3210,7 +3210,7 @@ pub fn spawn_watchers(app: tauri::AppHandle, pool: SqlitePool) {
         let app = app.clone();
         let pool = pool.clone();
         tauri::async_runtime::spawn(async move {
-            // Primera pasada: registra historial/cobra lo pendiente.
+            // First pass: records history/charges what is pending.
             tokio::time::sleep(Duration::from_secs(20)).await;
             let mut last_sync = Instant::now() - Duration::from_secs(3600);
             loop {
@@ -3491,9 +3491,9 @@ mod tests {
         ] {
             sqlx::query(sql).execute(&pool).await.unwrap();
         }
-        // 1ª pasada: historial registrado, nada cobrado.
+        // 1st pass: history recorded, nothing charged.
         assert_eq!(sync_charges_at(&pool, TlSource::Pmdg, &root, &db, None).await.unwrap(), 0);
-        // Mantenimiento nuevo en TechLog.
+        // New maintenance in TechLog.
         for sql in [
             "INSERT INTO servicing (airframe_id, utc, kind, before, after) VALUES (1, '2026-10-02T10:00:00Z', 'Replaced: Brake 2', 5, 100)",
             "INSERT INTO servicing (airframe_id, utc, kind, before, after) VALUES (1, '2026-10-02T10:05:00Z', 'ENG_OIL:1', 15, 20)",

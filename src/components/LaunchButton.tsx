@@ -85,7 +85,7 @@ export function LaunchButton({ aircraftIcao, flight = null, size = "md", classNa
       return;
     }
     const right = window.innerWidth - box.right;
-    // Hacia donde haya sitio.
+    // Toward wherever there is room.
     const below = window.innerHeight - box.bottom;
     setMenuPos(below >= box.top ? { top: box.bottom + 6, right } : { bottom: window.innerHeight - box.top + 6, right });
   };

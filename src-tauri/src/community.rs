@@ -189,7 +189,7 @@ pub fn installed_variants() -> Vec<MsfsVariant> {
     find_all_user_cfgs().into_iter().map(|(_, v)| v).collect()
 }
 
-/// (06/11) `UserCfg.opt` del simulador elegido.
+/// (06/11) `UserCfg.opt` of the chosen simulator.
 pub fn active_user_cfg() -> Option<PathBuf> {
     let want_2024 = crate::sim::is_2024();
     find_all_user_cfgs()

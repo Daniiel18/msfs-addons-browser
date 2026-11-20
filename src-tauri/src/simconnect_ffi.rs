@@ -103,16 +103,16 @@ pub const SIMCONNECT_DATA_REQUEST_FLAG_CHANGED: DWORD = 1;
 // enums (negative). FLOAT32 = -5; we pass it as a DWORD in two's
 // complement (0xFFFFFFFB).
 pub const SIMCONNECT_CLIENTDATATYPE_FLOAT32: DWORD = (-5i32) as DWORD;
-/// Periodo de stream del Client Data (enum SIMCONNECT_CLIENT_DATA_PERIOD).
-/// SECOND = 4. Brake temps cambian lento, 1 Hz sobra.
+/// Client Data stream period (enum SIMCONNECT_CLIENT_DATA_PERIOD).
+/// SECOND = 4. Brake temps change slowly, 1 Hz is plenty.
 pub const SIMCONNECT_CLIENT_DATA_PERIOD_SECOND: DWORD = 4;
 /// ON_SET = 3 — delivers the data when ANOTHER client WRITES the area (via
 /// SetClientData): the right period for data another module produces;
 /// `SECOND` does not fire for another client's writes.
 pub const SIMCONNECT_CLIENT_DATA_PERIOD_ON_SET: DWORD = 3;
-/// Flag por defecto en RequestClientData.
+/// Default flag for RequestClientData.
 pub const SIMCONNECT_CLIENT_DATA_REQUEST_FLAG_DEFAULT: DWORD = 0;
-/// Flag por defecto en SetClientData.
+/// Default flag for SetClientData.
 pub const SIMCONNECT_CLIENT_DATA_SET_FLAG_DEFAULT: DWORD = 0;
 
 // SimConnect_Open `ConfigIndex` parameter — a value of 0 means
@@ -419,7 +419,7 @@ pub struct SimConnectLib {
     pub SetClientData: Option<FnSetClientData>,
     /// (v6.2.24) To map sendID→call in the EXCEPTIONs.
     pub GetLastSentPacketID: Option<FnGetLastSentPacketID>,
-    /// (02/11) Etapa 5b — mover interruptores (Cockpit propio).
+    /// (02/11) Stage 5b — move switches (own Cockpit).
     pub MapClientEventToSimEvent: Option<FnMapClientEventToSimEvent>,
     pub TransmitClientEvent: Option<FnTransmitClientEvent>,
 }
@@ -450,7 +450,7 @@ impl SimConnectLib {
     pub unsafe fn load() -> anyhow::Result<Self> {
         let mut candidates: Vec<std::path::PathBuf> = Vec::new();
 
-        // 1) Junto al ejecutable (bundled resource).
+        // 1) Next to the executable (bundled resource).
         if let Ok(exe) = std::env::current_exe() {
             if let Some(dir) = exe.parent() {
                 candidates.push(dir.join("SimConnect.dll"));

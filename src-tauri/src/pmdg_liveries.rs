@@ -51,8 +51,8 @@ pub struct PmdgLivery {
     /// group by this field to tell variants apart within the
     /// same package. Empty when there is a single variant.
     pub variant_folder: Option<String>,
-    /// Nombre del paquete tal como aparece en Community
-    /// (ej. "pmdg-aircraft-77er-liveries", "fnx-aircraft-320",
+    /// Package name as it appears in Community
+    /// (e.g. "pmdg-aircraft-77er-liveries", "fnx-aircraft-320",
     /// "aerosoft-crj").
     pub package_folder: String,
     /// `title` of the section: unique within the aircraft.cfg.
@@ -120,7 +120,7 @@ pub fn scan_pmdg_liveries(community_path: &Path) -> anyhow::Result<Vec<PmdgLiver
         };
         let lower = folder_name.to_lowercase();
 
-        // Detectamos vendor + modelo. Patterns soportados:
+        // We detect vendor + model. Supported patterns:
         //   {vendor}-aircraft-{model}-liveries  (PMDG style)
         //   {vendor}-aircraft-{model}           (Fenix/iniBuilds/FBW style)
         let Some((vendor, model)) = detect_vendor_model(&lower) else {
@@ -219,7 +219,7 @@ fn detect_vendor_model(lower_folder: &str) -> Option<(String, String)> {
     for vendor in KNOWN_VENDORS {
         let prefix = format!("{}-aircraft-", vendor);
         if let Some(rest) = lower_folder.strip_prefix(&prefix) {
-            // Strip `-liveries` opcional al final.
+            // Strip the optional `-liveries` at the end.
             let model = rest.trim_end_matches("-liveries").to_string();
             if model.is_empty() {
                 continue;

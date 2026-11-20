@@ -415,7 +415,7 @@ export function PreflightModal({ onClose }: Props) {
               ))}
             </ul>
 
-            {/* Radar de escenarios nuevos */}
+            {/* New scenery radar */}
             <div className="mt-5">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <h3 className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sf-muted">

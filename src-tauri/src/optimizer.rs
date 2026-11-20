@@ -77,7 +77,7 @@ pub struct CleanedCache {
 }
 
 // ---------------------------------------------------------------------------
-// Tarjeta
+// Graphics card
 // ---------------------------------------------------------------------------
 
 /// PowerShell returns an object with one card and a list with several.
@@ -92,7 +92,7 @@ fn parse_gpus(json: &str) -> Vec<GpuInfo> {
     let text = |item: &Value, key: &str| item.get(key).and_then(Value::as_str).map(str::to_string);
     list.iter()
         .filter_map(|item| {
-            // Windows trae nombres con espacios dobles: «AMD  Radeon RX 7800 XT».
+            // Windows returns names with double spaces: «AMD  Radeon RX 7800 XT».
             let name = text(item, "name")?.split_whitespace().collect::<Vec<_>>().join(" ");
             // Windows' basic adapter is not a card.
             (!name.is_empty() && !name.starts_with("Microsoft ")).then(|| GpuInfo {
@@ -318,7 +318,7 @@ fn clean_targets(targets: &[Target], ids: &[String]) -> Vec<CleanedCache> {
 }
 
 // ---------------------------------------------------------------------------
-// Windows: solo lectura
+// Windows: read-only
 // ---------------------------------------------------------------------------
 
 /// Game mode: without the key, Windows has it enabled.
@@ -542,7 +542,7 @@ mod tests {
     fn a_link_inside_a_cache_is_not_followed() {
         let tmp = tempfile::tempdir().unwrap();
         let targets = fake(tmp.path());
-        // `mklink` no admite barras mezcladas.
+        // `mklink` does not accept mixed slashes.
         let keep = tmp.path().join("Local").join("AMD").join("CN");
         crate::folder_link::tests::junction(&tmp.path().join("Local").join("D3DSCache").join("enlace"), &keep);
 

@@ -77,7 +77,7 @@ export interface PreflightRoute {
 export interface PreflightInput {
   /** Most recent SimBrief OFP (or null). */
   plan: SimBriefFlight | null;
-  /** Estado en vivo del sim/watcher (o null). */
+  /** Live state of the sim/watcher (or null). */
   status: FlightStatus | null;
   packages: CommunityPackage[];
   airac: AiracUpdateInfo | null;
@@ -101,7 +101,7 @@ export interface PreflightInput {
   duplicates?: Map<string, CommunityPackage[]>;
   /** (05/11) Airports that the simulator itself brings detailed. */
   simAirports?: Set<string>;
-  /** (05/11) Perfiles GSX del disco. */
+  /** (05/11) GSX profiles on disk. */
   gsxProfiles?: GsxLocalProfile[];
 }
 
@@ -132,7 +132,7 @@ export function fmtFerryCost(usd: number): string {
   }).format(usd);
 }
 
-/** "23 oct, 14:30" (fecha corta + hora local). */
+/** "23 oct, 14:30" (short date + local time). */
 function fmtDayClock(iso: string): string {
   const d = new Date(iso);
   return isNaN(d.getTime())
@@ -146,7 +146,7 @@ export interface PreflightMaintenance {
   /** "GO" | "GO_MEL" | "NO_GO" */
   status: string;
   reasons: string[];
-  /** (01/11) Etapa 5a: plazas y asientos bloqueados ("12C"…). */
+  /** (01/11) Stage 5a: seats and blocked seats ("12C"…). */
   seats?: { total: number; blocked: string[] } | null;
 }
 
@@ -187,7 +187,7 @@ export function pickTodayPlan(flights: SimBriefFlight[]): SimBriefFlight | null 
 export interface PreflightResult {
   route: PreflightRoute | null;
   checks: PreflightCheck[];
-  /** Nº de checks en estado "warn" (accionables). */
+  /** Number of checks in "warn" state (actionable). */
   issues: number;
   /** true if there is no warn at all: all ready. */
   ready: boolean;
@@ -508,7 +508,7 @@ export function computePreflight(input: PreflightInput): PreflightResult {
       });
     }
 
-    // (05/11) Perfil repetido o que cita a otro escenario.
+    // (05/11) Duplicate profile, or one that refers to another scenery.
     if (gsxEnabled && !bypass.has(icao.toUpperCase())) {
       const gsx = gsxStatusFor(icao, sceneriesFor(icao, packages), input.gsxProfiles ?? []);
       if (gsx.status === "duplicate") {
@@ -621,7 +621,7 @@ export function computePreflight(input: PreflightInput): PreflightResult {
     });
   }
 
-  // 5. MSFS abierto (informativo).
+  // 5. MSFS open (informational).
   if (status?.simRunning) {
     checks.push({
       id: "sim",

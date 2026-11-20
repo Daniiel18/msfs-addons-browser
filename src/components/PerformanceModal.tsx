@@ -230,7 +230,7 @@ export function PerformanceModal({
   };
 
   const options = config?.options ?? [];
-  // Optimizaciones actualmente aplicadas (ahorrando FPS).
+  // Optimizations currently applied (saving FPS).
   const savedCount = options.filter((o) => o.applied).length;
 
   // (v6.2.25) Optimizations you HAD applied and now aren't —
@@ -339,7 +339,7 @@ export function PerformanceModal({
           <p>{t("perf.help")}</p>
         </div>
 
-        {/* (v5.0.0) Acciones masivas + contador de aplicadas. */}
+        {/* (v5.0.0) Bulk actions + applied counter. */}
         {!loading && options.length > 0 && (
           <div className="flex items-center justify-between gap-2 border-b border-sf-border px-5 py-2">
             <span className="text-[11px] font-medium text-sf-text/90">

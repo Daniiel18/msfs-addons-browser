@@ -79,7 +79,7 @@ pub mod vas_summary;
 // (19/10) Startup lock with the Windows account (Hello / password).
 pub mod win_lock;
 pub mod techlog;
-// (01/11) Etapa 5a: pantallas Cockpit, Cabina y Vuelos de TechLog.
+// (01/11) Stage 5a: TechLog's Cockpit, Cabin and Flights screens.
 pub mod techlog_pages;
 // (02/11) Stage 5b: own Tech Log's Cockpit (standard switches).
 pub mod cockpit_std;
@@ -93,9 +93,9 @@ pub mod mx;
 pub mod ferry;
 // (v8.3 · Stage 6.2a) Real OpenSky flights (user's account).
 pub mod opensky;
-// (v8.3 · Etapa 6.2b) Base de aviones (OpenSky + adsbdb) y flotas reales.
+// (v8.3 · Stage 6.2b) Aircraft database (OpenSky + adsbdb) and real fleets.
 pub mod aircraft_db;
-// (v8.3 · Etapa 6.2d) "Tus aviones": vuelos + TechLog + pinturas instaladas.
+// (v8.3 · Stage 6.2d) "Your aircraft": flights + TechLog + installed liveries.
 pub mod my_fleet;
 
 use std::path::Path;
@@ -239,7 +239,7 @@ pub fn run() {
             // as a switch to show/hide.
             init_tray(&handle_for_tray)?;
             // (19/10) Sync with Fenix/PMDG TechLog: live listening +
-            // charges for its maintenance in Finanzas.
+            // charges for its maintenance in Finances.
             let techlog_pool = state.db.clone();
             // (v8.3 · Stage 6.2a) Real OpenSky flights every 30 min.
             opensky::spawn_loop(state.db.clone(), state.http.clone());
@@ -956,7 +956,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
                 tracing::warn!("runways: background sync failed: {e:#}");
             }
             // (8.4.x) Services previously charged twice (Tech Log + GSX):
-            // their refund, without waiting for Finanzas to be opened.
+            // their refund, without waiting for Finances to be opened.
             if let Err(e) = service_refunds::reconcile_from_db(&bg_pool).await {
                 tracing::warn!("refunds for services charged by GSX: {e:#}");
             }
@@ -1142,9 +1142,9 @@ async fn should_auto_sync(pool: &sqlx::SqlitePool) -> anyhow::Result<bool> {
             .await?;
     let last_at = match last {
         Some((s,)) if !s.is_empty() => s,
-        _ => return Ok(true), // nunca sincronizado
+        _ => return Ok(true), // never synced
     };
-    // Formato guardado en sync_now: "%Y-%m-%dT%H:%M:%SZ"
+    // Format stored by sync_now: "%Y-%m-%dT%H:%M:%SZ"
     let parsed = chrono::DateTime::parse_from_rfc3339(&last_at)
         .or_else(|_| chrono::NaiveDateTime::parse_from_str(&last_at, "%Y-%m-%dT%H:%M:%SZ")
             .map(|n| n.and_utc().into()));

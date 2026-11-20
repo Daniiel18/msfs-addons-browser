@@ -894,7 +894,7 @@ pub(crate) fn open_hoster_download(
     );
     let parsed: tauri::Url = url.parse().map_err(|e| crate::tr!("livery.invalidUrl", e = e))?;
 
-    // Ya existe esa ventana → navegar + enfocar (evita duplicados).
+    // That window already exists → navigate + focus (avoids duplicates).
     if let Some(w) = app.get_webview_window(&win_label) {
         let _ = w.navigate(parsed);
         let _ = w.show();
@@ -1576,7 +1576,7 @@ fn install_download_job_progress(
     });
 }
 
-/// Formatea una velocidad en B/s → "12.3 MB/s" / "540 KB/s" / "60 B/s".
+/// Formats a speed in B/s → "12.3 MB/s" / "540 KB/s" / "60 B/s".
 fn fmt_speed(bytes_per_sec: f64) -> String {
     let b = bytes_per_sec.max(0.0);
     if b >= 1_048_576.0 {
@@ -1588,7 +1588,7 @@ fn fmt_speed(bytes_per_sec: f64) -> String {
     }
 }
 
-/// Formatea segundos restantes → "ETA 1h 5m" / "ETA 2m 10s" / "ETA 45s".
+/// Formats remaining seconds → "ETA 1h 5m" / "ETA 2m 10s" / "ETA 45s".
 fn fmt_eta(secs: f64) -> String {
     let s = secs.max(0.0) as u64;
     if s >= 3600 {
@@ -2145,7 +2145,7 @@ fn fix_archive_extension(path: &Path) -> PathBuf {
     } else if buf.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
         "msi"
     } else {
-        return path.to_path_buf(); // firma desconocida → no tocar
+        return path.to_path_buf(); // unknown signature → leave it alone
     };
     if cur == ext {
         return path.to_path_buf();
@@ -2216,7 +2216,7 @@ fn join_parts(files: &[PathBuf], dir: &Path) -> std::io::Result<PathBuf> {
         return Ok(first);
     }
 
-    // Caso 2: byte-split (7z/zip `.001/.002`, o RAR viejo) → concatenar en orden.
+    // Case 2: byte-split (7z/zip `.001/.002`, or old RAR) → concatenate in order.
     let ext = if is_rar(&sigs[0]) {
         "rar"
     } else if sigs[0].starts_with(&[0x37, 0x7A, 0xBC, 0xAF]) {

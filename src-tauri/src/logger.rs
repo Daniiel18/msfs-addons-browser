@@ -178,8 +178,8 @@ pub fn init(app_data_dir: &Path) -> anyhow::Result<()> {
     };
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter));
 
-    // (v3.2.0) Formato compacto custom: `[LEVEL] YY/MM/DD HH:MM:SS
-    // target:line message`. Aplicado a stdout y al archivo.
+    // (v3.2.0) Custom compact format: `[LEVEL] YY/MM/DD HH:MM:SS
+    // target:line message`. Applied to stdout and to the file.
     let stdout_layer = fmt::layer().event_format(CompactFormat);
     let file_layer = fmt::layer()
         .with_ansi(false)

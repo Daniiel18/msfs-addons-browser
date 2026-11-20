@@ -59,7 +59,7 @@ pub async fn aircraft_reserve(
         .map_err(|e| e.to_string())
 }
 
-/// (6.2d) Cancela una reserva activa.
+/// (6.2d) Cancels an active reservation.
 #[tauri::command]
 pub async fn aircraft_reservation_cancel(state: tauri::State<'_, AppState>, id: i64) -> Result<(), String> {
     ferry::cancel_reservation(&state.db, id)
