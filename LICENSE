@@ -3,10 +3,9 @@ Copyright (c) 2026 Daniel Espinal (@Daniiel18). All Rights Reserved.
 
 ALL RIGHTS RESERVED
 
-The source code of SimFleet (the "Software") is published on GitHub for the
-sole purposes of transparency, review, and learning. Making the source code
-publicly viewable does NOT place it in the public domain and does NOT grant any
-license to use it beyond viewing.
+The source code of SimFleet (the "Software") is private. Any copy of it, or of
+an earlier public version of it, does NOT place it in the public domain and
+does NOT grant any license to use it beyond viewing.
 
 No permission is granted to any person to use, copy, modify, merge, publish,
 distribute, sublicense, sell, or create derivative works from the Software, in
@@ -15,7 +14,7 @@ permission of the author, Daniel Espinal (@Daniiel18). Any use not expressly
 permitted in writing by the author is prohibited and reserved.
 
 The pre-built installer distributed through the project's official GitHub
-Releases is provided for personal use of the end-user application only. This
+Releases (github.com/Daniiel18/SimFleet) is provided for personal use of the end-user application only. This
 grant does not include any right to redistribute, repackage, resell, or
 reverse-engineer the Software, nor to reuse its source code.
 
@@ -55,4 +54,4 @@ of any addons they download, install, or manage using the Software.
 
 For licensing inquiries or permission requests, contact the author,
 Daniel Espinal (@Daniiel18), via the project's GitHub repository:
-https://github.com/Daniiel18/msfs-addons-browser
+https://github.com/Daniiel18/SimFleet

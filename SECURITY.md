@@ -9,11 +9,6 @@ appreciate reports that help keep it safe.
 Security fixes are provided for the latest released version only. Please make
 sure you are running the newest release before reporting an issue.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 7.4.0 (latest) | ✅ |
-| < 7.4.0 | ❌ |
-
 Download the latest installer from the
 [Releases page](https://github.com/Daniiel18/SimFleet/releases).
 
@@ -34,7 +29,7 @@ issue for anything that could put users at risk before a fix is available.
 To help us reproduce and address the issue quickly, please include:
 
 - A clear description of the vulnerability and its potential impact.
-- The affected version (e.g. 7.4.0) and your Windows version.
+- The affected version (Settings › About) and your Windows version.
 - Step-by-step instructions to reproduce it.
 - Any relevant logs, screenshots, or proof-of-concept material.
 - The affected component if known (e.g. installer, download browser, cloud
@@ -62,10 +57,11 @@ SimFleet is designed to run locally on your machine:
   stored in a portable `data/` folder next to the executable, falling back to
   `%LOCALAPPDATA%\SimFleet\data`.
 - **No telemetry.** The app does not collect or transmit usage analytics.
-- **Cloud sync is opt-in.** Flight-log and preference sync uses **your own**
-  Google OAuth credentials and writes to a private Google Drive
-  `appDataFolder`. It is disabled unless you explicitly configure and enable
-  it.
+- **Cloud sync is opt-in.** Flight-log and preference sync signs in with your
+  Google account and writes only to the app's private `appDataFolder` in your
+  Drive. Nothing is synced until you connect it.
+- **Verified updates.** The app installs an update only when the installer's
+  SHA-256 matches the checksum GitHub publishes for it.
 - **Third-party access.** Downloads and addon metadata are fetched from
   third-party sites at your request. You are responsible for complying with the
   terms of service of any sites the app accesses and with individual addon

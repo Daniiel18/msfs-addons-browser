@@ -55,7 +55,7 @@ body:
     attributes:
       label: SimFleet version
       description: Shown in the app's About / What's New screen.
-      placeholder: 7.4.0
+      placeholder: 9.2.0
     validations:
       required: true
 
