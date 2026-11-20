@@ -5,6 +5,39 @@ All notable changes to SimFleet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.2.0]
+
+### Added
+- **Failures in the aircraft:** failures from SimFleet's Tech Log are applied live in the Fenix A319/A320/A321 (through its EFB) and in the PMDG 737 NG and 777 (through PMDG's SDK and the right CDU), and clear when repaired. SimFleet borrows the right CDU only when it is free (powered, empty scratchpad, no pending route change) and gives it back on the page you had. Failures you set yourself are never touched, and an arming condition you set on a Fenix failure is kept. Settings shows why failures are not applied yet when the CDU is busy.
+- **Landing videos:** Hangar clips show thumbnails and play inside SimFleet, also from the airport card; deleting one asks first.
+- **AMD Adrenalin kept in check** (Settings › Flight & sim): every hour SimFleet checks Adrenalin's MSFS entry, statistics, microphone and your saved graphics profile, and restores the profile if it resets. Windows asks once for permission, only to close Adrenalin's protected service.
+- **Ctrl+K** can open the In flight screen.
+
+### Changed
+- **Updates** come from the new public releases repository (github.com/Daniiel18/SimFleet) and are installed only when the installer matches the SHA-256 checksum GitHub publishes for it. The bell installs updates inside the app.
+- **TechLog 2.1:** the FlyByWire A32NX, BlueBird 757 and iFly 737 MAX use their own parts catalogue and prices instead of the Fenix ones, wear rates follow each aircraft's TechLog setting, and the TechLog port is read from its own settings.
+- **No MobiFlight module needed:** A32NX brake temperatures, the GSX gate and A350 tyre wear are read straight from the sim, and SimFleet no longer interferes with MobiFlight Connector.
+- **Units everywhere:** the Hangar, the Tech Log flight views, the FlightBook readouts, the airport card and Finance show distances, altitudes, speeds, weights and landing rates in your units. Numbers use one format across the app and dates follow the app language.
+- **Messages in your language:** the tray menu, download, add-on health, OpenSky, SimBrief and TechLog errors and the Community inventory export were always in Spanish; they now follow the app language.
+- **Escape** closes only the window on top.
+- **"What's new"** appears once after an update, never on a fresh install.
+- Airport photos are kept in SimFleet's data folder, so a portable install keeps everything together.
+- Smaller logs: only downloads and installs log in detail, and the newest 200 flight reports are kept.
+
+### Fixed
+- Settings showed errors in the green success banner.
+- "Look for app updates" and "Desktop notices" had no effect.
+- Uninstalling or moving a package while MSFS was running could leave it half deleted; it now waits until the sim is closed.
+- Installing a GSX profile or an aircraft configuration replaced yours without a copy; the old file is now saved in SimFleet's backups first.
+- PMDG aircraft from the Marketplace or the Microsoft Store: their licence acceptance and settings folder are now found.
+
+### Security
+- Only the two crew accounts get a crew identity; any other installation is a guest, with no live position sharing, Crew VS or cloud avatar.
+- Commands the interface never used were removed, and the app's access to local files is granted file by file.
+
+### Removed
+- The browser demo on GitHub Pages, the start-view setting and the Hangar filter button (neither did anything).
+
 ## [9.1.0]
 
 ### Changed
