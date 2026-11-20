@@ -276,7 +276,7 @@ impl Drop for CmdTimer {
         if level == tracing::Level::WARN {
             tracing::warn!(
                 target: "cmd",
-                "◀ {} ({}ms — LENTO)",
+                "◀ {} ({}ms — SLOW)",
                 self.name,
                 elapsed.as_millis()
             );
