@@ -6,8 +6,7 @@
 //!   · Loguear via `CmdTimer` para diagnóstico.
 
 use crate::cloud_sync::{
-    self, CloudConfig, CloudTestReport, DownloadReport, FolderSyncConfig,
-    FolderSyncLoadReport, FolderSyncSaveReport, OauthStart, SyncReport, UploadReport,
+    self, CloudConfig, CloudTestReport, DownloadReport, OauthStart, UploadReport,
 };
 use crate::logger::CmdTimer;
 use crate::{cmd_log, AppState};
@@ -17,18 +16,6 @@ pub async fn cloud_get_config(
     state: tauri::State<'_, AppState>,
 ) -> Result<CloudConfig, String> {
     cloud_sync::get_config(&state.db)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn cloud_set_credentials(
-    client_id: String,
-    client_secret: String,
-    state: tauri::State<'_, AppState>,
-) -> Result<(), String> {
-    cmd_log!("cloud_set_credentials", "stored client_id ({} chars)", client_id.len());
-    cloud_sync::set_credentials(&state.db, &client_id, &client_secret)
         .await
         .map_err(|e| e.to_string())
 }
@@ -50,16 +37,6 @@ pub async fn cloud_disconnect(
 ) -> Result<(), String> {
     cmd_log!("cloud_disconnect", "");
     cloud_sync::disconnect(&state.db)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn cloud_sync_now(
-    state: tauri::State<'_, AppState>,
-) -> Result<SyncReport, String> {
-    let _t = CmdTimer::start("cloud_sync_now");
-    cloud_sync::sync_now(&state.db, &state.http)
         .await
         .map_err(|e| e.to_string())
 }
@@ -119,45 +96,3 @@ pub async fn cloud_purge(
 
 // ─── (v2.0.1) Folder sync — alternativa simple a OAuth ────────────────────────
 
-#[tauri::command]
-pub async fn folder_sync_get_config(
-    state: tauri::State<'_, AppState>,
-) -> Result<FolderSyncConfig, String> {
-    cloud_sync::get_folder_config(&state.db)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn folder_sync_save(
-    folder_path: String,
-    state: tauri::State<'_, AppState>,
-) -> Result<FolderSyncSaveReport, String> {
-    let _t = CmdTimer::start("folder_sync_save");
-    cmd_log!("folder_sync_save", "folder={}", folder_path);
-    cloud_sync::save_to_folder(&state.db, &folder_path)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn folder_sync_load(
-    folder_path: String,
-    state: tauri::State<'_, AppState>,
-) -> Result<FolderSyncLoadReport, String> {
-    let _t = CmdTimer::start("folder_sync_load");
-    cmd_log!("folder_sync_load", "folder={}", folder_path);
-    cloud_sync::load_from_folder(&state.db, &folder_path)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn folder_sync_clear(
-    state: tauri::State<'_, AppState>,
-) -> Result<(), String> {
-    cmd_log!("folder_sync_clear", "");
-    cloud_sync::set_folder_path(&state.db, "")
-        .await
-        .map_err(|e| e.to_string())
-}

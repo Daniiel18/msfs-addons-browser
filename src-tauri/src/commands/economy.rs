@@ -64,31 +64,6 @@ pub async fn airline_fleet_maintenance(
         .map_err(|e| e.to_string())
 }
 
-/// (v6.1) Hace un servicio a una aeronave (resetea el componente y carga el
-/// coste — según el nivel de la aerolínea — a su economía).
-#[tauri::command]
-pub async fn service_aircraft(
-    state: tauri::State<'_, AppState>,
-    registration: String,
-    component: String,
-    airline_key: String,
-) -> Result<(), String> {
-    crate::aircraft_maintenance::service_aircraft(&state.db, &registration, &component, &airline_key)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-/// (v6.1) Mantenimiento de UNA matrícula (Hangar → silueta con la misma data).
-#[tauri::command]
-pub async fn aircraft_maintenance(
-    state: tauri::State<'_, AppState>,
-    registration: String,
-) -> Result<Option<crate::aircraft_maintenance::AircraftMaint>, String> {
-    crate::aircraft_maintenance::single_aircraft_maintenance(&state.db, &registration)
-        .await
-        .map_err(|e| e.to_string())
-}
-
 /// (v6.1) Historial de mantenimiento real de una matrícula (servicios hechos).
 #[tauri::command]
 pub async fn aircraft_maintenance_history(

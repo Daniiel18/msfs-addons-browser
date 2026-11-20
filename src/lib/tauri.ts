@@ -12,11 +12,9 @@ import type {
   AddonNodePosition,
   PerfConfig,
   PerfToggleResult,
-  AddonOnMap,
   AirportBrief,
   AirportCardData,
   AirportRunway,
-  RouteFix,
   AppSettings,
   AvailableUpdate,
   BackupResult,
@@ -33,28 +31,21 @@ import type {
   FlightLogEntry,
   FlightStatus,
   FlightTrackPoint,
-  FlightTrackFullPoint,
   DamageReport,
   DownloadMethod,
   CloudConfig,
   CloudOauthCompletedEvent,
   CloudOauthStart,
   CloudProgress,
-  CloudSyncReport,
   CloudUploadReport,
   CloudDownloadReport,
   CloudTestReport,
   CloudPurgeReport,
-  MsfsLogbookImportReport,
-  VasFlightCandidate,
   VasImportReport,
   DeleteBySourceReport,
   DropCommitReport,
   DropInspection,
   SavedExternal,
-  FolderSyncConfig,
-  FolderSyncLoadReport,
-  FolderSyncSaveReport,
   GsxInstallReport,
   GsxProfile,
   TechLogAircraft,
@@ -62,7 +53,6 @@ import type {
   ContentChange,
   ContentReport,
   LaunchScriptPermission,
-  TechLogAppStatus,
   TechLogActionRequest,
   TechLogActionResult,
   MxFailuresStatus,
@@ -112,19 +102,16 @@ import type {
   ScanReport,
   SceneryChoice,
   SimAirport,
-  SimBriefBriefing,
   SimBriefFlight,
   SimBriefRefreshResult,
   SourceDescriptor,
   ToggleReport,
   UninstallReport,
-  UpdateDiagnostic,
   UpdateFlightInput,
   UpdateInfo,
   GsxUpdateInfo,
   AiracUpdateInfo,
   AirlineTag,
-  AirlineKpis,
   AirlineLedger,
   BalancePoint,
   AirlinePolicy,
@@ -278,8 +265,6 @@ interface Api {
   gsxLocalProfiles: () => Promise<GsxLocalProfile[]>;
   /** (05/11) Aeropuertos que trae el propio simulador. */
   simAirports: () => Promise<SimAirport[]>;
-  /** (19/10) Etapa 2 — sincronía con Fenix/PMDG TechLog. */
-  techlogStatus: () => Promise<TechLogAppStatus[]>;
   techlogAircraft: (registration: string) => Promise<TechLogAircraft | null>;
   techlogManagedRegistrations: () => Promise<string[]>;
   /** (19/10) Etapa 3 — Tech Log propio de SimFleet (aviones sin TechLog). */
@@ -395,10 +380,6 @@ interface Api {
   flightsimDownloadMeta: (path: string) => Promise<FlightsimMeta | null>;
   /** (v6.2.74) Destinos Community por versión de MSFS + la versión activa. */
   communityTargets: () => Promise<CommunityTargets>;
-  /** (v6.2.52) Vigila la carpeta de Descargas: cuando bajes una livery de
-   *  flightsim.to (en tu navegador real, con tu cuenta), la detecta y la
-   *  instala automáticamente. Se llama al abrir flightsim.to. */
-  startLiveryDownloadWatch: () => Promise<void>;
   /** (v6.2.55) Abre el navegador EMBEBIDO de flightsim.to (ya arreglado el
    *  render con disable_drag_drop_handler). Inicias sesión ahí con tu cuenta,
    *  descargas y la descarga se intercepta e instala sola. */
@@ -418,9 +399,6 @@ interface Api {
    *  mientras un panel o modal tapa el hueco. `null` si no se pudo. */
   fstoEmbedSnapshot: () => Promise<string | null>;
   fstoEmbedNav: (action: string) => Promise<void>;
-  /** (v6.2.56) Copia una app/instalador descargado a la carpeta elegida
-   *  (nunca a Community). Devuelve la ruta final. */
-  saveInstallerTo: (src: string, destFolder: string) => Promise<string>;
   /** (v2.0.0) Instala perfil(es) GSX desde un archivo. Acepta
    *  `.ini`/`.py` sueltos o `.zip`/`.rar` con varios perfiles dentro.
    *  Devuelve el reporte con cuántos archivos se instalaron y cuáles
@@ -446,12 +424,6 @@ interface Api {
   // (v2.0.0) Sincronización con Google Drive
   /** Estado actual de la integración con Google. */
   cloudGetConfig: () => Promise<CloudConfig>;
-  /** Guarda el Client ID y Client Secret del OAuth client del usuario.
-   *  Sin esto, Conectar fallará. */
-  cloudSetCredentials: (
-    clientId: string,
-    clientSecret: string,
-  ) => Promise<void>;
   /** Inicia el flow OAuth: abre listener loopback, devuelve la URL
    *  para que la UI la abra en el navegador. Al completarse el flow,
    *  el backend emite `cloud://oauth-completed`. */
@@ -459,8 +431,6 @@ interface Api {
   /** Borra refresh_token + email guardados (conserva las credentials
    *  para reconectar sin re-pegarlas). */
   cloudDisconnect: () => Promise<void>;
-  /** Ejecuta un sync bidireccional ahora — pull → merge → push. */
-  cloudSyncNow: () => Promise<CloudSyncReport>;
   /** (v3.5.0 F3) Sube TODO el contenido local a la nube — sobreescribe
    *  el snapshot remoto con el estado actual. */
   cloudUploadAll: () => Promise<CloudUploadReport>;
@@ -473,20 +443,11 @@ interface Api {
   /** (v3.5.0) Purga el snapshot del cloud. Borra el archivo de Drive
    *  y resetea `last_sync_at`. Los vuelos locales NO se tocan. */
   cloudPurge: () => Promise<CloudPurgeReport>;
-  /** (v3.5.0) Importa el LOGBOOK.BIN de MSFS (2020 o 2024 auto-detect).
-   *  Inserta vuelos en `flight_log` con `source='msfs-logbook'` y
-   *  dedup por (origin, dest, source). Si no hay logbook, devuelve un
-   *  reporte vacío con `sourcePath = null` para que el UI muestre
-   *  "logbook no encontrado". */
-  msfsLogbookImport: () => Promise<MsfsLogbookImportReport>;
   /** (F2) Importa el logbook de VAS-ACARS (Virtual Airlines System).
    *  Recorre `%LOCALAPPDATA%\VASystem\VAS-ACARS\flights\*.bin` y agrega
    *  cada vuelo nuevo (dedup por UUID = filename) al `flight_log`.
    *  V1 incluye origen + aircraft + fechas; destino queda NULL. */
   vasAcarsImport: () => Promise<VasImportReport>;
-  /** (F2) Lista los `.bin` detectados sin importar — útil para
-   *  mostrar "X vuelos encontrados" en UI sin invocar el import. */
-  vasAcarsDetect: () => Promise<VasFlightCandidate[]>;
   /** (F2) Borra todos los vuelos de una fuente específica
    *  (ej. "vas-acars", "msfs-logbook"). NO toca SimConnect captures
    *  a menos que se le pase explícitamente. */
@@ -501,17 +462,6 @@ interface Api {
     cb: (event: CloudProgress) => void,
   ) => Promise<() => void>;
 
-  // (v2.0.1) Folder sync — alternativa simple sin OAuth
-  /** Estado del folder sync (path elegido, last save, archivo
-   *  existe). */
-  folderSyncGetConfig: () => Promise<FolderSyncConfig>;
-  /** Escribe la snapshot completa a `<folder>/msfs-addons-data.json`.
-   *  El folder se crea si no existe. */
-  folderSyncSave: (folderPath: string) => Promise<FolderSyncSaveReport>;
-  /** Lee `<folder>/msfs-addons-data.json` y mergea con la DB local. */
-  folderSyncLoad: (folderPath: string) => Promise<FolderSyncLoadReport>;
-  /** Olvida la carpeta configurada (sin tocar la copia en disco). */
-  folderSyncClear: () => Promise<void>;
 
   // (v2.1.0) Drag-and-drop universal
   /** Inspecciona un archivo dropeado y devuelve la lista de items
@@ -574,14 +524,6 @@ interface Api {
     cb: (p: { downloadedBytes: number; totalBytes: number | null }) => void,
   ) => Promise<() => void>;
 
-  // Mapa
-  /** Devuelve los addons del catálogo local con coords resolvibles.
-   *  Vacío si la tabla de aeropuertos aún no se ha sincronizado o
-   *  ningún addon del catálogo tiene ICAO conocido. */
-  listAddonsOnMap: () => Promise<AddonOnMap[]>;
-  /** Fuerza un refresco del dataset de aeropuertos. Devuelve cuántas
-   *  filas quedaron en la tabla tras el fetch. */
-  refreshAirportsDataset: () => Promise<number>;
   /** (v4.11.0) Resuelve nombre/ciudad/país de uno o varios ICAO. */
   lookupAirports: (icaos: string[]) => Promise<AirportBrief[]>;
   /** (06/11) Tarjeta, ajustes de MSFS, cachés y consejos de Windows. */
@@ -604,8 +546,6 @@ interface Api {
   airportPhoto: (icao: string, name: string | null) => Promise<string | null>;
   /** (26/10) Pistas y helipuertos del aeropuerto (OurAirports). */
   airportRunways: (icao: string) => Promise<AirportRunway[]>;
-  /** (v4.12.0) Ruta planificada (navlog SimBrief) pegada a un vuelo. */
-  flightRouteFixes: (flightId: number) => Promise<RouteFix[]>;
 
   // Community
   /** Escanea el folder Community + sincroniza con DB. */
@@ -647,10 +587,6 @@ interface Api {
    *  de DB se limpiaron. */
   /** `deleteTarget`: si es un enlace, borra también su carpeta real. */
   uninstallCommunityPackage: (folderName: string, deleteTarget?: boolean) => Promise<UninstallReport>;
-  /** Diagnóstico de update — devuelve el estado completo de la
-   *  cadena (paquete, airport match, catalog entries, cache,
-   *  bloqueador). Lo invoca el botón "Diagnosticar" del modal. */
-  diagnoseUpdateForPackage: (folderName: string) => Promise<UpdateDiagnostic>;
 
   /** Data URL `data:image/<mime>;base64,...` con el thumbnail del
    *  paquete, o `null` si no encontró ninguno. El backend lee y
@@ -748,9 +684,6 @@ interface Api {
   getSimbriefPilotId: () => Promise<string | null>;
   setSimbriefPilotId: (pilotId: string) => Promise<void>;
   refreshSimbrief: () => Promise<SimBriefRefreshResult>;
-  /** (v3.32.0 #4/#6) Briefing on-demand del OFP más reciente: METAR/TAF
-   *  reales + NOTAMs. La UI lo muestra si matchea origen+destino del vuelo. */
-  simbriefBriefing: () => Promise<SimBriefBriefing>;
   listSimbriefFlights: () => Promise<SimBriefFlight[]>;
   deleteSimbriefFlight: (ofpId: string) => Promise<void>;
   /** (19/10) Marca un OFP como "No es mío" (cuenta SimBrief compartida). */
@@ -817,17 +750,6 @@ interface Api {
   /** Polyline real (puntos cada ~10s) de un vuelo. Lo pinta la
    *  vista detalle en el mapa de FlightBook. */
   getFlightTrack: (flightId: number) => Promise<FlightTrackPoint[]>;
-  /** (v4.0.0 — P5) Track completo con telemetría extendida para el
-   *  Performance modal: ALT/GS/IAS/VS, attitude (pitch/bank/g),
-   *  flaps/gear/spoilers y 6 métricas × 4 engine slots. */
-  getFlightTrackFull: (flightId: number) => Promise<FlightTrackFullPoint[]>;
-  /** (v4.19.0) Persiste el METAR real de salida/llegada del vuelo si
-   *  todavía no lo tiene (COALESCE — nunca pisa lo ya capturado). */
-  saveFlightMetar: (
-    flightId: number,
-    metarOrigin: string | null,
-    metarDest: string | null,
-  ) => Promise<void>;
   /** (v4.23.0) Vuelos interrumpidos (apagón/cierre abrupto) pendientes
    *  de revisión — el modal pregunta mantener o eliminar. */
   listIncompleteFlights: () => Promise<FlightLogEntry[]>;
@@ -839,9 +761,6 @@ interface Api {
    *  Usado por el modal "Editar" del panel de detalle. */
   updateFlightLogEntry: (id: number, input: UpdateFlightInput) => Promise<void>;
   deleteFlightLogEntry: (id: number) => Promise<void>;
-  /** Inserta un vuelo de prueba EBBR→LEMD para validar la UI sin
-   *  necesidad de tener MSFS corriendo. No usar en producción. */
-  debugSeedFlightLog: () => Promise<number>;
   /** Suscribe un callback a cambios en el flight_log (emit del
    *  watcher cuando empieza o termina un vuelo). */
   onFlightLogChange: (cb: () => void) => Promise<UnlistenFn>;
@@ -851,19 +770,11 @@ interface Api {
    *  el watcher emite `flight://current` cuando cambia. */
   onFlightStatus: (cb: (status: FlightStatus) => void) => Promise<UnlistenFn>;
 
-  // (v3.6.0 Phase H) Scoring + Airlines
-  /** Recomputa y persiste el score completo de un vuelo. */
-  scoreFlight: (flightId: number) => Promise<ScoreReport>;
   /** Devuelve el score persistido (rápido — no recomputa salvo que esté
    *  vacío). Lo usa el ChecklistWidget al abrir. */
   scoreGetReport: (flightId: number) => Promise<ScoreReport>;
   /** Lista de aerolíneas distintas en el historial (chips de filter). */
   listAirlines: () => Promise<AirlineTag[]>;
-  /** KPIs agregados para una aerolínea. */
-  airlineKpis: (
-    airlineIcao: string | null,
-    airlineName: string | null,
-  ) => Promise<AirlineKpis>;
   /** (v6 #2a) Analítica del Hangar — top aviones, aeropuertos, salud FPM. */
   hangarAnalytics: () => Promise<HangarAnalytics>;
   /** (26/10) Ficha de un tipo de avión, aerolínea o destinos del Hangar. */
@@ -900,12 +811,8 @@ interface Api {
   setAirlinePolicy: (key: string, policy: AirlinePolicy) => Promise<void>;
   /** (v6.1) Mantenimiento de la flota de una aerolínea (desgaste por avión). */
   airlineFleetMaintenance: (key: string) => Promise<AircraftMaint[]>;
-  /** (v6.1) Mantenimiento de UNA matrícula (Hangar → silueta, misma data). */
-  aircraftMaintenance: (registration: string) => Promise<AircraftMaint | null>;
   /** (v6.1) Historial de mantenimiento real de una matrícula. */
   aircraftMaintenanceHistory: (registration: string) => Promise<MaintRecord[]>;
-  /** (v6.1) Hace un servicio a una aeronave (resetea componente + cobra según nivel). */
-  serviceAircraft: (registration: string, component: string, airlineKey: string) => Promise<void>;
   /** (v6 #2a) Perfil del piloto + nivel/XP. */
   pilotProfile: () => Promise<PilotProfile>;
   /** (v6 #2b) Config de grabación de Best Landings. */
@@ -918,8 +825,6 @@ interface Api {
   osdDebug: (msg: string) => Promise<void>;
   /** (v6.2.5) Muestra el OSD y lo fuerza al tope del z-order (sobre el sim). */
   osdShowTopmost: () => Promise<void>;
-  /** (v6 #2b) Graba un clip de prueba de `durationS` segundos. */
-  recordingTestClip: (durationS: number) => Promise<LandingClip>;
   /** (v6 #2b) Lista los clips de aterrizaje guardados. */
   listLandingClips: () => Promise<LandingClip[]>;
   /** (v6 #2b) Marca/desmarca un clip como favorito. */
@@ -1005,7 +910,6 @@ const realApi: Api = {
   gsxListInstalledIcaos: () => invoke<string[]>("gsx_list_installed_icaos"),
   gsxLocalProfiles: () => invoke<GsxLocalProfile[]>("gsx_local_profiles"),
   simAirports: () => invoke<SimAirport[]>("sim_airports"),
-  techlogStatus: () => invoke<TechLogAppStatus[]>("techlog_status"),
   techlogAircraft: (registration) =>
     invoke<TechLogAircraft | null>("techlog_aircraft", { registration }),
   techlogManagedRegistrations: () => invoke<string[]>("techlog_managed_registrations"),
@@ -1091,7 +995,6 @@ const realApi: Api = {
   flightsimDownloadMeta: (path) =>
     invoke<FlightsimMeta | null>("flightsim_download_meta", { path }),
   communityTargets: () => invoke<CommunityTargets>("community_targets"),
-  startLiveryDownloadWatch: () => invoke<void>("start_livery_download_watch"),
   openLiveryBrowser: (url) => invoke<void>("open_livery_browser", { url: url ?? null }),
   fstoEmbedShow: (bounds, url) =>
     invoke<void>("fsto_embed_show", { bounds, url: url ?? null }),
@@ -1101,8 +1004,6 @@ const realApi: Api = {
   fstoAccountRefresh: () => invoke<FstoAccountStatus>("fsto_account_refresh"),
   fstoEmbedSnapshot: () => invoke<string | null>("fsto_embed_snapshot"),
   fstoEmbedNav: (action) => invoke<void>("fsto_embed_nav", { action }),
-  saveInstallerTo: (src, destFolder) =>
-    invoke<string>("save_installer_to", { src, destFolder }),
   gsxInstallProfile: (sourcePath) =>
     invoke<GsxInstallReport>("gsx_install_profile", { sourcePath }),
   readTextFile: (path) => invoke<string>("read_text_file", { path }),
@@ -1116,21 +1017,15 @@ const realApi: Api = {
     invoke<void>("airac_set_installed_cycle", { cycle }),
   airacUpdaterPath: () => invoke<string | null>("airac_updater_path"),
   cloudGetConfig: () => invoke<CloudConfig>("cloud_get_config"),
-  cloudSetCredentials: (clientId, clientSecret) =>
-    invoke<void>("cloud_set_credentials", { clientId, clientSecret }),
   cloudStartOauth: () => invoke<CloudOauthStart>("cloud_start_oauth"),
   cloudDisconnect: () => invoke<void>("cloud_disconnect"),
-  cloudSyncNow: () => invoke<CloudSyncReport>("cloud_sync_now"),
   cloudUploadAll: () => invoke<CloudUploadReport>("cloud_upload_all"),
   cloudDownloadMissing: () =>
     invoke<CloudDownloadReport>("cloud_download_missing"),
   cloudTestConnection: () =>
     invoke<CloudTestReport>("cloud_test_connection"),
   cloudPurge: () => invoke<CloudPurgeReport>("cloud_purge"),
-  msfsLogbookImport: () =>
-    invoke<MsfsLogbookImportReport>("msfs_logbook_import"),
   vasAcarsImport: () => invoke<VasImportReport>("vas_acars_import"),
-  vasAcarsDetect: () => invoke<VasFlightCandidate[]>("vas_acars_detect"),
   deleteFlightsBySource: (source) =>
     invoke<DeleteBySourceReport>("delete_flights_by_source", { source }),
   async onCloudOauthCompleted(cb) {
@@ -1146,13 +1041,6 @@ const realApi: Api = {
       cb(e.payload),
     );
   },
-  folderSyncGetConfig: () =>
-    invoke<FolderSyncConfig>("folder_sync_get_config"),
-  folderSyncSave: (folderPath) =>
-    invoke<FolderSyncSaveReport>("folder_sync_save", { folderPath }),
-  folderSyncLoad: (folderPath) =>
-    invoke<FolderSyncLoadReport>("folder_sync_load", { folderPath }),
-  folderSyncClear: () => invoke<void>("folder_sync_clear"),
   dropInspect: (archivePath, password) =>
     invoke<DropInspection>("drop_inspect", {
       archivePath,
@@ -1208,8 +1096,6 @@ const realApi: Api = {
     return () => unlisten();
   },
 
-  listAddonsOnMap: () => invoke<AddonOnMap[]>("list_addons_on_map"),
-  refreshAirportsDataset: () => invoke<number>("refresh_airports_dataset"),
   contentReport: (user) => invoke<ContentReport>("content_report", { user }),
   contentApply: (user, stamp, changes) => invoke<number>("content_apply", { user, stamp, changes }),
   contentRestore: (user, file) => invoke<void>("content_restore", { user, file }),
@@ -1225,8 +1111,6 @@ const realApi: Api = {
   airportPhoto: (icao: string, name: string | null) =>
     invoke<string | null>("airport_photo", { icao, name }),
   airportRunways: (icao: string) => invoke<AirportRunway[]>("airport_runways", { icao }),
-  flightRouteFixes: (flightId: number) =>
-    invoke<RouteFix[]>("flight_route_fixes", { flightId }),
 
   scanCommunity: () => invoke<ScanReport>("scan_community", { communityPath: null }),
   getInstalledSims: () =>
@@ -1252,8 +1136,6 @@ const realApi: Api = {
     invoke<RefreshSummary>("refresh_updates_for_installed"),
   uninstallCommunityPackage: (folderName, deleteTarget) =>
     invoke<UninstallReport>("uninstall_community_package", { folderName, deleteTarget: deleteTarget ?? false }),
-  diagnoseUpdateForPackage: (folderName) =>
-    invoke<UpdateDiagnostic>("diagnose_update_for_package", { folderName }),
   packageThumbnail: (folderName) =>
     invoke<string | null>("package_thumbnail", { folderName }),
   listPmdgLiveries: () =>
@@ -1309,7 +1191,6 @@ const realApi: Api = {
   setSimbriefPilotId: (pilotId) =>
     invoke<void>("set_simbrief_pilot_id", { pilotId }),
   refreshSimbrief: () => invoke<SimBriefRefreshResult>("refresh_simbrief"),
-  simbriefBriefing: () => invoke<SimBriefBriefing>("simbrief_briefing"),
   listSimbriefFlights: () => invoke<SimBriefFlight[]>("list_simbrief_flights"),
   deleteSimbriefFlight: (ofpId) =>
     invoke<void>("delete_simbrief_flight", { ofpId }),
@@ -1342,10 +1223,6 @@ const realApi: Api = {
   listFlightLog: () => invoke<FlightLogEntry[]>("list_flight_log"),
   getFlightTrack: (flightId) =>
     invoke<FlightTrackPoint[]>("get_flight_track", { flightId }),
-  getFlightTrackFull: (flightId) =>
-    invoke<FlightTrackFullPoint[]>("get_flight_track_full", { flightId }),
-  saveFlightMetar: (flightId, metarOrigin, metarDest) =>
-    invoke<void>("save_flight_metar", { flightId, metarOrigin, metarDest }),
   listIncompleteFlights: () =>
     invoke<FlightLogEntry[]>("list_incomplete_flights"),
   keepPartialFlight: (id) => invoke<void>("keep_partial_flight", { id }),
@@ -1354,20 +1231,14 @@ const realApi: Api = {
   updateFlightLogEntry: (id, input) =>
     invoke<void>("update_flight_log_entry", { id, input }),
   deleteFlightLogEntry: (id) => invoke<void>("delete_flight_log_entry", { id }),
-  debugSeedFlightLog: () => invoke<number>("debug_seed_flight_log"),
   onFlightLogChange: (cb) => listen<unknown>("flightlog://changed", () => cb()),
   getFlightStatus: () => invoke<FlightStatus>("get_flight_status"),
   onFlightStatus: (cb) =>
     listen<FlightStatus>("flight://current", (event) => cb(event.payload)),
 
-  // (v3.6.0 Phase H) Scoring + Airlines
-  scoreFlight: (flightId) =>
-    invoke<ScoreReport>("score_flight", { flightId }),
   scoreGetReport: (flightId) =>
     invoke<ScoreReport>("score_get_report", { flightId }),
   listAirlines: () => invoke<AirlineTag[]>("list_airlines"),
-  airlineKpis: (airlineIcao, airlineName) =>
-    invoke<AirlineKpis>("airline_kpis", { airlineIcao, airlineName }),
   hangarAnalytics: () => invoke<HangarAnalytics>("hangar_analytics"),
   hangarInsight: (filter) => invoke<HangarInsight>("hangar_insight", { filter }),
   airlineEconomy: () => invoke<AirlineLedger[]>("airline_economy"),
@@ -1391,12 +1262,8 @@ const realApi: Api = {
     invoke<void>("set_airline_policy", { key, policy }),
   airlineFleetMaintenance: (key) =>
     invoke<AircraftMaint[]>("airline_fleet_maintenance", { key }),
-  aircraftMaintenance: (registration) =>
-    invoke<AircraftMaint | null>("aircraft_maintenance", { registration }),
   aircraftMaintenanceHistory: (registration) =>
     invoke<MaintRecord[]>("aircraft_maintenance_history", { registration }),
-  serviceAircraft: (registration, component, airlineKey) =>
-    invoke<void>("service_aircraft", { registration, component, airlineKey }),
   pilotProfile: () => invoke<PilotProfile>("pilot_profile"),
   recordingConfig: () => invoke<RecordingConfig>("recording_config"),
   recordingEngineStatus: () =>
@@ -1404,8 +1271,6 @@ const realApi: Api = {
   osdTest: () => invoke<void>("osd_test"),
   osdDebug: (msg) => invoke<void>("osd_debug", { msg }),
   osdShowTopmost: () => invoke<void>("osd_show_topmost"),
-  recordingTestClip: (durationS) =>
-    invoke<LandingClip>("recording_test_clip", { durationS }),
   listLandingClips: () => invoke<LandingClip[]>("list_landing_clips"),
   setLandingFavorite: (id, favorite) =>
     invoke<void>("set_landing_favorite", { id, favorite }),
@@ -1846,13 +1711,6 @@ const demoApi: Api = {
   async gsxListInstalledIcaos() {
     return [];
   },
-  // (19/10) Demo: un avión de ejemplo con TechLog (N321US) para ver el panel.
-  async techlogStatus() {
-    return [
-      { source: "fenix", appName: "Fenix TechLog", installed: true, running: true, tabletUrl: "http://localhost:7733/", airframes: 1 },
-      { source: "pmdg", appName: "PMDG TechLog", installed: false, running: false, tabletUrl: "http://localhost:7755/", airframes: 0 },
-    ] as TechLogAppStatus[];
-  },
   async techlogAircraft(registration) {
     if (registration.replace(/[^A-Za-z0-9]/g, "").toUpperCase() !== "N321US") return null;
     return demoTechLogAircraft();
@@ -2183,9 +2041,6 @@ const demoApi: Api = {
       folder2024: null,
     };
   },
-  async startLiveryDownloadWatch() {
-    return;
-  },
   async fstoEmbedShow() {},
   async fstoEmbedBounds() {},
   async fstoEmbedHide() {},
@@ -2201,9 +2056,6 @@ const demoApi: Api = {
   async fstoEmbedNav() {},
   async openLiveryBrowser(_url) {
     return;
-  },
-  async saveInstallerTo(_src, _destFolder) {
-    return "";
   },
   async gsxInstallProfile(_sourcePath) {
     return {
@@ -2224,9 +2076,6 @@ const demoApi: Api = {
       lastSyncAt: null,
     };
   },
-  async cloudSetCredentials() {
-    /* no-op demo */
-  },
   async cloudStartOauth() {
     return {
       authUrl: "https://accounts.google.com/o/oauth2/v2/auth",
@@ -2236,16 +2085,6 @@ const demoApi: Api = {
   },
   async cloudDisconnect() {
     /* no-op demo */
-  },
-  async cloudSyncNow() {
-    return {
-      uploadedFlights: 0,
-      uploadedTracks: 0,
-      uploadedSettings: 0,
-      downloadedFlights: 0,
-      downloadedTracks: 0,
-      downloadedSettings: 0,
-    };
   },
   async cloudUploadAll() {
     return { uploadedFlights: 0, uploadedTracks: 0, uploadedSettings: 0 };
@@ -2282,15 +2121,6 @@ const demoApi: Api = {
       fileDeleted: false,
     };
   },
-  async msfsLogbookImport() {
-    return {
-      sourcePath: null,
-      sim: null,
-      candidatesFound: 0,
-      importedCount: 0,
-      skippedDuplicates: 0,
-    };
-  },
   async vasAcarsImport() {
     return {
       sourceDir: null,
@@ -2300,9 +2130,6 @@ const demoApi: Api = {
       skippedDuplicates: 0,
       skippedInvalid: 0,
     };
-  },
-  async vasAcarsDetect() {
-    return [];
   },
   async deleteFlightsBySource() {
     return { flightsDeleted: 0, tracksDeleted: 0 };
@@ -2316,35 +2143,6 @@ const demoApi: Api = {
     return () => {
       /* no-op */
     };
-  },
-  async folderSyncGetConfig() {
-    return {
-      folderPath: null,
-      lastSyncAt: null,
-      folderExists: false,
-      dataFileExists: false,
-    };
-  },
-  async folderSyncSave(folderPath) {
-    return {
-      outputPath: `${folderPath}/msfs-addons-data.json`,
-      bytesWritten: 0,
-      flights: 0,
-      tracks: 0,
-      settings: 0,
-    };
-  },
-  async folderSyncLoad(folderPath) {
-    return {
-      sourcePath: `${folderPath}/msfs-addons-data.json`,
-      bytesRead: 0,
-      restoredFlights: 0,
-      restoredTracks: 0,
-      restoredSettings: 0,
-    };
-  },
-  async folderSyncClear() {
-    /* no-op demo */
   },
   async dropInspect(archivePath) {
     return {
@@ -2402,53 +2200,6 @@ const demoApi: Api = {
     return async () => {};
   },
 
-  async listAddonsOnMap() {
-    await sleep(150);
-    // Coordenadas reales para validar la vista de mapa en el navegador
-    // sin tocar el backend. Cuatro aeropuertos repartidos por el mundo.
-    return [
-      {
-        addonId: "demo-ltfj",
-        source: "sceneryaddons",
-        title: "LTFJ Sabiha Gokcen",
-        icao: "LTFJ",
-        airportName: "Sabiha Gökçen International Airport",
-        latitude: 40.898602,
-        longitude: 29.30920029,
-      },
-      {
-        addonId: "demo-rksi",
-        source: "sceneryaddons",
-        title: "RKSI Incheon",
-        icao: "RKSI",
-        airportName: "Incheon International Airport",
-        latitude: 37.46907,
-        longitude: 126.45049,
-      },
-      {
-        addonId: "demo-kjfk",
-        source: "sceneryaddons",
-        title: "KJFK New York JFK",
-        icao: "KJFK",
-        airportName: "John F Kennedy International Airport",
-        latitude: 40.63980103,
-        longitude: -73.77890015,
-      },
-      {
-        addonId: "demo-leib",
-        source: "simplaza",
-        title: "LEIB Ibiza",
-        icao: "LEIB",
-        airportName: "Ibiza Airport",
-        latitude: 38.872898,
-        longitude: 1.37312,
-      },
-    ];
-  },
-  async refreshAirportsDataset() {
-    await sleep(300);
-    return 4;
-  },
   async contentReport() {
     return {
       users: [],
@@ -2527,10 +2278,6 @@ const demoApi: Api = {
       { ident: "17L/35R", lengthFt: 14000, lengthM: 4267, widthM: 61, surface: "CON", lighted: true, helipad: false, le: [51.1521, -113.9993], he: [51.1137, -113.9993] },
       { ident: "08/26", lengthFt: 6200, lengthM: 1890, widthM: 61, surface: "ASP", lighted: true, helipad: false, le: [51.1101, -114.0372], he: [51.1137, -114.0110] },
     ] as AirportRunway[];
-  },
-  async flightRouteFixes() {
-    await sleep(20);
-    return [];
   },
 
   async scanCommunity() {
@@ -2692,21 +2439,6 @@ const demoApi: Api = {
   async refreshSimbrief() {
     return { added: 0, alreadyKnown: true, flight: null };
   },
-  async simbriefBriefing() {
-    return {
-      originIcao: null,
-      destinationIcao: null,
-      alternateIcao: null,
-      origMetar: null,
-      origTaf: null,
-      destMetar: null,
-      destTaf: null,
-      altnMetar: null,
-      altnTaf: null,
-      notams: [],
-      generatedAt: null,
-    };
-  },
   async listSimbriefFlights() {
     return [];
   },
@@ -2815,10 +2547,6 @@ const demoApi: Api = {
   async getFlightTrack() {
     return [];
   },
-  async getFlightTrackFull() {
-    return [];
-  },
-  async saveFlightMetar() {},
   async listIncompleteFlights() {
     return [];
   },
@@ -2837,9 +2565,6 @@ const demoApi: Api = {
   },
   async deleteFlightLogEntry() {
     /* no-op demo */
-  },
-  async debugSeedFlightLog() {
-    return 0;
   },
   async onFlightLogChange() {
     return async () => {};
@@ -2872,16 +2597,6 @@ const demoApi: Api = {
   async onFlightStatus() {
     return async () => {};
   },
-  async scoreFlight() {
-    return {
-      flightId: 0,
-      total: 0,
-      max: 0,
-      percentage: 0,
-      grade: "F",
-      items: [],
-    };
-  },
   async scoreGetReport() {
     return {
       flightId: 0,
@@ -2894,19 +2609,6 @@ const demoApi: Api = {
   },
   async listAirlines() {
     return [];
-  },
-  async airlineKpis() {
-    return {
-      airlineIcao: null,
-      airlineName: null,
-      flightCount: 0,
-      totalPassengers: 0,
-      totalCargoKg: 0,
-      totalFuelKg: 0,
-      totalDistanceNm: 0,
-      totalBlockSeconds: 0,
-      avgLandingFpm: null,
-    };
   },
   async hangarInsight(_filter: HangarInsightFilter) {
     // (26/10) Demo: una ficha de ejemplo.
@@ -3311,17 +3013,10 @@ const demoApi: Api = {
         { flightsWithData: 14, cycles: 14, hours: 41.2, peakEgtC: 824, peakOilTempC: 121, peakBrakeTempC: 312, peakTireWearPct: 38, worstLandingFpm: -398 }),
     ];
   },
-  async aircraftMaintenance(registration) {
-    const fleet = await this.airlineFleetMaintenance("");
-    return fleet.find((a) => a.registration === registration) ?? fleet[0] ?? null;
-  },
   async aircraftMaintenanceHistory() {
     return [
       { component: "tires", cost: 8000, servicedAt: new Date().toISOString() },
     ];
-  },
-  async serviceAircraft() {
-    /* demo: no-op */
   },
   async aircraftPhoto() {
     return null; // sin red en modo demo
@@ -3385,9 +3080,6 @@ const demoApi: Api = {
   async osdTest() {},
   async osdDebug() {},
   async osdShowTopmost() {},
-  async recordingTestClip() {
-    throw new Error("La grabación solo funciona en la app de escritorio.");
-  },
   async listLandingClips() {
     return [];
   },
@@ -3490,41 +3182,6 @@ const demoApi: Api = {
       airportsCount: airports,
       liveriesCount: liveries,
       aircraftCount: aircraft,
-    };
-  },
-  async diagnoseUpdateForPackage(folderName) {
-    await sleep(80);
-    return {
-      folderName,
-      package: {
-        icao: "MDSD",
-        packageVersion: "0.1.0",
-        contentType: "SCENERY",
-        title: "MDSD demo",
-      },
-      airportMatch: { icao: "MDSD", name: "Las Americas International Airport" },
-      catalogEntries: [
-        {
-          source: "sceneryaddons",
-          addonId: "demo-mdsd-1",
-          title: "MDSD Las Americas v1.6.5",
-          version: "1.6.5",
-          lastSeenAt: new Date().toISOString(),
-        },
-      ],
-      cacheEntries: [
-        {
-          source: "sceneryaddons",
-          lastKnownVersion: "1.6.5",
-          checkedAt: new Date().toISOString(),
-        },
-      ],
-      blocker: null,
-      wouldEmit: {
-        installedVersion: "0.1.0",
-        latestVersion: "1.6.5",
-        source: "sceneryaddons",
-      },
     };
   },
 };

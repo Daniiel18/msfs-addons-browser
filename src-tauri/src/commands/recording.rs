@@ -2,7 +2,6 @@
 //! (motor: windows-record).
 
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::Manager;
 
@@ -102,85 +101,6 @@ pub fn osd_show_topmost(app: tauri::AppHandle) -> Result<(), String> {
         win.show().map_err(|e| e.to_string())?;
     }
     Ok(())
-}
-
-/// Graba un clip de PRUEBA de `duration_s` s. Targetea la ventana de la propia
-/// app ("SimFleet") para verificar vídeo+audio SIN necesitar el sim abierto.
-#[tauri::command]
-pub async fn recording_test_clip(
-    duration_s: i64,
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-) -> Result<LandingClip, String> {
-    cmd_log!("recording_test_clip", "dur={duration_s}");
-    let data = state.data_dir.clone();
-    let cfg = landing_recorder::load_config(&state.db, &data).await;
-
-    // (v6 #2b fix) Serializa: si el auto-disparo ya está grabando (replay buffer
-    // armado en aproximación), una 2ª captura del mismo monitor se desconecta.
-    if !landing_recorder::try_acquire_recording() {
-        return Err(crate::tr!("recording.landingInProgress"));
-    }
-
-    // (v8.3.2) Misma carpeta que el auto-disparo (la configurada o la de
-    // respaldo en Vídeos), así la prueba refleja lo que pasará al aterrizar.
-    let (output_dir, _notice) = landing_recorder::resolve_output_dir(&cfg.output_path, &data)
-        .inspect_err(|_| landing_recorder::release_recording())?;
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    let file = output_dir.join(format!("simfleet_test_{millis}.mp4"));
-
-    let dur = duration_s.clamp(3, 30);
-    // (v6 #2b fix) SIN micrófono: windows-record 0.1.0 crashea el proceso al
-    // mezclar audio del sistema + un micrófono virtual (p.ej. SteelSeries
-    // Sonar). Solo necesitamos el audio del sistema (sonido del sim).
-    let (w, h) = landing_recorder::target_monitor_size(&app, true);
-    let fps = cfg.fps.clamp(24, 120) as u32;
-    let file_c = file.clone();
-    let rec_result = tokio::task::spawn_blocking(move || {
-        landing_recorder::record_window_clip(
-            landing_recorder::SELF_WINDOW,
-            &file_c,
-            dur,
-            false,
-            w,
-            h,
-            fps,
-        )
-    })
-    .await;
-    // Liberamos la reserva pase lo que pase con la grabación.
-    landing_recorder::release_recording();
-    rec_result
-        .map_err(|e| crate::tr!("recording.taskFailed", e = e))?
-        .map_err(|e| e.to_string())?;
-
-    let recorded_at: (String,) = sqlx::query_as("SELECT datetime('now')")
-        .fetch_one(&state.db)
-        .await
-        .map_err(|e| e.to_string())?;
-
-    let clip = LandingClip {
-        id: uuid::Uuid::new_v4().to_string(),
-        path: file.to_string_lossy().into_owned(),
-        recorded_at: recorded_at.0,
-        fpm: None,
-        grade: None,
-        airport_icao: None,
-        airport_name: None,
-        model: None,
-        registration: None,
-        favorite: false,
-        duration_s: dur,
-        is_test: true,
-        flight_id: None,
-    };
-    landing_recorder::add_clip(&clips_index(&state.data_dir, &cfg), clip.clone(), cfg.max_clips)
-        .map_err(|e| e.to_string())?;
-    let _ = app.asset_protocol_scope().allow_file(std::path::Path::new(&clip.path));
-    Ok(clip)
 }
 
 /// Lista los clips guardados (los que aún existen en disco).

@@ -979,32 +979,6 @@ pub async fn keep_partial_flight(pool: &SqlitePool, id: i64) -> anyhow::Result<(
     Ok(())
 }
 
-/// (v2.0.3) Cierre forzado de un vuelo concreto por id. Usado por la
-/// UI cuando el usuario reconoce que el vuelo está abandonado y
-/// quiere marcarlo como cerrado sin esperar al engine shutdown.
-///
-/// Si el vuelo tiene `last_position_*` poblados, los usamos como
-/// destino + tiempo de cierre + métricas mínimas. Si no, sólo
-/// marcamos `ended_at = now`. NO inferimos altitudes ni FPM al
-/// vuelo — quedan en NULL para indicar "cierre artificial".
-pub async fn force_close_flight(pool: &SqlitePool, id: i64) -> anyhow::Result<()> {
-    sqlx::query(
-        r#"
-        UPDATE flight_log
-        SET
-            ended_at         = COALESCE(last_position_at, datetime('now')),
-            destination_lat  = COALESCE(destination_lat, last_position_lat),
-            destination_lon  = COALESCE(destination_lon, last_position_lon)
-        WHERE id = ?1
-          AND ended_at IS NULL
-        "#,
-    )
-    .bind(id)
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
 /// Punto individual de la polyline de un vuelo (v0.1.23). Una fila
 /// por muestreo (~cada 10s) en la tabla `flight_log_track`. El
 /// frontend los pide para un `flight_id` específico y los pinta como
@@ -1077,32 +1051,6 @@ pub struct TrackPointInsert {
     /// sobrevelocidad (Vmo/Mmo) y presión de aceite fuera de rango.
     pub overspeed_warning: Option<bool>,
     pub oil_press_warning: Option<bool>,
-}
-
-/// Inserta un punto en la traza del vuelo. Compat wrapper —
-/// equivalente a `insert_track_point_full` con todos los campos
-/// extendidos en `None`. Lo siguen llamando rutas legacy (seed flight,
-/// fallback paths del watcher) que no tienen los simvars nuevos.
-pub async fn insert_track_point(
-    pool: &SqlitePool,
-    flight_id: i64,
-    lat: f64,
-    lon: f64,
-    alt_ft: i64,
-    gs_kt: i64,
-) -> anyhow::Result<()> {
-    insert_track_point_full(
-        pool,
-        flight_id,
-        TrackPointInsert {
-            lat,
-            lon,
-            alt_ft: Some(alt_ft),
-            gs_kt: Some(gs_kt),
-            ..Default::default()
-        },
-    )
-    .await
 }
 
 /// Insert con TODOS los campos extendidos. Usado por el watcher
@@ -1324,35 +1272,6 @@ pub struct FlightTrackFullPoint {
     pub eng_oil_press_2: Option<f64>,
     pub eng_oil_press_3: Option<f64>,
     pub eng_oil_press_4: Option<f64>,
-}
-
-/// (v4.0.0 — P5) Carga el track completo para el Performance modal.
-/// Tres queries en una porque sqlx no implementa FromRow para tuplas
-/// >16 elementos — usamos el struct dedicado.
-pub async fn list_track_full(
-    pool: &SqlitePool,
-    flight_id: i64,
-) -> anyhow::Result<Vec<FlightTrackFullPoint>> {
-    let rows = sqlx::query_as::<_, FlightTrackFullPoint>(
-        r#"
-        SELECT ts, lat, lon, alt_ft, gs_kt,
-               ias_kt, vs_fpm, pitch_deg, bank_deg, g_force,
-               flaps_pct, gear_down, spoilers_pct,
-               eng_n1_1, eng_n1_2, eng_n1_3, eng_n1_4,
-               eng_n2_1, eng_n2_2, eng_n2_3, eng_n2_4,
-               eng_egt_1, eng_egt_2, eng_egt_3, eng_egt_4,
-               eng_ff_pph_1, eng_ff_pph_2, eng_ff_pph_3, eng_ff_pph_4,
-               eng_oil_temp_1, eng_oil_temp_2, eng_oil_temp_3, eng_oil_temp_4,
-               eng_oil_press_1, eng_oil_press_2, eng_oil_press_3, eng_oil_press_4
-        FROM flight_log_track
-        WHERE flight_id = ?1
-        ORDER BY ts ASC
-        "#,
-    )
-    .bind(flight_id)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows)
 }
 
 pub async fn list_entries(pool: &SqlitePool) -> anyhow::Result<Vec<FlightLogEntry>> {

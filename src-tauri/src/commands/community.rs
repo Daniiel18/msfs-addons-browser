@@ -490,24 +490,6 @@ pub async fn save_addon_node_positions(
         .map_err(|e| e.to_string())
 }
 
-/// Diagnóstico exhaustivo del estado de detección de updates para
-/// un folder concreto. Devuelve toda la cadena: paquete escaneado,
-/// match de aeropuerto, entradas del catálogo, cache de chequeos y
-/// la razón explícita por la que la update no aparece (si es el caso).
-///
-/// La UI lo invoca desde un botón en el modal de detalle, para que
-/// el usuario vea qué eslabón rompe la cadena sin tener que mirar
-/// logs ni editar SQL.
-#[tauri::command]
-pub async fn diagnose_update_for_package(
-    folder_name: String,
-    state: tauri::State<'_, AppState>,
-) -> Result<repo::UpdateDiagnostic, String> {
-    repo::diagnose_for_folder(&state.db, &folder_name)
-        .await
-        .map_err(|e| e.to_string())
-}
-
 /// Marca una update como vista — desaparece del panel hasta que el usuario
 /// pulse "Recargar", instale el paquete, o salga una versión MÁS NUEVA que
 /// la descartada (v6.2.22).

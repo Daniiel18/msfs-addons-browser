@@ -480,55 +480,6 @@ pub async fn fleet_maintenance(pool: &SqlitePool, airline_key: &str) -> Result<V
     Ok(out)
 }
 
-/// Mantenimiento de UNA matrícula (la usa el Hangar para pintar la silueta con
-/// la MISMA data que Finanzas). Sin filtrar por aerolínea.
-pub async fn single_aircraft_maintenance(
-    pool: &SqlitePool,
-    registration: &str,
-) -> Result<Option<AircraftMaint>> {
-    let target = normalize_reg(registration);
-    if target.is_empty() {
-        return Ok(None);
-    }
-    let flights = flight_log::list_entries(pool).await?;
-    let services = last_services(pool).await?;
-    let telemetry = flight_stress(pool).await?;
-    let reg_flights: Vec<&FlightLogEntry> = flights
-        .iter()
-        .filter(|f| {
-            f.aircraft_registration
-                .as_deref()
-                .map(|r| normalize_reg(r) == target)
-                .unwrap_or(false)
-        })
-        .collect();
-    if reg_flights.is_empty() {
-        return Ok(None);
-    }
-    let model = reg_flights[0]
-        .aircraft_model
-        .as_deref()
-        .or(reg_flights[0].aircraft_atc_type.as_deref())
-        .map(flight_log::normalize_model);
-    // Coste a tarifa estándar (el Hangar sólo muestra desgaste; servir es en
-    // Finanzas, donde se aplica el multiplicador del nivel).
-    let (comps, overall) = components_for(&target, &reg_flights, &services, &telemetry, 1.0);
-    let telemetry_summary = real_telemetry(&reg_flights, &telemetry);
-    let display_reg = reg_flights[0]
-        .aircraft_registration
-        .as_deref()
-        .map(|r| r.trim().to_string())
-        .unwrap_or(target);
-    Ok(Some(AircraftMaint {
-        registration: display_reg,
-        model,
-        flights: reg_flights.len() as i64,
-        overall_wear: overall,
-        components: comps,
-        telemetry: telemetry_summary,
-    }))
-}
-
 /// (v6.2.19) Alerta de mantenimiento para la campanita: matrícula con algún
 /// componente cerca del servicio (>=75%) o vencido (>=80%).
 #[derive(Serialize)]
@@ -741,41 +692,6 @@ pub async fn auto_service_worn(pool: &SqlitePool) -> Result<u64> {
         }
     }
     Ok(count)
-}
-
-/// Registra un servicio: resetea el componente (cuenta desgaste sólo de los
-/// vuelos posteriores) y su coste (según el NIVEL de la aerolínea) entra en la
-/// economía. `airline_key` permite cobrar el precio premium/standard/básico.
-pub async fn service_aircraft(
-    pool: &SqlitePool,
-    registration: &str,
-    component: &str,
-    airline_key: &str,
-) -> Result<()> {
-    let reg = normalize_reg(registration);
-    let mult = level_cost_mult(
-        airline_economy::get_policy(pool, airline_key)
-            .await
-            .map(|p| p.maintenance_level)
-            .unwrap_or(1),
-    );
-    let cost = COMPONENTS
-        .iter()
-        .find(|c| c.id == component)
-        .map(|c| c.cost * mult)
-        .unwrap_or(0.0);
-    let now = Utc::now().to_rfc3339();
-    sqlx::query(
-        r#"INSERT INTO maintenance_log (registration, component, cost, serviced_at)
-           VALUES (?,?,?,?)"#,
-    )
-    .bind(&reg)
-    .bind(component)
-    .bind(cost)
-    .bind(&now)
-    .execute(pool)
-    .await?;
-    Ok(())
 }
 
 /// Una entrada del historial de mantenimiento (servicios hechos por el jugador).

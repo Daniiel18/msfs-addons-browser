@@ -365,13 +365,6 @@ fn detect_sim_running() -> bool {
     false
 }
 
-#[allow(dead_code)]
-pub fn emit_flight_log_changed(app: &AppHandle) {
-    if let Err(e) = app.emit("flightlog://changed", ()) {
-        tracing::warn!(target: "simconnect", "emit flightlog://changed: {e:#}");
-    }
-}
-
 // ============================================================================
 // SimConnect FFI loop (Windows only)
 // ============================================================================

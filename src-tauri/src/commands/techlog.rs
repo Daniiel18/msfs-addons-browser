@@ -3,19 +3,13 @@
 use tauri::State;
 
 use crate::techlog::{
-    self, TechLogAircraft, TechLogFlight, TlActionRequest, TlActionResult, TlAppStatus, TlCabin, TlPendingOrder,
+    self, TechLogAircraft, TechLogFlight, TlActionRequest, TlActionResult, TlCabin, TlPendingOrder,
     TlReadings, TlSource,
 };
 use crate::techlog_pages::{
     self, TlCabinPage, TlCockpitPage, TlCockpitRequest, TlFlightDetail, TlFlightsPage, TlSeatInfo,
 };
 use crate::AppState;
-
-/// Apps TechLog instaladas / abiertas y cuántos aviones conoce cada una.
-#[tauri::command]
-pub async fn techlog_status() -> Result<Vec<TlAppStatus>, String> {
-    Ok(techlog::status().await)
-}
 
 /// Estado TechLog de una matrícula (`null` si ningún TechLog la conoce).
 #[tauri::command]

@@ -224,16 +224,6 @@ pub async fn get_config(pool: &SqlitePool) -> anyhow::Result<CloudConfig> {
     })
 }
 
-pub async fn set_credentials(
-    pool: &SqlitePool,
-    client_id: &str,
-    client_secret: &str,
-) -> anyhow::Result<()> {
-    crate::settings_kv::set(pool, KEY_CLIENT_ID, client_id.trim()).await?;
-    crate::settings_kv::set(pool, KEY_CLIENT_SECRET, client_secret.trim()).await?;
-    Ok(())
-}
-
 pub async fn disconnect(pool: &SqlitePool) -> anyhow::Result<()> {
     delete_setting(pool, KEY_REFRESH_TOKEN).await?;
     delete_setting(pool, KEY_USER_EMAIL).await?;
@@ -2787,74 +2777,6 @@ pub struct FolderSyncLoadReport {
     pub restored_flights: usize,
     pub restored_tracks: usize,
     pub restored_settings: usize,
-}
-
-pub async fn get_folder_config(pool: &SqlitePool) -> anyhow::Result<FolderSyncConfig> {
-    let path_opt = crate::settings_kv::try_get(pool, KEY_FOLDER_SYNC_PATH).await?;
-    let last_at = crate::settings_kv::try_get(pool, KEY_FOLDER_SYNC_LAST_AT).await?;
-    let folder_exists = path_opt
-        .as_deref()
-        .map(|p| std::path::Path::new(p).is_dir())
-        .unwrap_or(false);
-    let data_file_exists = path_opt
-        .as_deref()
-        .map(|p| std::path::Path::new(p).join(crate::test_env::sync_download_file_name()).is_file())
-        .unwrap_or(false);
-    Ok(FolderSyncConfig {
-        folder_path: path_opt,
-        last_sync_at: last_at,
-        folder_exists,
-        data_file_exists,
-    })
-}
-
-pub async fn set_folder_path(
-    pool: &SqlitePool,
-    folder_path: &str,
-) -> anyhow::Result<()> {
-    let trimmed = folder_path.trim();
-    if trimmed.is_empty() {
-        delete_setting(pool, KEY_FOLDER_SYNC_PATH).await?;
-    } else {
-        crate::settings_kv::set(pool, KEY_FOLDER_SYNC_PATH, trimmed).await?;
-    }
-    Ok(())
-}
-
-/// Escribe el snapshot completo a `<folder>/msfs-addons-data.json`.
-/// El cliente de OneDrive/Drive Desktop/Dropbox se encargará de
-/// subirlo a la nube. Si el folder no existe, lo crea (caso OneDrive
-/// con carpeta no sincronizada aún).
-pub async fn save_to_folder(
-    pool: &SqlitePool,
-    folder_path: &str,
-) -> anyhow::Result<FolderSyncSaveReport> {
-    let snap = build_snapshot(pool).await?;
-    let payload = serde_json::to_string_pretty(&snap)?;
-    let path = std::path::PathBuf::from(folder_path);
-    tokio::fs::create_dir_all(&path)
-        .await
-        .with_context(|| crate::tr!("cloudSync.folderCreateFailed", path = path.display()))?;
-    let out = path.join(crate::test_env::sync_upload_file_name());
-    let bytes_written = payload.len() as u64;
-    tokio::fs::write(&out, payload)
-        .await
-        .with_context(|| crate::tr!("cloudSync.folderWriteFailed", path = out.display()))?;
-    // Persistimos el path elegido para próximos saves automáticos.
-    crate::settings_kv::set(pool, KEY_FOLDER_SYNC_PATH, folder_path.trim()).await?;
-    crate::settings_kv::set(
-        pool,
-        KEY_FOLDER_SYNC_LAST_AT,
-        &chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
-    )
-    .await?;
-    Ok(FolderSyncSaveReport {
-        output_path: out.to_string_lossy().into_owned(),
-        bytes_written,
-        flights: snap.flight_log.len(),
-        tracks: snap.flight_log_track.len(),
-        settings: snap.settings.len(),
-    })
 }
 
 /// Lee `<folder>/msfs-addons-data.json` y mergea con la DB local.

@@ -182,16 +182,6 @@ impl FlightContext {
             .collect()
     }
 
-    /// Devuelve las muestras durante CUALQUIERA de las phases pasadas
-    /// (útil para reglas que abarcan multiple — ej. "no overspeed
-    /// below 10k" cubre climb y descent).
-    pub fn samples_in_phases(&self, phases: &[&str]) -> Vec<&TrackSample> {
-        let mut out: Vec<&TrackSample> = Vec::new();
-        for p in phases {
-            out.extend(self.samples_in_phase(p));
-        }
-        out
-    }
 }
 
 /// (v3.7.0 Phase O) Row helper para el track con todos los simvars

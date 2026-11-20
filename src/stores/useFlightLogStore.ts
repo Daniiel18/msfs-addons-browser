@@ -130,7 +130,6 @@ interface FlightLogState {
   remove: (id: number) => Promise<void>;
   /** Helper de testing — inserta un vuelo demo EBBR→LEMD. Disponible
    *  desde la consola para validar la UI sin MSFS corriendo. */
-  seedDemoEntry: () => Promise<void>;
 }
 
 export const useFlightLogStore = create<FlightLogState>((set, get) => ({
@@ -268,22 +267,8 @@ export const useFlightLogStore = create<FlightLogState>((set, get) => ({
     }
   },
 
-  async seedDemoEntry() {
-    try {
-      await api.debugSeedFlightLog();
-      await get().reload();
-    } catch (e) {
-      console.warn("flightlog seed failed:", e);
-    }
-  },
 }));
 
-// Exposición del helper en window para llamarlo desde devtools
-// mientras la integración real con SimConnect no está cableada.
-if (typeof window !== "undefined") {
-  (window as unknown as { __seedFlightLog?: () => Promise<void> }).__seedFlightLog =
-    () => useFlightLogStore.getState().seedDemoEntry();
-}
 
 /** Desktop notice when the VAS-ACARS import ends (SimFleet's own notice,
  *  shown while the app is in the background and the user allows them). */

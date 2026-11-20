@@ -15,28 +15,6 @@ use crate::scoring::{self, ScoreReport};
 use crate::AppState;
 
 #[tauri::command]
-pub async fn score_flight(
-    flight_id: i64,
-    state: tauri::State<'_, AppState>,
-) -> Result<ScoreReport, String> {
-    let report = scoring::score_flight(&state.db, flight_id)
-        .await
-        .map_err(|e| e.to_string())?;
-    // (v4.19.0) Re-evaluar desde la UI también (re)genera el log por
-    // vuelo `ORIG-DEST-CALLSIGN.log` — así se pueden producir reportes
-    // de vuelos VIEJOS sin volver a volarlos. Best-effort.
-    if let Ok(data_dir) = crate::resolve_portable_data_dir() {
-        if let Err(e) =
-            crate::flight_report::write_flight_report(&state.db, flight_id, &report, &data_dir)
-                .await
-        {
-            tracing::debug!(target: "scoring", "flight report({flight_id}) falló: {e:#}");
-        }
-    }
-    Ok(report)
-}
-
-#[tauri::command]
 pub async fn score_get_report(
     flight_id: i64,
     state: tauri::State<'_, AppState>,
@@ -176,72 +154,3 @@ pub struct AirlineKpis {
     pub avg_landing_fpm: Option<i64>,
 }
 
-/// Filtro: si `airline_icao` está presente, agrupa por esa key.
-/// Si en cambio el frontend manda `airline_name` (el caso fallback
-/// donde el ICAO es null), agrupa por aircraft_airline.
-#[tauri::command]
-pub async fn airline_kpis(
-    airline_icao: Option<String>,
-    airline_name: Option<String>,
-    state: tauri::State<'_, AppState>,
-) -> Result<AirlineKpis, String> {
-    let pool = &state.db;
-    let (where_clause, bind_value) = match (&airline_icao, &airline_name) {
-        (Some(icao), _) => ("airline_icao = ?1", icao.clone()),
-        (None, Some(name)) => (
-            "airline_icao IS NULL AND aircraft_airline = ?1",
-            name.clone(),
-        ),
-        _ => return Err("airline_icao or airline_name required".into()),
-    };
-    let sql = format!(
-        r#"
-        SELECT
-            COUNT(*) AS cnt,
-            COALESCE(SUM(passengers), 0) AS pax,
-            COALESCE(SUM(cargo_kg), 0) AS cargo,
-            COALESCE(SUM(fuel_used_kg), 0) AS fuel,
-            COALESCE(SUM(distance_nm), 0.0) AS dist,
-            COALESCE(SUM(flight_time_s), 0) AS block_s
-        FROM flight_log
-        WHERE status = 'completed' AND {}
-        "#,
-        where_clause
-    );
-    let row: (i64, i64, i64, i64, f64, i64) = sqlx::query_as(&sql)
-        .bind(&bind_value)
-        .fetch_one(pool)
-        .await
-        .map_err(|e| e.to_string())?;
-
-    // Avg landing FPM — sólo entre vuelos que lo capturaron (negativo).
-    let avg_fpm_sql = format!(
-        r#"
-        SELECT CAST(AVG(landing_fpm) AS INTEGER)
-        FROM flight_log
-        WHERE status = 'completed'
-          AND landing_fpm IS NOT NULL
-          AND landing_fpm < 0
-          AND {}
-        "#,
-        where_clause
-    );
-    let avg_fpm: Option<i64> = sqlx::query_scalar(&avg_fpm_sql)
-        .bind(&bind_value)
-        .fetch_optional(pool)
-        .await
-        .map_err(|e| e.to_string())?
-        .flatten();
-
-    Ok(AirlineKpis {
-        airline_icao,
-        airline_name,
-        flight_count: row.0,
-        total_passengers: row.1,
-        total_cargo_kg: row.2,
-        total_fuel_kg: row.3,
-        total_distance_nm: row.4,
-        total_block_seconds: row.5,
-        avg_landing_fpm: avg_fpm,
-    })
-}
