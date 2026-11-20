@@ -1717,7 +1717,7 @@ fn install_gsx(src: &Path) -> anyhow::Result<String> {
         "copiando GSX {} → {}",
         src.display(), dest.display()
     );
-    std::fs::copy(src, &dest)?;
+    crate::user_backup::copy_over(src, &dest, "gsx-profiles")?;
     Ok(dest.to_string_lossy().into_owned())
 }
 
@@ -1767,7 +1767,7 @@ fn install_addon_config(
                     .map(|id| format!("{id}.ini"))
                     .unwrap_or_else(|| file_name.to_string_lossy().into_owned());
                 let dest = dest_dir.join(&dest_name);
-                std::fs::copy(src, &dest)?;
+                crate::user_backup::copy_over(src, &dest, "aircraft-configs")?;
                 tracing::info!(
                     target: "drop",
                     "config PMDG (determinista, {wasm}) {} → {}",
@@ -1808,7 +1808,7 @@ fn install_addon_config(
                 let dest_dir = vroot.join(&ifly_name).join("work");
                 std::fs::create_dir_all(&dest_dir)?;
                 let dest = dest_dir.join(file_name);
-                std::fs::copy(src, &dest)?;
+                crate::user_backup::copy_over(src, &dest, "aircraft-configs")?;
                 tracing::info!(
                     target: "drop",
                     "config iFly ({}) {} → {}",
@@ -1898,7 +1898,7 @@ fn install_addon_config(
         "copiando config {} → {}",
         src.display(), dest.display()
     );
-    std::fs::copy(src, &dest)?;
+    crate::user_backup::copy_over(src, &dest, "aircraft-configs")?;
     Ok(dest.to_string_lossy().into_owned())
 }
 

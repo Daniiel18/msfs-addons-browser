@@ -140,36 +140,13 @@ pub struct ApplyReport {
 // Ajustes
 // ---------------------------------------------------------------------------
 
-async fn get_setting(pool: &SqlitePool, key: &str) -> Result<Option<String>> {
-    let row: Option<(String,)> = sqlx::query_as("SELECT value FROM settings WHERE key = ?1")
-        .bind(key)
-        .fetch_optional(pool)
-        .await?;
-    Ok(row.map(|r| r.0))
-}
-
-async fn set_setting(pool: &SqlitePool, key: &str, value: &str) -> Result<()> {
-    sqlx::query(
-        r#"INSERT INTO settings (key, value, updated_at)
-           VALUES (?1, ?2, datetime('now'))
-           ON CONFLICT(key) DO UPDATE SET
-               value = excluded.value,
-               updated_at = excluded.updated_at"#,
-    )
-    .bind(key)
-    .bind(value)
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
 async fn clear_setting(pool: &SqlitePool, key: &str) -> Result<()> {
     sqlx::query("DELETE FROM settings WHERE key = ?1").bind(key).execute(pool).await?;
     Ok(())
 }
 
 pub async fn pending_restore(pool: &SqlitePool) -> Result<Option<i64>> {
-    let id = get_setting(pool, KEY_PENDING).await?.and_then(|v| v.parse::<i64>().ok());
+    let id = crate::settings_kv::try_get(pool, KEY_PENDING).await?.and_then(|v| v.parse::<i64>().ok());
     let Some(id) = id else { return Ok(None) };
     let exists: Option<(i64,)> = sqlx::query_as("SELECT id FROM content_set WHERE id = ?1")
         .bind(id)
@@ -255,15 +232,15 @@ pub async fn set_scenery_choice(
 
 pub async fn state(pool: &SqlitePool) -> Result<DispatchState> {
     let sets = list_sets(pool).await?;
-    let set_id = get_setting(pool, KEY_SET).await?.and_then(|v| v.parse::<i64>().ok());
+    let set_id = crate::settings_kv::try_get(pool, KEY_SET).await?.and_then(|v| v.parse::<i64>().ok());
     let set_id = set_id.filter(|id| sets.iter().any(|s| s.id == *id && s.kind == "user"));
-    let mode = get_setting(pool, KEY_MODE).await?.unwrap_or_default();
+    let mode = crate::settings_kv::try_get(pool, KEY_MODE).await?.unwrap_or_default();
     let mode = match mode.as_str() {
         "add" | "focus" => mode,
         "set" if set_id.is_some() => mode,
         _ => "just".to_string(),
     };
-    let active_set = get_setting(pool, KEY_ACTIVE).await?.and_then(|v| v.parse::<i64>().ok());
+    let active_set = crate::settings_kv::try_get(pool, KEY_ACTIVE).await?.and_then(|v| v.parse::<i64>().ok());
     let active_set = active_set.filter(|id| sets.iter().any(|s| s.id == *id && s.kind == "user"));
     Ok(DispatchState {
         mode,
@@ -271,8 +248,8 @@ pub async fn state(pool: &SqlitePool) -> Result<DispatchState> {
         keep: list_keep(pool).await?,
         sets,
         pending_restore: pending_restore(pool).await?,
-        use_alternate: get_setting(pool, KEY_ALTERNATE).await?.as_deref() != Some("0"),
-        trip: get_setting(pool, KEY_TRIP).await?.and_then(|v| serde_json::from_str(&v).ok()),
+        use_alternate: crate::settings_kv::try_get(pool, KEY_ALTERNATE).await?.as_deref() != Some("0"),
+        trip: crate::settings_kv::try_get(pool, KEY_TRIP).await?.and_then(|v| serde_json::from_str(&v).ok()),
         scenery_choices: list_scenery_choices(pool).await?,
         active_set,
     })
@@ -302,12 +279,12 @@ pub async fn set_trip(pool: &SqlitePool, trip: Option<DispatchTrip>) -> Result<O
         return Ok(None);
     };
     let trip = clean_trip(trip)?;
-    set_setting(pool, KEY_TRIP, &serde_json::to_string(&trip)?).await?;
+    crate::settings_kv::set(pool, KEY_TRIP, &serde_json::to_string(&trip)?).await?;
     Ok(Some(trip))
 }
 
 pub async fn set_use_alternate(pool: &SqlitePool, on: bool) -> Result<()> {
-    set_setting(pool, KEY_ALTERNATE, if on { "1" } else { "0" }).await
+    crate::settings_kv::set(pool, KEY_ALTERNATE, if on { "1" } else { "0" }).await
 }
 
 // ---------------------------------------------------------------------------
@@ -349,9 +326,9 @@ pub async fn set_mode(pool: &SqlitePool, mode: &str, set_id: Option<i64>) -> Res
     if !matches!(mode, "just" | "add" | "focus" | "set") {
         bail!("modo desconocido: {mode}");
     }
-    set_setting(pool, KEY_MODE, mode).await?;
+    crate::settings_kv::set(pool, KEY_MODE, mode).await?;
     match set_id {
-        Some(id) => set_setting(pool, KEY_SET, &id.to_string()).await,
+        Some(id) => crate::settings_kv::set(pool, KEY_SET, &id.to_string()).await,
         None => clear_setting(pool, KEY_SET).await,
     }
 }
@@ -407,7 +384,7 @@ pub async fn save_set(pool: &SqlitePool, name: &str) -> Result<i64> {
         bail!("empty_name");
     }
     let id = insert_set(pool, name, "user").await?;
-    set_setting(pool, KEY_ACTIVE, &id.to_string()).await?;
+    crate::settings_kv::set(pool, KEY_ACTIVE, &id.to_string()).await?;
     Ok(id)
 }
 
@@ -487,14 +464,14 @@ pub async fn apply(pool: &SqlitePool, ch: DispatchChanges) -> Result<ApplyReport
         clear_setting(pool, KEY_PENDING).await?;
     }
     if let Some(id) = ch.active_set {
-        set_setting(pool, KEY_ACTIVE, &id.to_string()).await?;
+        crate::settings_kv::set(pool, KEY_ACTIVE, &id.to_string()).await?;
     }
     if !off.is_empty() {
         let pending = pending_restore(pool).await?;
         if let Some(name) = ch.restore_name.as_deref().filter(|_| !(ch.mark_pending && pending.is_some())) {
             let id = insert_set(pool, name, "restore").await?;
             if ch.mark_pending {
-                set_setting(pool, KEY_PENDING, &id.to_string()).await?;
+                crate::settings_kv::set(pool, KEY_PENDING, &id.to_string()).await?;
             }
             prune_restore_points(pool).await?;
         }

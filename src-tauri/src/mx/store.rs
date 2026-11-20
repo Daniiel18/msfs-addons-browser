@@ -1692,7 +1692,7 @@ async fn check_states(pool: &SqlitePool, a: &Airframe) -> Result<Vec<CheckState>
 /// arregla mantenimiento (y se cobra), como en TechLog.
 async fn housekeeping(pool: &SqlitePool, a: &Airframe) -> Result<()> {
     let managed = crate::techlog::managed_registrations().await;
-    if managed.contains_key(&crate::techlog::normalize_reg(&a.reg)) {
+    if managed.contains_key(&crate::techlog::airframe_reg(&a.reg)) {
         return Ok(());
     }
     let cat = a.cat();
@@ -2622,17 +2622,6 @@ pub async fn get_wear_rates(pool: &SqlitePool) -> (f64, f64) {
     (r.life, r.cabin)
 }
 
-async fn set_setting(pool: &SqlitePool, key: &str, value: &str) -> Result<()> {
-    sqlx::query(
-        "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    )
-    .bind(key)
-    .bind(value)
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
 /// Cambia el ritmo de desgaste SIN saltos: cada pieza conserva su % restante
 /// (se rebasa su punto de instalación, como `RebaseWearRates` de TechLog).
 pub async fn set_wear_rates(pool: &SqlitePool, life: f64, cabin: f64) -> Result<()> {
@@ -2655,8 +2644,8 @@ pub async fn set_wear_rates(pool: &SqlitePool, life: f64, cabin: f64) -> Result<
             save_component(pool, &c).await?;
         }
     }
-    set_setting(pool, "mx_wear_rate", &new.life.to_string()).await?;
-    set_setting(pool, "mx_cabin_wear_rate", &new.cabin.to_string()).await?;
+    crate::settings_kv::set(pool, "mx_wear_rate", &new.life.to_string()).await?;
+    crate::settings_kv::set(pool, "mx_cabin_wear_rate", &new.cabin.to_string()).await?;
     tracing::info!(target: "mx", "ritmo de desgaste: piezas ×{} · cabina ×{}", new.life, new.cabin);
     Ok(())
 }
@@ -2672,7 +2661,7 @@ pub async fn nightly(pool: &SqlitePool) -> Result<usize> {
     let managed = crate::techlog::managed_registrations().await;
     let mut served = 0;
     for reg in regs {
-        if managed.contains_key(&crate::techlog::normalize_reg(&reg)) {
+        if managed.contains_key(&crate::techlog::airframe_reg(&reg)) {
             continue;
         }
         let (level, _, _) = crate::aircraft_maintenance::airline_for_registration(pool, &reg).await;
@@ -2845,7 +2834,7 @@ mod tests {
             "ALTER TABLE mx_flight ADD COLUMN undo TEXT",
             "CREATE TABLE flight_log (id INTEGER PRIMARY KEY, aircraft_registration TEXT, aircraft_title TEXT, aircraft_atc_type TEXT, started_at TEXT, ended_at TEXT)",
             "CREATE TABLE maintenance_log (id INTEGER PRIMARY KEY, registration TEXT, component TEXT, cost REAL, serviced_at TEXT)",
-            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))",
             "INSERT INTO flight_log VALUES (1, 'EC-TST', 'iFly 737-MAX8 Test', 'B38M', '2026-10-19T10:00:00Z', '2026-10-19T12:00:00Z')",
             "INSERT INTO flight_log VALUES (2, 'EC-TST', 'iFly 737-MAX8 Test', 'B38M', '2026-10-19T14:00:00Z', '2026-10-19T15:00:00Z')",
         ] {
@@ -2975,7 +2964,7 @@ mod tests {
             "ALTER TABLE mx_flight ADD COLUMN undo TEXT",
             "CREATE TABLE flight_log (id INTEGER PRIMARY KEY, aircraft_registration TEXT, aircraft_title TEXT, aircraft_atc_type TEXT, started_at TEXT, ended_at TEXT)",
             "CREATE TABLE maintenance_log (id INTEGER PRIMARY KEY, registration TEXT, component TEXT, cost REAL, serviced_at TEXT)",
-            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))",
             "INSERT INTO flight_log VALUES (1, 'EC-TST', 'iFly 737-MAX8 Test', 'B38M', '2026-10-19T10:00:00Z', '2026-10-19T12:00:00Z')",
         ] {
             sqlx::query(sql).execute(&pool).await.unwrap();
@@ -3110,7 +3099,7 @@ mod tests {
             "ALTER TABLE mx_flight ADD COLUMN undo TEXT",
             "CREATE TABLE flight_log (id INTEGER PRIMARY KEY, aircraft_registration TEXT, aircraft_title TEXT, aircraft_atc_type TEXT, started_at TEXT, ended_at TEXT, passengers INTEGER)",
             "CREATE TABLE maintenance_log (id INTEGER PRIMARY KEY, registration TEXT, component TEXT, cost REAL, serviced_at TEXT)",
-            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))",
         ] {
             sqlx::query(sql).execute(&pool).await.unwrap();
         }
@@ -3323,7 +3312,7 @@ mod tests {
         for sql in [
             "CREATE TABLE flight_log (id INTEGER PRIMARY KEY, aircraft_registration TEXT, aircraft_title TEXT, aircraft_atc_type TEXT, started_at TEXT, ended_at TEXT)",
             "CREATE TABLE maintenance_log (id INTEGER PRIMARY KEY, registration TEXT, component TEXT, cost REAL, serviced_at TEXT)",
-            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))",
         ] {
             sqlx::query(sql).execute(&pool).await.unwrap();
         }

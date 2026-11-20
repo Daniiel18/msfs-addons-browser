@@ -49,12 +49,7 @@ pub fn spawn_nightly(app: AppHandle, pool: SqlitePool) {
             if last.as_deref() != Some(today.as_str()) {
                 match store::nightly(&pool).await {
                     Ok(n) => {
-                        let _ = sqlx::query(
-                            "INSERT INTO settings (key, value) VALUES ('mx_nightly_last', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                        )
-                        .bind(&today)
-                        .execute(&pool)
-                        .await;
+                        let _ = crate::settings_kv::set(&pool, "mx_nightly_last", &today).await;
                         if n > 0 {
                             let _ = app.emit("mx://changed", 0);
                             failures::changed();

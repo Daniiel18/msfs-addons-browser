@@ -24,29 +24,10 @@ pub async fn init(app_data_dir: &Path) -> anyhow::Result<SqlitePool> {
         })?;
     tracing::info!("db: pool conectado, corriendo migraciones…");
 
-    // (v3.7.1 hotfix) Normaliza checksums de migraciones ya aplicadas.
-    //
-    // **Bug**: usuario reportó "splash blanco y se cierra" tras upgrade
-    // v3.5.0→v3.7.0. El log terminaba en "opening database" sin pista.
-    // Diagnóstico via binario `diag_migrate` reveló:
-    //   `migration 1 was previously applied but has been modified`
-    //
-    // **Causa raíz**: las migraciones SQL fueron movidas entre repos
-    // (worktree → clean clone) y Git autocrlf convirtió LF→CRLF. El
-    // checksum que sqlx calcula sobre el contenido embedded en el
-    // binario v3.7.0 ya NO coincide con el guardado en `_sqlx_migrations`
-    // (calculado por v3.5.0 sobre el archivo LF original).
-    //
-    // Las migraciones son funcionalmente idénticas — sólo cambió el
-    // line ending. Reaplicarlas fallaría (las columnas/tablas ya
-    // existen). La solución segura: UPDATE de los checksums almacenados
-    // para que coincidan con el binario actual.
-    //
-    // Esto es un parche de compatibilidad. Si en el futuro alguna
-    // migración cambia REALMENTE su contenido, este normalize la
-    // bypasearía silenciosamente — pero el contrato es que las
-    // migraciones son inmutables después de release, así que no
-    // debería pasar.
+    // Applied migrations whose checksum changed only with the line endings
+    // (Git's autocrlf, v3.7.1: "migration 1 was previously applied but has
+    // been modified" left the splash blank) get the current checksum before
+    // `migrate!` checks them. See `normalize_migration_checksums`.
     if let Err(e) = normalize_migration_checksums(&pool).await {
         tracing::warn!(
             "db: normalize_migration_checksums falló (no-op si tabla no existe aún): {e:#}"
@@ -256,36 +237,34 @@ async fn vacuum_if_bloated(pool: &SqlitePool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// (v3.7.1 hotfix) Normaliza los checksums de `_sqlx_migrations` para
-/// que coincidan con los embedded en el binario actual. Bypass del
-/// check de "previously applied but has been modified" cuando la
-/// causa es line endings (CRLF↔LF) o whitespace cosmético.
+/// Brings the stored checksums of applied migrations in line with this
+/// build, so `migrate!` does not refuse to start over them.
 ///
-/// Sólo toca rows que YA existen en `_sqlx_migrations` y que tienen
-/// el mismo `version` que una migración embedded — el contenido
-/// asumimos funcionalmente idéntico.
+/// A migration whose text differs only in line endings (Git's autocrlf turns
+/// LF into CRLF when the files move between checkouts) is the same migration:
+/// its checksum is updated quietly. Any other difference means a released
+/// migration was edited. Its new text never runs on databases that already
+/// applied it, so that is logged as an error; the checksum is still updated
+/// so the app keeps starting. `released_migrations_keep_their_text` stops
+/// such an edit before a release.
 ///
-/// Si `_sqlx_migrations` no existe todavía (instalación fresca),
-/// devuelve Ok sin tocar nada — `sqlx::migrate!` la creará.
+/// A fresh install has no `_sqlx_migrations` yet: nothing to do.
 async fn normalize_migration_checksums(pool: &SqlitePool) -> anyhow::Result<()> {
-    // ¿Existe la tabla?
     let table_exists: Option<String> = sqlx::query_scalar(
         "SELECT name FROM sqlite_master WHERE type='table' AND name='_sqlx_migrations'",
     )
     .fetch_optional(pool)
     .await?;
     if table_exists.is_none() {
-        tracing::debug!("db: _sqlx_migrations no existe — primera instalación");
+        tracing::debug!("db: no _sqlx_migrations yet (first run)");
         return Ok(());
     }
 
-    // Itera las migraciones embedded en el binario.
     let migrator = sqlx::migrate!("./migrations");
     let mut updated = 0;
     for migration in migrator.iter() {
         let version = migration.version;
         let new_checksum: &[u8] = &migration.checksum;
-        // ¿Está aplicada ya con un checksum distinto?
         let stored: Option<Vec<u8>> = sqlx::query_scalar(
             "SELECT checksum FROM _sqlx_migrations WHERE version = ?1",
         )
@@ -296,27 +275,39 @@ async fn normalize_migration_checksums(pool: &SqlitePool) -> anyhow::Result<()> 
         if stored.as_slice() == new_checksum {
             continue;
         }
+        if line_endings_only(&migration.sql, &stored) {
+            tracing::info!(
+                "db: migration {} ({}) differs only in line endings; checksum updated",
+                version,
+                migration.description
+            );
+        } else {
+            tracing::error!(
+                "db: migration {} ({}) was edited after it was applied; its new text does not run here. Checksum updated so the app starts",
+                version,
+                migration.description
+            );
+        }
         sqlx::query("UPDATE _sqlx_migrations SET checksum = ?1 WHERE version = ?2")
             .bind(new_checksum)
             .bind(version)
             .execute(pool)
             .await?;
         updated += 1;
-        tracing::info!(
-            "db: checksum de migración {} ({}) normalizado — line endings o whitespace cambió",
-            version,
-            migration.description
-        );
     }
     if updated > 0 {
-        tracing::info!(
-            "db: normalize_migration_checksums OK ({} migraciones actualizadas)",
-            updated
-        );
-    } else {
-        tracing::debug!("db: todos los checksums coinciden, sin cambios");
+        tracing::info!("db: {updated} migration checksum(s) updated");
     }
     Ok(())
+}
+
+/// Whether `stored` is the checksum (SHA-384, as sqlx computes it) of `sql`
+/// written with LF or with CRLF line endings.
+fn line_endings_only(sql: &str, stored: &[u8]) -> bool {
+    use sha2::{Digest, Sha384};
+    let lf = sql.replace("\r\n", "\n");
+    let crlf = lf.replace('\n', "\r\n");
+    [lf, crlf].iter().any(|text| Sha384::digest(text.as_bytes()).as_slice() == stored)
 }
 
 pub mod repo {
@@ -1784,5 +1775,45 @@ pub mod repo {
             "error"       => Error,
             _ => return None,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A migration that already ran on users' databases never changes: its
+    /// new text would never run there. Each one is pinned in
+    /// `migrations.lock` (SHA-256 of its text with LF line endings); a new
+    /// migration gets its line when it is added.
+    #[test]
+    fn released_migrations_keep_their_text() {
+        use sha2::{Digest, Sha256};
+        let pinned: std::collections::HashMap<i64, &str> = include_str!("migrations.lock")
+            .lines()
+            .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+            .map(|l| {
+                let (v, h) = l.split_once(' ').expect("`<version> <sha256>`");
+                (v.parse().expect("version"), h.trim())
+            })
+            .collect();
+        let mut problems = Vec::new();
+        for m in sqlx::migrate!("./migrations").iter() {
+            let hash = format!("{:x}", Sha256::digest(m.sql.replace("\r\n", "\n").as_bytes()));
+            match pinned.get(&m.version) {
+                Some(h) if *h == hash => {}
+                Some(_) => problems.push(format!("migration {} ({}) changed after it was pinned", m.version, m.description)),
+                None => problems.push(format!("pin the new migration in db/migrations.lock: {} {hash}", m.version)),
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
+    #[test]
+    fn only_line_endings_count_as_the_same_migration() {
+        use sha2::{Digest, Sha384};
+        let crlf_stored = Sha384::digest(b"CREATE TABLE t (a);\r\nCREATE INDEX i ON t(a);\r\n").to_vec();
+        assert!(line_endings_only("CREATE TABLE t (a);\nCREATE INDEX i ON t(a);\n", &crlf_stored));
+        assert!(!line_endings_only("CREATE TABLE t (a, b);\nCREATE INDEX i ON t(a);\n", &crlf_stored));
     }
 }

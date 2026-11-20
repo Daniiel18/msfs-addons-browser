@@ -2017,11 +2017,11 @@ pub async fn hangar_analytics(pool: &SqlitePool) -> anyhow::Result<HangarAnalyti
     let mut known: std::collections::HashSet<String> = aircraft
         .iter()
         .filter_map(|a| a.registration.as_deref())
-        .map(crate::techlog::normalize_reg)
+        .map(crate::techlog::airframe_reg)
         .collect();
     for tl in crate::techlog::airframe_list().await {
         let reg = crate::techlog::display_reg(&tl.registration);
-        let norm = crate::techlog::normalize_reg(&reg);
+        let norm = crate::techlog::airframe_reg(&reg);
         if norm.is_empty() || !known.insert(norm) {
             continue;
         }
@@ -2374,12 +2374,7 @@ pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
         .ok()
         .flatten();
     if let Some(id) = seen.filter(|id| remembered.as_deref() != Some(*id)) {
-        let _ = sqlx::query(
-            "INSERT INTO settings (key, value) VALUES ('crew_identity', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        )
-        .bind(id)
-        .execute(pool)
-        .await;
+        let _ = crate::settings_kv::set(pool, "crew_identity", id).await;
     }
     let (identity, name) = match seen.or(remembered.as_deref()) {
         Some("daniel") => ("daniel", "Capitán Daniel".to_string()),

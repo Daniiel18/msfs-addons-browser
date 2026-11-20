@@ -381,6 +381,11 @@ pub async fn health_move_to_sim(
     if !src.is_dir() {
         return Err("La carpeta ya no existe.".into());
     }
+    // With the sim open its files are locked: a copy-and-delete move would
+    // leave the package half deleted where it was.
+    if crate::launch_flow::sim_running_now().await {
+        return Err(crate::tr!("packageOps.simRunningMove"));
+    }
     let folder = src
         .file_name()
         .and_then(|s| s.to_str())

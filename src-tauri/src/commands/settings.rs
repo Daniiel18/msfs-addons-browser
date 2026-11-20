@@ -186,7 +186,7 @@ pub async fn set_app_setting(
     if !is_valid_key(&key) {
         return Err(crate::tr!("settings.invalidKey", key = key));
     }
-    write_setting(&state.db, &key, &value)
+    crate::settings_kv::set(&state.db, &key, &value)
         .await
         .map_err(|e| e.to_string())?;
     // Cuando el usuario toca «minimizar a bandeja», sincronizamos el
@@ -359,17 +359,3 @@ async fn read_settings_map(pool: &SqlitePool) -> anyhow::Result<HashMap<String, 
     Ok(rows.into_iter().collect())
 }
 
-async fn write_setting(pool: &SqlitePool, key: &str, value: &str) -> anyhow::Result<()> {
-    sqlx::query(
-        r#"
-        INSERT INTO settings (key, value, updated_at)
-        VALUES (?1, ?2, datetime('now'))
-        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
-        "#,
-    )
-    .bind(key)
-    .bind(value)
-    .execute(pool)
-    .await?;
-    Ok(())
-}

@@ -167,11 +167,16 @@ pub fn init(app_data_dir: &Path) -> anyhow::Result<()> {
         .max_log_files(LOG_RETENTION_DAYS)
         .build(&logs_dir)?;
 
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        EnvFilter::new(
-            "info,msfs_addons_browser_lib=debug,cmd=trace,scan=debug,download=debug,install=debug,updates=debug,airports=debug",
-        )
-    });
+    // Development builds log everything at debug. Release builds log at info,
+    // keeping debug only for downloads and installs, where a support case
+    // needs the detail (the update scan alone wrote thousands of debug lines
+    // a day). `RUST_LOG` overrides both.
+    let default_filter = if cfg!(debug_assertions) {
+        "info,msfs_addons_browser_lib=debug,cmd=trace,scan=debug,download=debug,install=debug,updates=debug,airports=debug"
+    } else {
+        "info,download=debug,install=debug"
+    };
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(default_filter));
 
     // (v3.2.0) Formato compacto custom: `[LEVEL] YY/MM/DD HH:MM:SS
     // target:line message`. Aplicado a stdout y al archivo.

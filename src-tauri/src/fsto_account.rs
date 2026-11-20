@@ -106,26 +106,9 @@ fn parse_page(body: &str) -> Option<(Vec<AccountItem>, i64)> {
 
 // ─────────────────────────── caché y ignorados ───────────────────────────
 
-async fn setting(pool: &SqlitePool, key: &str) -> Option<String> {
-    sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?1")
-        .bind(key)
-        .fetch_optional(pool)
-        .await
-        .ok()
-        .flatten()
-}
-
-async fn set_setting(pool: &SqlitePool, key: &str, value: &str) {
-    let _ = sqlx::query("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?1, ?2, datetime('now'))")
-        .bind(key)
-        .bind(value)
-        .execute(pool)
-        .await;
-}
-
 /// Lo último leído de la cuenta (sin red).
 pub async fn cached(pool: &SqlitePool) -> Option<AccountState> {
-    serde_json::from_str(&setting(pool, CACHE_KEY).await?).ok()
+    serde_json::from_str(&crate::settings_kv::get(pool, CACHE_KEY).await?).ok()
 }
 
 /// La cuenta, si hubo sesión en la última lectura: entonces manda ella.
@@ -136,7 +119,7 @@ pub async fn logged_in(pool: &SqlitePool) -> Option<AccountState> {
 /// Ignorados por el usuario: `file_id` → versión que se ignoró (vuelve a
 /// salir si flightsim.to publica otra).
 async fn dismissed(pool: &SqlitePool) -> HashMap<i64, String> {
-    setting(pool, DISMISS_KEY)
+    crate::settings_kv::get(pool, DISMISS_KEY)
         .await
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
@@ -165,7 +148,7 @@ pub async fn dismiss(pool: &SqlitePool, file_ids: &[i64]) {
         d.insert(i.file_id, version_key(i));
     }
     if let Ok(json) = serde_json::to_string(&d) {
-        set_setting(pool, DISMISS_KEY, &json).await;
+        let _ = crate::settings_kv::set(pool, DISMISS_KEY, &json).await;
     }
 }
 
@@ -328,7 +311,7 @@ pub async fn refresh(app: &tauri::AppHandle, pool: &SqlitePool) -> Result<Accoun
         state.items.len()
     );
     if let Ok(json) = serde_json::to_string(&state) {
-        set_setting(pool, CACHE_KEY, &json).await;
+        let _ = crate::settings_kv::set(pool, CACHE_KEY, &json).await;
     }
     let _ = app.emit(EVENT_UPDATED, ());
     Ok(state)

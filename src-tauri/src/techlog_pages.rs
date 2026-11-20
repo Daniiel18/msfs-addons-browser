@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Connection, Row, SqliteConnection, SqlitePool};
 
-use crate::techlog::{self, normalize_reg, opt_str, TlActionResult, TlSource};
+use crate::techlog::{self, airframe_reg, opt_str, TlActionResult, TlSource};
 use crate::tl_i18n;
 
 // ---------------------------------------------------------------------------
@@ -87,7 +87,7 @@ struct Where {
 
 impl Where {
     fn is_active(&self, reg: &str) -> bool {
-        self.active.as_deref().map(normalize_reg).as_deref() == Some(reg)
+        self.active.as_deref().map(airframe_reg).as_deref() == Some(reg)
     }
     /// "live" | "not_active" | "closed".
     fn state(&self, reg: &str) -> &'static str {
@@ -131,7 +131,7 @@ async fn open_airframe(reg: &str) -> Result<Option<(TlSource, SqliteConnection, 
         .await?;
     let found = rows
         .iter()
-        .find(|r| normalize_reg(&opt_str(r, "registration").unwrap_or_default()) == reg)
+        .find(|r| airframe_reg(&opt_str(r, "registration").unwrap_or_default()) == reg)
         .map(|r| (r.try_get::<i64, _>("id").unwrap_or(0), opt_str(r, "variant").unwrap_or_default()));
     match found {
         Some((id, variant)) => Ok(Some((source, conn, id, variant))),
@@ -285,7 +285,7 @@ pub struct TlCockpitPage {
 
 /// Cockpit de una matrícula: en vivo sólo si es el avión activo de su TechLog.
 pub async fn cockpit(registration: &str) -> TlCockpitPage {
-    let reg = normalize_reg(registration);
+    let reg = airframe_reg(registration);
     let Some(w) = locate(&reg).await else {
         return TlCockpitPage { state: "unmanaged", source: None, active_registration: None, cockpit: None };
     };
@@ -325,7 +325,7 @@ pub struct TlCockpitRequest {
 
 /// Orden al cockpit del avión ACTIVO (las mismas que la página de TechLog).
 pub async fn cockpit_action(req: TlCockpitRequest) -> Result<TlActionResult> {
-    let reg = normalize_reg(&req.registration);
+    let reg = airframe_reg(&req.registration);
     let source = techlog::active_source_for(&reg)
         .await
         .ok_or_else(|| anyhow!("not_active"))?;
@@ -569,7 +569,7 @@ async fn save_plan(pool: &SqlitePool, reg: &str, plan: &TlCabinPlan) {
 /// Plano de cabina: en vivo si es el avión activo (y se guarda); si no, el
 /// último visto.
 pub async fn cabin_plan(pool: &SqlitePool, registration: &str) -> TlCabinPage {
-    let reg = normalize_reg(registration);
+    let reg = airframe_reg(registration);
     let Some(w) = locate(&reg).await else {
         return TlCabinPage {
             state: "unmanaged",
@@ -642,7 +642,7 @@ fn blocked_seat(seat_blocked_text: Option<String>, seat_blocked_int: Option<i64>
 }
 
 pub async fn seat_info(pool: &SqlitePool, registration: &str) -> Result<Option<TlSeatInfo>> {
-    let reg = normalize_reg(registration);
+    let reg = airframe_reg(registration);
     let Some((_, mut conn, airframe, variant)) = open_airframe(&reg).await? else {
         return Ok(None);
     };
@@ -779,7 +779,7 @@ pub struct TlFlightsPage {
 
 /// Vuelos de un avión en su TechLog (más recientes primero).
 pub async fn flights(registration: &str, limit: i64) -> Result<Option<TlFlightsPage>> {
-    let reg = normalize_reg(registration);
+    let reg = airframe_reg(registration);
     let Some((source, mut conn, airframe, _)) = open_airframe(&reg).await? else {
         return Ok(None);
     };
@@ -1001,7 +1001,7 @@ pub(crate) fn localize_detail(d: &mut TlFlightDetail) {
 /// Detalle de un vuelo de ese avión (informe, cronología, despegue y tomas,
 /// sistemas, desgaste y perfil).
 pub async fn flight_detail(registration: &str, flight_id: i64) -> Result<Option<TlFlightDetail>> {
-    let reg = normalize_reg(registration);
+    let reg = airframe_reg(registration);
     let Some((source, mut conn, airframe, _)) = open_airframe(&reg).await? else {
         return Ok(None);
     };
@@ -1168,7 +1168,7 @@ async fn flight_json(reg: &str, flight_id: i64) -> Result<Option<String>> {
 
 /// Guarda el registro (`kind = "log"`) o el JSON (`"json"`) en `path`.
 pub async fn flight_save(registration: &str, flight_id: i64, kind: &str, path: &str) -> Result<()> {
-    let reg = normalize_reg(registration);
+    let reg = airframe_reg(registration);
     let content = match kind {
         "log" => flight_log_text(&reg, flight_id).await?,
         "json" => flight_json(&reg, flight_id).await?,
@@ -1182,7 +1182,7 @@ pub async fn flight_save(registration: &str, flight_id: i64, kind: &str, path: &
 
 /// Borra un vuelo en TechLog (irreversible; TechLog tiene que estar abierto).
 pub async fn flight_delete(registration: &str, flight_id: i64) -> Result<TlActionResult> {
-    let reg = normalize_reg(registration);
+    let reg = airframe_reg(registration);
     let Some((source, mut conn, airframe, _)) = open_airframe(&reg).await? else {
         return Err(anyhow!("not_found"));
     };

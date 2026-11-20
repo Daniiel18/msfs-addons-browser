@@ -140,8 +140,8 @@ async fn resolve_credentials(
             return Ok((Some(cid.to_string()), Some(secret.to_string())));
         }
     }
-    let cid = get_setting(pool, KEY_CLIENT_ID).await?;
-    let secret = get_setting(pool, KEY_CLIENT_SECRET).await?;
+    let cid = crate::settings_kv::try_get(pool, KEY_CLIENT_ID).await?;
+    let secret = crate::settings_kv::try_get(pool, KEY_CLIENT_SECRET).await?;
     Ok((cid, secret))
 }
 
@@ -193,30 +193,6 @@ pub struct OauthCompletedEvent {
 // Settings helpers
 // =============================================================================
 
-async fn get_setting(pool: &SqlitePool, key: &str) -> anyhow::Result<Option<String>> {
-    let row: Option<(String,)> =
-        sqlx::query_as("SELECT value FROM settings WHERE key = ?1")
-            .bind(key)
-            .fetch_optional(pool)
-            .await?;
-    Ok(row.map(|r| r.0))
-}
-
-async fn set_setting(pool: &SqlitePool, key: &str, value: &str) -> anyhow::Result<()> {
-    sqlx::query(
-        r#"INSERT INTO settings (key, value, updated_at)
-           VALUES (?1, ?2, datetime('now'))
-           ON CONFLICT(key) DO UPDATE SET
-               value = excluded.value,
-               updated_at = excluded.updated_at"#,
-    )
-    .bind(key)
-    .bind(value)
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
 async fn delete_setting(pool: &SqlitePool, key: &str) -> anyhow::Result<()> {
     sqlx::query("DELETE FROM settings WHERE key = ?1")
         .bind(key)
@@ -231,14 +207,14 @@ async fn delete_setting(pool: &SqlitePool, key: &str) -> anyhow::Result<()> {
 
 pub async fn get_config(pool: &SqlitePool) -> anyhow::Result<CloudConfig> {
     let (client_id, client_secret) = resolve_credentials(pool).await?;
-    let refresh_token = get_setting(pool, KEY_REFRESH_TOKEN).await?;
-    let user_email = get_setting(pool, KEY_USER_EMAIL).await?;
-    let last_sync_at = get_setting(pool, KEY_LAST_SYNC_AT).await?;
+    let refresh_token = crate::settings_kv::try_get(pool, KEY_REFRESH_TOKEN).await?;
+    let user_email = crate::settings_kv::try_get(pool, KEY_USER_EMAIL).await?;
+    let last_sync_at = crate::settings_kv::try_get(pool, KEY_LAST_SYNC_AT).await?;
     let has_credentials = client_id.as_deref().filter(|s| !s.is_empty()).is_some()
         && client_secret.as_deref().filter(|s| !s.is_empty()).is_some();
     let connected = has_credentials
         && refresh_token.as_deref().filter(|s| !s.is_empty()).is_some();
-    let session_expired = get_setting(pool, KEY_SESSION_EXPIRED).await?.is_some();
+    let session_expired = crate::settings_kv::try_get(pool, KEY_SESSION_EXPIRED).await?.is_some();
     Ok(CloudConfig {
         connected,
         has_credentials,
@@ -253,8 +229,8 @@ pub async fn set_credentials(
     client_id: &str,
     client_secret: &str,
 ) -> anyhow::Result<()> {
-    set_setting(pool, KEY_CLIENT_ID, client_id.trim()).await?;
-    set_setting(pool, KEY_CLIENT_SECRET, client_secret.trim()).await?;
+    crate::settings_kv::set(pool, KEY_CLIENT_ID, client_id.trim()).await?;
+    crate::settings_kv::set(pool, KEY_CLIENT_SECRET, client_secret.trim()).await?;
     Ok(())
 }
 
@@ -449,9 +425,9 @@ async fn handle_callback(
         return Err(anyhow!("{}", crate::tr!("cloudSync.emailFetchFailed")));
     }
 
-    set_setting(&pool, KEY_REFRESH_TOKEN, &refresh_token).await?;
+    crate::settings_kv::set(&pool, KEY_REFRESH_TOKEN, &refresh_token).await?;
     if let Some(e) = &email {
-        set_setting(&pool, KEY_USER_EMAIL, e).await?;
+        crate::settings_kv::set(&pool, KEY_USER_EMAIL, e).await?;
     }
     delete_setting(&pool, KEY_SESSION_EXPIRED).await?;
     Ok(email)
@@ -532,7 +508,7 @@ async fn fresh_access_token(
     pool: &SqlitePool,
     http: &reqwest::Client,
 ) -> anyhow::Result<String> {
-    let refresh_token = get_setting(pool, KEY_REFRESH_TOKEN)
+    let refresh_token = crate::settings_kv::try_get(pool, KEY_REFRESH_TOKEN)
         .await?
         .ok_or_else(|| anyhow!("{}", crate::tr!("cloudSync.notConnected")))?;
     // (v3.6.3 fix I13) Usar resolve_credentials para que mire los valores
@@ -577,7 +553,7 @@ async fn fresh_access_token(
                 "refresh token rechazado (invalid_grant) — sesión de Google marcada como expirada"
             );
             delete_setting(pool, KEY_REFRESH_TOKEN).await?;
-            set_setting(pool, KEY_SESSION_EXPIRED, "1").await?;
+            crate::settings_kv::set(pool, KEY_SESSION_EXPIRED, "1").await?;
             return Err(anyhow!("{}", crate::tr!("cloudSync.sessionExpired")));
         }
         return Err(anyhow!("{}", crate::tr!("cloudSync.refreshTokenRejected", status = status, body = truncate_body(&txt))));
@@ -1641,7 +1617,7 @@ pub async fn test_connection(
     });
 
     // Paso 2 — Refresh token
-    let refresh_token = get_setting(pool, KEY_REFRESH_TOKEN).await.ok().flatten();
+    let refresh_token = crate::settings_kv::try_get(pool, KEY_REFRESH_TOKEN).await.ok().flatten();
     if refresh_token.is_none() {
         steps.push(CloudTestStep {
             name: crate::tr!("cloudSync.stepRefreshToken"),
@@ -1894,7 +1870,7 @@ pub async fn sync_now(
     report.uploaded_tracks = up.uploaded_tracks;
     report.uploaded_settings = up.uploaded_settings;
 
-    set_setting(
+    crate::settings_kv::set(
         pool,
         KEY_LAST_SYNC_AT,
         &chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
@@ -2183,7 +2159,7 @@ pub async fn upload_all(
         // Nada que subir → emitimos un done con tamaño 0 para que la barra
         // cierre limpio (el frontend igual tiene su red de seguridad).
         emit_transfer_progress(app, "upload", 0, 0, true);
-        set_setting(
+        crate::settings_kv::set(
             pool,
             KEY_LAST_SYNC_AT,
             &chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
@@ -2209,7 +2185,7 @@ pub async fn upload_all(
     } else {
         create_sync_file(http, &access_token, &payload, app).await?;
     }
-    set_setting(
+    crate::settings_kv::set(
         pool,
         KEY_LAST_SYNC_AT,
         &chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
@@ -2275,7 +2251,7 @@ pub async fn download_missing(
     };
     let report = merge_remote_snapshot(pool, &remote).await?;
 
-    set_setting(
+    crate::settings_kv::set(
         pool,
         KEY_LAST_SYNC_AT,
         &chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
@@ -2814,8 +2790,8 @@ pub struct FolderSyncLoadReport {
 }
 
 pub async fn get_folder_config(pool: &SqlitePool) -> anyhow::Result<FolderSyncConfig> {
-    let path_opt = get_setting(pool, KEY_FOLDER_SYNC_PATH).await?;
-    let last_at = get_setting(pool, KEY_FOLDER_SYNC_LAST_AT).await?;
+    let path_opt = crate::settings_kv::try_get(pool, KEY_FOLDER_SYNC_PATH).await?;
+    let last_at = crate::settings_kv::try_get(pool, KEY_FOLDER_SYNC_LAST_AT).await?;
     let folder_exists = path_opt
         .as_deref()
         .map(|p| std::path::Path::new(p).is_dir())
@@ -2840,7 +2816,7 @@ pub async fn set_folder_path(
     if trimmed.is_empty() {
         delete_setting(pool, KEY_FOLDER_SYNC_PATH).await?;
     } else {
-        set_setting(pool, KEY_FOLDER_SYNC_PATH, trimmed).await?;
+        crate::settings_kv::set(pool, KEY_FOLDER_SYNC_PATH, trimmed).await?;
     }
     Ok(())
 }
@@ -2865,8 +2841,8 @@ pub async fn save_to_folder(
         .await
         .with_context(|| crate::tr!("cloudSync.folderWriteFailed", path = out.display()))?;
     // Persistimos el path elegido para próximos saves automáticos.
-    set_setting(pool, KEY_FOLDER_SYNC_PATH, folder_path.trim()).await?;
-    set_setting(
+    crate::settings_kv::set(pool, KEY_FOLDER_SYNC_PATH, folder_path.trim()).await?;
+    crate::settings_kv::set(
         pool,
         KEY_FOLDER_SYNC_LAST_AT,
         &chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
@@ -2923,8 +2899,8 @@ pub async fn load_from_folder(
     // Marcamos el path como activo y registramos last sync (incluso si
     // fue un load, el merge es bidireccional desde el punto de vista
     // del usuario: "la app ahora tiene los datos de Drive").
-    set_setting(pool, KEY_FOLDER_SYNC_PATH, folder_path.trim()).await?;
-    set_setting(
+    crate::settings_kv::set(pool, KEY_FOLDER_SYNC_PATH, folder_path.trim()).await?;
+    crate::settings_kv::set(
         pool,
         KEY_FOLDER_SYNC_LAST_AT,
         &chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),

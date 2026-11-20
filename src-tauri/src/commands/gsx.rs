@@ -522,8 +522,8 @@ pub struct GsxInstallReport {
 ///   · El nombre original del archivo se conserva en destino — GSX
 ///     no es estricto con la extensión, sólo necesita que el ICAO
 ///     esté en el filename o en `afcad_path` del .ini.
-///   · Si un archivo ya existe en destino, se sobreescribe
-///     (re-instalación intencionada).
+///   · A file already in the folder is replaced (an intended reinstall);
+///     the old one is kept first in `<data>/backups/gsx-profiles`.
 ///   · Se ignoran subdirectorios al copiar — todos los .ini/.py van
 ///     directamente al folder raíz `Virtuali\GSX\MSFS\`. GSX no usa
 ///     subfolders.
@@ -557,7 +557,7 @@ pub async fn gsx_install_profile(
                     .file_name()
                     .ok_or_else(|| crate::tr!("gsx.fileNoName"))?;
                 let dest = folder.join(file_name);
-                std::fs::copy(src, &dest).map_err(|e| e.to_string())?;
+                crate::user_backup::copy_over(src, &dest, "gsx-profiles").map_err(|e| e.to_string())?;
                 Ok(GsxInstallReport {
                     archive_kind: "single".to_string(),
                     installed_files: vec![dest.to_string_lossy().into_owned()],
@@ -657,7 +657,7 @@ fn collect_and_copy_profiles(
             continue;
         }
         let dest = dest_folder.join(p.file_name().unwrap());
-        std::fs::copy(p, &dest).map_err(|e| {
+        crate::user_backup::copy_over(p, &dest, "gsx-profiles").map_err(|e| {
             crate::tr!("gsx.copyError", path = p.display(), e = e)
         })?;
         installed.push(dest.to_string_lossy().into_owned());

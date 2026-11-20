@@ -344,31 +344,13 @@ const PERMISSION_NOTICE: &str = "adrenalin_permission_notice";
 pub const IDLE_DAYS: i64 = 7;
 const KEEP_RUNS: i64 = 2000;
 
-async fn setting(pool: &SqlitePool, key: &str) -> Option<String> {
-    sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?1")
-        .bind(key)
-        .fetch_optional(pool)
-        .await
-        .ok()
-        .flatten()
-}
-
-async fn set_setting(pool: &SqlitePool, key: &str, value: &str) -> anyhow::Result<()> {
-    sqlx::query("INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-        .bind(key)
-        .bind(value)
-        .execute(pool)
-        .await?;
-    Ok(())
-}
-
 /// Encendido salvo que el usuario lo apague.
 pub async fn enabled(pool: &SqlitePool) -> bool {
-    setting(pool, SETTING).await.is_none_or(|v| v != "0")
+    crate::settings_kv::get(pool, SETTING).await.is_none_or(|v| v != "0")
 }
 
 pub async fn set_enabled(pool: &SqlitePool, on: bool) -> anyhow::Result<()> {
-    set_setting(pool, SETTING, if on { "1" } else { "0" }).await
+    crate::settings_kv::set(pool, SETTING, if on { "1" } else { "0" }).await
 }
 
 async fn save_run(pool: &SqlitePool, run: &Run) -> anyhow::Result<()> {
@@ -466,7 +448,7 @@ async fn maybe_idle_notice(app: &AppHandle, pool: &SqlitePool) {
     if days < IDLE_DAYS {
         return;
     }
-    if setting(pool, IDLE_NOTICE).await.is_some_and(|at| at >= since) {
+    if crate::settings_kv::get(pool, IDLE_NOTICE).await.is_some_and(|at| at >= since) {
         return;
     }
     crate::desktop_notice::show(
@@ -476,13 +458,13 @@ async fn maybe_idle_notice(app: &AppHandle, pool: &SqlitePool) {
         Some("info".into()),
         false,
     );
-    let _ = set_setting(pool, IDLE_NOTICE, &now_iso()).await;
+    let _ = crate::settings_kv::set(pool, IDLE_NOTICE, &now_iso()).await;
 }
 
 /// Aviso único (no se repite nunca) cuando hay algo que corregir y falta el
 /// permiso para cerrar Adrenalin (p. ej. en un PC donde nadie lo ha dado).
 async fn permission_notice_once(app: &AppHandle, pool: &SqlitePool) {
-    if setting(pool, PERMISSION_NOTICE).await.is_some() {
+    if crate::settings_kv::get(pool, PERMISSION_NOTICE).await.is_some() {
         return;
     }
     crate::desktop_notice::show(
@@ -492,7 +474,7 @@ async fn permission_notice_once(app: &AppHandle, pool: &SqlitePool) {
         Some("info".into()),
         false,
     );
-    let _ = set_setting(pool, PERMISSION_NOTICE, &now_iso()).await;
+    let _ = crate::settings_kv::set(pool, PERMISSION_NOTICE, &now_iso()).await;
 }
 
 // ---------------------------------------------------------------- Estado

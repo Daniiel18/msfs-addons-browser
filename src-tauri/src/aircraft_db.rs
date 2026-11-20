@@ -99,24 +99,6 @@ fn parse_zip(path: &std::path::Path) -> Result<Vec<DbRow>> {
 
 // ───────────────────────────── Descarga ─────────────────────────────
 
-async fn setting(pool: &SqlitePool, key: &str) -> Option<String> {
-    sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
-        .bind(key)
-        .fetch_optional(pool)
-        .await
-        .ok()
-        .flatten()
-}
-
-async fn set_setting(pool: &SqlitePool, key: &str, value: &str) -> Result<()> {
-    sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
-        .bind(key)
-        .bind(value)
-        .execute(pool)
-        .await?;
-    Ok(())
-}
-
 async fn opensky_rows(pool: &SqlitePool) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM aircraft_db WHERE source = 'opensky'")
         .fetch_one(pool)
@@ -128,7 +110,7 @@ async fn opensky_rows(pool: &SqlitePool) -> i64 {
 /// días). Devuelve cuántos aviones se cargaron, o `None` si no hizo falta.
 pub async fn ensure_db(pool: &SqlitePool, http: &reqwest::Client) -> Result<Option<usize>> {
     let have = opensky_rows(pool).await > 0;
-    let checked_recently = setting(pool, KEY_CHECKED)
+    let checked_recently = crate::settings_kv::get(pool, KEY_CHECKED)
         .await
         .and_then(|s| DateTime::parse_from_rfc3339(&s).ok())
         .is_some_and(|t| Utc::now() - t.with_timezone(&Utc) < ChronoDuration::days(CHECK_EVERY_DAYS));
@@ -142,8 +124,8 @@ pub async fn ensure_db(pool: &SqlitePool, http: &reqwest::Client) -> Result<Opti
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_string();
-    if have && !version.is_empty() && setting(pool, KEY_VERSION).await.as_deref() == Some(version.as_str()) {
-        set_setting(pool, KEY_CHECKED, &Utc::now().to_rfc3339()).await?;
+    if have && !version.is_empty() && crate::settings_kv::get(pool, KEY_VERSION).await.as_deref() == Some(version.as_str()) {
+        crate::settings_kv::set(pool, KEY_CHECKED, &Utc::now().to_rfc3339()).await?;
         return Ok(None);
     }
 
@@ -185,8 +167,8 @@ pub async fn ensure_db(pool: &SqlitePool, http: &reqwest::Client) -> Result<Opti
         .await?;
     }
     tx.commit().await?;
-    set_setting(pool, KEY_VERSION, &version).await?;
-    set_setting(pool, KEY_CHECKED, &Utc::now().to_rfc3339()).await?;
+    crate::settings_kv::set(pool, KEY_VERSION, &version).await?;
+    crate::settings_kv::set(pool, KEY_CHECKED, &Utc::now().to_rfc3339()).await?;
     tracing::info!(target: "aircraft_db", "base de aviones cargada: {} aviones", rows.len());
     Ok(Some(rows.len()))
 }
@@ -445,7 +427,7 @@ pub async fn db_status(pool: &SqlitePool) -> (i64, Option<String>, i64) {
         .fetch_one(pool)
         .await
         .unwrap_or(0);
-    (rows, setting(pool, KEY_VERSION).await.filter(|v| !v.is_empty()), adsbdb_today(pool).await)
+    (rows, crate::settings_kv::get(pool, KEY_VERSION).await.filter(|v| !v.is_empty()), adsbdb_today(pool).await)
 }
 
 #[cfg(test)]

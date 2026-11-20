@@ -26,8 +26,9 @@ pub async fn airport_card(
         .map_err(|e| e.to_string())
 }
 
-/// (24/10) Foto del aeropuerto (Wikipedia, en caché local). Ruta del archivo
-/// o `None` si no hay foto.
+/// Airport photo (Wikipedia, cached): the file's path, or `None` without a
+/// photo. The cache lives in SimFleet's data folder, which is also the test
+/// environment's own.
 #[tauri::command]
 pub async fn airport_photo(
     icao: String,
@@ -35,21 +36,17 @@ pub async fn airport_photo(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    // El entorno de pruebas guarda la caché en su propio dir de datos.
-    let base = if crate::test_env::is_active() {
-        crate::test_env::data_dir().map_err(|e| e.to_string())?
-    } else {
-        app.path().app_local_data_dir().map_err(|e| e.to_string())?
-    };
-    // (26/10) v2: fotos filtradas (sin logos, mapas ni diagramas). La caché
-    // vieja pudo guardar alguno de esos; se borra una vez.
+    let base = state.data_dir.clone();
+    forget_os_photo_cache(&app, &base);
+    // (26/10) v2: filtered photos (no logos, maps or charts). The old cache
+    // could hold some of those; it is deleted once.
     let old = base.join("airport-photos");
     if old.is_dir() {
         let _ = std::fs::remove_dir_all(&old);
     }
     let dir = base.join("airport-photos-v2");
-    // Sólo el ICAO suele caer en una página de desambiguación ("KJFK"): sin
-    // nombre (la precarga del mapa) se toma el de la base de aeropuertos.
+    // The ICAO alone often lands on a disambiguation page ("KJFK"): without a
+    // name (the map's preload) the airports database gives one.
     let name = match name.filter(|n| !n.trim().is_empty()) {
         Some(n) => Some(n),
         None => airports::lookup_airports(&state.db, std::slice::from_ref(&icao))
@@ -58,10 +55,40 @@ pub async fn airport_photo(
             .and_then(|v| v.into_iter().next())
             .map(|a| a.name),
     };
-    crate::airport_card::photo(&state.http, &dir, &icao, name.as_deref())
+    let photo = crate::airport_card::photo(&state.http, &dir, &icao, name.as_deref())
         .await
-        .map(|p| p.map(|p| p.to_string_lossy().into_owned()))
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // The webview may only read files it was granted.
+    if let Some(path) = &photo {
+        let _ = app.asset_protocol_scope().allow_file(path);
+    }
+    Ok(photo.map(|p| p.to_string_lossy().into_owned()))
+}
+
+/// Before 9.2 the photo cache lived in the OS app-data folder, outside the
+/// portable data folder: that copy is dropped once per run. The test
+/// environment shares that OS folder with the installed app and leaves it.
+fn forget_os_photo_cache(app: &tauri::AppHandle, base: &std::path::Path) {
+    static DONE: std::sync::Once = std::sync::Once::new();
+    DONE.call_once(|| {
+        if crate::test_env::is_active() {
+            return;
+        }
+        let Ok(os) = app.path().app_local_data_dir() else { return };
+        let old: Vec<_> = ["airport-photos", "airport-photos-v2"]
+            .iter()
+            .map(|name| (os.join(name), base.join(name)))
+            .filter(|(old, new)| old != new && old.is_dir())
+            .map(|(old, _)| old)
+            .collect();
+        if !old.is_empty() {
+            std::thread::spawn(move || {
+                for dir in old {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+            });
+        }
+    });
 }
 
 /// (26/10) Pistas y helipuertos del aeropuerto (OurAirports). Si el listado

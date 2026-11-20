@@ -267,7 +267,7 @@ async fn load_techlog_record(
 ) -> Option<crate::techlog::TechLogFlight> {
     if let Some(reg) = registration {
         let managed = crate::techlog::managed_registrations().await;
-        if managed.contains_key(&crate::techlog::normalize_reg(reg)) {
+        if managed.contains_key(&crate::techlog::airframe_reg(reg)) {
             return crate::techlog::flight_for(reg, started_at, ended_at).await.ok().flatten();
         }
     }
@@ -591,14 +591,7 @@ pub async fn rescore_all_if_needed(pool: &SqlitePool) -> anyhow::Result<usize> {
             Err(e) => tracing::warn!(target: "scoring", "recalcular vuelo {id}: {e:#}"),
         }
     }
-    sqlx::query(
-        "INSERT INTO settings (key, value) VALUES (?1, ?2)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    )
-    .bind(RUBRIC_VERSION_KEY)
-    .bind(RUBRIC_VERSION)
-    .execute(pool)
-    .await?;
+    crate::settings_kv::set(pool, RUBRIC_VERSION_KEY, RUBRIC_VERSION).await?;
     tracing::info!(target: "scoring", "rúbrica {RUBRIC_VERSION}: {done}/{} vuelos recalculados", ids.len());
     Ok(done)
 }

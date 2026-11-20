@@ -50,15 +50,7 @@
       "csp": null,
       "assetProtocol": {
         "enable": true,
-        "scope": [
-          "$VIDEO/**",
-          "$APPDATA/**",
-          "$APPLOCALDATA/**",
-          "$DOWNLOAD/**",
-          "$DESKTOP/**",
-          "$DOCUMENT/**",
-          "$HOME/**"
-        ]
+        "scope": []
       }
     }
   },

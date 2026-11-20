@@ -46,7 +46,9 @@ pub mod clip_trim;
 pub mod clip_thumb;
 pub mod logger;
 // L-vars read straight through SimConnect (brake temperatures, GSX gate, tyre wear).
+pub mod settings_kv;
 pub mod sim_lvars;
+pub mod user_backup;
 pub mod msfs_logbook;
 pub mod addon_meta;
 pub mod content_xml;
@@ -764,6 +766,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
         }
     };
     std::fs::create_dir_all(&app_data_dir)?;
+    user_backup::init(&app_data_dir);
     // (v7.4.2) Pruebas arranca desde cero (no copia los datos legacy reales).
     // Candado inverso: la principal jamás abre un dir de pruebas.
     if !test_env::is_active() {

@@ -274,18 +274,50 @@ pub fn addon_work_root(prefer_2024: bool) -> Option<PathBuf> {
         if is_2024 != prefer_2024 {
             continue;
         }
-        // El padre de `UserCfg.opt` es la carpeta del perfil de esa variante.
-        let profile = cfg.parent()?;
-        let root = if is_2024 {
-            profile.join("WASM").join("MSFS2020")
-        } else {
-            profile.join("Packages")
-        };
-        if root.is_dir() {
-            return Some(root);
+        for base in state_bases(&cfg, variant) {
+            let root = if is_2024 {
+                base.join("WASM").join("MSFS2020")
+            } else {
+                base.join("Packages")
+            };
+            if root.is_dir() {
+                return Some(root);
+            }
         }
     }
     None
+}
+
+/// The folder that holds a profile's state (the addons' `work`): Steam keeps
+/// it next to `UserCfg.opt`; the Microsoft Store builds keep `UserCfg.opt` in
+/// `LocalCache` and the state in its sibling `LocalState` (their
+/// `LocalCache\Packages` is where packages are installed, never `work`).
+fn state_bases(cfg: &Path, variant: MsfsVariant) -> Vec<PathBuf> {
+    let Some(profile) = cfg.parent() else { return Vec::new() };
+    if matches!(variant, MsfsVariant::MsStore2020 | MsfsVariant::MsStore2024) {
+        return profile.parent().map(|package| vec![package.join("LocalState")]).unwrap_or_default();
+    }
+    vec![profile.to_path_buf()]
+}
+
+/// Marketplace packages of every installed sim, by store: MSFS 2020 keeps
+/// them in `<InstalledPackagesPath>\Official\<store>`, MSFS 2024 in
+/// `Official2024\<store>` (and its 2020-compatible ones in `Official2020`).
+pub fn official_package_folders() -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    for (cfg, _) in find_all_user_cfgs() {
+        if let Ok(Some(path)) = read_packages_path(&cfg) {
+            for official in ["Official", "Official2024", "Official2020"] {
+                for store in ["OneStore", "Steam"] {
+                    let dir = path.join(official).join(store);
+                    if dir.is_dir() && !out.contains(&dir) {
+                        out.push(dir);
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 /// (v6.2.45) TODAS las raíces de estado (`work/`) candidatas, en TODAS las
@@ -301,16 +333,17 @@ pub fn addon_work_root(prefer_2024: bool) -> Option<PathBuf> {
 pub fn addon_work_roots_all() -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::new();
     for (cfg, variant) in find_all_user_cfgs() {
-        let Some(profile) = cfg.parent() else { continue };
         let is_2024 = matches!(
             variant,
             MsfsVariant::MsStore2024 | MsfsVariant::Steam2024
         );
-        if is_2024 {
-            out.push(profile.join("WASM").join("MSFS2024"));
-            out.push(profile.join("WASM").join("MSFS2020"));
-        } else {
-            out.push(profile.join("Packages"));
+        for base in state_bases(&cfg, variant) {
+            if is_2024 {
+                out.push(base.join("WASM").join("MSFS2024"));
+                out.push(base.join("WASM").join("MSFS2020"));
+            } else {
+                out.push(base.join("Packages"));
+            }
         }
     }
     out.into_iter().filter(|p| p.is_dir()).collect()
@@ -327,8 +360,8 @@ pub fn pmdg_2024_work_root() -> Option<PathBuf> {
             variant,
             MsfsVariant::MsStore2024 | MsfsVariant::Steam2024
         ) {
-            if let Some(profile) = cfg.parent() {
-                return Some(profile.join("WASM").join("MSFS2024"));
+            if let Some(base) = state_bases(&cfg, variant).into_iter().next() {
+                return Some(base.join("WASM").join("MSFS2024"));
             }
         }
     }

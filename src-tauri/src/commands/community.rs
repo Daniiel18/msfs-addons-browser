@@ -312,6 +312,11 @@ pub async fn uninstall_community_package(
 ) -> Result<package_ops::UninstallReport, String> {
     cmd_log!("uninstall_community_package", "folder={} delete_target={:?}", folder_name, delete_target);
     let _t = CmdTimer::start("uninstall_community_package");
+    // With the sim open its Community files are locked: the package would be
+    // left half deleted, which can stop the sim from loading next time.
+    if crate::launch_flow::sim_running_now().await {
+        return Err(crate::tr!("packageOps.simRunning"));
+    }
     match package_ops::uninstall_by_folder(&state.db, &folder_name, delete_target.unwrap_or(false)).await {
         Ok(report) => {
             tracing::info!(

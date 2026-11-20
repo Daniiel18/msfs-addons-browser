@@ -59,11 +59,7 @@ pub async fn eula_accepted_at(pool: &SqlitePool) -> Option<String> {
 }
 
 pub async fn accept_eula(pool: &SqlitePool) -> Result<()> {
-    sqlx::query("INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-        .bind(EULA_SETTING)
-        .bind(Utc::now().to_rfc3339())
-        .execute(pool)
-        .await?;
+    crate::settings_kv::set(pool, EULA_SETTING, &Utc::now().to_rfc3339()).await?;
     tracing::info!(target: "mx", "EULA de PMDG aceptada por el usuario");
     Ok(())
 }
@@ -77,7 +73,8 @@ pub struct Eula {
     pub text: String,
 }
 
-/// Lee la EULA de la carpeta `Documentation` del primer PMDG instalado.
+/// Reads the EULA from the `Documentation` folder of the first PMDG found,
+/// in Community or among the Marketplace packages.
 pub fn eula() -> Option<Eula> {
     let mut roots: Vec<PathBuf> = crate::community::detect_all_community_folders()
         .unwrap_or_default()
@@ -85,6 +82,7 @@ pub fn eula() -> Option<Eula> {
         .map(|c| PathBuf::from(c.path))
         .collect();
     roots.extend(crate::community::secondary_community_folders());
+    roots.extend(crate::community::official_package_folders());
     for root in roots {
         for model in Model::ALL {
             for pkg in model.packages() {

@@ -222,7 +222,7 @@ pub async fn techlog_flights(
 async fn managed(registration: &str) -> bool {
     techlog::managed_registrations()
         .await
-        .contains_key(&techlog::normalize_reg(registration))
+        .contains_key(&techlog::airframe_reg(registration))
 }
 
 /// Detalle de un vuelo (informe, cronología, despegue y tomas, sistemas,

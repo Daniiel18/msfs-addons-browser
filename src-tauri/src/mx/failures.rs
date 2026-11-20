@@ -594,11 +594,7 @@ pub async fn enabled(pool: &SqlitePool) -> bool {
 }
 
 pub async fn set_enabled(pool: &SqlitePool, on: bool) -> Result<()> {
-    sqlx::query("INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
-        .bind(SETTING)
-        .bind(if on { "1" } else { "0" })
-        .execute(pool)
-        .await?;
+    crate::settings_kv::set(pool, SETTING, if on { "1" } else { "0" }).await?;
     changed();
     Ok(())
 }
@@ -1005,7 +1001,7 @@ mod tests {
                 }
             }
         }
-        sqlx::query("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)").execute(&pool).await.unwrap();
+        sqlx::query("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))").execute(&pool).await.unwrap();
         pool
     }
 

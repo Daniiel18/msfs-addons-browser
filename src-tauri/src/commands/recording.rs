@@ -1,7 +1,7 @@
 //! (v6 #2b) Comandos Tauri para la grabación de "Best Landings"
 //! (motor: windows-record).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::Manager;
@@ -9,28 +9,20 @@ use tauri::Manager;
 use crate::landing_recorder::{self, EngineStatus, LandingClip, RecordingConfig};
 use crate::{cmd_log, AppState};
 
-fn app_data_dir(app: &tauri::AppHandle) -> PathBuf {
-    app.path()
-        .app_data_dir()
-        .unwrap_or_else(|_| std::env::temp_dir())
-}
-
-/// (8.4.0) Datos de SimFleet — los mismos que usa el grabador automático
-/// (`lib.rs`): ahí vive el índice de clips. Antes de leerlo se le pasan los
-/// manifiestos viejos que hubiera junto a los vídeos.
-fn clips_index(app: &tauri::AppHandle, cfg: &RecordingConfig) -> PathBuf {
-    let data = crate::resolve_portable_data_dir().unwrap_or_else(|_| app_data_dir(app));
-    landing_recorder::migrate_legacy_manifests(&data, &landing_recorder::clip_dirs(&cfg.output_path));
-    data
+/// SimFleet's data folder (`AppState.data_dir`, the one the automatic
+/// recorder uses): the clip index lives there. Old manifests found next to
+/// the videos move into it first.
+fn clips_index(data: &Path, cfg: &RecordingConfig) -> PathBuf {
+    landing_recorder::migrate_legacy_manifests(data, &landing_recorder::clip_dirs(&cfg.output_path));
+    data.to_path_buf()
 }
 
 /// Config actual de grabación (con defaults heredados de LandingToast).
 #[tauri::command]
 pub async fn recording_config(
-    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<RecordingConfig, String> {
-    Ok(landing_recorder::load_config(&state.db, &app_data_dir(&app)).await)
+    Ok(landing_recorder::load_config(&state.db, &state.data_dir).await)
 }
 
 /// Estado del motor de grabación (windows-record, integrado — sin descargas).
@@ -121,7 +113,7 @@ pub async fn recording_test_clip(
     state: tauri::State<'_, AppState>,
 ) -> Result<LandingClip, String> {
     cmd_log!("recording_test_clip", "dur={duration_s}");
-    let data = app_data_dir(&app);
+    let data = state.data_dir.clone();
     let cfg = landing_recorder::load_config(&state.db, &data).await;
 
     // (v6 #2b fix) Serializa: si el auto-disparo ya está grabando (replay buffer
@@ -185,7 +177,7 @@ pub async fn recording_test_clip(
         is_test: true,
         flight_id: None,
     };
-    landing_recorder::add_clip(&clips_index(&app, &cfg), clip.clone(), cfg.max_clips)
+    landing_recorder::add_clip(&clips_index(&state.data_dir, &cfg), clip.clone(), cfg.max_clips)
         .map_err(|e| e.to_string())?;
     let _ = app.asset_protocol_scope().allow_file(std::path::Path::new(&clip.path));
     Ok(clip)
@@ -197,8 +189,8 @@ pub async fn list_landing_clips(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<Vec<LandingClip>, String> {
-    let cfg = landing_recorder::load_config(&state.db, &app_data_dir(&app)).await;
-    let mut clips = landing_recorder::load_clips(&clips_index(&app, &cfg));
+    let cfg = landing_recorder::load_config(&state.db, &state.data_dir).await;
+    let mut clips = landing_recorder::load_clips(&clips_index(&state.data_dir, &cfg));
     let scope = app.asset_protocol_scope();
     for c in &clips {
         let _ = scope.allow_file(std::path::Path::new(&c.path));
@@ -216,21 +208,19 @@ pub async fn list_landing_clips(
 pub async fn set_landing_favorite(
     id: String,
     favorite: bool,
-    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
-    let cfg = landing_recorder::load_config(&state.db, &app_data_dir(&app)).await;
-    landing_recorder::set_favorite(&clips_index(&app, &cfg), &id, favorite).map_err(|e| e.to_string())
+    let cfg = landing_recorder::load_config(&state.db, &state.data_dir).await;
+    landing_recorder::set_favorite(&clips_index(&state.data_dir, &cfg), &id, favorite).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn delete_landing_clip(
     id: String,
-    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
-    let cfg = landing_recorder::load_config(&state.db, &app_data_dir(&app)).await;
-    let data = clips_index(&app, &cfg);
+    let cfg = landing_recorder::load_config(&state.db, &state.data_dir).await;
+    let data = clips_index(&state.data_dir, &cfg);
     #[cfg(windows)]
     crate::clip_thumb::forget(&data.join(THUMBS_DIR), &id);
     landing_recorder::delete_clip(&data, &id).map_err(|e| e.to_string())
@@ -244,11 +234,10 @@ const THUMBS_DIR: &str = "clip-thumbs";
 #[tauri::command]
 pub async fn landing_clip_thumbnail(
     id: String,
-    app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    let cfg = landing_recorder::load_config(&state.db, &app_data_dir(&app)).await;
-    let data = clips_index(&app, &cfg);
+    let cfg = landing_recorder::load_config(&state.db, &state.data_dir).await;
+    let data = clips_index(&state.data_dir, &cfg);
     let Some(clip) = landing_recorder::load_clips(&data).into_iter().find(|c| c.id == id) else {
         return Ok(None);
     };

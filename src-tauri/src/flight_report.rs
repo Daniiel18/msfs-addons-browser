@@ -243,5 +243,53 @@ pub async fn write_flight_report(
     }
 
     std::fs::write(&path, out)?;
+    prune(&dir, KEEP_REPORTS);
     Ok(path)
+}
+
+/// How many flight reports stay in `logs/flights` (newest first).
+const KEEP_REPORTS: usize = 200;
+
+/// Deletes the oldest `.log` reports beyond `keep`.
+fn prune(dir: &Path, keep: usize) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut reports: Vec<(std::time::SystemTime, PathBuf)> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("log")))
+        .filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p)))
+        .collect();
+    if reports.len() <= keep {
+        return;
+    }
+    reports.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, old) in reports.into_iter().skip(keep) {
+        let _ = std::fs::remove_file(old);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_newest_reports_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = std::time::SystemTime::now();
+        for i in 0..5u64 {
+            let p = dir.path().join(format!("R{i}.log"));
+            std::fs::write(&p, "x").unwrap();
+            let f = std::fs::File::options().write(true).open(&p).unwrap();
+            f.set_modified(now - std::time::Duration::from_secs(100 - i)).unwrap();
+        }
+        std::fs::write(dir.path().join("notes.txt"), "kept").unwrap();
+        prune(dir.path(), 3);
+        let mut left: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["R2.log", "R3.log", "R4.log", "notes.txt"]);
+    }
 }

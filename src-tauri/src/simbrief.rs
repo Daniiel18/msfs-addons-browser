@@ -458,7 +458,7 @@ pub async fn score_simbrief_candidates(
         .map(|s| s.trim().to_ascii_uppercase())
         .filter(|s| !s.is_empty());
     let plane_reg_norm: Option<String> = aircraft_reg
-        .map(normalize_reg)
+        .map(crate::airline_economy::normalize_reg)
         .filter(|s| !s.is_empty());
     let fuel_loaded_kg: Option<f64> = fuel_loaded_lb.map(|lb| lb * 0.4535924);
 
@@ -481,7 +481,7 @@ pub async fn score_simbrief_candidates(
         // 1. Registration match
         let reg_pts = match (plane_reg_norm.as_deref(), ofp.aircraft_reg.as_deref()) {
             (Some(plane), Some(ofp_reg)) => {
-                let ofp_norm = normalize_reg(ofp_reg);
+                let ofp_norm = crate::airline_economy::normalize_reg(ofp_reg);
                 if !ofp_norm.is_empty() && ofp_norm == plane {
                     50
                 } else if ofp_norm.is_empty() {
@@ -613,15 +613,6 @@ pub async fn score_simbrief_candidates(
 
     // Ambiguous — UI debe pedir confirmación.
     Ok(MatchResult::Ambiguous { candidates: viable })
-}
-
-/// Normaliza una matrícula: uppercase, sin espacios ni guiones. Cubre
-/// formatos `PT-TMC` / `PT TMC` / `pttmc` → `PTTMC`.
-pub fn normalize_reg(s: &str) -> String {
-    s.chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect::<String>()
-        .to_ascii_uppercase()
 }
 
 pub async fn delete_flight(pool: &SqlitePool, ofp_id: &str) -> anyhow::Result<()> {

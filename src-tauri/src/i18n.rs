@@ -427,6 +427,8 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("mx.serviced", "Servicio hecho ({cost} USD).", "Serviced ({cost} USD)."),
     ("mx.servicedRefundedGsx", "Servicio hecho. GSX ya lo cobra en esta escala: se reembolsan {cost} USD.", "Serviced. GSX already bills it this turnaround: {cost} USD refunded."),
     ("manager.waitingInWindow", "Pulsa «Download» en la ventana de descarga (si pide un captcha, complétalo); luego se quita sola y el progreso sigue aquí", "Click “Download” in the download window (complete the captcha if asked); it then gets out of the way and the progress continues here"),
+    ("packageOps.simRunning", "Cierra MSFS antes de desinstalar: el simulador tiene abiertos los archivos de Community y el paquete quedaría a medias.", "Close MSFS before uninstalling: the sim keeps Community files open and the package would be left half deleted."),
+    ("packageOps.simRunningMove", "Cierra MSFS antes de mover el paquete: el simulador tiene abiertos los archivos de Community.", "Close MSFS before moving the package: the sim keeps Community files open."),
     ("packageOps.nothingToRemove", "no se encontró ninguna ubicación instalada para '{name}'", "no installed location was found for '{name}'"),
     ("packageOps.sanityNameMismatch", "el último componente '{name}' no coincide con el folder esperado '{expected}'", "the last component '{name}' does not match the expected folder '{expected}'"),
     ("packageOps.sanityNotCommunity", "el path no contiene 'community' ni 'sceneries' — sospechoso", "the path does not contain 'community' or 'sceneries' — suspicious"),

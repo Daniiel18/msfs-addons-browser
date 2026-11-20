@@ -786,7 +786,10 @@ static TAG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?s)<style.*?</style>|<[^
 /// matrícula + hora.
 const UNKNOWN_AIRPORT: &str = "UNKWN";
 
-/// Normaliza una matrícula para comparar ("B-222V" / "b222v" → "B222V").
+/// The registration key every module compares with: letters and digits in
+/// upper case ("B-222V" / "b222v" / "PT TMC" → "B222V" / "PTTMC"). TechLog
+/// fields go through `techlog::airframe_reg` first, which drops the type
+/// suffix TechLog adds.
 pub fn normalize_reg(reg: &str) -> String {
     reg.chars()
         .filter(|c| c.is_ascii_alphanumeric())

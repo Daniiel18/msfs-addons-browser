@@ -316,10 +316,10 @@ fn registry_install_location(display_name: &str) -> Option<PathBuf> {
     None
 }
 
-/// Matrícula normalizada como en SimFleet (`airline_economy::normalize_reg`),
-/// quitando antes el sufijo de tipo que TechLog añade cuando dos libreas
-/// comparten matrícula (`G-FENX-A320-CFM` → `GFENX`).
-pub fn normalize_reg(reg: &str) -> String {
+/// Registration key of a TechLog airframe: TechLog adds `-<type>-<engine>`
+/// when two liveries share a registration, so that suffix goes before the
+/// usual `airline_economy::normalize_reg` (`G-FENX-A320-CFM` → `GFENX`).
+pub fn airframe_reg(reg: &str) -> String {
     let parts: Vec<&str> = reg.trim().split('-').collect();
     let engine_suffixes = [
         "CFM", "IAE", "LEAP", "PW", "GE", "RR", "GENX", "GE90",
@@ -1329,7 +1329,7 @@ async fn aircraft_from_db(
     let airframes = airframes_of(&mut conn, source).await?;
     let Some(a) = airframes
         .into_iter()
-        .find(|a| normalize_reg(&a.registration) == reg_norm)
+        .find(|a| airframe_reg(&a.registration) == reg_norm)
     else {
         conn.close().await.ok();
         return Ok(None);
@@ -1857,7 +1857,7 @@ async fn aircraft_live(source: TlSource, state: &Value) -> Result<TechLogAircraf
             }
         }),
         last_seen_utc: None,
-        order_wait: match readiness_of(state, &normalize_reg(&s(&af, "registration").unwrap_or_default())) {
+        order_wait: match readiness_of(state, &airframe_reg(&s(&af, "registration").unwrap_or_default())) {
             Readiness::Ready => None,
             Readiness::Waiting(why) => Some(why.into()),
         },
@@ -1873,7 +1873,7 @@ async fn db_stats(source: TlSource, dir: &Path, reg_norm: &str) -> Option<TlStat
         .await
         .ok()?
         .into_iter()
-        .find(|a| normalize_reg(&a.registration) == reg_norm);
+        .find(|a| airframe_reg(&a.registration) == reg_norm);
     conn.close().await.ok();
     let c = a?.counters;
     Some(TlStats::new(
@@ -1894,14 +1894,14 @@ fn active_reg(source: TlSource, state: &Value) -> Option<String> {
     if s(af, "family").is_some_and(|f| TlSource::of_family(&f) != source) {
         return None;
     }
-    s(af, "registration").map(|r| normalize_reg(&r))
+    s(af, "registration").map(|r| airframe_reg(&r))
 }
 
 /// Estado TechLog de una matrícula (en vivo si es el avión activo de un
 /// TechLog abierto; si no, desde su base en solo lectura). `None` si ninguna
 /// app TechLog conoce ese avión.
 pub async fn aircraft(registration: &str) -> Result<Option<TechLogAircraft>> {
-    let reg = normalize_reg(registration);
+    let reg = airframe_reg(registration);
     if reg.is_empty() {
         return Ok(None);
     }
@@ -2001,7 +2001,7 @@ pub(crate) async fn active_source_for(reg: &str) -> Option<TlSource> {
 /// Cabina de una matrícula. `None` si no es el avión activo de un TechLog
 /// abierto o si esa versión de TechLog no tiene la página (antes de 2.1).
 pub async fn cabin(registration: &str) -> Result<Option<TlCabin>> {
-    let reg = normalize_reg(registration);
+    let reg = airframe_reg(registration);
     let Some(source) = active_source_for(&reg).await else {
         return Ok(None);
     };
@@ -2073,7 +2073,7 @@ fn parse_readings(v: &Value) -> TlReadings {
 /// Lecturas del Fenix cargado. `None` si esa matrícula no es el avión activo
 /// de un TechLog abierto o si esa versión no tiene la página (antes de 2.2).
 pub async fn readings(registration: &str) -> Result<Option<TlReadings>> {
-    let reg = normalize_reg(registration);
+    let reg = airframe_reg(registration);
     let Some(source) = active_source_for(&reg).await else {
         return Ok(None);
     };
@@ -2089,7 +2089,7 @@ pub async fn readings(registration: &str) -> Result<Option<TlReadings>> {
 /// Luces de cabina ("Bright"/"Dim1"/"Dim2"/"Off") o pre-select de agua
 /// (0–100 en pasos de 25) del Fenix cargado. Sólo con ese avión activo.
 pub async fn cabin_set(registration: &str, control: &str, value: &Value) -> Result<TlActionResult> {
-    let reg = normalize_reg(registration);
+    let reg = airframe_reg(registration);
     let source = active_source_for(&reg)
         .await
         .ok_or_else(|| anyhow!("not_active"))?;
@@ -2133,7 +2133,7 @@ pub async fn managed_registrations() -> HashMap<String, TlSource> {
         if let Ok(mut conn) = open_snapshot(source, &db).await {
             if let Ok(afs) = airframes_of(&mut conn, source).await {
                 for a in afs {
-                    let r = normalize_reg(&a.registration);
+                    let r = airframe_reg(&a.registration);
                     if !r.is_empty() {
                         map.entry(r).or_insert(source);
                     }
@@ -2272,7 +2272,7 @@ fn readiness_of(state: &Value, reg: &str) -> Readiness {
     if !flag("connected") {
         return Readiness::Waiting("sim_closed");
     }
-    let norm = |v: Option<&Value>| v.and_then(|x| s(x, "registration")).map(|r| normalize_reg(&r));
+    let norm = |v: Option<&Value>| v.and_then(|x| s(x, "registration")).map(|r| airframe_reg(&r));
     let loaded = norm(sim);
     let active = norm(state.get("airframe"));
     if loaded.as_deref() != Some(reg) || active.as_deref() != Some(reg) {
@@ -2295,7 +2295,7 @@ async fn readiness(source: TlSource, reg: &str) -> Readiness {
 }
 
 pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionResult> {
-    let reg = normalize_reg(&req.registration);
+    let reg = airframe_reg(&req.registration);
     let source = managed_registrations()
         .await
         .get(&reg)
@@ -2416,7 +2416,7 @@ pub async fn pending(pool: &SqlitePool, registration: &str) -> Result<Vec<TlPend
         "SELECT id, source, registration, action, label, created_at FROM techlog_pending
          WHERE status = 'pending' AND registration = ?1 ORDER BY id",
     )
-    .bind(normalize_reg(registration))
+    .bind(airframe_reg(registration))
     .fetch_all(pool)
     .await?;
     Ok(rows
@@ -2672,7 +2672,7 @@ pub async fn sync_charges(pool: &SqlitePool, source: TlSource) -> Result<u64> {
             if s(&state, "pendingWork").filter(|w| !w.trim().is_empty()).is_some() {
                 if let Some(af) = state.get("airframe") {
                     if let Some(r) = s(af, "registration").filter(|r| !r.is_empty()) {
-                        busy_reg = Some(normalize_reg(&r));
+                        busy_reg = Some(airframe_reg(&r));
                         tracing::debug!(target: "techlog", "{}: cobros pospuestos solo para {r} (trabajo en curso)", source.id());
                     }
                 }
@@ -2712,7 +2712,7 @@ async fn sync_charges_at(pool: &SqlitePool, source: TlSource, dir: &Path, db: &P
     let tag = if unified { format!("u1-{}", source.id()) } else { source.id().to_string() };
     let cutoff = if unified { import_cutoff(dir) } else { None };
     for a in &airframes {
-        let reg = normalize_reg(&a.registration);
+        let reg = airframe_reg(&a.registration);
         if reg.is_empty() {
             continue;
         }
@@ -2946,7 +2946,7 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
             let mut variants = HashMap::new();
             if let Some(c) = conn.as_mut() {
                 for a in db_airframes(c).await.unwrap_or_default() {
-                    variants.insert(normalize_reg(&a.registration), (a.family, a.variant));
+                    variants.insert(airframe_reg(&a.registration), (a.family, a.variant));
                 }
             }
             slot.insert((conn, variants));
@@ -2982,7 +2982,7 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
                     .fetch_all(&mut *c)
                     .await
                     .unwrap_or_default();
-                    match found.iter().find(|d| opt_str(d, "af_reg").is_some_and(|x| normalize_reg(&x) == reg)) {
+                    match found.iter().find(|d| opt_str(d, "af_reg").is_some_and(|x| airframe_reg(&x) == reg)) {
                         Some(d) => defect_basis(cat, d),
                         None => Some(defect_basis_from_charge(detail, old, mult)),
                     }
@@ -3062,7 +3062,7 @@ pub async fn flight_for(
     started_at: &str,
     ended_at: Option<&str>,
 ) -> Result<Option<TechLogFlight>> {
-    let reg = normalize_reg(registration);
+    let reg = airframe_reg(registration);
     let Some(start) = parse_utc(started_at) else { return Ok(None) };
     let end = ended_at.and_then(parse_utc).unwrap_or(start + chrono::Duration::hours(18));
     let lo = start - chrono::Duration::minutes(45);
@@ -3072,7 +3072,7 @@ pub async fn flight_for(
         let Some(db) = db_path(source, &dir) else { continue };
         let mut conn = open_snapshot(source, &db).await?;
         let afs = airframes_of(&mut conn, source).await?;
-        let Some(a) = afs.iter().find(|a| normalize_reg(&a.registration) == reg) else {
+        let Some(a) = afs.iter().find(|a| airframe_reg(&a.registration) == reg) else {
             conn.close().await.ok();
             continue;
         };
@@ -3401,10 +3401,10 @@ mod tests {
 
     #[test]
     fn normalizes_techlog_type_suffix() {
-        assert_eq!(normalize_reg("G-FENX-A320-CFM"), "GFENX");
-        assert_eq!(normalize_reg("N657JB"), "N657JB");
-        assert_eq!(normalize_reg("G-SMOL"), "GSMOL");
-        assert_eq!(normalize_reg("EC-MAX"), "ECMAX");
+        assert_eq!(airframe_reg("G-FENX-A320-CFM"), "GFENX");
+        assert_eq!(airframe_reg("N657JB"), "N657JB");
+        assert_eq!(airframe_reg("G-SMOL"), "GSMOL");
+        assert_eq!(airframe_reg("EC-MAX"), "ECMAX");
     }
 
     #[test]

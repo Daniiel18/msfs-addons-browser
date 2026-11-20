@@ -933,14 +933,7 @@ pub struct RecordingConfig {
 }
 
 async fn kv(pool: &SqlitePool, key: &str) -> Option<String> {
-    sqlx::query_as::<_, (String,)>("SELECT value FROM settings WHERE key = ?1")
-        .bind(key)
-        .fetch_optional(pool)
-        .await
-        .ok()
-        .flatten()
-        .map(|(v,)| v)
-        .filter(|s| !s.trim().is_empty())
+    crate::settings_kv::get(pool, key).await.filter(|s| !s.trim().is_empty())
 }
 
 async fn kv_i64(pool: &SqlitePool, key: &str, default: i64) -> i64 {
