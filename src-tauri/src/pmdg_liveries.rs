@@ -37,7 +37,7 @@ use serde::Serialize;
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PmdgLivery {
-    /// Vendor del addon: "pmdg" | "fnx" | "inibuilds" | "fbw" |
+    /// The addon's vendor: "pmdg" | "fnx" | "inibuilds" | "fbw" |
     /// "aerosoft" | …
     pub vendor: String,
     /// Model at PACKAGE LEVEL: "77er", "77w", "320",

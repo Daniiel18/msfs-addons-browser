@@ -1829,7 +1829,7 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
             .bind(new)
             .execute(pool)
             .await?;
-        tracing::info!(target: "mx", "{reg} {component}: {old:.0} → {new:.0} USD (precios reales)");
+        tracing::info!(target: "mx", "{reg} {component}: {old:.0} → {new:.0} USD (real prices)");
         changed += 1;
     }
     Ok(changed)

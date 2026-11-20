@@ -46,7 +46,7 @@ export function TitleBar({
         if (cancelled) off();
         else unlisten = off;
       } catch {
-        // No-Tauri (vitest, demo) — silenciamos.
+        // No Tauri (vitest, demo) — silenced.
       }
     })();
     return () => {

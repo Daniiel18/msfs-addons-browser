@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn the_table_loads_and_has_its_anchors() {
         // Figures with a public source.
-        assert_eq!(part("GEN", Fleet::A320).unwrap().usd, 44_000.0, "IDG revisado (AJW)");
+        assert_eq!(part("GEN", Fleet::A320).unwrap().usd, 44_000.0, "overhauled IDG (AJW)");
         assert_eq!(part("BATTERY", Fleet::B737).unwrap().usd, 20_880.0, "Saft 4579 (SkyGeek)");
         assert_eq!(part("BRAKE", Fleet::B737).unwrap().usd, 48_000.0, "the 737 has its price");
         assert_eq!(part("BRAKE", Fleet::Widebody).unwrap().usd, 52_000.0 * 1.8);

@@ -154,7 +154,7 @@ pub async fn install_update(
     let auto_restart = auto_restart.unwrap_or(true);
     tracing::info!(
         target: "updater",
-        "install_update solicitado: {} (auto_restart={})",
+        "install_update requested: {} (auto_restart={})",
         asset_url, auto_restart
     );
 
@@ -209,7 +209,7 @@ pub async fn install_update(
     let _ = std::fs::remove_file(&installer_path);
     tracing::debug!(
         target: "updater",
-        "installer cache dir = {} (fuera del install dir)",
+        "installer cache dir = {} (outside the install dir)",
         cache_dir.display()
     );
 

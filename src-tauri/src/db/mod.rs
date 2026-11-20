@@ -143,7 +143,7 @@ async fn run_db_maintenance(pool: &SqlitePool) {
         .execute(pool)
         .await
     {
-        Ok(_) => tracing::info!("db: WAL checkpoint(TRUNCATE) OK — WAL liberado"),
+        Ok(_) => tracing::info!("db: WAL checkpoint(TRUNCATE) OK — WAL released"),
         Err(e) => tracing::warn!("db: WAL checkpoint failed (non-fatal): {e:#}"),
     }
     // ~1000 pages × 4 KB ≈ 4 MB of WAL max before auto-checkpoint.
@@ -1523,7 +1523,7 @@ pub mod repo {
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             let Some(phase) = phase_from_str(&r.phase) else {
-                tracing::warn!("download_jobs: phase desconocida '{}' en id={}", r.phase, r.id);
+                tracing::warn!("download_jobs: unknown phase '{}' at id={}", r.phase, r.id);
                 continue;
             };
             let mut job = DownloadJob {

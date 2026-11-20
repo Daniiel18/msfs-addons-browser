@@ -68,7 +68,7 @@ pub async fn lock_verify_password(password: String) -> Result<bool, String> {
         // Throttle attempts made in a loop.
         tokio::time::sleep(std::time::Duration::from_millis(900)).await;
     }
-    tracing::info!(target: "lock", "password verification: {}", if ok { "ok" } else { "fallida" });
+    tracing::info!(target: "lock", "password verification: {}", if ok { "ok" } else { "failed" });
     Ok(ok)
 }
 
@@ -98,7 +98,7 @@ fn hello_available() -> bool {
     match UserConsentVerifier::CheckAvailabilityAsync().and_then(|op| op.get()) {
         Ok(a) => a == UserConsentVerifierAvailability::Available,
         Err(e) => {
-            tracing::warn!(target: "lock", "Windows Hello no disponible: {e}");
+            tracing::warn!(target: "lock", "Windows Hello not available: {e}");
             false
         }
     }

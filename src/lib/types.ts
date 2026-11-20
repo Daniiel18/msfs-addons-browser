@@ -886,7 +886,7 @@ export interface Reservation {
 
 /** (v6.1) Point of the balance curve over time (detail chart). */
 export interface BalancePoint {
-  /** Timestamp ISO-8601 del evento. */
+  /** ISO-8601 timestamp of the event. */
   t: string;
   /** Balance ("bank") accumulated after this event. */
   balance: number;

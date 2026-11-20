@@ -366,7 +366,7 @@ fn direct_icao(
 /// ICAO instead of creating a duplicate airline. This collapses, without a
 /// giant table, the "Kenya Airways" (with KQA) + "Kenya Airways" (no ICAO) cases.
 pub fn learn_airline_icaos(entries: &[FlightLogEntry]) -> HashMap<String, String> {
-    // nombre_limpio_UPPER -> (icao -> conteo)
+    // clean_name_UPPER -> (icao -> count)
     let mut votes: HashMap<String, HashMap<String, i64>> = HashMap::new();
     for e in entries {
         let Some(icao) = direct_icao(
@@ -2556,7 +2556,7 @@ pub async fn list_economy(pool: &SqlitePool) -> Result<Vec<AirlineLedger>> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BalancePoint {
-    /// Timestamp ISO-8601 del evento.
+    /// ISO-8601 timestamp of the event.
     pub t: String,
     /// Balance ("bank") accumulated after this event.
     pub balance: f64,

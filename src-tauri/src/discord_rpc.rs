@@ -97,7 +97,7 @@ fn run(pool: SqlitePool, app: tauri::AppHandle) {
 
         let want = build_presence(&app);
         if last.as_ref() == Some(&want) {
-            continue; // sin cambios → no gastamos rate-limit
+            continue; // no changes → no rate limit spent
         }
         let Some(c) = client.as_mut() else { continue };
 

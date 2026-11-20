@@ -104,7 +104,7 @@ pub async fn fsto_embed_show(
             true
         })
         .on_page_load(|wv, payload| {
-            tracing::debug!(target: "livery", "embebido page_load {:?} → {}", payload.event(), payload.url());
+            tracing::debug!(target: "livery", "embedded page_load {:?} → {}", payload.event(), payload.url());
             let _ = wv.emit("fsto-embed://url", payload.url().to_string());
         })
         .on_download(move |webview, event| {
@@ -132,7 +132,7 @@ pub async fn fsto_embed_show(
         livery::install_download_progress(&wv);
         livery::install_external_job_progress(&wv, app.clone(), url_jobs.clone());
     }
-    tracing::info!(target: "livery", "flightsim.to embebido en Explore → {}", start);
+    tracing::info!(target: "livery", "flightsim.to embedded in Explore → {}", start);
     Ok(())
 }
 

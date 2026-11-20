@@ -174,7 +174,7 @@ export function derivedType(p: CommunityPackage): DerivedType {
   if (ct === "INSTRUMENT" || ct === "INSTRUMENTS" || ct === "TOOL")
     return "INSTRUMENT";
 
-  // 7) base_container apuntando FUERA ⇒ LIVERY (spec MSFS).
+  // 7) base_container pointing OUTSIDE ⇒ LIVERY (MSFS spec).
   const diag = diagnosePackage(p);
   if (diag.isLivery) return "LIVERY";
 

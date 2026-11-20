@@ -892,7 +892,7 @@ pub(crate) fn open_hoster_download(
 ) -> Result<(), String> {
     tracing::info!(
         target: "hoster",
-        "open_hoster_download → {} ({} parte(s) extra, pw={})",
+        "open_hoster_download → {} ({} extra part(s), pw={})",
         url, parts.len(), password.is_some()
     );
     let parsed: tauri::Url = url.parse().map_err(|e| crate::tr!("livery.invalidUrl", e = e))?;

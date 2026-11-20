@@ -516,7 +516,7 @@ impl SimConnectLib {
             if !exists {
                 continue;
             }
-            tracing::debug!(target: "simconnect", "intentando SimConnect.dll: {}", path_str);
+            tracing::debug!(target: "simconnect", "trying SimConnect.dll: {}", path_str);
             match unsafe { libloading::Library::new(path) } {
                 Ok(lib) => {
                     tracing::info!(

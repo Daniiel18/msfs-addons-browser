@@ -17,7 +17,7 @@ import { useSettingsStore } from "./useSettingsStore";
  */
 
 const KNOWN_V1_KEY = "simfleet.fps.known.v1"; // legacy: array of folders
-const KNOWN_V2_KEY = "simfleet.fps.known.v2"; // legado: folder → version (sin sim)
+const KNOWN_V2_KEY = "simfleet.fps.known.v2"; // legacy: folder → version (no sim)
 // (v7.2.4) "sim::folder" → packageVersion map. The key carries the SIM because the
 // SAME airport has different versions in 2020 vs 2024; without separating it,
 // switching simulators was read as an "update" and triggered re-optimize notices

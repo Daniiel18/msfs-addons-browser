@@ -1045,7 +1045,7 @@ pub struct TrackPointInsert {
     pub cloud_low_pct: Option<i64>,
     pub cloud_mid_pct: Option<i64>,
     pub cloud_high_pct: Option<i64>,
-    /// (v3.21.0) STALL WARNING del sim (bool) — regla "no stall".
+    /// (v3.21.0) The sim's STALL WARNING (bool) — the "no stall" rule.
     pub stall_warning: Option<bool>,
     /// (v3.26.0 P7.10) Damage/overstress warnings of the aircraft (bool):
     /// overspeed (Vmo/Mmo) and oil pressure out of range.

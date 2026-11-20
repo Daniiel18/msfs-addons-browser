@@ -3007,7 +3007,7 @@ pub async fn reprice_history(pool: &SqlitePool) -> Result<usize> {
             continue;
         }
         sqlx::query("UPDATE maintenance_log SET cost = ?2 WHERE id = ?1").bind(id).bind(new).execute(pool).await?;
-        tracing::info!(target: "techlog", "{reg} {component}: {old:.0} → {new:.0} USD (precios reales)");
+        tracing::info!(target: "techlog", "{reg} {component}: {old:.0} → {new:.0} USD (real prices)");
         changed += 1;
     }
     for (_, (conn, _)) in cats {
@@ -3396,7 +3396,7 @@ mod tests {
         let later = (Utc::now() + chrono::Duration::hours(3)).to_rfc3339();
         assert!(not_done_yet(&later));
         assert!(!not_done_yet("2026-10-02T10:00:00Z"));
-        assert!(!not_done_yet("no es una fecha"));
+        assert!(!not_done_yet("not a date"));
     }
 
     #[test]

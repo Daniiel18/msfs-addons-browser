@@ -504,7 +504,7 @@ fn strip_model_prefix(livery: &str) -> &str {
         "Boeing 747-8",
         "Boeing 787-9",
         "Boeing 787-10",
-        // Liveries con vendor-name embebido (Fenix, PMDG, iniBuilds)
+        // Liveries with an embedded vendor name (Fenix, PMDG, iniBuilds)
         "FenixA321",
         "FenixA320",
         "PMDG 737-800",
@@ -688,7 +688,7 @@ fn extract_airline(livery: &str) -> Option<String> {
         tokens.len()
     };
 
-    // Drop tokens iniciales que sean engine/variant codes (CFM, SL, IAE, etc.)
+    // Drop leading tokens that are engine/variant codes (CFM, SL, IAE, etc.)
     let mut start_idx = 0;
     while start_idx < end_idx && ENGINE_VARIANT_TOKENS.contains(&tokens[start_idx]) {
         start_idx += 1;
@@ -1500,7 +1500,7 @@ async fn import_one(
     cand: &VasFlightCandidate,
     summary_index: &std::collections::HashMap<String, crate::vas_summary::VasFlightSummary>,
 ) -> anyhow::Result<ImportOutcome> {
-    // 1. Parse del track completo.
+    // 1. Parse the whole track.
     let Some(track) = parse_full_track(Path::new(&cand.path)) else {
         return Ok(ImportOutcome::SkippedInvalid("could not parse .bin".into()));
     };
@@ -1646,9 +1646,9 @@ async fn import_one(
         .or_else(|| aircraft_title.as_deref().and_then(extract_registration));
 
     // (v3.6.0 Phase H — Epic A/D) Metadata Virtual Airline.
-    //   · `flight_number`  = "DL115"            (summary.f10 del FlightInfo)
+    //   · `flight_number`  = "DL115"            (summary.f10 of FlightInfo)
     //   · `callsign`       = "DAL115"           (summary.f2)
-    //   · `airline_icao`   = "DAL"              (summary.f9.f2 o derivado del callsign)
+    //   · `airline_icao`   = "DAL"              (summary.f9.f2 or derived from the callsign)
     let flight_number = summary.and_then(|s| s.flight_number.clone());
     let callsign = summary.and_then(|s| s.callsign.clone());
     let airline_icao = summary
@@ -1892,7 +1892,7 @@ async fn import_one(
             .await?;
         id
     } else {
-        // (v3.6.0 Phase H) INSERT extendido con aircraft_atc_type +
+        // (v3.6.0 Phase H) INSERT extended with aircraft_atc_type +
         // metadata VA + status.
         let row = sqlx::query(
             "INSERT INTO flight_log (

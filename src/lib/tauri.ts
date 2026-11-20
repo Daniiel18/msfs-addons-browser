@@ -2187,13 +2187,13 @@ const demoApi: Api = {
     };
   },
   async installUpdate() {
-    console.info("[demo] installUpdate llamado (no-op)");
+    console.info("[demo] installUpdate called (no-op)");
   },
   async checkRollback() {
     return { available: true, version: "v8.4.1", releaseUrl: "" };
   },
   async rollbackToPrevious() {
-    console.info("[demo] rollbackToPrevious llamado (no-op)");
+    console.info("[demo] rollbackToPrevious called (no-op)");
   },
   async onUpdateProgress() {
     // In demo no event arrives, we only return an empty unsubscribe

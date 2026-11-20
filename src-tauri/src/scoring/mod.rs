@@ -810,7 +810,7 @@ pub async fn finalize_after_finish(
             {
                 Ok(p) => tracing::info!(
                     target: "scoring",
-                    "flight report escrito: {}",
+                    "flight report written: {}",
                     p.display()
                 ),
                 Err(e) => tracing::warn!(

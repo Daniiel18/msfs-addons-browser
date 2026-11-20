@@ -322,7 +322,7 @@ mod tests {
             println!("refund: {reg} {comp} {at}");
         }
         println!("{o:?}");
-        assert_eq!(reconcile_from_db(&pool).await.unwrap(), Outcome::default(), "idempotente");
+        assert_eq!(reconcile_from_db(&pool).await.unwrap(), Outcome::default(), "idempotent");
     }
 
     async fn pool() -> SqlitePool {

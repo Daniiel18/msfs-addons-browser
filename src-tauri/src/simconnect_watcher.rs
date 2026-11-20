@@ -135,7 +135,7 @@ pub fn spawn(pool: SqlitePool, app: AppHandle) -> SharedState {
         // status has not changed. Ensures the frontend always
         // has the current state even if the listener subscribed
         // late and the initial emit was lost.
-        const FALLBACK_HEARTBEAT_EVERY: u32 = 6; // ~30s con FALLBACK_POLL_INTERVAL=5s
+        const FALLBACK_HEARTBEAT_EVERY: u32 = 6; // ~30s with FALLBACK_POLL_INTERVAL=5s
         let mut polls_since_emit: u32 = 0;
         loop {
             let status = compute_fallback_status(&pool, &task_state).await;
@@ -1523,7 +1523,7 @@ mod windows_simconnect {
             } else {
                 tracing::info!(
                     target: "simconnect",
-                    "AircraftMeta subscrito (TITLE, ATC TYPE, AIRLINE, ID) — emit cada 1s (FLAG_DEFAULT)"
+                    "AircraftMeta subscribed (TITLE, ATC TYPE, AIRLINE, ID) — emit every 1s (FLAG_DEFAULT)"
                 );
             }
         }
@@ -1581,7 +1581,7 @@ mod windows_simconnect {
                     SIMCONNECT_PERIOD_SIM_FRAME,
                     SIMCONNECT_DATA_REQUEST_FLAG_DEFAULT,
                     0,
-                    1, // interval=1 → cada frame
+                    1, // interval=1 → every frame
                     0,
                 )
             };
@@ -3461,7 +3461,7 @@ mod windows_simconnect {
                     if let Some(pending) = pending_gates.remove(&req_id) {
                         tracing::info!(
                             target: "simconnect",
-                            "RECV_FACILITY_DATA_END req={} → procesando {} parkings",
+                            "RECV_FACILITY_DATA_END req={} → processing {} parkings",
                             req_id,
                             pending.parkings.len()
                         );
@@ -5704,7 +5704,7 @@ mod windows_simconnect {
         if pending.parkings.is_empty() {
             tracing::info!(
                 target: "simconnect",
-                "gate request {} ({}) — {} parkings recolectados, manteniendo fallback",
+                "gate request {} ({}) — {} parkings collected, keeping the fallback",
                 pending.airport_icao, pending.role, 0
             );
             return;

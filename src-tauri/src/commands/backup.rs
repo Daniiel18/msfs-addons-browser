@@ -131,7 +131,7 @@ fn zip_directory(src: &Path, dest: &Path) -> anyhow::Result<u64> {
         let entry = match entry {
             Ok(e) => e,
             Err(e) => {
-                tracing::warn!(target: "backup", "entrada ilegible saltada: {e}");
+                tracing::warn!(target: "backup", "unreadable entry skipped: {e}");
                 skipped += 1;
                 continue;
             }

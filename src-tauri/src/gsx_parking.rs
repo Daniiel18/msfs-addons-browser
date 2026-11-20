@@ -458,7 +458,7 @@ pub fn find_nearest_parking(icao: &str, lat: f64, lon: f64) -> Option<GsxParking
     }
     tracing::info!(
         target: "gsx_parking",
-        "{} → '{}' a {:.1}m del player ({:.6}, {:.6}) [field={}]",
+        "{} → '{}' {:.1} m from the player ({:.6}, {:.6}) [field={}]",
         icao,
         picked.name,
         dist_m,

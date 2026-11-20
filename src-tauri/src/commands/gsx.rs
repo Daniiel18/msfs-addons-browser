@@ -99,7 +99,7 @@ pub async fn gsx_airport_parkings(icao: String) -> Result<Option<GsxAirportParki
             .to_string();
         tracing::info!(
             target: "gsx_parking",
-            "{icao}: {} posiciones del perfil GSX {file_name}",
+            "{icao}: {} positions from GSX profile {file_name}",
             parkings.len()
         );
         Some(GsxAirportParkings {
@@ -605,7 +605,7 @@ fn install_from_rar(src: &Path, dest_folder: &Path) -> Result<GsxInstallReport, 
         if crate::drop_install::rar_entry_path_is_unsafe(&header.entry().filename) {
             tracing::warn!(
                 target: "gsx",
-                "entrada RAR con ruta insegura omitida: {}",
+                "RAR entry with an unsafe path skipped: {}",
                 header.entry().filename.display()
             );
             iter = header

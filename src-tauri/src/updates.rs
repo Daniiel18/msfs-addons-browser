@@ -306,7 +306,7 @@ pub async fn compute_available(pool: &SqlitePool) -> anyhow::Result<Vec<Availabl
     // Deterministic order so the UI does not jump row by row when
     // refreshing — alphabetical by title.
     out.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
-    tracing::info!("compute_available: {} updates a emitir al frontend", out.len());
+    tracing::info!("compute_available: {} updates to emit to the frontend", out.len());
     Ok(out)
 }
 

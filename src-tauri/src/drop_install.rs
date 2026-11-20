@@ -747,7 +747,7 @@ fn extract_rar(src: &Path, dest: &Path, password: Option<&str>) -> anyhow::Resul
         if rar_entry_path_is_unsafe(&header.entry().filename) {
             tracing::warn!(
                 target: "drop",
-                "entrada RAR con ruta insegura omitida: {}",
+                "RAR entry with an unsafe path skipped: {}",
                 header.entry().filename.display()
             );
             iter = header

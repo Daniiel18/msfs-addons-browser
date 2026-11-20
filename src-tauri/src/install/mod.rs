@@ -244,7 +244,7 @@ fn swap_in(src: &Path, community: &Path, work: &Path, name: &str) -> anyhow::Res
     if let Err(e) = rename_patiently(&fresh, &target) {
         if had_previous {
             if let Err(back) = rename_patiently(&old, &target) {
-                tracing::error!("install: no pude devolver {}: {back}", target.display());
+                tracing::error!("install: could not move back {}: {back}", target.display());
             }
         }
         let _ = remove_path(&fresh);

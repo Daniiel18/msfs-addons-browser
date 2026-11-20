@@ -3015,7 +3015,7 @@ mod download_merge_tests {
             flight(169, "2026-06-27T16:08:52Z", 29.9, 120, Some("DAL"), Some("1069")), // clashes with the local one
             flight(200, "2026-07-01T10:00:00Z", 10.0, 3600, None, None),
         ]);
-        let report = merge_remote_snapshot(&pool, &snap).await.expect("la bajada no debe abortar");
+        let report = merge_remote_snapshot(&pool, &snap).await.expect("the download must not abort");
         assert_eq!(report.new_flights, 4);
         assert_eq!(report.skipped_existing, 1);
 
@@ -3047,7 +3047,7 @@ mod download_merge_tests {
             flight(175, "2026-06-29T17:07:27Z", 33.7, 179, Some("DAL"), Some("1905")),
             flight(176, "2026-06-29T20:24:54Z", 33.8, 1842, Some("DAL"), Some("1905")),
         ]);
-        let r = restore_snapshot(&pool, &snap).await.expect("el restore no debe abortar");
+        let r = restore_snapshot(&pool, &snap).await.expect("the restore must not abort");
         assert_eq!(r.flights, 3);
         let kept: Vec<(i64,)> = sqlx::query_as("SELECT id FROM flight_log WHERE flight_number = '1905'")
             .fetch_all(&pool)
