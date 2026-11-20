@@ -160,7 +160,7 @@ pub fn rule_applies_to(rule_id: &str, cat: Category) -> bool {
                 | "pushback_nav_light"
                 | "pushback_beacon_light"
                 | "pushback_doors_closed"
-                // (v4.22.0) GA no tiene ground spoilers auto-deploy.
+                // (v4.22.0) GA has no auto-deploying ground spoilers.
                 | "landing_spoilers_deployed"
                 // (21/10) Airline criterion (landing flaps ≥ 50 %).
                 | "final_approach_stabilized"

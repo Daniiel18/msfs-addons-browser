@@ -3262,13 +3262,13 @@ mod ledger_cloud_tests {
         let b = pc().await;
         restore_snapshot(&b, &cloud).await.unwrap();
         for (what, sql) in [
-            ("vuelos", "SELECT COUNT(*) FROM flight_log"),
-            ("aviones", "SELECT COUNT(*) FROM mx_airframe"),
-            ("piezas", "SELECT COUNT(*) FROM mx_component"),
-            ("defectos", "SELECT COUNT(*) FROM mx_defect"),
-            ("registros de vuelo", "SELECT COUNT(*) FROM mx_flight"),
-            ("cobros", "SELECT COUNT(*) FROM maintenance_log"),
-            ("líneas GSX cobradas", "SELECT COUNT(*) FROM gsx_charge WHERE flight_id IS NOT NULL"),
+            ("flights", "SELECT COUNT(*) FROM flight_log"),
+            ("aircraft", "SELECT COUNT(*) FROM mx_airframe"),
+            ("parts", "SELECT COUNT(*) FROM mx_component"),
+            ("defects", "SELECT COUNT(*) FROM mx_defect"),
+            ("flight records", "SELECT COUNT(*) FROM mx_flight"),
+            ("charges", "SELECT COUNT(*) FROM maintenance_log"),
+            ("charged GSX lines", "SELECT COUNT(*) FROM gsx_charge WHERE flight_id IS NOT NULL"),
             ("P&L", "SELECT COUNT(*) FROM flight_pnl"),
         ] {
             let (x, y) = (count(&a, sql).await, count(&b, sql).await);
