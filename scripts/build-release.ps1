@@ -33,7 +33,7 @@ try {
     Write-Host "→ Downloading the OurAirports dataset..." -ForegroundColor Cyan
     Invoke-WebRequest "https://davidmegginson.github.io/ourairports-data/airports.csv" `
         -OutFile $airports -UseBasicParsing
-    if ((Get-Item $airports).Length -lt 1MB -or -not ((Get-Content $airports -TotalCount 1) -like 'id,ident,type,name*')) {
+    if ((Get-Item $airports).Length -lt 1MB -or -not (((Get-Content $airports -TotalCount 1) -replace '"', '') -like 'id,ident,type,name*')) {
         throw "The downloaded airports.csv does not look like the OurAirports dataset"
     }
 
