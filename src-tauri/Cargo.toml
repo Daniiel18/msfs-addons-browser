@@ -1,6 +1,6 @@
 [package]
 name = "simfleet"
-version = "9.1.0"
+version = "9.2.0"
 description = "SimFleet — flight companion for MSFS: addons, FlightBook, SimBrief, GSX"
 authors = ["Daniel Espinal"]
 edition = "2021"
