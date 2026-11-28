@@ -491,6 +491,7 @@ pub fn run() {
             licensing::license_refresh,
             licensing::license_sign_in,
             licensing::license_sign_out,
+            licensing::license_access_token,
             commands::stats::get_dashboard_stats,
             commands::stats::get_addon_health,
             commands::stats::health_move_to_sim,

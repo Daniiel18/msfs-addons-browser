@@ -43,7 +43,7 @@ static STATE: Mutex<Option<Stored>> = Mutex::new(None);
 
 /// Whether the app may be used right now (checked by the command gate).
 pub fn is_licensed() -> bool {
-    LICENSED.load(Ordering::Relaxed)
+    bypass() || LICENSED.load(Ordering::Relaxed)
 }
 
 /// Commands that work without a licence: the licence screen itself, the
@@ -253,6 +253,58 @@ fn http() -> reqwest::Client {
 struct TokenResponse {
     access_token: String,
     refresh_token: String,
+    #[serde(default)]
+    expires_in: i64,
+}
+
+/// The current access token and when to stop using it (Unix s). Supabase
+/// rotates the refresh token on every refresh and refuses a reused one, so
+/// every refresh goes through `access_token`, one at a time.
+static SESSION: tokio::sync::Mutex<Option<(String, i64)>> = tokio::sync::Mutex::const_new(None);
+
+enum SessionError {
+    /// The refresh token was refused: the user must sign in again.
+    SignedOut,
+    /// No answer (no Internet, service down).
+    Offline(anyhow::Error),
+}
+
+fn remember_session(cache: &mut Option<(String, i64)>, t: &TokenResponse) {
+    let ttl = if t.expires_in > 0 { t.expires_in } else { 3_600 };
+    *cache = Some((t.access_token.clone(), now() + ttl - 60));
+}
+
+async fn access_token(data: &Path) -> std::result::Result<String, SessionError> {
+    let mut cache = SESSION.lock().await;
+    if let Some((tok, until)) = cache.as_ref() {
+        if now() < *until {
+            return Ok(tok.clone());
+        }
+    }
+    let mut s = load(data);
+    let Some(refresh) = s.refresh_token.clone() else { return Err(SessionError::SignedOut) };
+    match token(serde_json::json!({ "refresh_token": refresh }), "refresh_token").await {
+        Ok(t) => {
+            s.refresh_token = Some(t.refresh_token.clone());
+            if let Err(e) = save(data, &s) {
+                tracing::error!(target: "license", "saving the new session: {e:#}");
+            }
+            remember_session(&mut cache, &t);
+            Ok(t.access_token)
+        }
+        Err(e) => {
+            let text = format!("{e:#}");
+            tracing::warn!(target: "license", "session refresh failed: {text}");
+            if text.contains("HTTP 400") || text.contains("HTTP 401") {
+                s.refresh_token = None;
+                let _ = save(data, &s);
+                *cache = None;
+                Err(SessionError::SignedOut)
+            } else {
+                Err(SessionError::Offline(e))
+            }
+        }
+    }
 }
 
 async fn token(body: serde_json::Value, grant: &str) -> Result<TokenResponse> {
@@ -305,33 +357,19 @@ async fn call_service(access_token: &str, action: &str) -> Result<ServiceAnswer>
 /// Refreshes the session and asks the service for a new lease. The caller
 /// holds no lock; the result is stored and applied here.
 async fn renew(data: &Path, action: &str) -> LicenseStatus {
-    let mut s = load(data);
-    let Some(refresh) = s.refresh_token.clone() else {
-        let st = LicenseStatus::of("signed_out");
-        apply(&st);
-        return st;
-    };
-    let tokens = match token(serde_json::json!({ "refresh_token": refresh }), "refresh_token").await {
-        Ok(t) => t,
-        Err(e) => {
-            let text = format!("{e:#}");
-            tracing::warn!(target: "license", "session refresh failed: {text}");
-            // A rejected refresh token means signed out; anything else is "offline".
-            if text.contains("HTTP 400") || text.contains("HTTP 401") {
-                s.refresh_token = None;
-                let _ = save(data, &s);
-                let st = LicenseStatus::of("signed_out");
-                apply(&st);
-                return st;
-            }
+    let st = match access_token(data).await {
+        Ok(tok) => {
+            let mut s = load(data);
+            finish(data, &mut s, &tok, action).await
+        }
+        Err(SessionError::SignedOut) => LicenseStatus::of("signed_out"),
+        Err(SessionError::Offline(_)) => {
+            let mut s = load(data);
             let st = offline_status(&mut s);
             let _ = save(data, &s);
-            apply(&st);
-            return st;
+            st
         }
     };
-    s.refresh_token = Some(tokens.refresh_token.clone());
-    let st = finish(data, &mut s, &tokens.access_token, action).await;
     apply(&st);
     st
 }
@@ -452,6 +490,7 @@ async fn sign_in(app: &tauri::AppHandle, data: &Path) -> Result<LicenseStatus> {
     .await?;
     let mut s = load(data);
     s.refresh_token = Some(tokens.refresh_token.clone());
+    remember_session(&mut *SESSION.lock().await, &tokens);
     let st = finish(data, &mut s, &tokens.access_token, "activate").await;
     apply(&st);
     Ok(st)
@@ -517,22 +556,36 @@ pub async fn license_sign_in(app: tauri::AppHandle, state: tauri::State<'_, crat
 #[tauri::command]
 pub async fn license_sign_out(state: tauri::State<'_, crate::AppState>) -> Result<LicenseStatus, String> {
     let data = state.data_dir.clone();
-    let s = load(&data);
-    if let Some(refresh) = s.refresh_token.clone() {
-        if let Ok(tokens) = token(serde_json::json!({ "refresh_token": refresh }), "refresh_token").await {
-            let _ = call_service(&tokens.access_token, "deactivate").await;
-        }
+    if let Ok(tok) = access_token(&data).await {
+        let _ = call_service(&tok, "deactivate").await;
     }
+    *SESSION.lock().await = None;
     let _ = std::fs::remove_file(store_path(&data));
     let st = LicenseStatus::of("signed_out");
     apply(&st);
     Ok(st)
 }
 
-/// Debug builds only: `SIMFLEET_LICENSE_BYPASS=1` skips the licence (automated
-/// tests). Release builds ignore it.
+/// A current Supabase access token for the interface's own Supabase clients
+/// (Crew VS, avatars, live presence), whose tables only answer licensed users.
+#[tauri::command]
+pub async fn license_access_token(state: tauri::State<'_, crate::AppState>) -> Result<String, String> {
+    if !is_licensed() {
+        return Err("license_required".into());
+    }
+    match access_token(&state.data_dir).await {
+        Ok(t) => Ok(t),
+        Err(SessionError::SignedOut) => Err("signed_out".into()),
+        Err(SessionError::Offline(e)) => Err(format!("{e:#}")),
+    }
+}
+
+/// The test environment (`dev-safe.ps1`, a debug build) runs without a
+/// licence, as does any debug build with `SIMFLEET_LICENSE_BYPASS=1`. Release
+/// builds always require one, whatever the environment says.
 fn bypass() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("SIMFLEET_LICENSE_BYPASS").is_some()
+    cfg!(debug_assertions)
+        && (crate::test_env::is_active() || std::env::var_os("SIMFLEET_LICENSE_BYPASS").is_some())
 }
 
 /// Background renewal: every 6 hours while the app runs. A licence revoked

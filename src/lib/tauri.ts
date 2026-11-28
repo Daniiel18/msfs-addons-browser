@@ -695,6 +695,7 @@ interface Api {
   licenseRefresh: () => Promise<LicenseStatus>;
   licenseSignIn: () => Promise<LicenseStatus>;
   licenseSignOut: () => Promise<LicenseStatus>;
+  licenseAccessToken: () => Promise<string>;
   /** (19/10) All the account's OFPs (only for the Crew VS rival). */
   listSimbriefFlightsAll: () => Promise<SimBriefFlight[]>;
 
@@ -1201,6 +1202,7 @@ const realApi: Api = {
   licenseRefresh: () => invoke<LicenseStatus>("license_refresh"),
   licenseSignIn: () => invoke<LicenseStatus>("license_sign_in"),
   licenseSignOut: () => invoke<LicenseStatus>("license_sign_out"),
+  licenseAccessToken: () => invoke<string>("license_access_token"),
   listSimbriefFlightsAll: () =>
     invoke<SimBriefFlight[]>("list_simbrief_flights_all"),
 
@@ -2448,6 +2450,9 @@ const demoApi: Api = {
   },
   async licenseSignIn() {
     return { state: "ok", email: null, expiresAt: null, reauthAt: null, message: null } as LicenseStatus;
+  },
+  async licenseAccessToken() {
+    return "";
   },
   async licenseSignOut() {
     return { state: "signed_out", email: null, expiresAt: null, reauthAt: null, message: null } as LicenseStatus;

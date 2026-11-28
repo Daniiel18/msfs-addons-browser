@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isLicensedProject, licensedClientOptions } from "../lib/supabaseAuth";
 import {
   createClient,
   type SupabaseClient,
@@ -241,6 +242,7 @@ function getRestClient(): SupabaseClient | null {
     if (!restClient || restClientId !== `${url}|${key}`) {
       restClient = createClient(url, key, {
         auth: { persistSession: false, autoRefreshToken: false },
+        ...licensedClientOptions(url),
       });
       restClientId = `${url}|${key}`;
     }
@@ -601,6 +603,7 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
     try {
       client = createClient(url, key, {
         realtime: { params: { eventsPerSecond: 5 } },
+        ...licensedClientOptions(url),
       });
     } catch {
       return;
@@ -630,6 +633,7 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
       config: {
         presence: { key: self.identity },
         broadcast: { self: false },
+        private: isLicensedProject(url),
       },
     });
 
