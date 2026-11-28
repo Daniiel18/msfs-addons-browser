@@ -5,6 +5,28 @@ All notable changes to SimFleet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.0.0]
+
+### Added
+- **Licence and Google sign-in:** SimFleet now starts with a sign-in with your Google account. A new account waits until its licence is activated; each licence works on one PC and keeps working up to 7 days without internet, and asks you to sign in again every 30 days. Signing out frees the PC. The licence is checked by the server and signed, so it cannot be edited on the PC.
+- **GSX services in the Tech Log:** potable water, lavatory service and catering that GSX performs fill the water, empty the waste and load the catering of the aircraft in SimFleet's Tech Log, about a minute after GSX bills them. They are not charged twice: Finances charges GSX's receipt.
+- **AIRAC revision and add-ons:** the installed cycle shows its revision ("2612 rev.1"), and the bell, the Home and the pre-flight check warn when an add-on's navdata (PMDG, Fenix, iFly, Active Sky…) is still on an older cycle.
+
+### Changed
+- **NO-GO aircraft:** launching one asks instead of refusing. You see why it is NO-GO and can launch anyway or open its maintenance.
+- **Wide windows:** installed add-ons show up to 7 columns, the catalogue grows to the window, Settings keeps a readable width, the Hangar fleet list fills its panel at any size and the FlightBook airline bar shows when there are more airlines.
+- **Optimizer:** with OptiScaler installed, the card name it shows MSFS (an RTX 4090) is explained instead of warned about.
+
+### Fixed
+- **Landing videos stayed black** inside SimFleet while Windows' player showed them. Clips whose audio track started with a partial packet are fixed on their own (only their index is rewritten, and the old one is kept), and a clip that can't play shows a message and "Open in player".
+- A clip recorded while the sim hung (no picture) is no longer kept.
+- **A straight amber line** from far away (MSFS's menu airport) to the gate appeared on the In flight map at the start of a flight.
+- The Home's recent flights listed a flight left open by a sim crash, which looked like a deleted flight coming back.
+
+### Security
+- **Windows Hello and the Windows password lock were removed;** access now depends on your Google account and your licence.
+- Crew VS, avatars and the live crew channels will answer only signed-in users with an active licence.
+
 ## [9.2.0]
 
 ### Added
