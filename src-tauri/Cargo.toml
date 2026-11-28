@@ -151,3 +151,10 @@ windows-capture = "2"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+# No symbols or function names in the shipped binary: smaller, and slower to
+# read in a disassembler (it does not stop a determined attacker; the licence
+# decisions that matter are made and signed by the server).
+strip = true
+lto = "thin"
