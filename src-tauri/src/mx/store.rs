@@ -1980,6 +1980,41 @@ async fn service(pool: &SqlitePool, a: &mut Airframe, kind: &str) -> Result<f64>
     charge(pool, &a.reg, "service", kind, cost).await
 }
 
+/// (28/11) GSX did a turnaround service (water, lavatories, catering) on an
+/// aircraft of SimFleet's own Tech Log: its level is set as if serviced,
+/// without a charge (GSX's receipt is what Finances charges). Aircraft the
+/// Tech Log doesn't know yet are not created. `true` when a level changed.
+pub async fn serviced_by_gsx(pool: &SqlitePool, registration: &str, key: &str) -> Result<bool> {
+    let reg = normalize_reg(registration);
+    let Some(mut a) = load_airframe(pool, &reg).await? else { return Ok(false) };
+    let Some(cdef) = a.cat().consumable(key) else { return Ok(false) };
+    let full = if cdef.fills { 0.0 } else { cdef.capacity(&a.engine) };
+    let mut kinds: Vec<String> = a
+        .consumables
+        .keys()
+        .filter(|k| k.as_str() == key || k.starts_with(&format!("{key}:")))
+        .cloned()
+        .collect();
+    if kinds.is_empty() {
+        kinds.push(key.to_string());
+    }
+    let mut changed = false;
+    for kind in kinds {
+        if a.consumables.insert(kind, full).is_none_or(|before| (before - full).abs() > f64::EPSILON) {
+            changed = true;
+        }
+    }
+    if changed {
+        // Only the levels: `save_airframe` would also move `last_seen_at`.
+        sqlx::query("UPDATE mx_airframe SET consumables = ?2 WHERE registration = ?1")
+            .bind(&a.reg)
+            .bind(serde_json::to_string(&a.consumables)?)
+            .execute(pool)
+            .await?;
+    }
+    Ok(changed)
+}
+
 pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionResult> {
     let reg = normalize_reg(&req.registration);
     if in_flight(pool, &reg).await {
@@ -2813,6 +2848,47 @@ mod tests {
         assert_eq!(a, b);
         assert!((0.7..=1.3).contains(&a));
         assert_ne!(a, life_factor("N321US", "ELEV_SERVO", "L", 1));
+    }
+
+    /// (28/11) A GSX service fills water / empties waste without a charge, and
+    /// an aircraft the Tech Log doesn't know is not created.
+    #[tokio::test]
+    async fn gsx_services_set_levels_without_charging() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        for stmt in include_str!("../../migrations/065_mx_techlog.sql").split(';') {
+            if stmt.lines().any(|l| !l.trim().is_empty() && !l.trim_start().starts_with("--")) {
+                sqlx::query(stmt).execute(&pool).await.unwrap();
+            }
+        }
+        for sql in [
+            "ALTER TABLE mx_flight ADD COLUMN undo TEXT",
+            "CREATE TABLE flight_log (id INTEGER PRIMARY KEY, aircraft_registration TEXT, aircraft_title TEXT, aircraft_atc_type TEXT, started_at TEXT, ended_at TEXT)",
+            "CREATE TABLE maintenance_log (id INTEGER PRIMARY KEY, registration TEXT, component TEXT, cost REAL, serviced_at TEXT)",
+            "CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        assert!(!serviced_by_gsx(&pool, "EC-NEW", "WATER").await.unwrap(), "unknown aircraft");
+        let known: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mx_airframe").fetch_one(&pool).await.unwrap();
+        assert_eq!(known, 0, "not created");
+
+        let mut a = ensure_airframe(&pool, "ECTST", None, Some("B38M")).await.unwrap();
+        a.consumables.insert("WATER".into(), 5.0);
+        a.consumables.insert("WASTE".into(), 40.0);
+        save_airframe(&pool, &a).await.unwrap();
+        assert!(serviced_by_gsx(&pool, "EC-TST", "WATER").await.unwrap());
+        assert!(serviced_by_gsx(&pool, "EC-TST", "WASTE").await.unwrap());
+        assert!(!serviced_by_gsx(&pool, "EC-TST", "WATER").await.unwrap(), "already full");
+        let a = load_airframe(&pool, "ECTST").await.unwrap().unwrap();
+        let water = a.cat().consumable("WATER").unwrap().capacity(&a.engine);
+        assert_eq!(a.consumables.get("WATER"), Some(&water));
+        assert_eq!(a.consumables.get("WASTE"), Some(&0.0));
+        let charges: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM maintenance_log").fetch_one(&pool).await.unwrap();
+        assert_eq!(charges, 0, "GSX's receipt is what Finances charges");
     }
 
     /// Full cycle without a simulator: flight with a hard landing and overspeed →

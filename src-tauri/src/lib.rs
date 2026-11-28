@@ -32,6 +32,7 @@ pub mod flightsim_track;
 pub mod fsto_account;
 pub mod livery_meta;
 pub mod gsx;
+pub mod gsx_service_sync;
 pub mod gsx_update;
 // (v4.3.0) Reader of the gate that GSX shows in its in-sim menu (file on
 // disk). It covers airports WITHOUT a GSX profile, where the INI gives no match and
@@ -972,6 +973,17 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
             // their refund, without waiting for Finances to be opened.
             if let Err(e) = service_refunds::reconcile_from_db(&bg_pool).await {
                 tracing::warn!("refunds for services charged by GSX: {e:#}");
+            }
+        });
+        // (28/11) GSX → Tech Log: water, lavatories and catering GSX did,
+        // applied to the aircraft once a minute (only new receipts are read).
+        let gsx_pool = db.clone();
+        tokio::spawn(async move {
+            loop {
+                if let Err(e) = gsx_service_sync::sync(&gsx_pool).await {
+                    tracing::warn!(target: "mx", "GSX → Tech Log sync: {e:#}");
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
             }
         });
     }
