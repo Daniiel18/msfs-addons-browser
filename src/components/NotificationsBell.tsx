@@ -29,6 +29,9 @@ import {
 import {
   useAiracUpdateStore,
   airacUpdateVisible,
+  airacAddonList,
+  airacCycleLabel,
+  airacStaleAddons,
 } from "../stores/useAiracUpdateStore";
 import { useLiveVsStore } from "../stores/useLiveVsStore";
 import { useFlightsimUpdateStore, useInstalledFlightsimUpdates } from "../stores/useFlightsimUpdateStore";
@@ -463,15 +466,22 @@ export function NotificationsBell() {
                     <NoticeCard
                       tone="indigo"
                       icon={<Navigation className="h-4 w-4" />}
-                      title={t("notifications.airac_update")}
+                      title={t(airacInfo.hasUpdate ? "notifications.airac_update" : "notifications.airac_addons_stale")}
                       chip={
-                        <VersionChip
-                          plain
-                          from={`${t("notifications.airac_cycle")} ${airacInfo.installedCycle}`}
-                          to={String(airacInfo.latestCycle)}
-                        />
+                        airacInfo.hasUpdate ? (
+                          <VersionChip
+                            plain
+                            from={`${t("notifications.airac_cycle")} ${airacCycleLabel(airacInfo)}`}
+                            to={String(airacInfo.latestCycle)}
+                          />
+                        ) : undefined
                       }
-                      lines={airacInfo.effectiveDate ? [airacInfo.effectiveDate] : undefined}
+                      lines={[
+                        ...(airacInfo.hasUpdate && airacInfo.effectiveDate ? [airacInfo.effectiveDate] : []),
+                        ...(airacStaleAddons(airacInfo).length > 0
+                          ? [t("notifications.airac_addons_list", { list: airacAddonList(airacStaleAddons(airacInfo)), cycle: airacInfo.latestCycle })]
+                          : []),
+                      ]}
                       actions={
                         <PrimaryBtn
                           onClick={() => {

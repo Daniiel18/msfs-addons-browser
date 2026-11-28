@@ -39,6 +39,29 @@ pub struct AiracUpdateInfo {
     /// (v7.4.2) Next cycle and its effective date (ISO).
     pub next_cycle: String,
     pub next_effective_date: String,
+    /// (28/11) Revision of the installed cycle ("AIRAC Cycle 2612 rev.1" → 1),
+    /// when the navdata says it.
+    pub installed_revision: Option<u32>,
+    /// (28/11) Navdata of each add-on, from Navigraph Hub's log.
+    pub addons: Vec<AiracAddon>,
+}
+
+/// (28/11) The navdata Navigraph Hub last installed for one format
+/// (`pmdg-aircraft-workfolder`, `fenix-simulations-v2`, `active-sky`…).
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AiracAddon {
+    /// Hub's format id.
+    pub format: String,
+    /// Product name to show.
+    pub name: String,
+    pub cycle: String,
+    /// Each format numbers its own revisions: not comparable across formats.
+    pub revision: u32,
+    /// When Hub installed it (as Hub logs it, local time).
+    pub installed_at: String,
+    /// Its cycle is older than the one in force.
+    pub behind: bool,
 }
 
 /// Anchor: AIRAC 2301, effective 2023-01-26.
@@ -90,10 +113,10 @@ fn cycle_effective_date(cycle: &str) -> Option<NaiveDate> {
 /// (v7.4.2) REAL AIRAC cycle installed in the sim by Navigraph Hub. It is looked up
 /// in the detected Communities (`navigraph-nav-*`), preferring that of the sim
 /// chosen in the app and, within it, the newest cycle.
-fn detect_navigraph_cycle() -> Option<String> {
+fn detect_navigraph_cycle() -> Option<(String, Option<u32>)> {
     let folders = crate::community::detect_all_community_folders().ok()?;
     let prefer = if crate::sim::is_2024() { "2024" } else { "2020" };
-    let mut found: Vec<(bool, String)> = Vec::new();
+    let mut found: Vec<(bool, String, Option<u32>)> = Vec::new();
     for f in folders.iter().filter(|f| f.exists) {
         let Ok(rd) = std::fs::read_dir(&f.path) else {
             continue;
@@ -103,29 +126,120 @@ fn detect_navigraph_cycle() -> Option<String> {
             if !name.starts_with("navigraph-nav") {
                 continue;
             }
-            if let Some(c) = read_manifest_cycle(&e.path().join("manifest.json")) {
-                found.push((f.variant.contains(prefer), c));
+            if let Some((c, rev)) = read_manifest(&e.path().join("manifest.json")) {
+                found.push((f.variant.contains(prefer), c, rev));
             }
         }
     }
     let newest = |preferred_only: bool| {
         found
             .iter()
-            .filter(|(p, _)| *p || !preferred_only)
-            .filter_map(|(_, c)| cycle_effective_date(c).map(|d| (d, c.clone())))
+            .filter(|(p, _, _)| *p || !preferred_only)
+            .filter_map(|(_, c, r)| cycle_effective_date(c).map(|d| (d, *r, c.clone())))
             .max()
-            .map(|(_, c)| c)
+            .map(|(_, r, c)| (c, r))
     };
     newest(true).or_else(|| newest(false))
 }
 
-/// Reads the cycle from the manifest of a Navigraph navdata package:
-/// `"title": "AIRAC Cycle 2610 rev.1"` or, failing that, `"package_version": "26.10.1"`.
-/// Discards whatever is not a real cycle (the base package says
-/// "AIRAC Cycle Base" / "0.1.0").
-fn read_manifest_cycle(path: &Path) -> Option<String> {
+/// (28/11) Formats Hub installed longer ago than this are left out of the
+/// add-on list: most likely the add-on is no longer used.
+const ADDON_MAX_AGE_DAYS: i64 = 84;
+
+/// Product name of a Navigraph Hub format id.
+fn addon_name(format: &str) -> String {
+    let f = format.to_ascii_lowercase();
+    let known = [
+        ("msfs2024", "MSFS 2024"),
+        ("msfs2020", "MSFS 2020"),
+        ("pmdg", "PMDG"),
+        ("fenix", "Fenix"),
+        ("ifly", "iFly"),
+        ("active-sky", "Active Sky"),
+        ("fslabs", "FSLabs"),
+        ("inibuilds", "iniBuilds"),
+        ("headwind", "Headwind"),
+        ("flybywire", "FlyByWire"),
+    ];
+    known
+        .iter()
+        .find(|(k, _)| f.starts_with(k))
+        .map(|(_, n)| n.to_string())
+        .unwrap_or_else(|| format.to_string())
+}
+
+/// (28/11) Navdata per format from Navigraph Hub's log: each install logs the
+/// package it extracts, `…\<id>_<format>-<YYNN>-r<rev>.7z`. The last one per
+/// format wins. `today` decides which are behind the cycle in force.
+fn addons_from_log(log: &str, today: NaiveDate) -> Vec<AiracAddon> {
+    static LINE_RE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| {
+        regex::Regex::new(
+            r"^\[(\d{4}-\d{2}-\d{2})[^\]]*\].*ExtractionManager\] File: .*[\\/][0-9a-fA-F-]{36}_([A-Za-z0-9_.-]+?)-(\d{4})-r(\d+)\.7z\s*$",
+        )
+        .unwrap()
+    });
+    let (_, in_force) = airac_for(today);
+    let mut last: std::collections::BTreeMap<String, AiracAddon> = std::collections::BTreeMap::new();
+    for line in log.lines() {
+        let Some(c) = LINE_RE.captures(line.trim_end()) else { continue };
+        let (date, format, cycle) = (&c[1], c[2].to_string(), c[3].to_string());
+        let Some(eff) = cycle_effective_date(&cycle) else { continue };
+        let Ok(installed) = NaiveDate::parse_from_str(date, "%Y-%m-%d") else { continue };
+        if (today - installed).num_days() > ADDON_MAX_AGE_DAYS {
+            last.remove(&format);
+            continue;
+        }
+        last.insert(
+            format.clone(),
+            AiracAddon {
+                name: addon_name(&format),
+                format,
+                cycle,
+                revision: c[4].parse().unwrap_or(0),
+                installed_at: date.to_string(),
+                behind: eff < in_force,
+            },
+        );
+    }
+    last.into_values().collect()
+}
+
+/// Navigraph Hub's logs (`%APPDATA%\navigraph-hub\logs`), oldest first.
+fn hub_log() -> String {
+    let Some(dir) = std::env::var_os("APPDATA").map(|a| Path::new(&a).join("navigraph-hub").join("logs")) else {
+        return String::new();
+    };
+    ["main.old.log", "main.log"]
+        .iter()
+        .filter_map(|f| std::fs::read_to_string(dir.join(f)).ok())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// (28/11) Cycle and revision of a navdata manifest: the title's "rev.N" or
+/// the third part of a cycle-shaped `package_version` ("26.12.1").
+fn read_manifest(path: &Path) -> Option<(String, Option<u32>)> {
     let v: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let cycle = cycle_of_manifest(&v)?;
+    static REV_RE: once_cell::sync::Lazy<regex::Regex> =
+        once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?i)\brev\.?\s*(\d+)").unwrap());
+    let from_title = v
+        .get("title")
+        .and_then(|t| t.as_str())
+        .and_then(|t| REV_RE.captures(t))
+        .and_then(|c| c[1].parse().ok());
+    let from_version = || {
+        let pv = v.get("package_version")?.as_str()?;
+        let parts: Vec<&str> = pv.split('.').collect();
+        let as_cycle = format!("{:0>2}{:0>2}", parts.first()?, parts.get(1)?);
+        (as_cycle == cycle).then(|| parts.get(2)?.parse().ok())?
+    };
+    let revision = from_title.or_else(from_version);
+    Some((cycle, revision))
+}
+
+fn cycle_of_manifest(v: &serde_json::Value) -> Option<String> {
     static TITLE_RE: once_cell::sync::Lazy<regex::Regex> =
         once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?i)AIRAC\s+Cycle\s+(\d{4})\b").unwrap());
     let from_title = v
@@ -210,11 +324,12 @@ pub async fn airac_check_update(
     // Using the local date, the notice appears on the same day as the date shown.
     let today = Local::now().date_naive();
     let latest_now = airac_for(today).0;
-    let detected = tokio::task::spawn_blocking(detect_navigraph_cycle)
+    let (detected, log) = tokio::task::spawn_blocking(|| (detect_navigraph_cycle(), hub_log()))
         .await
-        .ok()
-        .flatten();
-    let (installed, installed_source) = match detected {
+        .unwrap_or((None, String::new()));
+    let addons = addons_from_log(&log, today);
+    let installed_revision = detected.as_ref().and_then(|(_, r)| *r);
+    let (installed, installed_source) = match detected.map(|(c, _)| c) {
         Some(c) => {
             // Keeps the manual mark aligned with reality.
             let _ = save_installed(&state.db, &c).await;
@@ -231,6 +346,8 @@ pub async fn airac_check_update(
         installed_source,
         next_cycle,
         next_effective_date: next_eff.format("%Y-%m-%d").to_string(),
+        installed_revision,
+        addons,
     })
 }
 
@@ -317,6 +434,39 @@ mod tests {
         for bad in ["2615", "2614", "0000", "2600", "26", "abcd", "0001"] {
             assert_eq!(cycle_effective_date(bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn manifests_give_cycle_and_revision() {
+        let tmp = tempfile::tempdir().unwrap();
+        let m = tmp.path().join("manifest.json");
+        let read = |json: &str| {
+            std::fs::write(&m, json).unwrap();
+            read_manifest(&m)
+        };
+        assert_eq!(read(r#"{"title":"AIRAC Cycle 2612 rev.1","package_version":"0.1.0"}"#), Some(("2612".into(), Some(1))));
+        assert_eq!(read(r#"{"title":"Fixedwing","package_version":"26.12.2"}"#), Some(("2612".into(), Some(2))));
+        assert_eq!(read(r#"{"title":"AIRAC Cycle 2610","package_version":"0.1.0"}"#), Some(("2610".into(), None)));
+        assert_eq!(read(r#"{"title":"AIRAC Cycle Base","package_version":"0.1.0"}"#), None);
+    }
+
+    #[test]
+    fn hub_log_gives_each_addon_navdata() {
+        let log = r"[2026-10-30 20:00:00.000] [info]  [ExtractionManager] File: C:\Hub\downloads\5857e866-9bc3-4a52-ac6c-a83c61998faa_pmdg-aircraft-workfolder-2611-r2.7z
+[2026-11-25 20:56:24.666] [info]  [ExtractionManager] Removing temp file: C:\Hub\downloads\5857e866-9bc3-4a52-ac6c-a83c61998faa_pmdg-aircraft-workfolder-2611-r4.7z
+[2026-11-25 20:56:25.048] [info]  [ExtractionManager] File: C:\Hub\downloads\fb38e0f5-60f2-40c0-9c3b-f8d0ad359309_pmdg-aircraft-workfolder-2611-r4.7z
+[2026-11-25 20:56:29.251] [info]  [ExtractionManager] File: C:\Hub\downloads\e95663ea-c153-4feb-bade-116466266a8b_active-sky-2611-r2.7z
+[2026-11-26 16:21:30.752] [info]  [ExtractionManager] File: C:\Hub\downloads\b865c0b0-dbac-4b89-900b-db7f2dec6ec2_ifly-aircraft-737max8_2024-2612-r1.7z
+[2026-11-26 16:21:32.382] [info]  [ExtractionManager] File: C:\Hub\downloads\70eff3c5-bcf7-4c77-b478-f0f211342177_pmdg-aircraft-workfolder-2612-r1.7z
+[2026-05-01 10:00:00.000] [info]  [ExtractionManager] File: C:\Hub\downloads\70eff3c5-bcf7-4c77-b478-f0f211342177_fslabs-2605-r1.7z";
+        let got = addons_from_log(log, d(2026, 11, 28));
+        let view: Vec<(&str, &str, u32, bool)> =
+            got.iter().map(|a| (a.name.as_str(), a.cycle.as_str(), a.revision, a.behind)).collect();
+        assert_eq!(
+            view,
+            [("Active Sky", "2611", 2, true), ("iFly", "2612", 1, false), ("PMDG", "2612", 1, false)],
+            "the last install per format; FSLabs is too old to list"
+        );
     }
 
     #[test]

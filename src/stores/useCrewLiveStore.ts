@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { isLicensedProject, licensedClientOptions } from "../lib/supabaseAuth";
 import { createClient, type RealtimeChannel, type SupabaseClient } from "@supabase/supabase-js";
 import { vsChannelPrefix } from "../lib/testEnv";
 import type { VsPos } from "./useLiveVsStore";
@@ -75,14 +76,14 @@ export const useCrewLiveStore = create<CrewLiveState>((set, get) => ({
     if (channel && channelKey === sig) return;
     get().stop();
     try {
-      client = createClient(url, key, { realtime: { params: { eventsPerSecond: 5 } } });
+      client = createClient(url, key, { realtime: { params: { eventsPerSecond: 5 } }, ...licensedClientOptions(url) });
     } catch {
       return;
     }
     me = pilot;
     channelKey = sig;
     const ch = client.channel(name, {
-      config: { presence: { key: pilot.identity }, broadcast: { self: false } },
+      config: { presence: { key: pilot.identity }, broadcast: { self: false }, private: isLicensedProject(url) },
     });
 
     const syncFriend = () => {

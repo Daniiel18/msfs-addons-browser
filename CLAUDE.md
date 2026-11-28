@@ -24,6 +24,8 @@ The owner is Daniel Espinal (GitHub `Daniiel18`). Talk to him in Spanish.
   config). No AI co-author trailers or "Generated with" lines. Never push,
   tag, publish a release, rewrite history or change repository visibility
   without the owner's explicit OK for that step.
+- **Branches.** Work goes to `dev`; `main` changes only through a pull request
+  from `dev`. No other long-lived branches.
 - **The installed app is off limits.** Never stop, start or modify
   `B:\Program Files\SimFleet\simfleet.exe` or its `data` folder. Builds run
   in the test environment only (below).
@@ -102,6 +104,14 @@ lets a local build look for app updates.
 ## Things that are easy to get wrong
 
 Backend:
+- **Licence.** Release builds refuse every command until `licensing.rs`
+  holds a valid signed lease (`allowed_while_locked` lists the exceptions).
+  New commands need nothing; a command the licence screen or the splash calls
+  before sign-in must be added to that list. The test environment (debug
+  build) runs without a licence. Server side: `supabase/` (migrations and the
+  `license` Edge Function), managed with `npx.cmd supabase@3.4.0 …` (linked to
+  project `irdsvqxnomatntkwfmax`); `db query --remote -f <file>` applies SQL.
+  The lease signing key is a Supabase secret, never in the repo.
 - **Data folder.** `AppState.data_dir` is the only place for SimFleet's own
   files (portable `<exe>\data`, else `%LOCALAPPDATA%\SimFleet\data`; the test
   environment's own). Don't use `app.path().app_*_dir()`.
@@ -119,7 +129,10 @@ Backend:
 - **MSFS running.** Uninstalling or moving a package is refused while the
   sim runs (its Community files are locked).
 - **Asset protocol.** Its scope is empty: grant each file the webview shows
-  with `app.asset_protocol_scope().allow_file(..)` when serving it.
+  with `app.asset_protocol_scope().allow_file(..)` when serving it. Landing
+  videos go through `clip://` (`clip_protocol.rs`, same scope, larger range
+  chunks); `clip_repair.rs` fixes clips whose first AAC packet is partial,
+  which WebView2 can't decode.
 - **Live failures** (`mx/failures.rs`): the ledger `mx_applied_failure` owns
   what SimFleet set (Failed, Degraded, Pulse, Pending); Pilot and Unsupported
   rows are never touched. Fenix goes through its EFB gateway; PMDG through

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api } from "../lib/tauri";
-import type { AiracUpdateInfo } from "../lib/types";
+import type { AiracAddon, AiracUpdateInfo } from "../lib/types";
 
 /**
  * (v6.2.8) AIRAC (navigation data) update state. The backend
@@ -76,7 +76,24 @@ export const useAiracUpdateStore = create<AiracUpdateState>((set, get) => ({
   },
 }));
 
-/** Is there an AIRAC update to show? It persists until updated (not dismissible). */
+/** Is there an AIRAC update to show? It persists until updated (not dismissible).
+ *  (28/11) Also when an add-on's navdata is behind the cycle in force. */
 export function airacUpdateVisible(info: AiracUpdateInfo | null): boolean {
-  return !!info?.hasUpdate;
+  return !!info?.hasUpdate || airacStaleAddons(info).length > 0;
+}
+
+/** (28/11) Installed cycle with its revision: "2612 rev.1". */
+export function airacCycleLabel(info: AiracUpdateInfo | null): string {
+  if (!info) return "";
+  return info.installedRevision != null ? `${info.installedCycle} rev.${info.installedRevision}` : info.installedCycle;
+}
+
+/** (28/11) Add-ons whose navdata is older than the cycle in force. */
+export function airacStaleAddons(info: AiracUpdateInfo | null): AiracAddon[] {
+  return (info?.addons ?? []).filter((a) => a.behind);
+}
+
+/** (28/11) "PMDG 2611 r4, Active Sky 2611 r2". */
+export function airacAddonList(addons: AiracAddon[]): string {
+  return addons.map((a) => `${a.name} ${a.cycle} r${a.revision}`).join(", ");
 }

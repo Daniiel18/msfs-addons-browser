@@ -2883,21 +2883,24 @@ mod auto_ops_tests {
         exec(&pool, "INSERT INTO flight_log (started_at, ended_at, origin_lat, origin_lon, origin_icao,
                 destination_icao, aircraft_registration, aircraft_model, airline_icao)
              VALUES ('2026-10-10T10:00:00Z','2026-10-10T11:00:00Z',0,0,'KBOS','KJFK','N657JB','A320','JBU')").await;
-        let d21 = 1_792_540_800i64; // 2026-10-21 00:00 UTC
+        // Five days ago (UTC midnight): the code ignores days older than 35.
+        let d21 = (chrono::Utc::now().timestamp() / 86_400 - 5) * 86_400;
         let d22 = d21 + 86_400;
         // 21/10 complete (12 windows, downloaded after the day closed); 22/10 with 11.
         for i in 0..12 {
-            sqlx::query("INSERT INTO opensky_window (begin_ts, end_ts, fetched_at, status) VALUES (?, ?, '2026-10-22T07:00:00Z', 'ok')")
+            sqlx::query("INSERT INTO opensky_window (begin_ts, end_ts, fetched_at, status) VALUES (?, ?, ?, 'ok')")
                 .bind(d21 + i * 7_200)
                 .bind(d21 + (i + 1) * 7_200)
+                .bind(chrono::DateTime::from_timestamp(d22 + 7 * 3_600, 0).unwrap().to_rfc3339())
                 .execute(&pool)
                 .await
                 .unwrap();
         }
         for i in 0..11 {
-            sqlx::query("INSERT INTO opensky_window (begin_ts, end_ts, fetched_at, status) VALUES (?, ?, '2026-10-23T07:00:00Z', 'ok')")
+            sqlx::query("INSERT INTO opensky_window (begin_ts, end_ts, fetched_at, status) VALUES (?, ?, ?, 'ok')")
                 .bind(d22 + i * 7_200)
                 .bind(d22 + (i + 1) * 7_200)
+                .bind(chrono::DateTime::from_timestamp(d22 + 86_400 + 7 * 3_600, 0).unwrap().to_rfc3339())
                 .execute(&pool)
                 .await
                 .unwrap();

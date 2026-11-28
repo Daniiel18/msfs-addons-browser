@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Loader2, RefreshCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, Info, Loader2, RefreshCcw, Trash2 } from "lucide-react";
 import { api } from "../lib/tauri";
 import { getActiveLocale, t } from "../lib/i18n";
 import { cn } from "../lib/cn";
@@ -136,7 +136,16 @@ export function OptimizerPanel() {
         </button>
       </div>
 
-      {report.sim?.otherAdapter && (
+      {report.sim?.otherAdapter && report.sim.adapterSpoofedBy && (
+        <p className="flex items-start gap-1.5 text-sf-muted">
+          <Info className="mt-px h-3.5 w-3.5 shrink-0" />
+          {t("optimizer.spoofed_adapter", {
+            name: report.sim.adapter ?? "",
+            tool: report.sim.adapterSpoofedBy,
+          })}
+        </p>
+      )}
+      {report.sim?.otherAdapter && !report.sim.adapterSpoofedBy && (
         <p className="flex items-start gap-1.5 text-amber-300">
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
           {t("optimizer.other_adapter", { name: report.sim.adapter ?? "" })}

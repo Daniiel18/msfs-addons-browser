@@ -1,11 +1,13 @@
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { ExternalLink, FolderOpen, X } from "lucide-react";
+import { AlertTriangle, ExternalLink, FolderOpen, X } from "lucide-react";
 import type { LandingClip } from "../lib/types";
 import { api, isTauri } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import { useEscapeLayer } from "../lib/escapeLayers";
 import { useUnits } from "../lib/units";
+import { uiLog } from "../lib/uiLog";
 
 /**
  * (8.4.x) Landing video player inside SimFleet (from the
@@ -23,11 +25,16 @@ export function ClipPlayerModal({
 }) {
   useEscapeLayer(() => onClose());
   const u = useUnits();
+  // Set when the webview can't play the file (no video frames, a codec it
+  // lacks…): a message instead of a black player.
+  const [failed, setFailed] = useState(false);
 
   let src: string | null = null;
   if (isTauri) {
     try {
-      src = convertFileSrc(clip.path);
+      // `clip://` (backend `clip_protocol`) answers ranges in larger chunks
+      // than the asset protocol, which failed now and then on big clips.
+      src = convertFileSrc(clip.path, "clip");
     } catch {
       src = null;
     }
@@ -58,8 +65,26 @@ export function ClipPlayerModal({
           </button>
         </header>
         <div className="bg-black">
-          {src ? (
-            <video src={src} controls autoPlay playsInline className="aspect-video w-full" />
+          {src && failed ? (
+            <div className="flex aspect-video flex-col items-center justify-center gap-2 px-6 text-center text-xs text-sf-muted">
+              <AlertTriangle className="h-5 w-5 text-amber-300" />
+              <p className="text-sf-text/90">{t("fb.clip.cant_play")}</p>
+              <p>{t("fb.clip.cant_play_hint")}</p>
+            </div>
+          ) : src ? (
+            <video
+              key={src}
+              src={src}
+              controls
+              autoPlay
+              playsInline
+              className="aspect-video w-full"
+              onError={(e) => {
+                const err = e.currentTarget.error;
+                uiLog("warn", `landing clip can't play (${err?.code ?? "?"} ${err?.message ?? ""}): ${clip.path}`);
+                setFailed(true);
+              }}
+            />
           ) : (
             <div className="flex aspect-video items-center justify-center text-xs text-sf-muted">
               {t("fb.clip.unavailable")}

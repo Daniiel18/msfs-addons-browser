@@ -1344,6 +1344,9 @@ pub fn record_window_clip(
 // with absolute paths: it works for clips from any folder.
 // ─────────────────────────────────────────────────────────────────────────
 
+/// Folder (in the data folder) with the original `moov` of repaired clips.
+pub const CLIP_REPAIR_DIR: &str = "clip-repair";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LandingClip {
@@ -1922,6 +1925,24 @@ fn schedule_save(
         }
         match rrx.await {
             Ok(Ok(trimmed)) => {
+                // A clip without video frames (the sim hung while recording) is
+                // not kept; a partial first audio packet is fixed so the
+                // webview can play it.
+                let (clip_path, backups) = (PathBuf::from(&path), data_dir.join(CLIP_REPAIR_DIR));
+                let checked = tokio::task::spawn_blocking(move || crate::clip_repair::check_and_repair(&clip_path, &backups)).await;
+                match checked {
+                    Ok(Ok(crate::clip_repair::Check::NoVideo)) => {
+                        tracing::warn!(target: "rec", "landing clip has no video frames (sim not rendering?) — discarded");
+                        let _ = std::fs::remove_file(&path);
+                        return;
+                    }
+                    Ok(Ok(crate::clip_repair::Check::Repaired)) => {
+                        tracing::info!(target: "rec", "landing clip: partial first audio packet dropped");
+                    }
+                    Ok(Ok(crate::clip_repair::Check::Fine)) => {}
+                    Ok(Err(e)) => tracing::warn!(target: "rec", "landing clip check failed: {e:#}"),
+                    Err(e) => tracing::warn!(target: "rec", "landing clip check failed: {e}"),
+                }
                 let recorded_at = chrono::Utc::now().to_rfc3339();
                 let clip = LandingClip {
                     id: uuid::Uuid::new_v4().to_string(),

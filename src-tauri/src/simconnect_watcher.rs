@@ -4675,10 +4675,7 @@ mod windows_simconnect {
                             scoring_phase: Some("pre_departure".to_string()),
                             ..Default::default()
                         };
-                        if predeparture_buffer.len() >= PREDEP_BUFFER_CAP {
-                            predeparture_buffer.pop_front();
-                        }
-                        predeparture_buffer.push_back((now_ts, pt));
+                        crate::simconnect_watcher::push_predeparture(predeparture_buffer, now_ts, pt, PREDEP_BUFFER_CAP);
                     }
                 }
                 Some(id) => {
@@ -6142,6 +6139,53 @@ mod windows_simconnect {
         fn on_the_ground_it_stays_as_before_even_while_loading() {
             assert_eq!(phase_on_connect(true, false), FlightPhase::OnGround);
         }
+    }
+}
+
+/// Farther than this from the last buffered point, the aircraft was moved
+/// (MSFS 2024 keeps it "on the ground" at its menu airport, KBFI, or at the
+/// previous flight's airport until the flight loads): what was buffered
+/// belongs to another place.
+const PREDEP_TELEPORT_NM: f64 = 3.0;
+
+/// Buffers a pre-departure point. A jump to another place empties the buffer
+/// first: those points ended up at the start of the flight's track and drew a
+/// straight line from the menu airport to the gate on the «En vuelo» map.
+fn push_predeparture(
+    buffer: &mut std::collections::VecDeque<(String, crate::flight_log::TrackPointInsert)>,
+    ts: String,
+    pt: crate::flight_log::TrackPointInsert,
+    cap: usize,
+) {
+    if let Some((_, last)) = buffer.back() {
+        if crate::flight_log::haversine_nm(last.lat, last.lon, pt.lat, pt.lon) > PREDEP_TELEPORT_NM {
+            buffer.clear();
+        }
+    }
+    if buffer.len() >= cap {
+        buffer.pop_front();
+    }
+    buffer.push_back((ts, pt));
+}
+
+#[cfg(test)]
+mod predeparture_tests {
+    use super::push_predeparture;
+
+    #[test]
+    fn a_teleport_empties_the_predeparture_buffer() {
+        let mut buf = std::collections::VecDeque::new();
+        let at = |lat: f64, lon: f64| crate::flight_log::TrackPointInsert { lat, lon, ..Default::default() };
+        // MSFS 2024 menu airport (KBFI), then the gate at CYYC.
+        push_predeparture(&mut buf, "t1".into(), at(47.519, -122.295), 10);
+        push_predeparture(&mut buf, "t2".into(), at(47.519, -122.295), 10);
+        push_predeparture(&mut buf, "t3".into(), at(51.129, -114.0), 10);
+        push_predeparture(&mut buf, "t4".into(), at(51.1291, -114.0002), 10);
+        assert_eq!(buf.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(), ["t3", "t4"]);
+        for i in 0..12 {
+            push_predeparture(&mut buf, format!("g{i}"), at(51.129, -114.0), 10);
+        }
+        assert_eq!(buf.len(), 10, "the cap still holds");
     }
 }
 

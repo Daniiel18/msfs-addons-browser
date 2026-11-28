@@ -1,6 +1,6 @@
 [package]
 name = "simfleet"
-version = "9.2.0"
+version = "10.0.0"
 description = "SimFleet — flight companion for MSFS: addons, FlightBook, SimBrief, GSX"
 authors = ["Daniel Espinal"]
 edition = "2021"
@@ -83,6 +83,9 @@ base64 = "0.22"
 # (v7.4.0) SHA-256: account e-mails (cloud sync allowlist, owner detection)
 # are compared as hashes and never stored in the clear. See `owner_ids.rs`.
 sha2 = "0.10"
+# Verifies the licence lease the licence service signs (Ed25519). Only the
+# public key is in the app; the signing key stays in Supabase.
+ed25519-dalek = "2"
 # Version comparison for the update check: the GitHub tag is parsed with
 # `Version::parse` and compared with `CARGO_PKG_VERSION`.
 semver = "1"
@@ -137,7 +140,7 @@ windows-core = "=0.61.2"
 #   · (16/11) Wmi / Variant / Ole: the graphics card and its driver
 #     (Win32_VideoController), and PropertiesSystem: each microphone's name,
 #     for the Adrenalin fix (adrenalin/system.rs).
-windows = { version = "=0.61.3", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_Storage_FileSystem", "Foundation", "Security_Credentials", "Security_Credentials_UI", "Win32_System_WinRT", "Win32_Security", "Win32_System_Registry", "Media_MediaProperties", "Media_Transcoding", "Storage", "Storage_FileProperties", "Storage_Streams", "Win32_UI_Shell", "Win32_System_Threading", "Graphics_Imaging", "Win32_System_Wmi", "Win32_System_Variant", "Win32_System_Ole", "Win32_UI_Shell_PropertiesSystem"] }
+windows = { version = "=0.61.3", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Media_Audio", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_Storage_FileSystem", "Foundation", "Win32_System_WinRT", "Win32_Security", "Win32_System_Registry", "Media_MediaProperties", "Media_Transcoding", "Storage", "Storage_FileProperties", "Storage_Streams", "Win32_UI_Shell", "Win32_System_Threading", "Graphics_Imaging", "Win32_System_Wmi", "Win32_System_Variant", "Win32_System_Ole", "Win32_UI_Shell_PropertiesSystem", "Win32_Security_Cryptography"] }
 # (v6.2.17) "Best Landings" recorder: Windows Graphics Capture + HARDWARE
 # H.264 encoder (Media Foundation), the same stack as ScreenRecorderLib
 # (LandingToast). It replaced windows-record 0.1, whose in-RAM replay buffer
@@ -148,3 +151,10 @@ windows-capture = "2"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+# No symbols or function names in the shipped binary: smaller, and slower to
+# read in a disassembler (it does not stop a determined attacker; the licence
+# decisions that matter are made and signed by the server).
+strip = true
+lto = "thin"

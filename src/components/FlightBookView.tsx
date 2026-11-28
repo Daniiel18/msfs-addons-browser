@@ -21,6 +21,7 @@ import {
   Users,
 } from "lucide-react";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
+import { isFinishedFlight } from "../lib/finishedFlight";
 import { useAppStore } from "../stores/useAppStore";
 import { findVsSnapshot } from "../stores/useLiveVsStore";
 import { useUnits } from "../lib/units";
@@ -347,9 +348,7 @@ export function FlightBookView() {
   // ENGINE SHUTDOWN close is not triggered. The backend finalizes it when the
   // sim session closes, but this guard shows it NOW (without restarting) unless
   // it is precisely the live active flight (post-landing taxi).
-  const completed = entries.filter(
-    (e) => e.endedAt !== null || (e.landingFpm != null && e.id !== liveOpenId),
-  );
+  const completed = entries.filter((e) => isFinishedFlight(e) && (e.endedAt !== null || e.id !== liveOpenId));
 
   // `selectedAirline` already declared above (before the fix K2 useEffect).
 
@@ -2302,7 +2301,7 @@ function AirlineTagFilter() {
         }
       }}
       style={{ scrollbarWidth: "none" }}
-      className="flex w-full items-center gap-2 overflow-x-auto rounded-2xl border border-sf-border/50 bg-slate-950/70 px-2.5 py-2 shadow-lg ring-1 ring-sf-border/50 backdrop-blur-md [scrollbar-width:thin]"
+      className="flex w-full items-center gap-2 overflow-x-auto rounded-2xl border border-sf-border/50 bg-slate-950/70 px-2.5 py-2 shadow-lg ring-1 ring-sf-border/50 backdrop-blur-md [scrollbar-width:thin] [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]"
     >
       {/* (v4.21.0) Redesigned chips: each one with its own border + background
    (before plain text), counter in a mini-pill, soft glow on the

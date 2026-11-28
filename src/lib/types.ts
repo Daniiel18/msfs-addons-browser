@@ -1525,6 +1525,22 @@ export interface AiracUpdateInfo {
   /** (v7.4.2) Next cycle and its effective date (YYYY-MM-DD). */
   nextCycle: string;
   nextEffectiveDate: string;
+  /** (28/11) Revision of the installed cycle ("rev.1"), when the navdata says it. */
+  installedRevision: number | null;
+  /** (28/11) Navdata of each add-on, from Navigraph Hub's log. */
+  addons: AiracAddon[];
+}
+
+/** (28/11) The navdata Navigraph Hub last installed for one add-on format. */
+export interface AiracAddon {
+  format: string;
+  name: string;
+  cycle: string;
+  /** Each format numbers its own revisions. */
+  revision: number;
+  installedAt: string;
+  /** Older than the cycle in force. */
+  behind: boolean;
 }
 
 /** GSX Pro profile available on flightsim.to for a specific ICAO.
@@ -2747,6 +2763,8 @@ export interface SimSettings {
   adapter: string | null;
   /** Names a card this PC doesn't have. */
   otherAdapter: boolean;
+  /** The tool in the sim's folder that shows MSFS another card (OptiScaler). */
+  adapterSpoofedBy: string | null;
   preset: string | null;
   antiAliasing: string | null;
   upscalingMode: string | null;
@@ -2864,4 +2882,26 @@ export interface DispatchApplyReport {
   disabled: string[];
   failed: string[];
   pendingRestore: number | null;
+}
+
+/** Licence state (backend `licensing::LicenseStatus`). */
+export interface LicenseStatus {
+  state:
+    | "ok"
+    | "signed_out"
+    | "pending"
+    | "suspended"
+    | "revoked"
+    | "expired"
+    | "device_limit"
+    | "device_blocked"
+    | "reauth_required"
+    | "offline_expired"
+    | "error";
+  email: string | null;
+  /** Unix seconds: end of the offline allowance. */
+  expiresAt: number | null;
+  /** Unix seconds: Google sign-in needed again. */
+  reauthAt: number | null;
+  message: string | null;
 }

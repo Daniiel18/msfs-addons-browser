@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { licensedClientOptions } from "./supabaseAuth";
 import { useSettingsStore } from "../stores/useSettingsStore";
 import {
   DEFAULT_VS_SUPABASE_URL,
@@ -82,7 +83,7 @@ function getClient(): SupabaseClient | null {
     );
     const key = (s.vsSupabaseKey ?? "").trim() || DEFAULT_VS_SUPABASE_KEY;
     if (!url || !key) return null;
-    client = createClient(url, key);
+    client = createClient(url, key, licensedClientOptions(url));
     return client;
   } catch {
     return null;

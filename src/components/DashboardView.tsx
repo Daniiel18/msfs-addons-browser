@@ -39,10 +39,14 @@ import {
 import {
   useAiracUpdateStore,
   airacUpdateVisible,
+  airacAddonList,
+  airacCycleLabel,
+  airacStaleAddons,
 } from "../stores/useAiracUpdateStore";
 import { useNewSceneryStore } from "../stores/useNewSceneryStore";
 import { useToastStore } from "../stores/useToastStore";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
+import { isFinishedFlight } from "../lib/finishedFlight";
 import { useSimBriefStore } from "../stores/useSimBriefStore";
 import { useSettingsStore } from "../stores/useSettingsStore";
 import { usePreflight } from "../lib/usePreflight";
@@ -224,12 +228,13 @@ export function DashboardView() {
     }).length;
   }, [packages]);
 
-  // (Redesign F2) Completed flights (those the FlightBook shows),
-  // from most recent to oldest.
+  // (Redesign F2) Finished flights (those the FlightBook lists), from most
+  // recent to oldest. Open flights stay out: a flight left open by a sim
+  // crash showed here after the incomplete one was deleted (#2).
   const completedFlights = useMemo(
     () =>
       logEntries
-        .filter((e) => e.status === "completed")
+        .filter(isFinishedFlight)
         .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)),
     [logEntries],
   );
@@ -291,8 +296,10 @@ export function DashboardView() {
       key: "airac",
       icon: <Navigation className="h-4 w-4" />,
       tone: "indigo",
-      title: t("notifications.airac_update"),
-      desc: `${t("notifications.airac_cycle")} ${airacInfo.installedCycle} → ${airacInfo.latestCycle}`,
+      title: t(airacInfo.hasUpdate ? "notifications.airac_update" : "notifications.airac_addons_stale"),
+      desc: airacInfo.hasUpdate
+        ? `${t("notifications.airac_cycle")} ${airacCycleLabel(airacInfo)} → ${airacInfo.latestCycle}`
+        : t("notifications.airac_addons_list", { list: airacAddonList(airacStaleAddons(airacInfo)), cycle: airacInfo.latestCycle }),
       meta: airacInfo.effectiveDate ?? undefined,
       onClick: () => void airacOpenUpdater(),
     });

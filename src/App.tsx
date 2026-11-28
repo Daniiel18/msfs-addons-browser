@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ConfirmHost } from "./components/ConfirmHost";
 import { FlaskConical, Search } from "lucide-react";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
@@ -63,7 +64,7 @@ import { LaunchEditorHost } from "./components/LaunchEditorModal";
 import { LaunchProgressCard } from "./components/LaunchProgressCard";
 import { DispatchHost } from "./components/DispatchHost";
 import { SplashScreen, type SplashTask } from "./components/SplashScreen";
-import type { UpdateInfo } from "./lib/types";
+import type { LicenseStatus, UpdateInfo } from "./lib/types";
 import { FlyingNowBadge } from "./components/FlyingNowBadge";
 import { GsxRemoteBadge } from "./components/GsxRemoteBadge";
 import { OnboardingTour } from "./components/OnboardingTour";
@@ -71,7 +72,7 @@ import { SimVersionModal } from "./components/SimVersionModal";
 import { ImportInventoryModal } from "./components/ImportInventoryModal";
 import { CrossLinkModal } from "./components/CrossLinkModal";
 import type { CrossLinkOffer } from "./lib/types";
-import { isTestEnv, lockDisabled } from "./lib/testEnv";
+import { isTestEnv } from "./lib/testEnv";
 import { AerohubKindChips } from "./components/AerohubKindChips";
 
 /**
@@ -362,29 +363,17 @@ export default function App() {
   } | null>(null);
   const [appVersion, setAppVersion] = useState<string | null>(null);
 
-  // STARTUP LOCK: the app does not open until the Windows user is
-  // verified (Windows Hello or their Windows password). Loading continues in the
-  // background; when it finishes, the bootstrap waits here for the unlock.
-  // In demo mode (browser) there is no lock. (25/10) Nor in the test
-  // environment (`tauri dev`); in production, always.
-  const [unlocked, setUnlocked] = useState(!isTauri || lockDisabled());
-  const unlockedRef = useRef(!isTauri || lockDisabled());
+  // LICENCE: the app does not open until a valid licence is confirmed
+  // (Google sign-in + the licence service; see `licensing.rs`). The backend
+  // refuses every other command meanwhile, so the bootstrap waits for it right
+  // after the update check. In demo mode (browser) there is no licence.
+  const [unlocked, setUnlocked] = useState(!isTauri);
+  const unlockedRef = useRef(!isTauri);
   const unlockWaiterRef = useRef<(() => void) | null>(null);
-  const [lockInfo, setLockInfo] = useState<{ helloAvailable: boolean; username: string } | null>(null);
+  const [license, setLicense] = useState<LicenseStatus | null>(null);
   const [lockBusy, setLockBusy] = useState(false);
   const [lockError, setLockError] = useState<string | null>(null);
   const [bootWaitingUnlock, setBootWaitingUnlock] = useState(false);
-  const helloAutoTriedRef = useRef(false);
-  useEffect(() => {
-    if (!isTauri) return;
-    // (v8.3) If the page reloaded with flightsim.to open, its native
-    // webview is still alive and would be left floating over the lock: remove it.
-    void api.fstoEmbedHide().catch(() => {});
-    api
-      .lockInfo()
-      .then(setLockInfo)
-      .catch(() => setLockInfo({ helloAvailable: false, username: "" }));
-  }, []);
   const markUnlocked = () => {
     unlockedRef.current = true;
     setUnlocked(true);
@@ -392,44 +381,54 @@ export default function App() {
     unlockWaiterRef.current?.();
     unlockWaiterRef.current = null;
   };
-  const unlockWithHello = async () => {
-    setLockBusy(true);
-    setLockError(null);
-    try {
-      const r = await api.lockVerifyHello(t("lock.hello_message"));
-      if (r === "verified") markUnlocked();
-      else if (r === "unavailable") {
-        setLockInfo((i) => (i ? { ...i, helloAvailable: false } : i));
-        setLockError(t("lock.err.hello_unavailable"));
-      } else if (r === "canceled") setLockError(t("lock.err.canceled"));
-      else if (r === "retriesExhausted") setLockError(t("lock.err.retries"));
-      else setLockError(t("lock.err.failed"));
-    } catch (e) {
-      setLockError(String(e));
-    } finally {
-      setLockBusy(false);
-    }
+  const applyLicense = (st: LicenseStatus) => {
+    setLicense(st);
+    if (st.state === "ok") markUnlocked();
+    // Revoked or refused while the app was open: back to the licence screen.
+    else if (unlockedRef.current) window.location.reload();
   };
-  const unlockWithPassword = async (password: string) => {
-    setLockBusy(true);
-    setLockError(null);
-    try {
-      if (await api.lockVerifyPassword(password)) markUnlocked();
-      else setLockError(t("lock.err.wrong_password"));
-    } catch (e) {
-      setLockError(String(e));
-    } finally {
-      setLockBusy(false);
-    }
-  };
-  // When loading finishes, if it is still locked, we launch Windows Hello once.
   useEffect(() => {
-    if (!bootWaitingUnlock || unlocked || !lockInfo?.helloAvailable) return;
-    if (helloAutoTriedRef.current) return;
-    helloAutoTriedRef.current = true;
-    void unlockWithHello();
+    if (!isTauri) return;
+    // (v8.3) If the page reloaded with flightsim.to open, its native
+    // webview is still alive and would be left floating over the lock: remove it.
+    void api.fstoEmbedHide().catch(() => {});
+    let alive = true;
+    (async () => {
+      try {
+        const local = await api.licenseStatus();
+        if (!alive) return;
+        setLicense(local);
+        if (local.state === "ok") markUnlocked();
+        // Online renewal: picks up revocations and renews the offline lease.
+        const online = await api.licenseRefresh();
+        if (!alive) return;
+        // Unreachable service: the stored lease keeps working until it ends.
+        if (online.state === "offline_expired" && local.state === "ok") return;
+        applyLicense(online);
+      } catch (e) {
+        if (alive) setLockError(String(e));
+      }
+    })();
+    const off = listen<LicenseStatus>("license://status", (ev) => {
+      if (ev.payload.state !== "ok") applyLicense(ev.payload);
+    });
+    return () => {
+      alive = false;
+      void off.then((f) => f());
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bootWaitingUnlock, unlocked, lockInfo]);
+  }, []);
+  const licenseAction = async (fn: () => Promise<LicenseStatus>) => {
+    setLockBusy(true);
+    setLockError(null);
+    try {
+      applyLicense(await fn());
+    } catch (e) {
+      setLockError(String(e));
+    } finally {
+      setLockBusy(false);
+    }
+  };
   // Promise that resolves when the user decides what to do with the
   // update (install or skip). The bootstrap waits for this.
   const [updateDecision, setUpdateDecision] = useState<{
@@ -649,6 +648,16 @@ export default function App() {
           await new Promise<void>((r) => setTimeout(r, 60_000));
         }
       });
+
+      // Licence: nothing else loads until it is confirmed (the backend
+      // refuses other commands until then).
+      if (!unlockedRef.current) {
+        setBootWaitingUnlock(true);
+        await new Promise<void>((resolve) => {
+          unlockWaiterRef.current = resolve;
+        });
+        if (cancelled) return;
+      }
 
       // PHASE 1 — sources + DB bootstraps in parallel.
       const sourcesPromise = (async () => {
@@ -957,13 +966,13 @@ export default function App() {
           onSkipUpdate={handleSkipUpdate}
           lock={{
             required: !unlocked,
-            helloAvailable: lockInfo ? lockInfo.helloAvailable : null,
-            username: lockInfo?.username ?? "",
+            status: license,
             busy: lockBusy,
             error: lockError,
             waiting: bootWaitingUnlock,
-            onHello: () => void unlockWithHello(),
-            onPassword: (pw) => void unlockWithPassword(pw),
+            onSignIn: () => void licenseAction(api.licenseSignIn),
+            onRetry: () => void licenseAction(api.licenseRefresh),
+            onSignOut: () => void licenseAction(api.licenseSignOut),
           }}
         />
         {/* (v5.2.3) MSFS version choice on the splash, BEFORE the
@@ -1068,7 +1077,7 @@ export default function App() {
 
         <main
           className={`min-h-0 flex-1 w-full overflow-hidden px-6 pb-5 pt-5 ${
-            view === "search" ? "mx-auto max-w-[1600px]" : ""
+            view === "search" ? "mx-auto max-w-[2200px]" : ""
           }`}
         >
           {/* (v4.29.0) Dashboard and Search can have tall content;
@@ -1202,6 +1211,7 @@ export default function App() {
       <LaunchEditorHost />
       <LaunchProgressCard />
       <DispatchHost />
+      <ConfirmHost />
       {tourOpen && (
         <OnboardingTour
           onClose={() => setTourOpen(false)}

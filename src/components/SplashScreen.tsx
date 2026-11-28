@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Download,
-  Fingerprint,
-  KeyRound,
   Loader2,
   Lock,
+  LogIn,
+  RefreshCw,
   Sparkles,
 } from "lucide-react";
-import type { UpdateInfo } from "../lib/types";
+import type { LicenseStatus, UpdateInfo } from "../lib/types";
 import { t } from "../lib/i18n";
 import { BrandMark } from "./BrandMark";
 
@@ -29,17 +29,17 @@ import { BrandMark } from "./BrandMark";
  * tasks + events.
  */
 export interface SplashLock {
-  /** The app is still locked (the Windows user still has to be verified). */
+  /** The app is still locked (no valid licence yet). */
   required: boolean;
-  /** null = still checking whether Windows Hello is available. */
-  helloAvailable: boolean | null;
-  username: string;
+  /** null = still reading the stored licence. */
+  status: LicenseStatus | null;
   busy: boolean;
   error: string | null;
-  /** Loading finished and only the unlock is missing. */
+  /** Loading finished and only the licence is missing. */
   waiting: boolean;
-  onHello: () => void;
-  onPassword: (password: string) => void;
+  onSignIn: () => void;
+  onRetry: () => void;
+  onSignOut: () => void;
 }
 
 export function SplashScreen({
@@ -287,7 +287,7 @@ export function SplashScreen({
                   </motion.span>
                 ) : (
                   <span className="text-brand-300">
-                    {lock?.required ? t("lock.ready") : t("common.ready")}
+                    {lock?.required ? t("license.ready") : t("common.ready")}
                   </span>
                 )}
               </div>
@@ -310,12 +310,12 @@ export function SplashScreen({
   );
 }
 
-/** (19/10) Unlock card: Windows Hello or Windows password. */
+/** Licence card: Google sign-in and the licence state. */
 function LockCard({ lock }: { lock: SplashLock }) {
-  const [usePassword, setUsePassword] = useState(false);
-  const [password, setPassword] = useState("");
-  const passwordMode = lock.helloAvailable === false || usePassword;
-
+  const st = lock.status;
+  const state = st?.state ?? null;
+  const needsSignIn = state === "signed_out" || state === "reauth_required" || state === "offline_expired";
+  const signedIn = state != null && state !== "signed_out";
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -326,70 +326,45 @@ function LockCard({ lock }: { lock: SplashLock }) {
     >
       <div className="flex items-center gap-2 text-sm font-semibold text-sf-text">
         <Lock className="h-4 w-4 text-brand-300" />
-        {t("lock.title")}
+        {t("license.title")}
       </div>
-      <p className="mt-1 text-xs text-sf-muted">{t("lock.hint")}</p>
-      {lock.username && (
-        <p className="mt-0.5 text-[11px] text-sf-muted/80">
-          {t("lock.user", { user: lock.username })}
-        </p>
+      <p className="mt-1 text-xs text-sf-muted">
+        {state == null ? t("license.checking") : t(`license.state.${state}`)}
+      </p>
+      {signedIn && st?.email && (
+        <p className="mt-0.5 truncate text-[11px] text-sf-muted/80">{t("license.account", { email: st.email })}</p>
       )}
 
-      {passwordMode ? (
-        <form
-          className="mt-3 flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!password || lock.busy) return;
-            lock.onPassword(password);
-            setPassword("");
-          }}
-        >
-          <div className="relative flex-1">
-            <KeyRound className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sf-muted" />
-            <input
-              type="password"
-              autoFocus
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t("lock.password_placeholder")}
-              autoComplete="current-password"
-              className="w-full rounded-lg border border-sf-border bg-sf-bg/70 py-2 pl-8 pr-2 text-sm text-sf-text placeholder:text-sf-muted/70 focus:border-brand-500/60 focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={!password || lock.busy}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-brand-500 px-3 text-xs font-semibold text-slate-950 hover:bg-brand-400 disabled:opacity-50"
-          >
-            {lock.busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            {t("lock.unlock")}
-          </button>
-        </form>
-      ) : (
+      {state != null && (needsSignIn || state === "error") && (
         <button
-          onClick={lock.onHello}
-          disabled={lock.busy || lock.helloAvailable === null}
+          onClick={lock.onSignIn}
+          disabled={lock.busy}
           className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-500 px-3 py-2 text-sm font-semibold text-slate-950 hover:bg-brand-400 disabled:opacity-60"
         >
-          {lock.busy || lock.helloAvailable === null ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Fingerprint className="h-4 w-4" />
-          )}
-          {t("lock.unlock_hello")}
+          {lock.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+          {t("license.sign_in")}
         </button>
       )}
-
-      {!passwordMode && lock.helloAvailable && (
-        <button
-          onClick={() => setUsePassword(true)}
-          className="mt-2 w-full text-center text-[11px] text-sf-muted underline-offset-2 hover:text-sf-text hover:underline"
-        >
-          {t("lock.use_password")}
-        </button>
+      {state != null && state !== "signed_out" && (
+        <div className="mt-2 flex gap-2">
+          <button
+            onClick={lock.onRetry}
+            disabled={lock.busy}
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-sf-border px-2 py-1.5 text-[11px] text-sf-text/90 hover:border-brand-500/40 disabled:opacity-60"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            {t("license.retry")}
+          </button>
+          <button
+            onClick={lock.onSignOut}
+            disabled={lock.busy}
+            className="inline-flex flex-1 items-center justify-center rounded-lg border border-sf-border px-2 py-1.5 text-[11px] text-sf-text/90 hover:border-brand-500/40 disabled:opacity-60"
+          >
+            {t("license.other_account")}
+          </button>
+        </div>
       )}
-
+      {lock.busy && <p className="mt-2 text-[11px] text-sf-muted">{t("license.browser_hint")}</p>}
       {lock.error && <p className="mt-2 text-xs text-rose-300">{lock.error}</p>}
     </motion.div>
   );

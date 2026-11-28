@@ -32,6 +32,7 @@ pub mod flightsim_track;
 pub mod fsto_account;
 pub mod livery_meta;
 pub mod gsx;
+pub mod gsx_service_sync;
 pub mod gsx_update;
 // (v4.3.0) Reader of the gate that GSX shows in its in-sim menu (file on
 // disk). It covers airports WITHOUT a GSX profile, where the INI gives no match and
@@ -41,6 +42,7 @@ pub mod gsx_parking;
 pub mod install;
 pub mod landing_recorder;
 // (8.4.0) Landing clip trimming with the Windows transcoder.
+pub mod clip_repair;
 pub mod clip_trim;
 // (16/11) Landing clip thumbnails (the image Windows provides).
 pub mod clip_thumb;
@@ -77,7 +79,8 @@ pub mod updates;
 pub mod vas_acars;
 pub mod vas_summary;
 // (19/10) Startup lock with the Windows account (Hello / password).
-pub mod win_lock;
+pub mod clip_protocol;
+pub mod licensing;
 pub mod techlog;
 // (01/11) Stage 5a: TechLog's Cockpit, Cabin and Flights screens.
 pub mod techlog_pages;
@@ -184,7 +187,8 @@ pub fn run() {
         matches!(label, "main" | "osd" | "desktop-notice")
     }
 
-    let mut builder = tauri::Builder::default();
+    let mut builder = tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol(clip_protocol::SCHEME, clip_protocol::handle);
     // (v2.2.0) Single instance — if the app is already running, opening the .exe
     // again sends the args to the existing instance and brings its window
     // to the front. In SAFE MODE it is NOT registered, to allow the 2nd instance.
@@ -243,6 +247,7 @@ pub fn run() {
             let techlog_pool = state.db.clone();
             // (v8.3 · Stage 6.2a) Real OpenSky flights every 30 min.
             opensky::spawn_loop(state.db.clone(), state.http.clone());
+            licensing::spawn_renewal(app.handle().clone(), state.data_dir.clone());
             app.manage(state);
             techlog::spawn_watchers(app.handle().clone(), techlog_pool.clone());
             // (26/10) Updates from the flightsim.to account (on open and
@@ -486,9 +491,11 @@ pub fn run() {
             commands::simbrief::delete_simbrief_flight,
             commands::simbrief::simbrief_exclude_ofp,
             commands::simbrief::list_simbrief_flights_all,
-            win_lock::lock_info,
-            win_lock::lock_verify_hello,
-            win_lock::lock_verify_password,
+            licensing::license_status,
+            licensing::license_refresh,
+            licensing::license_sign_in,
+            licensing::license_sign_out,
+            licensing::license_access_token,
             commands::stats::get_dashboard_stats,
             commands::stats::get_addon_health,
             commands::stats::health_move_to_sim,
@@ -567,6 +574,13 @@ pub fn run() {
                 let label = invoke.message.webview_ref().label();
                 if !is_local_webview(label) {
                     invoke.resolver.reject(format!("command not available from {label}"));
+                    return true;
+                }
+                // Without a valid licence only the licence screen, the
+                // language, error logging and updates answer.
+                let command = invoke.message.command();
+                if !licensing::is_licensed() && !licensing::allowed_while_locked(command) {
+                    invoke.resolver.reject("license_required");
                     return true;
                 }
                 inner(invoke)
@@ -959,6 +973,17 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
             // their refund, without waiting for Finances to be opened.
             if let Err(e) = service_refunds::reconcile_from_db(&bg_pool).await {
                 tracing::warn!("refunds for services charged by GSX: {e:#}");
+            }
+        });
+        // (28/11) GSX → Tech Log: water, lavatories and catering GSX did,
+        // applied to the aircraft once a minute (only new receipts are read).
+        let gsx_pool = db.clone();
+        tokio::spawn(async move {
+            loop {
+                if let Err(e) = gsx_service_sync::sync(&gsx_pool).await {
+                    tracing::warn!(target: "mx", "GSX → Tech Log sync: {e:#}");
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
             }
         });
     }
