@@ -103,6 +103,39 @@ pub fn osd_show_topmost(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Clips older than the repair at save time may start with a partial audio
+/// packet the webview can't play (`clip_repair`): each file is checked once
+/// per session, off the async runtime.
+async fn repair_once(clips: &[LandingClip], data_dir: &std::path::Path) {
+    use std::collections::HashSet;
+    use std::sync::Mutex;
+    static CHECKED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+    let todo: Vec<String> = {
+        let mut seen = CHECKED.lock().unwrap();
+        let seen = seen.get_or_insert_with(HashSet::new);
+        clips.iter().map(|c| c.path.clone()).filter(|p| seen.insert(p.clone())).collect()
+    };
+    if todo.is_empty() {
+        return;
+    }
+    let backups = data_dir.join(landing_recorder::CLIP_REPAIR_DIR);
+    let _ = tokio::task::spawn_blocking(move || {
+        for path in todo {
+            match crate::clip_repair::check_and_repair(std::path::Path::new(&path), &backups) {
+                Ok(crate::clip_repair::Check::Repaired) => {
+                    tracing::info!(target: "rec", "landing clip repaired (partial first audio packet): {path}")
+                }
+                Ok(crate::clip_repair::Check::NoVideo) => {
+                    tracing::warn!(target: "rec", "landing clip has no video frames: {path}")
+                }
+                Ok(crate::clip_repair::Check::Fine) => {}
+                Err(e) => tracing::warn!(target: "rec", "landing clip check failed ({path}): {e:#}"),
+            }
+        }
+    })
+    .await;
+}
+
 /// Lists the saved clips (those that still exist on disk).
 #[tauri::command]
 pub async fn list_landing_clips(
@@ -111,6 +144,7 @@ pub async fn list_landing_clips(
 ) -> Result<Vec<LandingClip>, String> {
     let cfg = landing_recorder::load_config(&state.db, &state.data_dir).await;
     let mut clips = landing_recorder::load_clips(&clips_index(&state.data_dir, &cfg));
+    repair_once(&clips, &state.data_dir).await;
     let scope = app.asset_protocol_scope();
     for c in &clips {
         let _ = scope.allow_file(std::path::Path::new(&c.path));

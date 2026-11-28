@@ -41,6 +41,7 @@ pub mod gsx_parking;
 pub mod install;
 pub mod landing_recorder;
 // (8.4.0) Landing clip trimming with the Windows transcoder.
+pub mod clip_repair;
 pub mod clip_trim;
 // (16/11) Landing clip thumbnails (the image Windows provides).
 pub mod clip_thumb;
@@ -77,6 +78,7 @@ pub mod updates;
 pub mod vas_acars;
 pub mod vas_summary;
 // (19/10) Startup lock with the Windows account (Hello / password).
+pub mod clip_protocol;
 pub mod licensing;
 pub mod techlog;
 // (01/11) Stage 5a: TechLog's Cockpit, Cabin and Flights screens.
@@ -184,7 +186,8 @@ pub fn run() {
         matches!(label, "main" | "osd" | "desktop-notice")
     }
 
-    let mut builder = tauri::Builder::default();
+    let mut builder = tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol(clip_protocol::SCHEME, clip_protocol::handle);
     // (v2.2.0) Single instance — if the app is already running, opening the .exe
     // again sends the args to the existing instance and brings its window
     // to the front. In SAFE MODE it is NOT registered, to allow the 2nd instance.

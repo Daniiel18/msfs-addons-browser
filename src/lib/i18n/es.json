@@ -3559,5 +3559,7 @@
   "launch.nogo.body": "Tiene trabajos de mantenimiento pendientes. Puedes lanzar el simulador igualmente; el vuelo contará como despegue con ítems NO-GO.",
   "launch.nogo.launch_anyway": "Lanzar de todos modos",
   "launch.nogo.open_mx": "Ver mantenimiento",
-  "optimizer.spoofed_adapter": "UserCfg.opt nombra otra tarjeta ({name}) porque {tool} se la presenta así a MSFS para activar DLSS. Es normal; SimFleet usa la que indica Windows."
+  "optimizer.spoofed_adapter": "UserCfg.opt nombra otra tarjeta ({name}) porque {tool} se la presenta así a MSFS para activar DLSS. Es normal; SimFleet usa la que indica Windows.",
+  "fb.clip.cant_play": "Este video no se puede reproducir dentro de SimFleet.",
+  "fb.clip.cant_play_hint": "Puede que el archivo no tenga imagen (por ejemplo, si el simulador se colgó mientras grababa). Prueba a abrirlo en el reproductor."
 }

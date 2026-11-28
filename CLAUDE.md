@@ -127,7 +127,10 @@ Backend:
 - **MSFS running.** Uninstalling or moving a package is refused while the
   sim runs (its Community files are locked).
 - **Asset protocol.** Its scope is empty: grant each file the webview shows
-  with `app.asset_protocol_scope().allow_file(..)` when serving it.
+  with `app.asset_protocol_scope().allow_file(..)` when serving it. Landing
+  videos go through `clip://` (`clip_protocol.rs`, same scope, larger range
+  chunks); `clip_repair.rs` fixes clips whose first AAC packet is partial,
+  which WebView2 can't decode.
 - **Live failures** (`mx/failures.rs`): the ledger `mx_applied_failure` owns
   what SimFleet set (Failed, Degraded, Pulse, Pending); Pilot and Unsupported
   rows are never touched. Fenix goes through its EFB gateway; PMDG through
