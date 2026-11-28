@@ -3051,7 +3051,6 @@
   "launch.err.save": "Couldn't save the sequence",
   "launch.err.delete": "Couldn't delete the sequence",
   "launch.err.run": "Couldn't launch the sequence",
-  "launch.err.nogo": "{reg} is NO-GO — cannot launch the simulator",
   "home.library.title": "Your library",
   "home.library.open": "See details",
   "home.library.summary": "Summary",
@@ -3555,5 +3554,9 @@
   "license.state.device_blocked": "This PC is blocked for your licence.",
   "license.state.reauth_required": "A month has passed: sign in with Google again.",
   "license.state.offline_expired": "The licence could not be confirmed in the last 7 days. Connect to the Internet and check again.",
-  "license.state.error": "The licence could not be checked. Try again."
+  "license.state.error": "The licence could not be checked. Try again.",
+  "launch.nogo.title": "{reg} is NO-GO",
+  "launch.nogo.body": "It has maintenance items open. You can launch the simulator anyway; the flight will count as a take-off with NO-GO items.",
+  "launch.nogo.launch_anyway": "Launch anyway",
+  "launch.nogo.open_mx": "Open maintenance"
 }

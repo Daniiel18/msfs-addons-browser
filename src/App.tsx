@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ConfirmHost } from "./components/ConfirmHost";
 import { FlaskConical, Search } from "lucide-react";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
@@ -1210,6 +1211,7 @@ export default function App() {
       <LaunchEditorHost />
       <LaunchProgressCard />
       <DispatchHost />
+      <ConfirmHost />
       {tourOpen && (
         <OnboardingTour
           onClose={() => setTourOpen(false)}
