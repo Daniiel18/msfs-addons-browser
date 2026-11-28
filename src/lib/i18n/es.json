@@ -3561,5 +3561,8 @@
   "launch.nogo.open_mx": "Ver mantenimiento",
   "optimizer.spoofed_adapter": "UserCfg.opt nombra otra tarjeta ({name}) porque {tool} se la presenta así a MSFS para activar DLSS. Es normal; SimFleet usa la que indica Windows.",
   "fb.clip.cant_play": "Este video no se puede reproducir dentro de SimFleet.",
-  "fb.clip.cant_play_hint": "Puede que el archivo no tenga imagen (por ejemplo, si el simulador se colgó mientras grababa). Prueba a abrirlo en el reproductor."
+  "fb.clip.cant_play_hint": "Puede que el archivo no tenga imagen (por ejemplo, si el simulador se colgó mientras grababa). Prueba a abrirlo en el reproductor.",
+  "notifications.airac_addons_stale": "Navdata desactualizado en add-ons",
+  "notifications.airac_addons_list": "{list} · ciclo vigente {cycle}",
+  "preflight.check.airac_addons_stale": "Navdata desactualizado en {list}"
 }

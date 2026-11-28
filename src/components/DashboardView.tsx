@@ -39,6 +39,9 @@ import {
 import {
   useAiracUpdateStore,
   airacUpdateVisible,
+  airacAddonList,
+  airacCycleLabel,
+  airacStaleAddons,
 } from "../stores/useAiracUpdateStore";
 import { useNewSceneryStore } from "../stores/useNewSceneryStore";
 import { useToastStore } from "../stores/useToastStore";
@@ -293,8 +296,10 @@ export function DashboardView() {
       key: "airac",
       icon: <Navigation className="h-4 w-4" />,
       tone: "indigo",
-      title: t("notifications.airac_update"),
-      desc: `${t("notifications.airac_cycle")} ${airacInfo.installedCycle} → ${airacInfo.latestCycle}`,
+      title: t(airacInfo.hasUpdate ? "notifications.airac_update" : "notifications.airac_addons_stale"),
+      desc: airacInfo.hasUpdate
+        ? `${t("notifications.airac_cycle")} ${airacCycleLabel(airacInfo)} → ${airacInfo.latestCycle}`
+        : t("notifications.airac_addons_list", { list: airacAddonList(airacStaleAddons(airacInfo)), cycle: airacInfo.latestCycle }),
       meta: airacInfo.effectiveDate ?? undefined,
       onClick: () => void airacOpenUpdater(),
     });

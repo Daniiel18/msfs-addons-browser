@@ -3046,6 +3046,8 @@ const demoApi: Api = {
       installedSource: "manual" as const,
       nextCycle: "2611",
       nextEffectiveDate: "2026-10-29",
+      installedRevision: 1,
+      addons: [],
     };
   },
   async airacSetInstalledCycle() {

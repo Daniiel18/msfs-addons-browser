@@ -3561,5 +3561,8 @@
   "launch.nogo.open_mx": "Open maintenance",
   "optimizer.spoofed_adapter": "UserCfg.opt names another card ({name}) because {tool} shows it that way to MSFS to unlock DLSS. That's expected; SimFleet uses the one Windows reports.",
   "fb.clip.cant_play": "This video can't be played inside SimFleet.",
-  "fb.clip.cant_play_hint": "The file may have no picture (for example, if the simulator hung while recording). Try opening it in the player."
+  "fb.clip.cant_play_hint": "The file may have no picture (for example, if the simulator hung while recording). Try opening it in the player.",
+  "notifications.airac_addons_stale": "Add-ons with outdated navdata",
+  "notifications.airac_addons_list": "{list} · cycle in force {cycle}",
+  "preflight.check.airac_addons_stale": "Outdated navdata in {list}"
 }

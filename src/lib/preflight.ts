@@ -1,5 +1,6 @@
 import { sceneriesFor, type NeedRow } from "./dispatch";
 import { gsxStatusFor } from "./gsxStatus";
+import { airacAddonList, airacCycleLabel, airacStaleAddons } from "../stores/useAiracUpdateStore";
 import type {
   GsxLocalProfile,
   AiracUpdateInfo,
@@ -617,7 +618,19 @@ export function computePreflight(input: PreflightInput): PreflightResult {
       id: "airac",
       status: "ok",
       titleKey: "preflight.check.airac_ok",
-      titleArgs: { cycle: airac.installedCycle ?? "" },
+      titleArgs: { cycle: airacCycleLabel(airac) },
+    });
+  }
+  // (28/11) An add-on still on an older cycle (PMDG, Fenix, Active Sky…).
+  const staleAddons = airacStaleAddons(airac);
+  if (staleAddons.length > 0) {
+    checks.push({
+      id: "airac_addons",
+      status: "warn",
+      titleKey: "preflight.check.airac_addons_stale",
+      titleArgs: { list: airacAddonList(staleAddons) },
+      action: { kind: "airac" },
+      actionKey: "preflight.action.airac",
     });
   }
 
