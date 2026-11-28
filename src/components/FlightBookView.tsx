@@ -21,6 +21,7 @@ import {
   Users,
 } from "lucide-react";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
+import { isFinishedFlight } from "../lib/finishedFlight";
 import { useAppStore } from "../stores/useAppStore";
 import { findVsSnapshot } from "../stores/useLiveVsStore";
 import { useUnits } from "../lib/units";
@@ -347,9 +348,7 @@ export function FlightBookView() {
   // ENGINE SHUTDOWN close is not triggered. The backend finalizes it when the
   // sim session closes, but this guard shows it NOW (without restarting) unless
   // it is precisely the live active flight (post-landing taxi).
-  const completed = entries.filter(
-    (e) => e.endedAt !== null || (e.landingFpm != null && e.id !== liveOpenId),
-  );
+  const completed = entries.filter((e) => isFinishedFlight(e) && (e.endedAt !== null || e.id !== liveOpenId));
 
   // `selectedAirline` already declared above (before the fix K2 useEffect).
 

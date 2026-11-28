@@ -1,3 +1,4 @@
+import { isFinishedFlight } from "./finishedFlight";
 import type { FlightLogEntry } from "./types";
 
 /**
@@ -37,7 +38,7 @@ export function computeWrapped(
   year: number,
 ): WrappedStats {
   const flights = entries.filter((e) => {
-    if (e.status && e.status !== "completed") return false;
+    if (!isFinishedFlight(e)) return false;
     if (!e.startedAt) return false;
     const d = new Date(e.startedAt);
     return !isNaN(d.getTime()) && d.getFullYear() === year;
