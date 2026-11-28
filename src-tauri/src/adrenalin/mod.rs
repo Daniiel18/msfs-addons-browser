@@ -9,6 +9,13 @@
 //!     (`gmdb.blb`) and in the statistics (`RGStats.db`).
 //!   · Saved graphics settings (`Documentos\Arreglo-Adrenalin\perfil-<id>`,
 //!     the same folder as the script): if Adrenalin loses them, they are restored.
+//!   · (28/11) The GPU's Performance › Tuning (frequency, voltage, power,
+//!     VRAM, fan curve and Zero RPM, `gpu_tuning.rs`): saved with the rest and
+//!     put back through AMD's API, live, without closing Adrenalin.
+//!
+//! While the AMD driver is being installed nothing is touched (that check is
+//! skipped), and a driver update is not an error: what still matches is
+//! adopted, and the GPU values are checked against the new driver's limits.
 //!
 //! It first checks without touching anything; only if there is something to change does it close
 //! Adrenalin, make a backup, fix, reopen it and
@@ -22,6 +29,8 @@
 //! checks the real files. `SIMFLEET_ADRENALIN_REAL` allows fixing for real.
 #![cfg(windows)]
 
+pub mod adlx;
+pub mod gpu_tuning;
 pub mod json_text;
 pub mod library;
 pub mod mic;
@@ -198,6 +207,8 @@ pub enum Skip {
     OldTask,
     Busy,
     NoFolders,
+    /// The AMD driver is being installed or removed.
+    DriverSetup,
 }
 
 impl Skip {
@@ -208,6 +219,7 @@ impl Skip {
             Skip::OldTask => "adr.skip.oldTask",
             Skip::Busy => "adr.skip.busy",
             Skip::NoFolders => "adr.skip.noFolders",
+            Skip::DriverSetup => "adr.skip.driverSetup",
         }
     }
 }
@@ -281,6 +293,17 @@ fn correct(paths: &Paths, ctx: &Ctx, rep: &mut Report) -> Outcome {
     Outcome::Failed
 }
 
+/// The outcome of the check, with the GPU tuning's result added.
+fn merge(files: Outcome, gpu: gpu_tuning::Outcome) -> Outcome {
+    use gpu_tuning::Outcome as G;
+    match (files, gpu) {
+        (Outcome::Failed, _) => Outcome::Failed,
+        (Outcome::Clean, G::Restored | G::Partial) => Outcome::Changed,
+        (Outcome::Clean, G::Would) => Outcome::Pending,
+        (o, _) => o,
+    }
+}
+
 /// Closes Adrenalin. Without the permission it closes nothing (stays pending); if it
 /// cannot close everything, it reopens what it closed.
 fn stop(paths: &Paths, rep: &mut Report) -> bool {
@@ -307,6 +330,9 @@ pub fn run_blocking(paths: &Paths, trigger: Trigger) -> Result<Run, Skip> {
     if !paths.installed() {
         return Err(Skip::NotInstalled);
     }
+    if paths.mode != Mode::Sandbox && system::driver_busy().is_some() {
+        return Err(Skip::DriverSetup);
+    }
     let started_at = now_iso();
     let mut rep = Report::default();
     rep.step("adr.step.review", &[]);
@@ -315,7 +341,7 @@ pub fn run_blocking(paths: &Paths, trigger: Trigger) -> Result<Run, Skip> {
         let review = pass(paths, &ctx, false);
         let (pending, failed) = (review.pending, review.failed);
         rep.absorb(review);
-        if !pending {
+        let files = if !pending {
             if failed {
                 Outcome::Failed
             } else {
@@ -326,7 +352,15 @@ pub fn run_blocking(paths: &Paths, trigger: Trigger) -> Result<Run, Skip> {
             Outcome::Pending
         } else {
             correct(paths, &ctx, &mut rep)
+        };
+        // The GPU tuning last: Adrenalin re-applies its own when it starts,
+        // so it waits until its service has settled (after a restart too).
+        let real = paths.mode == Mode::Real;
+        if real {
+            system::wait_service_settled(Duration::from_secs(60));
         }
+        let gpu = gpu_tuning::review(paths, &ctx.drivers, real, &mut rep);
+        merge(files, gpu)
     }));
     let outcome = body.unwrap_or_else(|_| {
         rep.fail("adr.error", &[("e", "panic")]);
@@ -507,14 +541,17 @@ pub struct Status {
     pub idle_days: i64,
     pub fix_dir: Option<String>,
     pub profiles: Vec<SavedProfile>,
+    /// (28/11) The saved GPU tuning, if any.
+    pub gpu: Option<gpu_tuning::SavedInfo>,
 }
 
 pub async fn status(pool: &SqlitePool) -> Status {
     let paths = Paths::resolve();
-    let (installed, old_task, can_fix, profiles) = {
+    let (installed, old_task, can_fix, profiles, gpu) = {
         let paths_info = paths.as_ref().map(|p| (p.installed(), p.fix_dir.clone()));
         tokio::task::spawn_blocking(move || {
             let installed = paths_info.as_ref().is_some_and(|(i, _)| *i);
+            let gpu = paths_info.as_ref().and_then(|(_, dir)| gpu_tuning::saved_info(dir));
             let profiles = paths_info
                 .map(|(_, dir)| {
                     KNOWN_SIMS
@@ -526,10 +563,10 @@ pub async fn status(pool: &SqlitePool) -> Status {
                         .collect()
                 })
                 .unwrap_or_default();
-            (installed, installed && system::old_task_exists(), installed && system::close_task_exists(), profiles)
+            (installed, installed && system::old_task_exists(), installed && system::close_task_exists(), profiles, gpu)
         })
         .await
-        .unwrap_or((false, false, false, Vec::new()))
+        .unwrap_or((false, false, false, Vec::new(), None))
     };
     let skip = LAST_SKIP.lock().unwrap_or_else(|e| e.into_inner()).clone();
     Status {
@@ -545,6 +582,7 @@ pub async fn status(pool: &SqlitePool) -> Status {
         idle_days: IDLE_DAYS,
         fix_dir: paths.map(|p| p.fix_dir.display().to_string()),
         profiles,
+        gpu,
     }
 }
 
@@ -585,6 +623,10 @@ pub async fn run_and_log(app: &AppHandle, pool: &SqlitePool, trigger: Trigger) -
     if run.lines.iter().any(|l| l.key == "adr.needPermission") {
         permission_notice_once(app, pool).await;
     }
+    // (28/11) The GPU crash guard acted: the pilot hears it right away.
+    if let Some(l) = run.lines.iter().find(|l| GUARD_NOTICES.contains(&l.key.as_str())) {
+        crate::desktop_notice::show(app, crate::tr!("adr.gpu.notice.title"), Some(l.text()), Some("info".into()), false);
+    }
     let _ = app.emit("adrenalin://changed", 0);
     Ok(runs(pool, 1).await.ok().and_then(|mut r| r.pop()).unwrap_or(RunView {
         id: 0,
@@ -597,7 +639,54 @@ pub async fn run_and_log(app: &AppHandle, pool: &SqlitePool, trigger: Trigger) -
     }))
 }
 
-/// Saves the MSFS graphics settings that Adrenalin currently has.
+/// Report lines of the GPU crash guard that also become a desktop notice.
+const GUARD_NOTICES: [&str; 3] = ["adr.gpu.stepBack", "adr.gpu.pausedPreset", "adr.gpu.pausedOwn"];
+
+/// (28/11) Card models whose recommended tuning the pilot declined on this
+/// PC (comma separated; per PC, not synced).
+const GPU_OFFER_DECLINED: &str = "adrenalin_gpu_offer_declined";
+
+/// The recommended GPU tuning to offer once on this PC, if any. Only while
+/// the Adrenalin check is on: it is what keeps the tuning afterwards.
+pub async fn gpu_offer(pool: &SqlitePool) -> Option<gpu_tuning::Offer> {
+    if !enabled(pool).await || RUNNING.load(Ordering::SeqCst) {
+        return None;
+    }
+    let declined = crate::settings_kv::get(pool, GPU_OFFER_DECLINED).await.unwrap_or_default();
+    let paths = Paths::resolve()?;
+    let offer = tokio::task::spawn_blocking(move || gpu_tuning::offer(&paths)).await.ok()??;
+    (!declined.split(',').any(|m| m == offer.model)).then_some(offer)
+}
+
+/// «Don't ask again» for this card model on this PC.
+pub async fn gpu_offer_decline(pool: &SqlitePool, model: &str) -> anyhow::Result<()> {
+    let mut list: Vec<String> = crate::settings_kv::get(pool, GPU_OFFER_DECLINED)
+        .await
+        .unwrap_or_default()
+        .split(',')
+        .filter(|m| !m.is_empty())
+        .map(str::to_string)
+        .collect();
+    if !list.iter().any(|m| m == model) {
+        list.push(model.replace(',', " "));
+    }
+    crate::settings_kv::set(pool, GPU_OFFER_DECLINED, &list.join(",")).await
+}
+
+/// Applies the recommended tuning for `model` and saves it.
+pub fn apply_gpu_preset_blocking(model: &str) -> (bool, Vec<Line>) {
+    let mut rep = Report::default();
+    let Some(paths) = Paths::resolve() else {
+        rep.fail("adr.skip.noFolders", &[]);
+        return (false, rep.lines);
+    };
+    let drivers = system::amd_drivers();
+    let ok = gpu_tuning::apply_preset(&paths, model, &drivers, &mut rep);
+    (ok, rep.lines)
+}
+
+/// Saves the MSFS graphics settings that Adrenalin currently has and (28/11)
+/// the GPU's Performance › Tuning.
 pub fn save_profiles_blocking() -> (bool, Vec<Line>) {
     let mut rep = Report::default();
     let Some(paths) = Paths::resolve() else {
@@ -608,16 +697,17 @@ pub fn save_profiles_blocking() -> (bool, Vec<Line>) {
         rep.fail("adr.save.readOnly", &[]);
         return (false, rep.lines);
     }
-    let sims = system::find_sims();
-    if sims.is_empty() {
-        rep.fail("adr.save.noSims", &[]);
-        return (false, rep.lines);
-    }
     let drivers = system::amd_drivers();
     let mut ok = true;
+    let sims = system::find_sims();
+    if sims.is_empty() {
+        // The GPU tuning is saved anyway.
+        rep.info("adr.save.noSims", &[]);
+    }
     for sim in &sims {
         ok &= profile::save(&paths, sim, &drivers, &mut rep);
     }
+    ok &= gpu_tuning::save(&paths, &drivers, &mut rep);
     if ok {
         rep.info("adr.save.after", &[]);
     }

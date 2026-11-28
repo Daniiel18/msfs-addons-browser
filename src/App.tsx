@@ -46,6 +46,7 @@ import { Toaster } from "./components/Toaster";
 import { LiveVsManager } from "./components/LiveVsManager";
 import { GsxUpdateGate } from "./components/GsxUpdateGate";
 import { GsxOfferModal } from "./components/GsxOfferModal";
+import { GpuTuningOfferModal } from "./components/GpuTuningOfferModal";
 import { useGsxOfferStore } from "./stores/useGsxOfferStore";
 import {
   WhatsNewModal,
@@ -1235,6 +1236,7 @@ export default function App() {
       <LiveVsManager />
       <GsxUpdateGate />
       <GsxOfferModal />
+      <GpuTuningOfferModal />
       <WhatsNewModal />
       <DownloadRecoveryModal />
       <IncompleteFlightModal />

@@ -3,11 +3,9 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Plane,
-  Film,
-  KeyRound,
-  Truck,
-  Navigation,
-  Maximize2,
+  Cpu,
+  Fan,
+  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 import { getActiveLocale } from "../lib/i18n";
@@ -24,7 +22,7 @@ import { useEscapeLayer } from "../lib/escapeLayers";
  * `WHATS_NEW_VERSION` to its version. Without new notes, leave both as they
  * are and nothing shows.
  */
-const WHATS_NEW_VERSION = "10.0.0";
+const WHATS_NEW_VERSION = "10.1.0";
 const SEEN_KEY = "simfleet.whatsnew.seen.v5";
 const PER_PAGE_SECONDS = 3;
 
@@ -32,34 +30,19 @@ type Feat = { Icon: LucideIcon; es: [string, string]; en: [string, string] };
 
 const FEATURES: Feat[] = [
   {
-    Icon: KeyRound,
-    es: ["Licencia con tu cuenta de Google", "SimFleet se abre iniciando sesión con Google. Cada licencia vale para un PC y funciona hasta 7 días sin internet."],
-    en: ["Licence with your Google account", "SimFleet opens with a Google sign-in. Each licence works on one PC and keeps working up to 7 days offline."],
+    Icon: Cpu,
+    es: ["Tu ajuste de la GPU se mantiene", "«Guardar mis ajustes» guarda también Rendimiento › Ajuste de Adrenalin (voltaje, potencia, ventiladores…) y SimFleet lo repone solo si Adrenalin lo pierde tras un cuelgue o al actualizar el driver."],
+    en: ["Your GPU tuning stays", "'Save my settings' also saves Adrenalin's Performance › Tuning (voltage, power, fans…) and SimFleet puts it back on its own if Adrenalin loses it after a crash or a driver update."],
   },
   {
-    Icon: Film,
-    es: ["Vídeos que se ven", "Los vídeos del aterrizaje que se quedaban en negro ya se reproducen dentro de SimFleet."],
-    en: ["Videos that play", "Landing videos that stayed black now play inside SimFleet."],
+    Icon: Fan,
+    es: ["Ajuste recomendado para tu AMD", "Si tu gráfica AMD está de fábrica, SimFleet te ofrece una vez un ajuste prudente: menos voltaje, potencia al máximo y una curva de ventiladores que enfría antes."],
+    en: ["Recommended tuning for your AMD", "If your AMD card is on factory values, SimFleet offers a cautious tuning once: less voltage, power at its maximum and a fan curve that cools earlier."],
   },
   {
-    Icon: Truck,
-    es: ["GSX en el Tech Log", "El agua, los lavabos y el catering que hace GSX quedan hechos en el Tech Log del avión, sin cobrarse dos veces."],
-    en: ["GSX in the Tech Log", "Water, lavatories and catering done by GSX show as done in the aircraft's Tech Log, without being charged twice."],
-  },
-  {
-    Icon: Navigation,
-    es: ["AIRAC con revisión", "Ves la revisión instalada («2612 rev.1») y un aviso si algún add-on se queda en un ciclo anterior."],
-    en: ["AIRAC with revision", "You see the installed revision (“2612 rev.1”) and a notice when an add-on is left on an older cycle."],
-  },
-  {
-    Icon: Plane,
-    es: ["NO-GO sin bloqueo", "Un avión NO-GO ya no impide lanzar: SimFleet te dice por qué y tú decides."],
-    en: ["NO-GO without a block", "A NO-GO aircraft no longer stops the launch: SimFleet tells you why and you decide."],
-  },
-  {
-    Icon: Maximize2,
-    es: ["Pantallas grandes", "Con la ventana maximizada, Addons, Explorar, Ajustes y el Hangar aprovechan todo el espacio."],
-    en: ["Large screens", "With a maximized window, Add-ons, Explore, Settings and the Hangar use all the space."],
+    Icon: ShieldCheck,
+    es: ["A prueba de cuelgues y drivers", "Si un ajuste da problemas, SimFleet lo suaviza o lo quita y te avisa. Mientras se instala el driver de AMD no toca nada."],
+    en: ["Safe with crashes and drivers", "If a tuning causes trouble, SimFleet softens or removes it and tells you. While the AMD driver installs, it touches nothing."],
   },
 ];
 

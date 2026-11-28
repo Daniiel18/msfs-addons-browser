@@ -44,6 +44,31 @@ pub async fn adrenalin_save_profile(app: AppHandle) -> Result<(bool, Vec<LineVie
     Ok((ok, adrenalin::view_lines(&lines)))
 }
 
+/// (28/11) The recommended GPU tuning to offer once on this PC, if any.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn adrenalin_gpu_offer(state: State<'_, AppState>) -> Result<Option<adrenalin::gpu_tuning::Offer>, String> {
+    Ok(adrenalin::gpu_offer(&state.db).await)
+}
+
+/// Applies the recommended GPU tuning for `model` (the pilot said yes).
+#[cfg(windows)]
+#[tauri::command]
+pub async fn adrenalin_gpu_offer_apply(app: AppHandle, model: String) -> Result<(bool, Vec<LineView>), String> {
+    let (ok, lines) = tokio::task::spawn_blocking(move || adrenalin::apply_gpu_preset_blocking(&model))
+        .await
+        .map_err(|e| e.to_string())?;
+    let _ = app.emit("adrenalin://changed", 0);
+    Ok((ok, adrenalin::view_lines(&lines)))
+}
+
+/// «Don't ask again» for that card model on this PC.
+#[cfg(windows)]
+#[tauri::command]
+pub async fn adrenalin_gpu_offer_decline(state: State<'_, AppState>, model: String) -> Result<(), String> {
+    adrenalin::gpu_offer_decline(&state.db, &model).await.map_err(|e| e.to_string())
+}
+
 /// Removes the script's scheduled task (Windows asks for permission). `true` if it is
 /// no longer there.
 #[cfg(windows)]
@@ -109,6 +134,18 @@ mod other {
     }
     #[tauri::command]
     pub async fn adrenalin_remove_old_task(_app: AppHandle) -> Result<bool, String> {
+        Err(NO.into())
+    }
+    #[tauri::command]
+    pub async fn adrenalin_gpu_offer(_state: State<'_, AppState>) -> Result<Option<serde_json::Value>, String> {
+        Ok(None)
+    }
+    #[tauri::command]
+    pub async fn adrenalin_gpu_offer_apply(_app: AppHandle, _model: String) -> Result<serde_json::Value, String> {
+        Err(NO.into())
+    }
+    #[tauri::command]
+    pub async fn adrenalin_gpu_offer_decline(_state: State<'_, AppState>, _model: String) -> Result<(), String> {
         Err(NO.into())
     }
     #[tauri::command]

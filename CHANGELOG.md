@@ -5,6 +5,19 @@ All notable changes to SimFleet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.1.0]
+
+### Added
+- **AMD Adrenalin: GPU performance tuning.** "Save my settings (MSFS and GPU)" also saves the card's Performance › Tuning (minimum and maximum frequency, voltage, power limit, VRAM, fan curve and Zero RPM), and every check puts it back if Adrenalin loses it (for example after "Default performance tuning settings have been restored"). It goes through AMD's own API and is applied live, without closing Adrenalin.
+
+- **Recommended GPU tuning for any AMD card.** When SimFleet finds an AMD card with manual tuning on factory values and no tuning saved, it asks once whether to apply a cautious tuning based on the community's guides: 50 mV less voltage (an offset on the RX 9000), the power limit at its maximum, a fan curve that cools earlier (35 °C 25 %, 50 °C 35 %, 60 °C 48 %, 70 °C 65 %, 82 °C 85 %) with Zero RPM off; clocks and VRAM stay at factory. Every value is kept within the driver's limits for that card. "Not now" asks again next time; "Don't ask again" is remembered on that PC.
+- **Fans first.** The fan curve is set before voltage and power, since a fan change through AMD's API can reset the rest of the tuning.
+- **GPU crash guard.** A tuning that Adrenalin keeps losing is not put back blindly: the recommended one gets 25 mV more after its first loss and is left at factory after the second; your own tuning is paused after three losses in 7 days (power cuts reset it too). A desktop notice says so, and saving again resumes it.
+
+### Changed
+- **GPU tuning is only put back when Adrenalin lost it** (the card is back at factory values). A change you make in Adrenalin on purpose is left alone, with a note to save it.
+- **AMD Adrenalin and driver updates:** nothing is touched while the AMD driver is being installed. If the new driver kept your MSFS settings they are recorded with it instead of warning every hour; if it changed them, it says so once. The GPU tuning is checked against the new driver's limits and only a value outside them is skipped.
+
 ## [10.0.0]
 
 ### Added

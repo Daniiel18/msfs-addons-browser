@@ -59,6 +59,7 @@ import type {
   TechLogActionResult,
   MxFailuresStatus,
   AdrenalinStatus,
+  AdrenalinGpuOffer,
   AdrenalinRun,
   AdrenalinLine,
   PmdgEula,
@@ -285,6 +286,9 @@ interface Api {
   adrenalinRunNow: () => Promise<AdrenalinRun>;
   /** Saves the MSFS graphics settings that Adrenalin has now: [ok, lines]. */
   adrenalinSaveProfile: () => Promise<[boolean, AdrenalinLine[]]>;
+  adrenalinGpuOffer: () => Promise<AdrenalinGpuOffer | null>;
+  adrenalinGpuOfferApply: (model: string) => Promise<[boolean, AdrenalinLine[]]>;
+  adrenalinGpuOfferDecline: (model: string) => Promise<void>;
   /** Removes the script's scheduled task (Windows asks for permission). `true` if it is gone. */
   adrenalinRemoveOldTask: () => Promise<boolean>;
   /** Permission to fix: SimFleet's task that only closes Adrenalin (Windows asks for permission). */
@@ -928,6 +932,9 @@ const realApi: Api = {
   adrenalinSetEnabled: (enabled) => invoke<void>("adrenalin_set_enabled", { enabled }),
   adrenalinRunNow: () => invoke<AdrenalinRun>("adrenalin_run_now"),
   adrenalinSaveProfile: () => invoke<[boolean, AdrenalinLine[]]>("adrenalin_save_profile"),
+  adrenalinGpuOffer: () => invoke<AdrenalinGpuOffer | null>("adrenalin_gpu_offer"),
+  adrenalinGpuOfferApply: (model) => invoke<[boolean, AdrenalinLine[]]>("adrenalin_gpu_offer_apply", { model }),
+  adrenalinGpuOfferDecline: (model) => invoke<void>("adrenalin_gpu_offer_decline", { model }),
   adrenalinRemoveOldTask: () => invoke<boolean>("adrenalin_remove_old_task"),
   adrenalinGrantPermission: () => invoke<boolean>("adrenalin_grant_permission"),
   adrenalinRevokePermission: () => invoke<boolean>("adrenalin_revoke_permission"),
@@ -1766,12 +1773,20 @@ const demoApi: Api = {
       idleDays: 7,
       fixDir: null,
       profiles: [],
+      gpu: null,
     } as AdrenalinStatus;
   },
   async adrenalinRuns() {
     return [] as AdrenalinRun[];
   },
   async adrenalinSetEnabled() {},
+  async adrenalinGpuOffer() {
+    return null;
+  },
+  async adrenalinGpuOfferApply(): Promise<[boolean, AdrenalinLine[]]> {
+    return [false, []];
+  },
+  async adrenalinGpuOfferDecline() {},
   async adrenalinRunNow(): Promise<AdrenalinRun> {
     throw new Error("Only in the desktop app");
   },
