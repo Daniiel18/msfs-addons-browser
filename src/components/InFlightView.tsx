@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { segmentTrackCoords, type LngLatTs } from "../lib/smooth";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
@@ -83,7 +84,8 @@ interface MapProps {
   dest: MapAirport | null;
   fixes: Pt[];
   own: { lon: number; lat: number; heading: number } | null;
-  ownTrack: Pt[];
+  /** Own trace, cut at jumps (each piece drawn on its own). */
+  ownTrack: Pt[][];
   friend: { lon: number; lat: number; heading: number; name: string } | null;
   friendTrack: Pt[];
   follow: boolean;
@@ -225,7 +227,7 @@ function InFlightMap(p: MapProps) {
     if (!ownSrc || !friendSrc) return;
     ownSrc.setData({
       type: "FeatureCollection",
-      features: p.ownTrack.length >= 2 ? [line(unwrap(p.ownTrack))] : [],
+      features: p.ownTrack.filter((seg) => seg.length >= 2).map((seg) => line(unwrap(seg))),
     });
     friendSrc.setData({
       type: "FeatureCollection",
@@ -522,7 +524,7 @@ export function InFlightView() {
 
   // Own trace: that of the open flight (or of the finished flight), every 10 s.
   const trackFor = liveEntry?.id ?? doneEntry?.id ?? null;
-  const [track, setTrack] = useState<Pt[]>([]);
+  const [track, setTrack] = useState<LngLatTs[]>([]);
   useEffect(() => {
     let alive = true;
     setTrack([]);
@@ -531,7 +533,7 @@ export function InFlightView() {
       void api
         .getFlightTrack(trackFor)
         .then((pts) => {
-          if (alive) setTrack(pts.map((q) => [q.lon, q.lat] as Pt));
+          if (alive) setTrack(pts.map((q) => ({ lon: q.lon, lat: q.lat, ts: q.ts })));
         })
         .catch(() => {});
     load();
@@ -548,7 +550,18 @@ export function InFlightView() {
     () => (ownLon != null && ownLat != null ? { lon: ownLon, lat: ownLat, heading: ownHdg } : null),
     [ownLon, ownLat, ownHdg],
   );
-  const ownTrack = useMemo(() => (own && liveEntry ? [...track, [own.lon, own.lat] as Pt] : track), [track, own, liveEntry]);
+  // Cut at jumps like the FlightBook: an old track can start with points
+  // recorded at MSFS's menu airport (KBFI) and drew a straight line from
+  // there to the gate. The live position joins only when it is close to the
+  // last sample.
+  const ownTrack = useMemo(() => {
+    const pts = [...track];
+    const last = pts[pts.length - 1];
+    if (own && liveEntry && last && Math.abs(last.lon - own.lon) < 0.06 && Math.abs(last.lat - own.lat) < 0.06) {
+      pts.push({ lon: own.lon, lat: own.lat, ts: new Date().toISOString() });
+    }
+    return segmentTrackCoords(pts) as Pt[][];
+  }, [track, own, liveEntry]);
 
   // ── The other pilot (presence always on; otherwise, the duel's) ──
   const friend = useCrewLiveStore((s) => s.friend);
