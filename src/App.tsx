@@ -1077,7 +1077,7 @@ export default function App() {
 
         <main
           className={`min-h-0 flex-1 w-full overflow-hidden px-6 pb-5 pt-5 ${
-            view === "search" ? "mx-auto max-w-[1600px]" : ""
+            view === "search" ? "mx-auto max-w-[2200px]" : ""
           }`}
         >
           {/* (v4.29.0) Dashboard and Search can have tall content;

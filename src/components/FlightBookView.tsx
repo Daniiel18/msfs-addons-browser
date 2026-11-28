@@ -2301,7 +2301,7 @@ function AirlineTagFilter() {
         }
       }}
       style={{ scrollbarWidth: "none" }}
-      className="flex w-full items-center gap-2 overflow-x-auto rounded-2xl border border-sf-border/50 bg-slate-950/70 px-2.5 py-2 shadow-lg ring-1 ring-sf-border/50 backdrop-blur-md [scrollbar-width:thin]"
+      className="flex w-full items-center gap-2 overflow-x-auto rounded-2xl border border-sf-border/50 bg-slate-950/70 px-2.5 py-2 shadow-lg ring-1 ring-sf-border/50 backdrop-blur-md [scrollbar-width:thin] [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]"
     >
       {/* (v4.21.0) Redesigned chips: each one with its own border + background
    (before plain text), counter in a mini-pill, soft glow on the

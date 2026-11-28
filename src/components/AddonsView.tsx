@@ -1086,7 +1086,7 @@ function AircraftLiveriesSection({ filter }: { filter: string }) {
                           {modelItems.length}
                         </span>
                       </h4>
-                      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 min-[1900px]:grid-cols-6 min-[2400px]:grid-cols-7">
                         {modelItems.map((liv, idx) => (
                           <LiveryCard
                             key={`${liv.title}-${idx}`}
@@ -1238,7 +1238,7 @@ function CardsGrid({
   selected: Set<string> | null;
 }) {
   return (
-    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 min-[1900px]:grid-cols-6 min-[2400px]:grid-cols-7">
       {items.map(({ p, t }) => (
         <PackageCard
           key={p.folderName}

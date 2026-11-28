@@ -325,7 +325,7 @@
   "settings.export.title": "Installed addons list",
   "settings.export.hint": "Export title, author, version, ICAO, size and date for each package. Pick a format:",
   "settings.about.version": "Version",
-  "settings.about.github_link": "Daniiel18/msfs-addons-browser (latest release →)",
+  "settings.about.github_link": "Daniiel18/SimFleet (latest release →)",
   "settings.about.rollback": "Revert to previous version",
   "settings.about.rollback_desc": "If something isn't working, you can go back to version {{version}}.",
   "settings.about.rollback_confirm": "Are you sure? Version {{version}} will be downloaded and installed. The app will close during installation.",
