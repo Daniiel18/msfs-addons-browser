@@ -44,7 +44,7 @@ of `realApi`.
 
 | Area | Modules |
 |---|---|
-| App shell | `lib.rs` (startup, `AppState`, background tasks), `logger`, `i18n` (`tr!`), `settings_kv`, `test_env`, `win_lock` (startup lock), `desktop_notice`, `diagnostics` |
+| App shell | `lib.rs` (startup, `AppState`, background tasks), `logger`, `i18n` (`tr!`), `settings_kv`, `test_env`, `licensing` (Google sign-in and licence), `desktop_notice`, `diagnostics` |
 | Addon catalogues | `sources/` (SceneryAddons, Simplaza, aerohub; Skybound off), `updates`, `addon_meta`, `fsto_account`, `flightsim_track` |
 | Downloads and installs | `download/` (queue, librqbit torrents), `install/` (RAR, 7z, ZIP), `drop_install` (drag and drop), `commands/livery.rs` (embedded browsers), `package_ops`, `cross_link`, `folder_link`, `user_backup` |
 | Community | `community` (UserCfg.opt, Community/Official/work folders), `community_scanner`, `sim_content`, `content_xml`, `optimizer`, `perf_config`, `link_conditions`, `addon_docs` |
@@ -86,6 +86,15 @@ of `realApi`.
 - Secrets come from `src-tauri/secrets.local.toml` at build time and are
   never committed; account e-mails are compared as SHA-256 hashes.
 - The updater only downloads installers hosted on GitHub.
+- **Licence** (`licensing.rs`, `supabase/`): the app signs in with Google
+  through Supabase Auth (PKCE, loopback on 127.0.0.1:47321) and asks the
+  `license` Edge Function for a lease signed with Ed25519. Only the public
+  key ships; the lease is bound to the PC (salted MachineGuid hash), lasts 7
+  days offline and requires a fresh Google sign-in every 30 days. Without a
+  valid lease the invoke handler in `lib.rs` refuses every command except
+  `licensing::allowed_while_locked`. The schema (`licensing.*`, RLS, no
+  client writes) and the function live in `supabase/`; admin SQL helpers are
+  `licensing.set_status` and `licensing.release_devices`.
 
 ## Development
 

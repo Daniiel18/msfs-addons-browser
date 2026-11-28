@@ -102,6 +102,14 @@ lets a local build look for app updates.
 ## Things that are easy to get wrong
 
 Backend:
+- **Licence.** Release builds refuse every command until `licensing.rs`
+  holds a valid signed lease (`allowed_while_locked` lists the exceptions).
+  New commands need nothing; a command the licence screen or the splash calls
+  before sign-in must be added to that list. The test environment (debug
+  build) runs without a licence. Server side: `supabase/` (migrations and the
+  `license` Edge Function), managed with `npx.cmd supabase@3.4.0 …` (linked to
+  project `irdsvqxnomatntkwfmax`); `db query --remote -f <file>` applies SQL.
+  The lease signing key is a Supabase secret, never in the repo.
 - **Data folder.** `AppState.data_dir` is the only place for SimFleet's own
   files (portable `<exe>\data`, else `%LOCALAPPDATA%\SimFleet\data`; the test
   environment's own). Don't use `app.path().app_*_dir()`.
