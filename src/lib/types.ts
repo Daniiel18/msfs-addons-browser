@@ -2865,3 +2865,25 @@ export interface DispatchApplyReport {
   failed: string[];
   pendingRestore: number | null;
 }
+
+/** Licence state (backend `licensing::LicenseStatus`). */
+export interface LicenseStatus {
+  state:
+    | "ok"
+    | "signed_out"
+    | "pending"
+    | "suspended"
+    | "revoked"
+    | "expired"
+    | "device_limit"
+    | "device_blocked"
+    | "reauth_required"
+    | "offline_expired"
+    | "error";
+  email: string | null;
+  /** Unix seconds: end of the offline allowance. */
+  expiresAt: number | null;
+  /** Unix seconds: Google sign-in needed again. */
+  reauthAt: number | null;
+  message: string | null;
+}

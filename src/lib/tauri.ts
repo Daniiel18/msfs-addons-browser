@@ -7,6 +7,7 @@ import { t } from "./i18n";
 // (where the plugin's bundle is not available when running in a
 // pure browser).
 import type {
+  LicenseStatus,
   FstoAccountStatus,
   Addon,
   AddonLink,
@@ -690,11 +691,10 @@ interface Api {
   /** (19/10) Marks an OFP as "Not mine" (shared SimBrief account). */
   simbriefExcludeOfp: (ofpId: string) => Promise<void>;
   /** (19/10) Startup lock with the Windows account. */
-  lockInfo: () => Promise<{ helloAvailable: boolean; username: string }>;
-  lockVerifyHello: (
-    message: string,
-  ) => Promise<"verified" | "canceled" | "unavailable" | "retriesExhausted" | "failed">;
-  lockVerifyPassword: (password: string) => Promise<boolean>;
+  licenseStatus: () => Promise<LicenseStatus>;
+  licenseRefresh: () => Promise<LicenseStatus>;
+  licenseSignIn: () => Promise<LicenseStatus>;
+  licenseSignOut: () => Promise<LicenseStatus>;
   /** (19/10) All the account's OFPs (only for the Crew VS rival). */
   listSimbriefFlightsAll: () => Promise<SimBriefFlight[]>;
 
@@ -1197,15 +1197,10 @@ const realApi: Api = {
     invoke<void>("delete_simbrief_flight", { ofpId }),
   simbriefExcludeOfp: (ofpId) =>
     invoke<void>("simbrief_exclude_ofp", { ofpId }),
-  lockInfo: () =>
-    invoke<{ helloAvailable: boolean; username: string }>("lock_info"),
-  lockVerifyHello: (message) =>
-    invoke<"verified" | "canceled" | "unavailable" | "retriesExhausted" | "failed">(
-      "lock_verify_hello",
-      { message },
-    ),
-  lockVerifyPassword: (password) =>
-    invoke<boolean>("lock_verify_password", { password }),
+  licenseStatus: () => invoke<LicenseStatus>("license_status"),
+  licenseRefresh: () => invoke<LicenseStatus>("license_refresh"),
+  licenseSignIn: () => invoke<LicenseStatus>("license_sign_in"),
+  licenseSignOut: () => invoke<LicenseStatus>("license_sign_out"),
   listSimbriefFlightsAll: () =>
     invoke<SimBriefFlight[]>("list_simbrief_flights_all"),
 
@@ -2445,14 +2440,17 @@ const demoApi: Api = {
   },
   async deleteSimbriefFlight() {},
   async simbriefExcludeOfp() {},
-  async lockInfo() {
-    return { helloAvailable: false, username: "demo" };
+  async licenseStatus() {
+    return { state: "ok", email: null, expiresAt: null, reauthAt: null, message: null } as LicenseStatus;
   },
-  async lockVerifyHello() {
-    return "verified" as const;
+  async licenseRefresh() {
+    return { state: "ok", email: null, expiresAt: null, reauthAt: null, message: null } as LicenseStatus;
   },
-  async lockVerifyPassword() {
-    return true;
+  async licenseSignIn() {
+    return { state: "ok", email: null, expiresAt: null, reauthAt: null, message: null } as LicenseStatus;
+  },
+  async licenseSignOut() {
+    return { state: "signed_out", email: null, expiresAt: null, reauthAt: null, message: null } as LicenseStatus;
   },
   async listSimbriefFlightsAll() {
     return [];

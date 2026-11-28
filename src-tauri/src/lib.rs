@@ -77,7 +77,7 @@ pub mod updates;
 pub mod vas_acars;
 pub mod vas_summary;
 // (19/10) Startup lock with the Windows account (Hello / password).
-pub mod win_lock;
+pub mod licensing;
 pub mod techlog;
 // (01/11) Stage 5a: TechLog's Cockpit, Cabin and Flights screens.
 pub mod techlog_pages;
@@ -243,6 +243,7 @@ pub fn run() {
             let techlog_pool = state.db.clone();
             // (v8.3 · Stage 6.2a) Real OpenSky flights every 30 min.
             opensky::spawn_loop(state.db.clone(), state.http.clone());
+            licensing::spawn_renewal(app.handle().clone(), state.data_dir.clone());
             app.manage(state);
             techlog::spawn_watchers(app.handle().clone(), techlog_pool.clone());
             // (26/10) Updates from the flightsim.to account (on open and
@@ -486,9 +487,10 @@ pub fn run() {
             commands::simbrief::delete_simbrief_flight,
             commands::simbrief::simbrief_exclude_ofp,
             commands::simbrief::list_simbrief_flights_all,
-            win_lock::lock_info,
-            win_lock::lock_verify_hello,
-            win_lock::lock_verify_password,
+            licensing::license_status,
+            licensing::license_refresh,
+            licensing::license_sign_in,
+            licensing::license_sign_out,
             commands::stats::get_dashboard_stats,
             commands::stats::get_addon_health,
             commands::stats::health_move_to_sim,
@@ -567,6 +569,13 @@ pub fn run() {
                 let label = invoke.message.webview_ref().label();
                 if !is_local_webview(label) {
                     invoke.resolver.reject(format!("command not available from {label}"));
+                    return true;
+                }
+                // Without a valid licence only the licence screen, the
+                // language, error logging and updates answer.
+                let command = invoke.message.command();
+                if !licensing::is_licensed() && !licensing::allowed_while_locked(command) {
+                    invoke.resolver.reject("license_required");
                     return true;
                 }
                 inner(invoke)

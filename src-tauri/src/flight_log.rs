@@ -2265,15 +2265,15 @@ pub struct PilotProfile {
 }
 
 pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
-    // Identity by the connected Drive's email.
-    let email: Option<String> =
-        sqlx::query_as::<_, (String,)>("SELECT value FROM settings WHERE key = 'google_user_email'")
-            .fetch_optional(pool)
-            .await
-            .ok()
-            .flatten()
-            .map(|(v,)| v)
-            .filter(|s| !s.trim().is_empty());
+    // Identity by the licensed Google account (every install signs in), or
+    // the connected Drive's email for installs from before licences.
+    let mut email: Option<String> = None;
+    for key in ["license_email", "google_user_email"] {
+        email = crate::settings_kv::get(pool, key).await.filter(|s| !s.trim().is_empty());
+        if email.is_some() {
+            break;
+        }
+    }
     // Only the two crew members get a crew identity (Crew VS, live presence):
     // the owner, and the other account allowed to sync. Anyone else running a
     // public build is a guest and never joins the crew channels. The identity

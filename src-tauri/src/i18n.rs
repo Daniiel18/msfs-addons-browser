@@ -544,5 +544,8 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("mx.cdu.modPending", "la CDU tiene una modificación pendiente («{title}»); se espera a que se ejecute o se borre", "the CDU has a pending route modification («{title}»); waiting for it to be executed or erased"),
     ("mx.cdu.unconfirmed", "la CDU tiene un cambio sin confirmar («{title}»); se espera a que se confirme o se borre", "the CDU has an unconfirmed change («{title}»); waiting for it to be confirmed or erased"),
     ("mx.cdu.noBroadcast", "la CDU {cdu} no publica su pantalla: falta EnableCDUBroadcast.{cdu}=1 en las opciones del avión, o no hay un PMDG cargado", "CDU {cdu} does not publish its screen: EnableCDUBroadcast.{cdu}=1 is missing from the aircraft options, or no PMDG is loaded"),
+    ("license.browser.done", "Listo. Ya puedes volver a SimFleet y cerrar esta pestaña.", "Done. You can go back to SimFleet and close this tab."),
+    ("license.browser.failed", "No se completó el inicio de sesión. Vuelve a SimFleet e inténtalo de nuevo.", "Sign-in was not completed. Go back to SimFleet and try again."),
+    ("license.err.signIn", "No se pudo iniciar sesión con Google: {e}", "Could not sign in with Google: {e}"),
     ("adr.task.description", "SimFleet: solo cierra los procesos de AMD Adrenalin cuando su arreglo para MSFS tiene que corregir algo (AMD solo deja cerrar su servicio con permisos de administrador). No tiene disparadores: la lanza SimFleet.", "SimFleet: only closes AMD Adrenalin's processes when its MSFS fix has to correct something (AMD only lets its service be closed with administrator rights). It has no triggers: SimFleet starts it."),
 ];
