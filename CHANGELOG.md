@@ -5,7 +5,7 @@ All notable changes to SimFleet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [10.1.0]
 
 ### Added
 - **AMD Adrenalin: GPU performance tuning.** "Save my settings (MSFS and GPU)" also saves the card's Performance › Tuning (minimum and maximum frequency, voltage, power limit, VRAM, fan curve and Zero RPM), and every check puts it back if Adrenalin loses it (for example after "Default performance tuning settings have been restored"). It goes through AMD's own API and is applied live, without closing Adrenalin.
