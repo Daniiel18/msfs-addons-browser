@@ -55,6 +55,45 @@ pub fn running_exe(name: &str) -> Option<PathBuf> {
     named(&processes(true), &[name]).find_map(|p| p.exe.clone())
 }
 
+/// AMD's installer and cleanup tools: while one runs, the driver is being
+/// replaced and nothing of Adrenalin or the GPU is touched.
+const DRIVER_SETUP_PROCS: [&str; 7] = [
+    "AMDSoftwareInstaller.exe",
+    "AMDInstallManager.exe",
+    "InstallManagerApp.exe",
+    "RadeonInstaller.exe",
+    "ATISetup.exe",
+    "AMDCleanupUtility.exe",
+    "AMDSplashScreen.exe",
+];
+
+/// (28/11) The AMD driver is being installed or removed right now: the name
+/// of the process that says so (also `Setup.exe` from `C:\AMD\…`).
+pub fn driver_busy() -> Option<String> {
+    let list = processes(true);
+    if let Some(p) = named(&list, &DRIVER_SETUP_PROCS).next() {
+        return Some(p.name.clone());
+    }
+    list.iter()
+        .find(|p| {
+            p.name == "setup.exe"
+                && p.exe.as_ref().is_some_and(|e| e.to_string_lossy().to_lowercase().contains(r"\amd\"))
+        })
+        .map(|p| p.name.clone())
+}
+
+/// (28/11) Waits until Adrenalin's service has been running for `age` (at
+/// most that long): when it starts it re-applies its own GPU tuning, and
+/// what is set before that would be undone.
+pub fn wait_service_settled(age: Duration) {
+    let started = named(&processes(false), &[SERVICE]).map(|p| p.start).next();
+    let Some(started) = started else { return };
+    let running = SystemTime::now().duration_since(UNIX_EPOCH + Duration::from_secs(started)).unwrap_or_default();
+    if running < age {
+        std::thread::sleep(age - running);
+    }
+}
+
 /// SimFleet task that ONLY closes the Adrenalin processes. AMD protects its
 /// service (AMDRSServ) and only allows closing it with administrator permissions; the
 /// task is created once (Windows asks for permission) and then SimFleet launches it without

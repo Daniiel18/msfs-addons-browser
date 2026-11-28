@@ -1812,6 +1812,22 @@ export interface AdrenalinStatus {
   idleDays: number;
   fixDir: string | null;
   profiles: { sim: string; date: string }[];
+  /** (28/11) The saved GPU tuning (Performance › Tuning), if any. */
+  gpu: { date: string; cards: string[]; preset: string | null; paused: boolean } | null;
+}
+
+/** (28/11) The recommended GPU tuning offered once per PC. */
+export interface AdrenalinGpuOffer {
+  card: string;
+  model: string;
+  /** Null when that value does not change (or the card can't tune it). */
+  voltageFrom: number | null;
+  voltage: number | null;
+  powerFrom: number | null;
+  power: number | null;
+  /** The fan curve that will be set (empty if it does not change). */
+  fanCurve: { temp: number; speed: number }[];
+  zeroRpmOff: boolean;
 }
 
 /** (16/11) PMDG's EULA, read from the installed PMDG. */

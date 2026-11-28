@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use super::json_text;
 use super::library::{self, json_str, str_of};
 use super::report::Report;
-use super::{Paths, Sim};
+use super::{Mode, Paths, Sim};
 
 /// Fields of the game's library entry that are part of its
 /// graphics settings (the same ones as the script).
@@ -240,11 +240,12 @@ pub fn review(paths: &Paths, sim: &Sim, drivers: &Result<Vec<String>, String>, a
             return;
         }
     };
-    if saved.drivers.join("; ").to_lowercase() != now.to_lowercase() {
-        rep.warn("adr.profile.driverChanged", &[("date", &saved.date)]);
-        rep.warn("adr.profile.saveAgain", &[]);
+    if now.is_empty() {
+        // Windows shows no AMD card: the driver is not loaded (being installed).
+        rep.info("adr.profile.noDriverNow", &[]);
         return;
     }
+    let driver_changed = saved.drivers.join("; ").to_lowercase() != now.to_lowercase();
 
     let gmdb_path = paths.cn.join("gmdb.blb");
     let gexdb_path = paths.cn.join("GExDb.blb");
@@ -282,6 +283,30 @@ pub fn review(paths: &Paths, sim: &Sim, drivers: &Result<Vec<String>, String>, a
     if fields.is_empty() && !profile_differs && !driver_differs {
         let key = if only_driver { "adr.profile.sameDriverOnly" } else { "adr.profile.same" };
         rep.ok(key, &[("date", &saved.date)]);
+        // (28/11) The driver was updated and kept everything: from now on the
+        // saved settings belong to this driver (no warning every hour).
+        if driver_changed && !only_driver && paths.mode != Mode::ReadOnly {
+            match adopt_drivers(&dir, drivers.as_ref().map(Vec::as_slice).unwrap_or_default()) {
+                Ok(()) => rep.ok("adr.profile.driverAdopted", &[]),
+                Err(e) => rep.info("adr.profile.driverNotAdopted", &[("e", &e)]),
+            }
+        }
+        return;
+    }
+    if driver_changed {
+        // Settings made for another driver are not copied over the new one.
+        // It says so once per driver (the next checks only note it).
+        let marker = dir.join(DRIVER_NOTICE);
+        let told = std::fs::read_to_string(&marker).is_ok_and(|t| t.trim().eq_ignore_ascii_case(&now));
+        if told {
+            rep.info("adr.profile.driverChangedAgain", &[("date", &saved.date)]);
+        } else {
+            rep.warn("adr.profile.driverChanged", &[("date", &saved.date)]);
+            rep.warn("adr.profile.saveAgain", &[]);
+            if paths.mode != Mode::ReadOnly {
+                let _ = std::fs::write(&marker, &now);
+            }
+        }
         return;
     }
     if !fields.is_empty() {
@@ -377,6 +402,28 @@ fn restore_profile(gexdb_path: &Path, text: &[u8], guid: &str, saved: &Saved, re
         Ok(()) => rep.done("adr.profile.profileDone", &[]),
         Err(e) => rep.fail("adr.lib.writeFailed", &[("e", &e.to_string())]),
     }
+}
+
+/// Next to `perfil.json`: the driver it already warned about (once per driver).
+const DRIVER_NOTICE: &str = "aviso-driver.txt";
+
+/// Replaces the `Drivers` of `perfil.json` (the rest stays byte for byte).
+fn adopt_drivers(dir: &Path, drivers: &[String]) -> Result<(), String> {
+    let file = dir.join("perfil.json");
+    let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
+    let m = json_text::member(&bytes, "Drivers").ok_or("Drivers")?;
+    let mut out = bytes[..m.value_start].to_vec();
+    out.extend_from_slice(serde_json::to_string(drivers).map_err(|e| e.to_string())?.as_bytes());
+    out.extend_from_slice(&bytes[m.value_end..]);
+    let ok = library::parse(out.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&out)).is_some_and(|v| {
+        v.get("Drivers").map(|d| as_list(Some(d)).map(|x| ps_str(Some(x))).collect::<Vec<_>>()).as_deref() == Some(drivers)
+    });
+    if !ok {
+        return Err("perfil.json".into());
+    }
+    std::fs::write(&file, out).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(dir.join(DRIVER_NOTICE));
+    Ok(())
 }
 
 /// Save-PerfilJuego: saves the settings the game currently has in Adrenalin.
@@ -628,6 +675,46 @@ mod tests {
         review(&p, &sim(), &Ok(vec!["AMD Radeon RX 9070|33.0".into()]), true, &mut rep);
         assert_eq!(rep.keys(Kind::Warn), ["adr.profile.driverChanged", "adr.profile.saveAgain"]);
         assert_eq!(std::fs::read(&p.user_blb).unwrap(), blb(&["0x0300::1"]));
+        // (28/11) Said once per driver: the next checks only note it.
+        let mut rep = Report::default();
+        review(&p, &sim(), &Ok(vec!["AMD Radeon RX 9070|33.0".into()]), true, &mut rep);
+        assert!(rep.keys(Kind::Warn).is_empty());
+        assert_eq!(rep.keys(Kind::Info), ["adr.profile.driverChangedAgain"]);
+        assert!(!rep.pending && !rep.failed);
+    }
+
+    /// (28/11) A driver update that kept the settings is adopted, not warned about.
+    #[test]
+    fn updated_driver_that_kept_everything_is_adopted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let p = setup(tmp.path());
+        let mut rep = Report::default();
+        assert!(save(&p, &sim(), &drivers(), &mut rep));
+        let new = vec!["AMD  Radeon RX 7800 XT|32.0.32029.2010".to_string()];
+        let Load::Ok(before) = load(&dir(&p, &sim())) else { panic!("perfil.json") };
+        let mut rep = Report::default();
+        review(&p, &sim(), &Ok(new.clone()), false, &mut rep);
+        assert_eq!(rep.keys(Kind::Ok), ["adr.profile.same", "adr.profile.driverAdopted"]);
+        assert!(rep.keys(Kind::Warn).is_empty() && !rep.pending);
+        let Load::Ok(s) = load(&dir(&p, &sim())) else { panic!("perfil.json") };
+        assert_eq!(s.drivers, new);
+        // The rest of the file did not change.
+        assert_eq!((s.library, s.gexdb_raw, s.signature), (before.library, before.gexdb_raw, before.signature));
+        let mut rep = Report::default();
+        review(&p, &sim(), &Ok(new), false, &mut rep);
+        assert_eq!(rep.keys(Kind::Ok), ["adr.profile.same"]);
+    }
+
+    #[test]
+    fn no_amd_card_now_is_not_a_driver_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = setup(dir.path());
+        let mut rep = Report::default();
+        assert!(save(&p, &sim(), &drivers(), &mut rep));
+        let mut rep = Report::default();
+        review(&p, &sim(), &Ok(vec![]), true, &mut rep);
+        assert_eq!(rep.keys(Kind::Info), ["adr.profile.noDriverNow"]);
+        assert!(rep.keys(Kind::Warn).is_empty());
     }
 
     #[test]

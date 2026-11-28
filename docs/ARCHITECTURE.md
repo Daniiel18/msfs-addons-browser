@@ -55,7 +55,7 @@ of `realApi`.
 | Integrations | `simbrief`, `dispatch` (OFP to sim setup), `launch_flow` (startup sequence), `gsx*`, `airac` (Navigraph), `vas_acars`, `discord_rpc`, `planespotters` |
 | Sync | `cloud_sync` (Google Drive appDataFolder snapshot), `ledger_sync` (cross-PC ledger), `owner_ids` |
 | Media | `landing_recorder` (Windows Graphics Capture + hardware H.264 + WASAPI), `clip_trim`, `clip_thumb` |
-| Windows tools | `adrenalin/` (AMD Adrenalin profile check and restore) |
+| Windows tools | `adrenalin/` (AMD Adrenalin profile check and restore; GPU tuning through AMD's ADLX in a child process, `simfleet.exe --simfleet-adlx`) |
 | Updates | `updater` (GitHub Releases) |
 
 ## Integrations

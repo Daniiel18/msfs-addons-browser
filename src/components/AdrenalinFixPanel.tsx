@@ -60,7 +60,7 @@ function OutcomeBadge({ run }: { run: AdrenalinRun }) {
 
 /** (16/11) AMD Adrenalin fix for MSFS: what the script
  *  `Arreglar-Adrenalin-MSFS.ps1` did with its scheduled task, now inside
- *  SimFleet. On opening and every hour; it can always be turned off, and after 7 days without
+ *  SimFleet, plus (28/11) the GPU's Performance › Tuning. On opening and every hour; it can always be turned off, and after 7 days without
  *  having to fix anything it says so. */
 export function AdrenalinFixPanel() {
   const [status, setStatus] = useState<AdrenalinStatus | null>(null);
@@ -301,6 +301,19 @@ export function AdrenalinFixPanel() {
                     list: status.profiles.map((p) => `${p.sim} (${when(p.date)})`).join(", "),
                   })
                 : t("settings.adrenalin.saved_none")}
+            </div>
+            {/* (28/11) Performance › Tuning of the GPU, saved with the same button. */}
+            <div
+              className={cn("mt-0.5 text-[11px]", status.gpu?.paused ? "text-amber-300/90" : "text-sf-muted")}
+              title={status.fixDir ?? undefined}
+            >
+              {!status.gpu
+                ? t("settings.adrenalin.saved_gpu_none")
+                : t(status.gpu.preset ? "settings.adrenalin.saved_gpu_preset" : "settings.adrenalin.saved_gpu", {
+                    cards: status.gpu.cards.join(", "),
+                    when: when(status.gpu.date),
+                  })}
+              {status.gpu?.paused && ` ${t("settings.adrenalin.saved_gpu_paused")}`}
             </div>
             {saved && saved.length > 0 && (
               <div className="mt-1.5 rounded border border-sf-border/60 bg-sf-bg/40 px-2 py-1.5">

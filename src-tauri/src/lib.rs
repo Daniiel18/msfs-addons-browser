@@ -153,6 +153,15 @@ impl AppState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // (28/11) Child process that talks to AMD's ADLX for the GPU tuning
+    // (`adrenalin::gpu_tuning`): it does its job and exits before anything
+    // of the app starts.
+    #[cfg(windows)]
+    {
+        if let Some(code) = adrenalin::gpu_tuning::helper_main() {
+            std::process::exit(code);
+        }
+    }
     // (v6) SAFE MODE — `SIMFLEET_SAFE_MODE=1`. It allows running a SECOND
     // SimFleet instance (test build) alongside the main one while
     // the user flies: it skips single-instance (below), does NOT start the
@@ -415,6 +424,9 @@ pub fn run() {
             commands::adrenalin::adrenalin_run_now,
             commands::adrenalin::adrenalin_save_profile,
             commands::adrenalin::adrenalin_remove_old_task,
+            commands::adrenalin::adrenalin_gpu_offer,
+            commands::adrenalin::adrenalin_gpu_offer_apply,
+            commands::adrenalin::adrenalin_gpu_offer_decline,
             commands::adrenalin::adrenalin_grant_permission,
             commands::adrenalin::adrenalin_revoke_permission,
             commands::mx::mx_failures_status,
