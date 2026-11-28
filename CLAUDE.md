@@ -24,6 +24,8 @@ The owner is Daniel Espinal (GitHub `Daniiel18`). Talk to him in Spanish.
   config). No AI co-author trailers or "Generated with" lines. Never push,
   tag, publish a release, rewrite history or change repository visibility
   without the owner's explicit OK for that step.
+- **Branches.** Work goes to `dev`; `main` changes only through a pull request
+  from `dev`. No other long-lived branches.
 - **The installed app is off limits.** Never stop, start or modify
   `B:\Program Files\SimFleet\simfleet.exe` or its `data` folder. Builds run
   in the test environment only (below).
