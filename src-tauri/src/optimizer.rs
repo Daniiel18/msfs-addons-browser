@@ -30,6 +30,10 @@ pub struct SimSettings {
     pub adapter: Option<String>,
     /// Names a card that this PC does not have: the system rules, not the file.
     pub other_adapter: bool,
+    /// The tool in the sim's folder that shows MSFS another card (OptiScaler
+    /// reports an AMD card as an NVIDIA one to unlock DLSS), when that explains
+    /// `other_adapter`.
+    pub adapter_spoofed_by: Option<String>,
     pub preset: Option<String>,
     pub anti_aliasing: Option<String>,
     pub upscaling_mode: Option<String>,
@@ -178,6 +182,7 @@ fn parse_user_cfg(text: &str, gpus: &[GpuInfo]) -> SimSettings {
     let adapter = value(&video, "Adapter").filter(|a| !a.is_empty());
     SimSettings {
         other_adapter: !gpus.is_empty() && adapter.as_deref().is_some_and(|a| !knows_adapter(gpus, a)),
+        adapter_spoofed_by: None,
         adapter,
         preset: value(&block(text, "Graphics"), "Preset"),
         anti_aliasing,
@@ -186,6 +191,39 @@ fn parse_user_cfg(text: &str, gpus: &[GpuInfo]) -> SimSettings {
         frame_limiter: value(&video, "FrameLimiter"),
         vsync: value(&video, "VSync").map(|v| v != "0"),
     }
+}
+
+/// Whether OptiScaler in `sim_dir` shows MSFS another card. Its own
+/// `OptiScaler.ini` documents GPU spoofing as on by default (`Dxgi = auto`,
+/// an "NVIDIA GeForce RTX 4090"); `Dxgi = false` turns it off.
+fn optiscaler_spoofs(sim_dir: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(sim_dir.join("OptiScaler.ini")) else {
+        return false;
+    };
+    !text.lines().any(|line| {
+        let line = line.trim();
+        line.split_once('=').is_some_and(|(key, value)| {
+            key.trim().eq_ignore_ascii_case("Dxgi") && value.trim().eq_ignore_ascii_case("false")
+        })
+    })
+}
+
+/// The tool that shows the active MSFS another card, looked for next to its
+/// executable (Steam installs; the Microsoft Store folder can't be read).
+#[cfg(windows)]
+fn adapter_spoofer() -> Option<String> {
+    let want_2024 = crate::sim::is_2024();
+    crate::adrenalin::system::find_sims()
+        .into_iter()
+        .filter(|sim| sim.name.contains("2024") == want_2024)
+        .filter_map(|sim| Path::new(&sim.exe_path).parent().map(Path::to_path_buf))
+        .any(|dir| optiscaler_spoofs(&dir))
+        .then(|| "OptiScaler".to_string())
+}
+
+#[cfg(not(windows))]
+fn adapter_spoofer() -> Option<String> {
+    None
 }
 
 // ---------------------------------------------------------------------------
@@ -407,7 +445,13 @@ pub async fn report() -> Result<OptimizerReport> {
         let gpus = read_gpus();
         let sim = crate::community::active_user_cfg()
             .and_then(|cfg| fs::read(cfg).ok())
-            .map(|bytes| parse_user_cfg(&String::from_utf8_lossy(&bytes), &gpus));
+            .map(|bytes| parse_user_cfg(&String::from_utf8_lossy(&bytes), &gpus))
+            .map(|mut sim| {
+                if sim.other_adapter {
+                    sim.adapter_spoofed_by = adapter_spoofer();
+                }
+                sim
+            });
         (gpus, sim, cache_items(&targets()), windows_tips())
     })
     .await?;
@@ -456,6 +500,23 @@ mod tests {
         assert!(cfg.other_adapter, "your case: the file names another card");
         assert!(!parse_user_cfg(USER_CFG, &[gpu("NVIDIA GeForce RTX 4090")]).other_adapter);
         assert!(!parse_user_cfg(USER_CFG, &[]).other_adapter, "with no system data nobody is accused");
+    }
+
+    #[test]
+    fn optiscaler_explains_the_other_card() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(!optiscaler_spoofs(tmp.path()), "without OptiScaler nothing is explained");
+        let ini = tmp.path().join("OptiScaler.ini");
+        fs::write(&ini, "[Spoofing]
+; Dxgi = false turns it off
+SpoofedGPUName = auto
+Dxgi = auto
+").unwrap();
+        assert!(optiscaler_spoofs(tmp.path()), "spoofing is on by default");
+        fs::write(&ini, "[Spoofing]
+Dxgi = false
+").unwrap();
+        assert!(!optiscaler_spoofs(tmp.path()));
     }
 
     #[test]

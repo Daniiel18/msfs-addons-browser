@@ -2747,6 +2747,8 @@ export interface SimSettings {
   adapter: string | null;
   /** Names a card this PC doesn't have. */
   otherAdapter: boolean;
+  /** The tool in the sim's folder that shows MSFS another card (OptiScaler). */
+  adapterSpoofedBy: string | null;
   preset: string | null;
   antiAliasing: string | null;
   upscalingMode: string | null;

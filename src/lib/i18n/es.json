@@ -3558,5 +3558,6 @@
   "launch.nogo.title": "{reg} está NO-GO",
   "launch.nogo.body": "Tiene trabajos de mantenimiento pendientes. Puedes lanzar el simulador igualmente; el vuelo contará como despegue con ítems NO-GO.",
   "launch.nogo.launch_anyway": "Lanzar de todos modos",
-  "launch.nogo.open_mx": "Ver mantenimiento"
+  "launch.nogo.open_mx": "Ver mantenimiento",
+  "optimizer.spoofed_adapter": "UserCfg.opt nombra otra tarjeta ({name}) porque {tool} se la presenta así a MSFS para activar DLSS. Es normal; SimFleet usa la que indica Windows."
 }
