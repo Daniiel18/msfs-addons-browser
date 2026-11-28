@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   LineChart,
   Line,
@@ -174,8 +174,11 @@ export function HangarView() {
     };
   }, []);
 
-  // (v6.1 #33) Searching → filters the WHOLE fleet; otherwise, 10 per page.
-  const PER_PAGE = 10;
+  // (v6.1 #33) Searching → filters the WHOLE fleet; otherwise, one page.
+  // A page holds as many rows as fit in the panel: a fixed 10 left a large
+  // empty space in a maximized window.
+  const [listEl, setListEl] = useState<HTMLDivElement | null>(null);
+  const PER_PAGE = useRowsThatFit(listEl, setPage);
   const searching = search.trim() !== "";
   const pageCount = data ? Math.max(1, Math.ceil(data.aircraft.length / PER_PAGE)) : 1;
   const fleet = useMemo(() => {
@@ -189,7 +192,7 @@ export function HangarView() {
       );
     }
     return data.aircraft.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
-  }, [data, search, page]);
+  }, [data, search, page, PER_PAGE]);
   // When searching, we reset to the first page when the search is cleared.
   useEffect(() => {
     if (searching) setPage(0);
@@ -290,7 +293,7 @@ export function HangarView() {
               />
             </div>
           </div>
-          <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+          <div ref={setListEl} className="min-h-0 flex-1 space-y-1 overflow-y-auto">
             {fleet.map((ac, i) => (
               <FleetRow
                 key={ac.key}
@@ -802,6 +805,41 @@ function RadarCard({
       )}
     </CardShell>
   );
+}
+
+const MIN_ROWS = 5;
+const ROW_GAP_PX = 4; // `space-y-1`
+
+/**
+ * How many fleet rows fit in the list without scrolling, kept up to date as
+ * the window resizes. The page shown keeps its first aircraft in view.
+ */
+function useRowsThatFit(
+  el: HTMLDivElement | null,
+  setPage: React.Dispatch<React.SetStateAction<number>>,
+): number {
+  const [rows, setRows] = useState(10);
+  const rowsRef = useRef(rows);
+  useLayoutEffect(() => {
+    if (!el) return;
+    const measure = () => {
+      // Hidden (another view in front): nothing to measure.
+      if (el.clientHeight === 0) return;
+      const row = el.firstElementChild as HTMLElement | null;
+      const rowH = row?.getBoundingClientRect().height || 46;
+      const fit = Math.max(MIN_ROWS, Math.floor((el.clientHeight + ROW_GAP_PX) / (rowH + ROW_GAP_PX)));
+      const old = rowsRef.current;
+      if (fit === old) return;
+      rowsRef.current = fit;
+      setPage((p) => Math.floor((p * old) / fit));
+      setRows(fit);
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, [el, setPage]);
+  return rows;
 }
 
 function FleetRow({

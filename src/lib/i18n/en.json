@@ -2062,7 +2062,7 @@
   "hangar.all_aircraft": "All aircraft",
   "hangar.kpi.landings": "Total Landings",
   "hangar.kpi.global_fpm": "Global avg landing rate",
-  "hangar.fleet": "The Fleet (Top 10)",
+  "hangar.fleet": "The Fleet",
   "hangar.search": "Search aircraft…",
   "hangar.search_empty": "No aircraft match your search.",
   "hangar.page.prev": "Previous",

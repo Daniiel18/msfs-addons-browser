@@ -2062,7 +2062,7 @@
   "hangar.all_aircraft": "Toda la flota",
   "hangar.kpi.landings": "Aterrizajes",
   "hangar.kpi.global_fpm": "Aterrizaje medio global",
-  "hangar.fleet": "La Flota (Top 10)",
+  "hangar.fleet": "La Flota",
   "hangar.search": "Buscar avión…",
   "hangar.search_empty": "Ningún avión coincide con la búsqueda.",
   "hangar.page.prev": "Anterior",
