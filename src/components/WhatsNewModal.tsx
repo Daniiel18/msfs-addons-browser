@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   Plane,
   Wrench,
+  KeyRound,
   type LucideIcon,
 } from "lucide-react";
 import { getActiveLocale } from "../lib/i18n";
@@ -20,7 +21,7 @@ import { useEscapeLayer } from "../lib/escapeLayers";
  * `WHATS_NEW_VERSION` to its version. Without new notes, leave both as they
  * are and nothing shows.
  */
-const WHATS_NEW_VERSION = "10.2.1";
+const WHATS_NEW_VERSION = "10.3.0";
 const SEEN_KEY = "simfleet.whatsnew.seen.v5";
 const PER_PAGE_SECONDS = 3;
 
@@ -29,8 +30,13 @@ type Feat = { Icon: LucideIcon; es: [string, string]; en: [string, string] };
 const FEATURES: Feat[] = [
   {
     Icon: Wrench,
-    es: ["NO-GO con arreglos en cola", "Si los arreglos de un avión NO-GO ya están en cola en TechLog, puedes lanzar el simulador sin aviso: TechLog los aplica al abrirse. «Arreglar» un chequeo vencido ahora hace ese chequeo."],
-    en: ["NO-GO with queued fixes", "If a NO-GO aircraft's fixes are already queued in TechLog, you can launch the sim without a warning: TechLog applies them when it opens. 'Fix' on an overdue check now does that check."],
+    es: ["Adrenalin y GSX juntos", "Con GSX abierto, SimFleet ya no reinicia AMD Adrenalin por error: lo revisa al cerrar el simulador y antes de lanzarlo, así MSFS no pierde su perfil gráfico."],
+    en: ["Adrenalin with GSX open", "With GSX open, SimFleet no longer restarts AMD Adrenalin by mistake: it checks it when the sim closes and before launching, so MSFS keeps its graphics profile."],
+  },
+  {
+    Icon: KeyRound,
+    es: ["Licencia al día", "SimFleet comprueba tu licencia cada minuto, y si queda bloqueada puedes solicitar una licencia desde la propia pantalla de bloqueo."],
+    en: ["Licence up to date", "SimFleet checks your licence every minute, and if it is blocked you can request a licence from the lock screen itself."],
   },
 ];
 

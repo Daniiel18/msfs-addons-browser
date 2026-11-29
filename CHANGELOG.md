@@ -5,7 +5,7 @@ All notable changes to SimFleet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [10.3.0]
 
 ### Added
 - **Licence re-check and request.** SimFleet re-checks your licence with the server about every minute, so a change applies within a minute. If your licence does not let the app run, the lock screen has a "Request a licence" button that reaches the owner.
