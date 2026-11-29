@@ -5,6 +5,19 @@ All notable changes to SimFleet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.3.0]
+
+### Added
+- **Licence re-check and request.** SimFleet re-checks your licence with the server about every minute, so a change applies within a minute. If your licence does not let the app run, the lock screen has a "Request a licence" button that reaches the owner.
+- **Duplicate a startup sequence:** a button in the sequence editor makes "Copy of …" with the same steps; its aircraft types are left empty (each type belongs to one sequence).
+
+### Fixed
+- **AMD Adrenalin took GSX for the sim.** GSX's Couatl inherits MSFS's Steam ID, so when Adrenalin restarted with the sim open it pointed the MSFS entry to `couatl64_MSFS2024.exe` and MSFS lost its graphics profile. Now:
+  - Adrenalin is checked (and fixed and restarted if needed) right after the sim and GSX close, and before SimFleet's startup sequence opens the sim (a new "Check AMD Adrenalin" step).
+  - Nothing is fixed, and Adrenalin is never restarted, while MSFS or GSX is open; "Check now" then only checks and says what will be fixed when the sim closes.
+  - If it happens during a session, the hourly check notices it (without touching anything) and a desktop notice says so once: MSFS's graphics settings are not applied until the sim restarts. Tested: fixing it with GSX open does not hold, Adrenalin takes the Couatl again within a minute.
+- **In flight after landing:** with the sim still open at the gate and the flight closed, the screen showed the next SimBrief plan from that airport as a flight in progress (its whole distance remaining). It now shows the finished flight.
+
 ## [10.2.1]
 
 ### Fixed

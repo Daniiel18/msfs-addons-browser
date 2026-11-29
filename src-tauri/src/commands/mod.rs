@@ -33,3 +33,9 @@ pub mod skybound;
 pub mod stats;
 pub mod techlog;
 pub mod updater;
+
+/// (29/11) The screen the pilot is on, for the admin website's live view.
+#[tauri::command]
+pub fn set_active_view(view: String) {
+    crate::live_report::set_active_view(&view);
+}

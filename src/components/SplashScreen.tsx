@@ -5,6 +5,7 @@ import {
   Loader2,
   Lock,
   LogIn,
+  Send,
   RefreshCw,
   Sparkles,
 } from "lucide-react";
@@ -40,6 +41,7 @@ export interface SplashLock {
   onSignIn: () => void;
   onRetry: () => void;
   onSignOut: () => void;
+  onRequest: () => Promise<boolean>;
 }
 
 export function SplashScreen({
@@ -316,6 +318,19 @@ function LockCard({ lock }: { lock: SplashLock }) {
   const state = st?.state ?? null;
   const needsSignIn = state === "signed_out" || state === "reauth_required" || state === "offline_expired";
   const signedIn = state != null && state !== "signed_out";
+  // Signed in but the licence does not let the app run: pending, suspended or
+  // revoked. The pilot can ask the owner for a licence.
+  const blocked = signedIn && !needsSignIn && state !== "ok" && state !== "error";
+  const [requested, setRequested] = useState(false);
+  const [requesting, setRequesting] = useState(false);
+  const request = async () => {
+    setRequesting(true);
+    try {
+      if (await lock.onRequest()) setRequested(true);
+    } finally {
+      setRequesting(false);
+    }
+  };
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -364,6 +379,19 @@ function LockCard({ lock }: { lock: SplashLock }) {
           </button>
         </div>
       )}
+      {blocked &&
+        (requested ? (
+          <p className="mt-3 rounded-lg bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-300">{t("license.request_sent")}</p>
+        ) : (
+          <button
+            onClick={request}
+            disabled={lock.busy || requesting}
+            className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-brand-500 px-3 py-2 text-sm font-semibold text-slate-950 hover:bg-brand-400 disabled:opacity-60"
+          >
+            {requesting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            {t("license.request")}
+          </button>
+        ))}
       {lock.busy && <p className="mt-2 text-[11px] text-sf-muted">{t("license.browser_hint")}</p>}
       {lock.error && <p className="mt-2 text-xs text-rose-300">{lock.error}</p>}
     </motion.div>

@@ -1556,6 +1556,21 @@ pub async fn run(
         error: None,
         addons: None,
     });
+    // (29/11) Before the sim opens, AMD Adrenalin is checked (and fixed and
+    // restarted if needed) while the sim and GSX are still closed: if it is
+    // restarted with them open it takes GSX's Couatl for the sim.
+    let adrenalin_step = (!test_all && seq.steps.iter().any(|s| s.kind == "sim") && adrenalin_check_due(pool).await)
+        .then(|| LaunchRunStep {
+            id: "adrenalin".into(),
+            name: crate::tr!("launch.adrenalinStep"),
+            kind: "adrenalin".into(),
+            status: "pending".into(),
+            wait: "seconds".into(),
+            wait_until_ms: None,
+            error: None,
+            addons: None,
+        });
+    let adrenalin = adrenalin_step.is_some();
     let run = LaunchRun {
         run_id,
         sequence_id,
@@ -1565,6 +1580,7 @@ pub async fn run(
         current: None,
         steps: addons_step
             .into_iter()
+            .chain(adrenalin_step)
             .chain(seq.steps.iter().map(|s| LaunchRunStep {
                 id: s.id.clone(),
                 name: sim_label.clone().filter(|_| s.kind == "sim").unwrap_or_else(|| s.name.clone()),
@@ -1582,8 +1598,57 @@ pub async fn run(
     *current().lock().unwrap_or_else(|e| e.into_inner()) = Some(run.clone());
     let _ = app.emit("launch://progress", &run);
     tracing::info!(target: "launch", "sequence «{}» ({} steps){}", seq.name, seq.steps.len(), if test_all { " — try everything" } else { "" });
-    tauri::async_runtime::spawn(drive(app, pool.clone(), seq, run_id, test_all, changes));
+    tauri::async_runtime::spawn(drive(app, pool.clone(), seq, run_id, test_all, changes, adrenalin));
     Ok(run)
+}
+
+/// (29/11) The Adrenalin check goes first when it is on, Adrenalin is
+/// installed and the sim is not open yet.
+async fn adrenalin_check_due(pool: &SqlitePool) -> bool {
+    #[cfg(windows)]
+    {
+        if !crate::adrenalin::enabled(pool).await || sim_running_now().await {
+            return false;
+        }
+        tokio::task::spawn_blocking(|| crate::adrenalin::Paths::resolve().is_some_and(|p| p.installed()))
+            .await
+            .unwrap_or(false)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = pool;
+        false
+    }
+}
+
+/// Runs the Adrenalin check as step `i`. It never stops the startup.
+async fn check_adrenalin(app: &AppHandle, pool: &SqlitePool, run_id: u64, i: usize) {
+    update(app, |r| r.current = Some(i));
+    set_step(app, run_id, i, |s| s.status = "opening".into());
+    #[cfg(windows)]
+    let result = crate::adrenalin::run_and_log(app, pool, crate::adrenalin::Trigger::BeforeLaunch).await;
+    #[cfg(not(windows))]
+    let result: std::result::Result<(), String> = {
+        let _ = pool;
+        Err("not windows".into())
+    };
+    match result {
+        #[cfg(windows)]
+        Ok(run) => {
+            tracing::info!(target: "launch", "adrenalin before the sim: {} (changed {})", run.outcome, run.changed);
+            let failed = run.outcome == "fallo";
+            set_step(app, run_id, i, |s| {
+                s.status = if failed { "failed" } else { "opened" }.into();
+                s.error = failed.then(|| "adrenalin".to_string());
+            });
+        }
+        #[cfg(not(windows))]
+        Ok(()) => {}
+        Err(why) => {
+            tracing::info!(target: "launch", "adrenalin before the sim not checked: {why}");
+            set_step(app, run_id, i, |s| s.status = "skipped".into());
+        }
+    }
 }
 
 fn cancelled(run_id: u64) -> bool {
@@ -1678,11 +1743,16 @@ async fn drive(
     run_id: u64,
     test_all: bool,
     changes: Option<DispatchChanges>,
+    adrenalin: bool,
 ) {
-    // The addons step is the first on the card.
-    let first = usize::from(changes.is_some());
+    // The addons step is the first on the card, then (29/11) Adrenalin.
+    let has_addons = changes.is_some();
+    let first = usize::from(has_addons) + usize::from(adrenalin);
     if let Some(changes) = changes {
         apply_addons(&app, &pool, run_id, changes).await;
+    }
+    if adrenalin && !cancelled(run_id) {
+        check_adrenalin(&app, &pool, run_id, usize::from(has_addons)).await;
     }
     let mut stopped = false;
     for (n, step) in seq.steps.iter().enumerate() {

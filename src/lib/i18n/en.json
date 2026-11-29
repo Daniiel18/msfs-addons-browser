@@ -3583,5 +3583,14 @@
   "gpuoffer.fans": "Fans",
   "gpuoffer.zero_rpm_off": "off (always spinning)",
   "launch.nogo.queued_title": "{reg}: fixes queued",
-  "launch.nogo.queued_body": "TechLog applies them as soon as the sim opens; the aircraft launches without the NO-GO warning."
+  "launch.nogo.queued_body": "TechLog applies them as soon as the sim opens; the aircraft launches without the NO-GO warning.",
+  "license.request": "Request a licence",
+  "license.request_sent": "Request sent. The owner will review it and activate your licence.",
+  "launch.editor.duplicate": "Duplicate sequence",
+  "launch.editor.copy_name": "Copy of {name}",
+  "launch.editor.copied": "Created \"{name}\": choose its aircraft",
+  "settings.adrenalin.trigger.cierre_sim": "When the sim closed",
+  "settings.adrenalin.trigger.lanzamiento": "Before launching the sim",
+  "launch.err.adrenalin": "Adrenalin could not be fixed (see Settings › Adrenalin); the sim opens anyway",
+  "launch.run.adrenalin_working": "checking (if something needs fixing, Adrenalin restarts before the sim opens)"
 }

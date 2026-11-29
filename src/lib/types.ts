@@ -2712,7 +2712,7 @@ export type LaunchRunStatus =
 export interface LaunchRunStep {
   id: string;
   name: string;
-  kind: LaunchStepKind | "addons";
+  kind: LaunchStepKind | "addons" | "adrenalin";
   status: LaunchRunStatus;
   wait: LaunchWait;
   /** End of the wait in seconds (epoch ms). */

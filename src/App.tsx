@@ -90,6 +90,12 @@ export default function App() {
     loadBrowsePage,
   } = useAppStore();
 
+  // (29/11) Report the screen the pilot is on to the live view (admin site).
+  const activeView = useAppStore((s) => s.view);
+  useEffect(() => {
+    void api.setActiveView(activeView);
+  }, [activeView]);
+
   const bootstrapDownloads = useDownloadsStore((s) => s.bootstrap);
   const isPanelOpen = useDownloadsStore((s) => s.isPanelOpen);
   const setPanelOpen = useDownloadsStore((s) => s.setPanelOpen);
@@ -974,6 +980,7 @@ export default function App() {
             onSignIn: () => void licenseAction(api.licenseSignIn),
             onRetry: () => void licenseAction(api.licenseRefresh),
             onSignOut: () => void licenseAction(api.licenseSignOut),
+            onRequest: () => api.licenseRequest(),
           }}
         />
         {/* (v5.2.3) MSFS version choice on the splash, BEFORE the

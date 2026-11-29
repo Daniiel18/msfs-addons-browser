@@ -66,6 +66,8 @@ pub struct FlightStatus {
     /// by the FlightBook map to rotate the aircraft icon at the
     /// live position.
     pub current_heading_deg: Option<i64>,
+    /// (29/11) Transponder squawk (decoded BCD, e.g. 7000), live. SimConnect only.
+    pub squawk: Option<i64>,
     pub on_ground: Option<bool>,
     /// (v0.1.25) Granular flight phase in human-readable language:
     /// "preflight" | "engine_start" | "pushback" | "taxi_out" |
@@ -5061,6 +5063,11 @@ mod windows_simconnect {
             // returns out-of-range values during init.
             let heading_norm = ((heading % 360.0) + 360.0) % 360.0;
             st.current_heading_deg = Some(heading_norm as i64);
+            // (29/11) Squawk from the transponder (BCD16 → decimal, like the
+            // Tech Log reading). 0 means not set yet.
+            let raw_xpdr = data.transponder_code as i64;
+            let squawk = ((raw_xpdr >> 12) & 0xF) * 1000 + ((raw_xpdr >> 8) & 0xF) * 100 + ((raw_xpdr >> 4) & 0xF) * 10 + (raw_xpdr & 0xF);
+            st.squawk = (squawk > 0).then_some(squawk);
             st.on_ground = Some(on_ground);
             st.phase_label = Some(phase_label);
             st.last_checked_at = chrono::Utc::now()

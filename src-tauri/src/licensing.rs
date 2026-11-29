@@ -562,6 +562,28 @@ pub async fn license_sign_in(app: tauri::AppHandle, state: tauri::State<'_, crat
     Ok(st)
 }
 
+/// (29/11) From the lock screen: asks the owner for a licence. It reaches the
+/// admin website through `public.request_license`. Works while signed in even
+/// without an active licence (that is exactly who needs it).
+#[tauri::command]
+pub async fn license_request(state: tauri::State<'_, crate::AppState>, note: Option<String>) -> Result<bool, String> {
+    let token = access_token(&state.data_dir).await.map_err(|_| "signed_out".to_string())?;
+    let (url, key) = (SUPABASE_URL, SUPABASE_ANON_KEY);
+    let resp = reqwest::Client::new()
+        .post(format!("{url}/rest/v1/rpc/request_license"))
+        .header("apikey", key)
+        .bearer_auth(token)
+        .timeout(Duration::from_secs(20))
+        .json(&serde_json::json!({ "p_note": note, "p_app_version": env!("CARGO_PKG_VERSION") }))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("{}", resp.status()));
+    }
+    Ok(true)
+}
+
 /// Signs out on this PC and frees its device slot (online when possible).
 #[tauri::command]
 pub async fn license_sign_out(state: tauri::State<'_, crate::AppState>) -> Result<LicenseStatus, String> {
@@ -598,12 +620,17 @@ fn bypass() -> bool {
         && (crate::test_env::is_active() || std::env::var_os("SIMFLEET_LICENSE_BYPASS").is_some())
 }
 
-/// Background renewal: every 6 hours while the app runs. A licence revoked
-/// on the server locks the app at the next renewal.
+/// Background renewal: re-checks the licence with the server about every
+/// minute while the app runs, so a licence suspended, revoked or edited on
+/// the admin website locks the app within a minute (when online; offline it
+/// keeps working on the 7-day lease). The signed lease still only needs a
+/// fresh sign-in every 30 days.
+const RECHECK_EVERY: Duration = Duration::from_secs(60);
+
 pub fn spawn_renewal(app: tauri::AppHandle, data: PathBuf) {
     tauri::async_runtime::spawn(async move {
         loop {
-            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+            tokio::time::sleep(RECHECK_EVERY).await;
             if bypass() {
                 continue;
             }

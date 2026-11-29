@@ -151,6 +151,7 @@ function StepLine({ step }: { step: LaunchRunStep }) {
   else if (step.status === "skipped") note = t("launch.run.skipped");
   else if (step.status === "cancelled") note = t("launch.run.cancelled");
   else if (step.status === "failed") note = launchError(step.error);
+  if (step.kind === "adrenalin" && step.status === "opening") note = t("launch.run.adrenalin_working");
   if (step.kind === "addons") {
     const a = step.addons;
     if (step.status === "opening") note = t("launch.run.addons_working");

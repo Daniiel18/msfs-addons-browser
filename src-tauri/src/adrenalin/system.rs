@@ -14,6 +14,17 @@ use super::{Mode, Paths, Sim};
 pub const ADRENALIN_PROCS: [&str; 4] = ["RadeonSoftware.exe", "AMDRSSrcExt.exe", "AMDRSServ.exe", "amdow.exe"];
 const SERVICE: &str = "AMDRSServ.exe";
 pub const MSFS_PROCS: [&str; 2] = ["FlightSimulator2024.exe", "FlightSimulator.exe"];
+/// (29/11) The sim and the add-ons it launches that inherit its SteamAppId
+/// (GSX's Couatl). If Adrenalin starts while one of these is open it takes it
+/// for the sim and points the MSFS entry to it, so nothing is fixed (and
+/// Adrenalin is never restarted) until all of them are closed.
+pub const SIM_FAMILY_PROCS: [&str; 5] = [
+    "FlightSimulator2024.exe",
+    "FlightSimulator.exe",
+    "couatl64_MSFS2024.exe",
+    "couatl64_MSFS.exe",
+    "couatl64_boot.exe",
+];
 /// Scheduled task that the script installed (SimFleet replaces it).
 pub const OLD_TASK: &str = "Arreglo Adrenalin MSFS";
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
