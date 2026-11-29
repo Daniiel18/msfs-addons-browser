@@ -133,6 +133,12 @@ pub fn adrenalin_root() -> Option<PathBuf> {
 
 /// (16/11) `SIMFLEET_ADRENALIN_REAL`: lets Adrenalin be really fixed in
 /// the test environment (without it, in the test environment it is only checked).
+/// (29/11) `SIMFLEET_FLEET_REPORT_REAL`: lets the test environment send the
+/// fleet report (it needs a licence session too).
+pub fn fleet_report_real() -> bool {
+    std::env::var_os("SIMFLEET_FLEET_REPORT_REAL").is_some()
+}
+
 pub fn adrenalin_real() -> bool {
     std::env::var_os("SIMFLEET_ADRENALIN_REAL").is_some()
 }

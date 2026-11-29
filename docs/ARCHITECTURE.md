@@ -53,7 +53,7 @@ of `realApi`.
 | Tech Log and live failures | `mx/` (catalogue, store, live failures for Fenix and PMDG, PMDG setup), `pmdg_cdu`, `techlog`, `techlog_pages`, `tl_i18n`, `maint_prices`, `aircraft_maintenance`, `cockpit_std` |
 | Airline | `airline_economy`, `my_fleet`, `ferry`, `opensky`, `aircraft_db`, `service_refunds`, `ledger_sync` |
 | Integrations | `simbrief`, `dispatch` (OFP to sim setup), `launch_flow` (startup sequence), `gsx*`, `airac` (Navigraph), `vas_acars`, `discord_rpc`, `planespotters` |
-| Sync | `cloud_sync` (Google Drive appDataFolder snapshot), `ledger_sync` (cross-PC ledger), `owner_ids` |
+| Sync | `cloud_sync` (Google Drive appDataFolder snapshot), `ledger_sync` (cross-PC ledger), `owner_ids`, `fleet_report` (summary, flights, add-ons and `error_capture` errors to the licence server for the owner's admin page) |
 | Media | `landing_recorder` (Windows Graphics Capture + hardware H.264 + WASAPI), `clip_trim`, `clip_thumb` |
 | Windows tools | `adrenalin/` (AMD Adrenalin profile check and restore; GPU tuning through AMD's ADLX in a child process, `simfleet.exe --simfleet-adlx`) |
 | Updates | `updater` (GitHub Releases) |

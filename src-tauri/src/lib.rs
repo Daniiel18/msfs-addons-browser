@@ -5,6 +5,8 @@ pub mod adrenalin;
 pub mod airac;
 pub mod aircraft_maintenance;
 pub mod airline_economy;
+pub mod fleet_report;
+pub mod error_capture;
 pub mod airport_card;
 pub mod airport_thumbs;
 pub mod airports;
@@ -1050,6 +1052,10 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     // (16/11) AMD Adrenalin fix: when opening (2 min later) and every hour.
     #[cfg(windows)]
     adrenalin::spawn(app.clone(), db.clone());
+
+    // (29/11) Fleet report for the owner's admin website: version, flight
+    // totals, finished flights, add-ons and recent errors.
+    fleet_report::spawn(db.clone(), app_data_dir.clone());
 
     // (v3.1.0) Cloud auto-sync — silent, once a day.
     // It only fires if:

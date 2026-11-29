@@ -56,7 +56,18 @@ SimFleet is designed to run locally on your machine:
 - **Local by default.** App data (catalog cache, logbook, preferences) is
   stored in a portable `data/` folder next to the executable, falling back to
   `%LOCALAPPDATA%\SimFleet\data`.
-- **No telemetry.** The app does not collect or transmit usage analytics.
+- **Fleet report.** While you are signed in with an active licence, SimFleet
+  sends the licence server a summary for the owner's private administration
+  page: the app version, simulator and PC name; your flight totals; every
+  finished flight in your FlightBook (date, route, aircraft, registration,
+  airline, flight number, duration, distance, altitude, landing rate, score,
+  passengers and fuel); the add-ons in your Community folder (name, creator,
+  version, type, enabled); and the errors SimFleet logs, with your Windows
+  user folder and user name removed. It is sent shortly after start and then
+  only when something changes, at most every 10 minutes, and only the owner
+  can read it. It contains no files, screenshots, passwords or keys.
+- **No usage analytics.** Beyond the licence check and the fleet report, the
+  app does not track how you use it.
 - **Licence sign-in.** SimFleet signs in with your Google account through
   Supabase to check your licence. The licence server stores your Google email
   and name, a salted identifier of your PC (not a serial number or any
