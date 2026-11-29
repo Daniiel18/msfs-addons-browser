@@ -4,7 +4,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   Plane,
   Wrench,
-  Send,
   type LucideIcon,
 } from "lucide-react";
 import { getActiveLocale } from "../lib/i18n";
@@ -32,11 +31,6 @@ const FEATURES: Feat[] = [
     Icon: Wrench,
     es: ["NO-GO con arreglos en cola", "Si los arreglos de un avión NO-GO ya están en cola en TechLog, puedes lanzar el simulador sin aviso: TechLog los aplica al abrirse. «Arreglar» un chequeo vencido ahora hace ese chequeo."],
     en: ["NO-GO with queued fixes", "If a NO-GO aircraft's fixes are already queued in TechLog, you can launch the sim without a warning: TechLog applies them when it opens. 'Fix' on an overdue check now does that check."],
-  },
-  {
-    Icon: Send,
-    es: ["Informe de tu SimFleet", "Con tu licencia activa, SimFleet envía al servidor de licencias un resumen (versión, vuelos terminados, addons y errores, sin tu carpeta ni tu usuario de Windows). Solo lo ve el propietario de SimFleet y está descrito en SECURITY.md."],
-    en: ["Your SimFleet report", "With an active licence, SimFleet sends the licence server a summary (version, finished flights, add-ons and errors, without your Windows folder or user name). Only SimFleet's owner sees it; SECURITY.md describes it."],
   },
 ];
 
