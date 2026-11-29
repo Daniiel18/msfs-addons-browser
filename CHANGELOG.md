@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Licence re-check and request.** SimFleet re-checks your licence with the server about every minute, so a change applies within a minute. If your licence does not let the app run, the lock screen has a "Request a licence" button that reaches the owner.
 - **Duplicate a startup sequence:** a button in the sequence editor makes "Copy of …" with the same steps; its aircraft types are left empty (each type belongs to one sequence).
 
 ### Fixed

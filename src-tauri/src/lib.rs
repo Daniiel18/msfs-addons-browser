@@ -7,6 +7,7 @@ pub mod aircraft_maintenance;
 pub mod airline_economy;
 pub mod fleet_report;
 pub mod error_capture;
+pub mod live_report;
 pub mod airport_card;
 pub mod airport_thumbs;
 pub mod airports;
@@ -429,6 +430,7 @@ pub fn run() {
             commands::adrenalin::adrenalin_gpu_offer,
             commands::adrenalin::adrenalin_gpu_offer_apply,
             commands::adrenalin::adrenalin_gpu_offer_decline,
+            commands::set_active_view,
             commands::adrenalin::adrenalin_grant_permission,
             commands::adrenalin::adrenalin_revoke_permission,
             commands::mx::mx_failures_status,
@@ -509,6 +511,7 @@ pub fn run() {
             licensing::license_refresh,
             licensing::license_sign_in,
             licensing::license_sign_out,
+            licensing::license_request,
             licensing::license_access_token,
             commands::stats::get_dashboard_stats,
             commands::stats::get_addon_health,
@@ -1035,6 +1038,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
         );
         simconnect_watcher::disabled_state()
     };
+    let watcher_for_live = watcher_state.clone();
     app.manage(watcher_state);
 
     // "Best Landings" controller: arms the replay buffer on
@@ -1056,6 +1060,10 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     // (29/11) Fleet report for the owner's admin website: version, flight
     // totals, finished flights, add-ons and recent errors.
     fleet_report::spawn(db.clone(), app_data_dir.clone());
+
+    // (29/11) Live report: presence and, while flying, the live position and
+    // traced route for the admin website.
+    live_report::spawn(db.clone(), app_data_dir.clone(), watcher_for_live);
 
     // (v3.1.0) Cloud auto-sync — silent, once a day.
     // It only fires if:
