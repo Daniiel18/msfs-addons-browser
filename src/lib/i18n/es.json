@@ -3581,5 +3581,7 @@
   "gpuoffer.never": "No volver a preguntar",
   "gpuoffer.close": "Cerrar",
   "gpuoffer.fans": "Ventiladores",
-  "gpuoffer.zero_rpm_off": "desactivado (giran siempre)"
+  "gpuoffer.zero_rpm_off": "desactivado (giran siempre)",
+  "launch.nogo.queued_title": "{reg}: reparaciones en cola",
+  "launch.nogo.queued_body": "TechLog las aplicará en cuanto abra el simulador; el avión sale sin aviso de NO-GO."
 }

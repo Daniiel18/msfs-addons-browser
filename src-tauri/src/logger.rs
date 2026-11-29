@@ -195,6 +195,8 @@ pub fn init(app_data_dir: &Path) -> anyhow::Result<()> {
         .with(filter)
         .with(stdout_layer)
         .with(file_layer)
+        // (29/11) Errors kept for the fleet report.
+        .with(crate::error_capture::Layer)
         .try_init()
     {
         eprintln!(

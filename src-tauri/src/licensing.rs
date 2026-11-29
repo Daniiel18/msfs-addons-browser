@@ -274,6 +274,16 @@ fn remember_session(cache: &mut Option<(String, i64)>, t: &TokenResponse) {
     *cache = Some((t.access_token.clone(), now() + ttl - 60));
 }
 
+/// (29/11) Supabase project address and public key, for the fleet report.
+pub(crate) fn supabase_project() -> (&'static str, &'static str) {
+    (SUPABASE_URL, SUPABASE_ANON_KEY)
+}
+
+/// (29/11) The signed-in user's access token, if this PC has a session.
+pub(crate) async fn session_access_token(data: &Path) -> Option<String> {
+    access_token(data).await.ok()
+}
+
 async fn access_token(data: &Path) -> std::result::Result<String, SessionError> {
     let mut cache = SESSION.lock().await;
     if let Some((tok, until)) = cache.as_ref() {

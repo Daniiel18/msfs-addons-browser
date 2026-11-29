@@ -10,6 +10,9 @@ This is the development repository. Installers, release notes and issue
 reports live in the public repository:
 **[github.com/Daniiel18/SimFleet](https://github.com/Daniiel18/SimFleet)**.
 
+**Current version: 10.2.0** (fleet report for the owner's admin page,
+NO-GO with queued TechLog fixes). Changes per version: [`CHANGELOG.md`](CHANGELOG.md).
+
 ## Build
 
 Prerequisites: Node.js 20+, Rust 1.77+ (stable), the Tauri v2 prerequisites
@@ -28,6 +31,11 @@ powershell -File scripts\build-release.ps1   # release installer (NSIS)
 
 Release builds read their OAuth and API credentials from
 `src-tauri/secrets.local.toml`, which is never committed.
+
+Release builds also need a licence: they refuse every command until the
+`license` Edge Function in `supabase/` returns a signed lease for a Google
+account whose licence is active. The test environment (debug build) runs
+without one.
 
 ## Documentation
 
