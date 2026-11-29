@@ -1697,6 +1697,8 @@ export interface TechLogAircraft {
   cycles: number;
   egtMarginC: number[];
   dispatch: { status: "GO" | "GO_MEL" | "NO_GO" | string; reasons: string[] };
+  /** (29/11) The dispatch once the orders waiting for the sim are applied. */
+  dispatchPending?: { status: "GO" | "GO_MEL" | "NO_GO" | string; reasons: string[] } | null;
   defects: TechLogDefect[];
   /** Only the worn, degraded or failed ones. */
   parts: TechLogPart[];

@@ -13,10 +13,21 @@ use crate::AppState;
 
 /// TechLog state of a registration (`null` if no TechLog knows it).
 #[tauri::command]
-pub async fn techlog_aircraft(registration: String) -> Result<Option<TechLogAircraft>, String> {
+pub async fn techlog_aircraft(
+    state: State<'_, AppState>,
+    registration: String,
+) -> Result<Option<TechLogAircraft>, String> {
     let mut a = techlog::aircraft(&registration).await.map_err(|e| e.to_string())?;
-    // (23/10) Names, defects and reasons in the app's language.
     if let Some(a) = a.as_mut() {
+        // (29/11) With fixes waiting for the sim: the dispatch once they are
+        // applied. Only when the defects explain TechLog's own dispatch, so a
+        // reason SimFleet can't see is never hidden.
+        if let Ok(cover) = techlog::pending_cover(&state.db, &registration).await {
+            if !cover.is_empty() && techlog::dispatch_of_defects(&a.defects).status == a.dispatch.status {
+                a.dispatch_pending = Some(techlog::dispatch_after(&a.defects, &a.checks, &cover));
+            }
+        }
+        // (23/10) Names, defects and reasons in the app's language.
         crate::tl_i18n::localize_aircraft(a);
     }
     Ok(a)

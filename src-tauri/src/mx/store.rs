@@ -2337,6 +2337,7 @@ pub async fn aircraft_view(pool: &SqlitePool, registration: &str, title_hint: Op
         cycles: a.counters.cycles,
         egt_margin_c: a.egt.clone(),
         dispatch,
+        dispatch_pending: None,
         defects,
         parts,
         all_parts,

@@ -1093,6 +1093,11 @@ pub struct TechLogAircraft {
     pub cycles: f64,
     pub egt_margin_c: Vec<f64>,
     pub dispatch: TlDispatch,
+    /// (29/11) The dispatch once the orders waiting for the sim are applied
+    /// (only when some are queued): a NO-GO whose fixes are queued can be
+    /// launched without the warning; TechLog applies them when the sim opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch_pending: Option<TlDispatch>,
     pub defects: Vec<TlDefect>,
     /// Only worn parts (below the "worn" threshold), degraded or failed.
     pub parts: Vec<TlPart>,
@@ -1183,6 +1188,86 @@ pub(crate) fn opt_str(row: &sqlx::sqlite::SqliteRow, col: &str) -> Option<String
         .ok()
         .flatten()
         .filter(|s| !s.is_empty() && s != "null")
+}
+
+/// (29/11) What the orders waiting for the sim will fix.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct PendingCover {
+    /// "callMaintenance": every defect.
+    pub all: bool,
+    /// "deferAll": every defect that may be deferred.
+    pub defer_all: bool,
+    pub fixed: std::collections::HashSet<i64>,
+    pub deferred: std::collections::HashSet<i64>,
+    pub checks: std::collections::HashSet<String>,
+}
+
+impl PendingCover {
+    pub fn is_empty(&self) -> bool {
+        *self == PendingCover::default()
+    }
+
+    fn add(&mut self, action: &str, req: &serde_json::Value) {
+        let id = req.get("id").and_then(serde_json::Value::as_i64);
+        match action {
+            "callMaintenance" => self.all = true,
+            "deferAll" => self.defer_all = true,
+            "fix" => self.fixed.extend(id),
+            "defer" => self.deferred.extend(id),
+            "check" => {
+                if let Some(k) = req.get("key").and_then(serde_json::Value::as_str) {
+                    self.checks.insert(k.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The orders waiting for the sim for this aircraft.
+pub async fn pending_cover(pool: &SqlitePool, registration: &str) -> Result<PendingCover> {
+    let rows = sqlx::query("SELECT action, request FROM techlog_pending WHERE status = 'pending' AND registration = ?1")
+        .bind(airframe_reg(registration))
+        .fetch_all(pool)
+        .await?;
+    let mut cover = PendingCover::default();
+    for r in &rows {
+        let action: String = r.try_get("action").unwrap_or_default();
+        let req: serde_json::Value =
+            serde_json::from_str(&r.try_get::<String, _>("request").unwrap_or_default()).unwrap_or_default();
+        cover.add(&action, &req);
+    }
+    Ok(cover)
+}
+
+/// The dispatch once the queued orders are applied. A "<check> overdue"
+/// defect is covered by that check being queued.
+pub fn dispatch_after(defects: &[TlDefect], checks: &[TlCheck], cover: &PendingCover) -> TlDispatch {
+    let queued_check = |title: &str| {
+        let t = title.to_lowercase();
+        t.ends_with("overdue")
+            && checks
+                .iter()
+                .filter(|c| cover.checks.contains(&c.key))
+                .any(|c| !c.name.is_empty() && t.starts_with(&c.name.to_lowercase()))
+    };
+    let left: Vec<TlDefect> = defects
+        .iter()
+        .filter(|d| !(cover.all || cover.fixed.contains(&d.id) || queued_check(&d.title)))
+        .map(|d| {
+            let mut d = d.clone();
+            if d.status == "Open" && d.category != "NoGo" && (cover.defer_all || cover.deferred.contains(&d.id)) {
+                d.status = "Deferred".into();
+            }
+            d
+        })
+        .collect();
+    dispatch_of(&left)
+}
+
+/// The dispatch the open and deferred defects alone give.
+pub fn dispatch_of_defects(defects: &[TlDefect]) -> TlDispatch {
+    dispatch_of(defects)
 }
 
 fn dispatch_of(defects: &[TlDefect]) -> TlDispatch {
@@ -1555,6 +1640,7 @@ async fn aircraft_from_db(
         cycles: a.counters.cycles,
         egt_margin_c: a.egt_margin,
         dispatch: dispatch_of(&defects),
+        dispatch_pending: None,
         defects,
         parts,
         all_parts,
@@ -1798,6 +1884,7 @@ async fn aircraft_live(source: TlSource, state: &Value) -> Result<TechLogAircraf
             .map(|a| a.iter().filter_map(|x| x.as_f64()).collect())
             .unwrap_or_default(),
         dispatch,
+        dispatch_pending: None,
         defects,
         parts,
         all_parts,
@@ -2319,11 +2406,40 @@ pub async fn action(pool: &SqlitePool, req: TlActionRequest) -> Result<TlActionR
     Ok(TlActionResult { ok, message, queued: false })
 }
 
+/// (29/11) The check behind a "<check> overdue" defect: TechLog refuses to
+/// "fix" it ("Do the check on the Checks page"), the check has to be done.
+pub fn overdue_check_key(title: &str, checks: &[TlCheck]) -> Option<String> {
+    let t = title.trim().to_lowercase();
+    if !t.ends_with("overdue") {
+        return None;
+    }
+    checks
+        .iter()
+        .filter(|c| !c.name.is_empty() && t.starts_with(&c.name.to_lowercase()))
+        .max_by_key(|c| c.name.len())
+        .map(|c| c.key.clone())
+}
+
 /// Sends an order to TechLog's ACTIVE aircraft.
 async fn perform(source: TlSource, req: &TlActionRequest) -> Result<(bool, String)> {
     let id = || req.id.ok_or_else(|| anyhow!("missing id"));
     Ok(match req.action.as_str() {
-        "fix" => api_post(source, &format!("/api/defects/{}/fix", id()?), None).await?,
+        "fix" => {
+            // (29/11) "Fix" on an overdue check = do that check (also for
+            // orders queued before this existed).
+            let check = match aircraft(&req.registration).await {
+                Ok(Some(a)) => a
+                    .defects
+                    .iter()
+                    .find(|d| Some(d.id) == req.id)
+                    .and_then(|d| overdue_check_key(&d.title, &a.checks)),
+                _ => None,
+            };
+            match check {
+                Some(key) => api_post(source, &format!("/api/checks/{key}/perform"), None).await?,
+                None => api_post(source, &format!("/api/defects/{}/fix", id()?), None).await?,
+            }
+        }
         "defer" => {
             let until = req.until.clone().ok_or_else(|| anyhow!("missing date"))?;
             api_post(
@@ -3866,6 +3982,83 @@ mod tests {
         assert_eq!(dispatch_of(&[mk("Deferred", "C")]).status, "GO_MEL");
         assert_eq!(dispatch_of(&[mk("Open", "C")]).status, "NO_GO");
         assert_eq!(dispatch_of(&[mk("Open", "NoGo")]).status, "NO_GO");
+    }
+
+    /// (29/11) Queued fixes: the NO-GO the launch would warn about is gone
+    /// once TechLog applies them; anything not queued still counts.
+    #[test]
+    fn queued_orders_clear_the_no_go() {
+        let mk = |id: i64, title: &str, cat: &str| TlDefect {
+            id,
+            ata: 0,
+            title: title.into(),
+            detail: None,
+            category: cat.into(),
+            status: "Open".into(),
+            mel_id: None,
+            position: None,
+            raised_utc: None,
+            deferred_until: None,
+            latest_deferral: None,
+            can_defer: cat != "NoGo",
+            failure: None,
+            placard: None,
+            restrictions: None,
+            report: None,
+            parts_expected_utc: None,
+            label: None,
+        };
+        let daily = TlCheck {
+            key: "daily".into(),
+            name: "Daily check".into(),
+            last_done_utc: None,
+            due_utc: None,
+            overdue: true,
+            hours_left: None,
+            heavy: false,
+            work_hours: None,
+            interval_fh: None,
+            interval_fc: None,
+            interval_days: Some(1),
+            due_fh: None,
+            due_fc: None,
+        };
+        let defects = [mk(7, "Daily check overdue", "NoGo"), mk(8, "Cabin light", "C")];
+        let checks = [daily];
+        let cover = |f: &dyn Fn(&mut PendingCover)| {
+            let mut c = PendingCover::default();
+            f(&mut c);
+            c
+        };
+        // Nothing queued: still NO-GO.
+        assert_eq!(dispatch_after(&defects, &checks, &PendingCover::default()).status, "NO_GO");
+        // Fix on the NO-GO item only: the cabin light is still open.
+        assert_eq!(dispatch_after(&defects, &checks, &cover(&|c| { c.fixed.insert(7); })).status, "NO_GO");
+        // Fix the daily check and defer the light: GO under the MEL.
+        let both = cover(&|c| {
+            c.fixed.insert(7);
+            c.deferred.insert(8);
+        });
+        assert_eq!(dispatch_after(&defects, &checks, &both).status, "GO_MEL");
+        // The daily check queued as a check covers its "overdue" defect.
+        let check = cover(&|c| {
+            c.checks.insert("daily".into());
+            c.fixed.insert(8);
+        });
+        assert_eq!(dispatch_after(&defects, &checks, &check).status, "GO");
+        // A NO-GO item can't be deferred: deferring it doesn't clear it.
+        assert_eq!(dispatch_after(&defects, &checks, &cover(&|c| { c.defer_all = true; })).status, "NO_GO");
+        // Call maintenance covers everything.
+        assert_eq!(dispatch_after(&defects, &checks, &cover(&|c| c.all = true)).status, "GO");
+        // "Fix" on an overdue check is sent as that check.
+        assert_eq!(overdue_check_key("Daily check overdue", &checks).as_deref(), Some("daily"));
+        assert_eq!(overdue_check_key("Cabin light", &checks), None);
+        // Orders as stored in the queue.
+        let mut c = PendingCover::default();
+        c.add("fix", &serde_json::json!({"registration": "C-GWBU", "action": "fix", "id": 7}));
+        c.add("check", &serde_json::json!({"action": "check", "key": "daily"}));
+        c.add("partFix", &serde_json::json!({"action": "partFix", "ids": [3]}));
+        assert!(c.fixed.contains(&7) && c.checks.contains("daily") && !c.all);
     }
 
     #[test]

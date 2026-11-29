@@ -3581,5 +3581,7 @@
   "gpuoffer.never": "Don't ask again",
   "gpuoffer.close": "Close",
   "gpuoffer.fans": "Fans",
-  "gpuoffer.zero_rpm_off": "off (always spinning)"
+  "gpuoffer.zero_rpm_off": "off (always spinning)",
+  "launch.nogo.queued_title": "{reg}: fixes queued",
+  "launch.nogo.queued_body": "TechLog applies them as soon as the sim opens; the aircraft launches without the NO-GO warning."
 }
