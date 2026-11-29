@@ -5,6 +5,12 @@ All notable changes to SimFleet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [10.2.1]
+
+### Fixed
+- **NO-GO with fixes queued:** when the fixes for a NO-GO aircraft are queued in TechLog (they wait until the sim opens), launching no longer warns; a notice says TechLog applies them when the sim opens.
+- **"Fix" on an overdue check** (for example "Daily check overdue") is sent to TechLog as that check, which TechLog accepts; before, TechLog refused it ("Do the check on the Checks page") and the aircraft stayed NO-GO. Orders already queued are sent the same way.
+
 ## [10.2.0]
 
 ### Fixed

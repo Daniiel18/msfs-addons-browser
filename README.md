@@ -10,7 +10,7 @@ This is the development repository. Installers, release notes and issue
 reports live in the public repository:
 **[github.com/Daniiel18/SimFleet](https://github.com/Daniiel18/SimFleet)**.
 
-**Current version: 10.2.0** (NO-GO with queued TechLog fixes). Changes per version: [`CHANGELOG.md`](CHANGELOG.md).
+**Current version: 10.2.1** (NO-GO with queued TechLog fixes). Changes per version: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Build
 

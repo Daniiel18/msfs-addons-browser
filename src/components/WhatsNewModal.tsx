@@ -20,7 +20,7 @@ import { useEscapeLayer } from "../lib/escapeLayers";
  * `WHATS_NEW_VERSION` to its version. Without new notes, leave both as they
  * are and nothing shows.
  */
-const WHATS_NEW_VERSION = "10.2.0";
+const WHATS_NEW_VERSION = "10.2.1";
 const SEEN_KEY = "simfleet.whatsnew.seen.v5";
 const PER_PAGE_SECONDS = 3;
 
