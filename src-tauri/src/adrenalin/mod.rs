@@ -188,6 +188,10 @@ pub enum Trigger {
     Start,
     Hourly,
     Manual,
+    /// (29/11) Right after the sim (and GSX) closed.
+    SimClosed,
+    /// (29/11) Before SimFleet's startup sequence opens the sim.
+    BeforeLaunch,
 }
 
 impl Trigger {
@@ -196,6 +200,8 @@ impl Trigger {
             Trigger::Start => "inicio",
             Trigger::Hourly => "hora",
             Trigger::Manual => "manual",
+            Trigger::SimClosed => "cierre_sim",
+            Trigger::BeforeLaunch => "lanzamiento",
         }
     }
 }
@@ -324,7 +330,12 @@ fn stop(paths: &Paths, rep: &mut Report) -> bool {
 /// A full check (blocking: it can take a couple of minutes if it
 /// fixes). `Err` = it was not checked.
 pub fn run_blocking(paths: &Paths, trigger: Trigger) -> Result<Run, Skip> {
-    if paths.mode != Mode::Sandbox && system::any_running(&system::MSFS_PROCS) {
+    if paths.mode != Mode::Sandbox && system::any_running(&system::SIM_FAMILY_PROCS) {
+        // (29/11) Asked by hand with the sim open: check without touching
+        // anything and say what will be fixed when it closes.
+        if trigger == Trigger::Manual && paths.installed() {
+            return Ok(review_only(paths, trigger));
+        }
         return Err(Skip::MsfsOpen);
     }
     if !paths.installed() {
@@ -367,6 +378,34 @@ pub fn run_blocking(paths: &Paths, trigger: Trigger) -> Result<Run, Skip> {
         Outcome::Failed
     });
     Ok(Run { trigger, started_at, finished_at: now_iso(), outcome, changed: rep.changed, lines: rep.lines })
+}
+
+/// The check without any change (the sim is open): what is wrong is listed
+/// and left for when the sim closes.
+fn review_only(paths: &Paths, trigger: Trigger) -> Run {
+    let started_at = now_iso();
+    let mut rep = Report::default();
+    rep.step("adr.step.review", &[]);
+    rep.info("adr.simOpenReadOnly", &[]);
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let ctx = prepare(paths, &mut rep);
+        let review = pass(paths, &ctx, false);
+        let (pending, failed) = (review.pending, review.failed);
+        rep.absorb(review);
+        if pending {
+            rep.warn("adr.simOpenWillFix", &[]);
+            Outcome::Pending
+        } else if failed {
+            Outcome::Failed
+        } else {
+            Outcome::Clean
+        }
+    }))
+    .unwrap_or_else(|_| {
+        rep.fail("adr.error", &[("e", "panic")]);
+        Outcome::Failed
+    });
+    Run { trigger, started_at, finished_at: now_iso(), outcome, changed: false, lines: rep.lines }
 }
 
 // ---------------------------------------------------------------- Ajustes y registro
@@ -721,7 +760,25 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(120)).await;
         let mut last: Option<SystemTime> = None;
+        let mut sim_was_open = false;
         loop {
+            // (29/11) The sim (and GSX) just closed: check now instead of
+            // waiting up to an hour, so the next start finds Adrenalin right.
+            let sim_open = tokio::task::spawn_blocking(|| system::any_running(&system::SIM_FAMILY_PROCS))
+                .await
+                .unwrap_or(false);
+            let sim_closed = sim_was_open && !sim_open;
+            sim_was_open = sim_open;
+            if sim_closed && last.is_some() && enabled(&pool).await {
+                // A moment for the sim's helpers to finish closing.
+                tokio::time::sleep(Duration::from_secs(20)).await;
+                if let Err(why) = run_and_log(&app, &pool, Trigger::SimClosed).await {
+                    tracing::info!(target: "adrenalin", "not reviewed after the sim closed: {why}");
+                }
+                last = Some(SystemTime::now());
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                continue;
+            }
             let due = last.is_none_or(|t| t.elapsed().unwrap_or_default() >= Duration::from_secs(3600));
             if due && enabled(&pool).await {
                 // With test copies they do not clash: it only counts on the real files.

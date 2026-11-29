@@ -4,6 +4,7 @@ import {
   AppWindow,
   ChevronDown,
   Clock,
+  Copy,
   Eye,
   FolderOpen,
   Globe,
@@ -22,7 +23,7 @@ import {
 import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import { cn } from "../lib/cn";
-import { appStep, folderStep, isWebUrl, launchError, scriptStep, simStep, stepFromApp, waitLabel, webStep } from "../lib/launchFlow";
+import { appStep, folderStep, isWebUrl, launchError, newStepId, scriptStep, simStep, stepFromApp, waitLabel, webStep } from "../lib/launchFlow";
 import type { LaunchClose, LaunchOpen, LaunchScriptPermission, LaunchSequence, LaunchStep, LaunchStepKind } from "../lib/types";
 import { useLaunchStore } from "../stores/useLaunchStore";
 import { useSimBriefStore } from "../stores/useSimBriefStore";
@@ -232,6 +233,29 @@ function LaunchEditorModal() {
     }
   };
 
+  // (29/11) A copy with the same steps. Aircraft types are not copied: each
+  // type belongs to one sequence, so copying them would take them away.
+  const duplicate = async () => {
+    if (!draft) return;
+    await flush();
+    const names = new Set(sequences.map((s) => s.name));
+    const base = t("launch.editor.copy_name", { name: draft.name }).slice(0, 56);
+    let name = base;
+    for (let n = 2; names.has(name); n += 1) name = `${base} ${n}`;
+    const id = await useLaunchStore.getState().save({
+      id: 0,
+      name,
+      aircraft: [],
+      isDefault: false,
+      steps: draft.steps.map((st) => ({ ...st, id: newStepId() })),
+    });
+    if (id !== null) {
+      setSelectedId(id);
+      setDraft(null);
+      useToastStore.getState().push({ kind: "success", title: t("launch.editor.copied", { name }), ttlMs: 2600 });
+    }
+  };
+
   const remove = async () => {
     if (!draft) return;
     const id = draft.id;
@@ -353,6 +377,7 @@ function LaunchEditorModal() {
                 confirmDelete={confirmDelete}
                 onConfirmDelete={setConfirmDelete}
                 onDelete={() => void remove()}
+                onDuplicate={() => void duplicate()}
                 onChange={change}
               />
               {sim?.testEnv && (
@@ -431,6 +456,7 @@ function SequenceHeader({
   confirmDelete,
   onConfirmDelete,
   onDelete,
+  onDuplicate,
   onChange,
 }: {
   draft: LaunchSequence;
@@ -438,6 +464,7 @@ function SequenceHeader({
   confirmDelete: boolean;
   onConfirmDelete: (v: boolean) => void;
   onDelete: () => void;
+  onDuplicate: () => void;
   onChange: (fn: (d: LaunchSequence) => LaunchSequence) => void;
 }) {
   const ofps = useSimBriefStore((s) => s.flights);
@@ -491,6 +518,15 @@ function SequenceHeader({
           />
           {t("launch.editor.default")}
         </label>
+        <button
+          type="button"
+          onClick={onDuplicate}
+          aria-label={t("launch.editor.duplicate")}
+          title={t("launch.editor.duplicate")}
+          className="rounded-md p-1.5 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
+        >
+          <Copy className="h-3.5 w-3.5" />
+        </button>
         {confirmDelete ? (
           <span className="inline-flex shrink-0 items-center gap-1.5">
             <button

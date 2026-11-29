@@ -99,6 +99,7 @@ export function launchError(code: string | null | undefined): string {
     "script_permission",
     "one_sim",
     "too_many_steps",
+    "adrenalin",
   ];
   // `script_failed:<code>:<last thing it wrote>`.
   const failed = /^script_failed:(-?\d+):([\s\S]*)$/.exec(code);

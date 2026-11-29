@@ -47,6 +47,9 @@ import { useDispatchPlan, useDispatchStore } from "../stores/useDispatchStore";
 import { dispatchFlight, sceneriesFor } from "../lib/dispatch";
 import { useSimContentStore } from "../stores/useSimContentStore";
 
+/** Arrival phases: with no flight open, the sim is parked after one. */
+const POST_FLIGHT_PHASES = new Set(["taxi_in", "parking", "deboarding"]);
+
 /**
  * (8.4.x) «In flight» screen (design inspired by Bob Dispatcher's Flight
  * Preparation): dark map on top with the plan's route, your aircraft live
@@ -464,8 +467,16 @@ export function InFlightView() {
   const push = useToastStore((s) => s.push);
 
   // ── Live / plan / completed flight ──
-  const live = !!status?.simconnectConnected && status.currentLat != null && status.currentLon != null;
-  const liveEntry = live ? (entries.find((e) => e.endedAt === null) ?? null) : null;
+  const connected = !!status?.simconnectConnected && status.currentLat != null && status.currentLon != null;
+  const openEntry = connected ? (entries.find((e) => e.endedAt === null) ?? null) : null;
+  // (29/11) After a flight closes the sim stays connected at the gate, still
+  // in an arrival phase, with no flight open: that is not a flight in
+  // progress (it used to pick the next OFP from this airport and draw it as
+  // live, with its whole distance remaining). It shows the finished flight.
+  const atGateAfterFlight =
+    connected && !openEntry && POST_FLIGHT_PHASES.has((status?.phaseLabel ?? "").toLowerCase());
+  const live = connected && !atGateAfterFlight;
+  const liveEntry = live ? openEntry : null;
   const liveRoute = live && status ? effectiveRoute(status, ofps) : null;
   const ofp: SimBriefFlight | null = (live ? liveRoute?.matchedOfp : null) ?? latestOfp;
   const lastDone = useMemo(
@@ -480,13 +491,15 @@ export function InFlightView() {
   const doneEntry: FlightLogEntry | null = useMemo(() => {
     if (live || !lastDone?.endedAt) return null;
     const ended = Date.parse(lastDone.endedAt);
+    // Still at the gate after it: that flight, whatever plan comes next.
+    if (atGateAfterFlight && Date.now() - ended < 6 * 3600_000) return lastDone;
     if (!latestOfp) return Date.now() - ended < 6 * 3600_000 ? lastDone : null;
     const ofpMs = latestOfp.generatedAt ? parseInt(latestOfp.generatedAt, 10) * 1000 : 0;
     const same =
       (lastDone.originIcao ?? "").toUpperCase() === latestOfp.originIcao.toUpperCase() &&
       (lastDone.destinationIcao ?? "").toUpperCase() === latestOfp.destinationIcao.toUpperCase();
     return same && Date.parse(lastDone.startedAt) >= ofpMs - 3600_000 ? lastDone : null;
-  }, [live, lastDone, latestOfp]);
+  }, [live, atGateAfterFlight, lastDone, latestOfp]);
   const landedLive = !!liveEntry && liveEntry.landingFpm != null;
 
   const originIcao = (live ? liveRoute?.effectiveOrigin : null) ?? doneEntry?.originIcao ?? ofp?.originIcao ?? null;
