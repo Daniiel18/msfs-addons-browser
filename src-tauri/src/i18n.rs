@@ -263,6 +263,8 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("adr.gpu.code.other", "código {n}", "code {n}"),
     ("adr.skip.msfs", "MSFS o GSX están abiertos: no se toca nada; se revisa en cuanto se cierren.", "MSFS or GSX is open: nothing is touched; it is checked as soon as they close."),
     ("adr.simOpenReadOnly", "MSFS o GSX están abiertos: solo se comprueba, sin tocar nada (si Adrenalin se reiniciara ahora tomaría el Couatl de GSX por el simulador).", "MSFS or GSX is open: only checked, nothing is touched (if Adrenalin restarted now it would take GSX's Couatl for the sim)."),
+    ("adr.simOpenNotice.title", "Adrenalin ha dejado de reconocer MSFS", "Adrenalin no longer recognises MSFS"),
+    ("adr.simOpenNotice.body", "Lo confundió con GSX (Couatl), así que tus ajustes gráficos de MSFS no se aplican en esta sesión. SimFleet lo corrige al cerrar el simulador; para recuperarlos, reinícialo.", "It took GSX (Couatl) for it, so your MSFS graphics settings are not applied this session. SimFleet fixes it when the sim closes; restart the sim to get them back."),
     ("adr.simOpenWillFix", "Se corregirá solo en cuanto cierres el simulador, y también antes de lanzarlo desde SimFleet.", "It is fixed on its own as soon as you close the sim, and also before SimFleet launches it."),
     ("adr.skip.notInstalled", "AMD Adrenalin no está instalado en este PC.", "AMD Adrenalin is not installed on this PC."),
     ("adr.skip.oldTask", "La tarea programada del script sigue activa: SimFleet no revisa solo hasta que la quites.", "The script's scheduled task is still active: SimFleet won't check on its own until you remove it."),

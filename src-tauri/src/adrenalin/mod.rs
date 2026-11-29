@@ -333,7 +333,9 @@ pub fn run_blocking(paths: &Paths, trigger: Trigger) -> Result<Run, Skip> {
     if paths.mode != Mode::Sandbox && system::any_running(&system::SIM_FAMILY_PROCS) {
         // (29/11) Asked by hand with the sim open: check without touching
         // anything and say what will be fixed when it closes.
-        if trigger == Trigger::Manual && paths.installed() {
+        // (29/11) The hourly check too: if Adrenalin took GSX for the sim
+        // during the session, the pilot is told (once) instead of nothing.
+        if paths.installed() && matches!(trigger, Trigger::Manual | Trigger::Start | Trigger::Hourly) {
             return Ok(review_only(paths, trigger));
         }
         return Err(Skip::MsfsOpen);
@@ -553,6 +555,8 @@ async fn permission_notice_once(app: &AppHandle, pool: &SqlitePool) {
 // ---------------------------------------------------------------- Status
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
+/// (29/11) The "fixed when the sim closes" notice was shown this sim session.
+static SIM_OPEN_NOTICE: AtomicBool = AtomicBool::new(false);
 static LAST_SKIP: Mutex<Option<(String, Skip)>> = Mutex::new(None);
 
 #[derive(Debug, Clone, Serialize)]
@@ -662,6 +666,20 @@ pub async fn run_and_log(app: &AppHandle, pool: &SqlitePool, trigger: Trigger) -
     if run.lines.iter().any(|l| l.key == "adr.needPermission") {
         permission_notice_once(app, pool).await;
     }
+    // (29/11) With the sim open something is wrong (usually Adrenalin took
+    // GSX's Couatl for MSFS): said once per sim session.
+    if run.outcome == Outcome::Pending
+        && run.lines.iter().any(|l| l.key == "adr.simOpenWillFix")
+        && !SIM_OPEN_NOTICE.swap(true, Ordering::SeqCst)
+    {
+        crate::desktop_notice::show(
+            app,
+            crate::tr!("adr.simOpenNotice.title"),
+            Some(crate::tr!("adr.simOpenNotice.body")),
+            Some("info".into()),
+            false,
+        );
+    }
     // (28/11) The GPU crash guard acted: the pilot hears it right away.
     if let Some(l) = run.lines.iter().find(|l| GUARD_NOTICES.contains(&l.key.as_str())) {
         crate::desktop_notice::show(app, crate::tr!("adr.gpu.notice.title"), Some(l.text()), Some("info".into()), false);
@@ -769,6 +787,9 @@ pub fn spawn(app: AppHandle, pool: SqlitePool) {
                 .unwrap_or(false);
             let sim_closed = sim_was_open && !sim_open;
             sim_was_open = sim_open;
+            if sim_closed {
+                SIM_OPEN_NOTICE.store(false, Ordering::SeqCst);
+            }
             if sim_closed && last.is_some() && enabled(&pool).await {
                 // A moment for the sim's helpers to finish closing.
                 tokio::time::sleep(Duration::from_secs(20)).await;

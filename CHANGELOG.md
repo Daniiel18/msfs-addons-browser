@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AMD Adrenalin took GSX for the sim.** GSX's Couatl inherits MSFS's Steam ID, so when Adrenalin restarted with the sim open it pointed the MSFS entry to `couatl64_MSFS2024.exe` and MSFS lost its graphics profile. Now:
   - Adrenalin is checked (and fixed and restarted if needed) right after the sim and GSX close, and before SimFleet's startup sequence opens the sim (a new "Check AMD Adrenalin" step).
   - Nothing is fixed, and Adrenalin is never restarted, while MSFS or GSX is open; "Check now" then only checks and says what will be fixed when the sim closes.
+  - If it happens during a session, the hourly check notices it (without touching anything) and a desktop notice says so once: MSFS's graphics settings are not applied until the sim restarts. Tested: fixing it with GSX open does not hold, Adrenalin takes the Couatl again within a minute.
 - **In flight after landing:** with the sim still open at the gate and the flight closed, the screen showed the next SimBrief plan from that airport as a flight in progress (its whole distance remaining). It now shows the finished flight.
 
 ## [10.2.1]
