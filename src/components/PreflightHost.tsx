@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { PreflightModal } from "./PreflightModal";
 import { usePreflightStore } from "../stores/usePreflightStore";
-import { useSimBriefStore } from "../stores/useSimBriefStore";
+import { useOpenOfps } from "../lib/useLatestOfp";
 import { useToastStore } from "../stores/useToastStore";
 import { pickTodayPlan } from "../lib/preflight";
 import { usePreflight } from "../lib/usePreflight";
@@ -26,10 +26,14 @@ const SETTLE_MS = 4000;
 export function PreflightHost() {
   const open = usePreflightStore((s) => s.open);
   const setOpen = usePreflightStore((s) => s.setOpen);
-  const flights = useSimBriefStore((s) => s.flights);
+  const flights = useOpenOfps();
   const lastAlerted = usePreflightStore((s) => s.lastAlertedOfp);
   const setLastAlerted = usePreflightStore((s) => s.setLastAlertedOfp);
-  const { issues } = usePreflight().result;
+  const { issues, launchPrep } = usePreflight().result;
+  const prepSig = JSON.stringify(launchPrep);
+  useEffect(() => {
+    usePreflightStore.getState().setLaunchPrep(JSON.parse(prepSig));
+  }, [prepSig]);
   const issuesRef = useRef(issues);
   issuesRef.current = issues;
   const timer = useRef<number | null>(null);

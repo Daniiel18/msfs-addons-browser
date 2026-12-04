@@ -1,8 +1,8 @@
 import { useEffect, useMemo } from "react";
+import { useOpenOfps } from "./useLatestOfp";
 import { computePreflight, pickTodayPlan, type PreflightResult } from "./preflight";
 import { dispatchFlight, duplicateSceneries, planFlight } from "./dispatch";
 import { useDispatchStore, useFlightCountries } from "../stores/useDispatchStore";
-import { useSimBriefStore } from "../stores/useSimBriefStore";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
 import { useCommunityStore } from "../stores/useCommunityStore";
 import { useAiracUpdateStore } from "../stores/useAiracUpdateStore";
@@ -22,7 +22,8 @@ export function usePreflight(): {
   result: PreflightResult;
   plan: SimBriefFlight | null;
 } {
-  const flights = useSimBriefStore((s) => s.flights);
+  // (04/12) #24: a plan already flown is not prepared again.
+  const flights = useOpenOfps();
   const status = useFlightLogStore((s) => s.status);
   const packages = useCommunityStore((s) => s.packages);
   const updates = useCommunityStore((s) => s.updates);

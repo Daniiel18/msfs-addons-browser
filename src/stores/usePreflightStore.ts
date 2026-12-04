@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { LaunchPrep } from "../lib/preflight";
 
 /**
  * (v6.2.34) State of the "Ready to fly?" pre-flight.
@@ -37,6 +38,9 @@ interface PreflightState {
   setOpen: (v: boolean) => void;
   setBypass: (icao: string, val: boolean) => void;
   setLastAlertedOfp: (id: string) => void;
+  /** (04/12) What Launch has to do first, kept up to date by PreflightHost. */
+  launchPrep: LaunchPrep;
+  setLaunchPrep: (p: LaunchPrep) => void;
 }
 
 export const usePreflightStore = create<PreflightState>((set) => ({
@@ -50,6 +54,8 @@ export const usePreflightStore = create<PreflightState>((set) => ({
     }
   })(),
   setOpen: (v) => set({ open: v }),
+  launchPrep: {},
+  setLaunchPrep: (p) => set({ launchPrep: p }),
   setBypass: (icao, val) =>
     set((s) => {
       const next = { ...s.bypass, [icao.toUpperCase()]: val };

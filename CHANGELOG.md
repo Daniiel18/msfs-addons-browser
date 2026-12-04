@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Launch takes care of the aircraft** (#24): when the plan's aircraft is at another airport, Launch orders its transfer on its own and opens the sim without waiting for it; an aircraft whose real flights could move it is reserved first (only once). If either step fails, the sim is not launched and SimFleet says why.
+- **With a flight in progress** the Launch button becomes "View the flight in progress" and opens In flight.
+
 ### Fixed
+- **A plan already flown came back** (#24): after the flight closed, Prepare flight and In flight offered the same SimBrief plan again (with a transfer from the destination). A plan with a closed flight on its route is no longer prepared.
 - **"Revert to previous version" did nothing** (#25): it always looked for v8.4.1, which is no longer published. It now offers the newest published version older than yours and, when there is none, says so.
 
 ## [10.3.1]

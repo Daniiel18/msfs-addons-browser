@@ -3594,5 +3594,9 @@
   "launch.err.adrenalin": "Adrenalin no se pudo corregir (mira Ajustes › Adrenalin); el simulador se abre igual",
   "launch.run.adrenalin_working": "revisando (si hay que corregir, reinicia Adrenalin antes de abrir el simulador)",
   "settings.about.rollback_none": "No hay ninguna versión anterior publicada a la que volver.",
-  "settings.about.rollback_desc_any": "Si algo no funciona bien, puedes volver a la versión publicada anterior a la tuya."
+  "settings.about.rollback_desc_any": "Si algo no funciona bien, puedes volver a la versión publicada anterior a la tuya.",
+  "launch.prep.ferry_done": "Traslado pedido: {reg} llega a {to} en {duration}",
+  "launch.prep.ferry_failed": "No se pudo pedir el traslado de {reg}: no se lanza el simulador",
+  "launch.prep.reserve_failed": "No se pudo reservar {reg}: no se lanza el simulador",
+  "launch.btn.view_flight": "Ver el vuelo en curso"
 }

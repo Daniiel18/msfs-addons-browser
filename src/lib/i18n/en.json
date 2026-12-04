@@ -3594,5 +3594,9 @@
   "launch.err.adrenalin": "Adrenalin could not be fixed (see Settings › Adrenalin); the sim opens anyway",
   "launch.run.adrenalin_working": "checking (if something needs fixing, Adrenalin restarts before the sim opens)",
   "settings.about.rollback_none": "There is no earlier published version to go back to.",
-  "settings.about.rollback_desc_any": "If something doesn't work right, you can go back to the published version before yours."
+  "settings.about.rollback_desc_any": "If something doesn't work right, you can go back to the published version before yours.",
+  "launch.prep.ferry_done": "Transfer ordered: {reg} reaches {to} in {duration}",
+  "launch.prep.ferry_failed": "Could not order the transfer of {reg}: the sim is not launched",
+  "launch.prep.reserve_failed": "Could not reserve {reg}: the sim is not launched",
+  "launch.btn.view_flight": "View the flight in progress"
 }

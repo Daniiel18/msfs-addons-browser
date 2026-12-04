@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { confirmNoGoLaunch } from "../lib/noGoGuard";
+import { prepareAircraftForLaunch } from "../lib/launchPrep";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Layers, Loader2, Rocket, Settings2 } from "lucide-react";
+import { Check, ChevronDown, Layers, Loader2, PlaneTakeoff, Rocket, Settings2 } from "lucide-react";
 import { t } from "../lib/i18n";
 import { cn } from "../lib/cn";
 import type { DispatchFlight } from "../lib/dispatch";
@@ -9,6 +10,9 @@ import { pickSequence } from "../lib/launchFlow";
 import type { DispatchMode } from "../lib/types";
 import { useDispatchPlan, useDispatchStore } from "../stores/useDispatchStore";
 import { useLaunchStore } from "../stores/useLaunchStore";
+import { useAppStore } from "../stores/useAppStore";
+import { usePreflightStore } from "../stores/usePreflightStore";
+import { useFlightLogStore } from "../stores/useFlightLogStore";
 import { DISPATCH_MODES, dispatchLine } from "./DispatchSelector";
 import { ActiveSetBadge } from "./ActiveSetBadge";
 
@@ -50,6 +54,11 @@ export function LaunchButton({ aircraftIcao, flight = null, size = "md", classNa
   const manual = chosen && chosen.aircraft === type ? sequences.find((s) => s.id === chosen.id) : undefined;
   const seq = manual ?? auto.seq;
   const running = run?.state === "running";
+  // (04/12) #24: with a flight in progress there is nothing to launch; the
+  // button takes the pilot to it instead.
+  const flying = useFlightLogStore(
+    (s) => !!s.status?.simconnectConnected && s.entries.some((e) => e.endedAt === null),
+  );
   const done = run ? run.steps.filter((s) => !["pending", "waiting", "opening"].includes(s.status)).length : 0;
 
   useEffect(() => {
@@ -90,6 +99,11 @@ export function LaunchButton({ aircraftIcao, flight = null, size = "md", classNa
   };
 
   const go = async () => {
+    if (flying) {
+      usePreflightStore.getState().setOpen(false);
+      useAppStore.getState().setView("inflight");
+      return;
+    }
     if (!seq) {
       useLaunchStore.getState().openEditor();
       return;
@@ -101,8 +115,13 @@ export function LaunchButton({ aircraftIcao, flight = null, size = "md", classNa
       return;
     }
     setBusy(true);
-    await useLaunchStore.getState().launch(seq.id, false, plan.changes ?? undefined);
-    setBusy(false);
+    try {
+      if (await prepareAircraftForLaunch()) {
+        await useLaunchStore.getState().launch(seq.id, false, plan.changes ?? undefined);
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   const pickMode = (m: DispatchMode, id: number | null = null) => {
@@ -111,7 +130,9 @@ export function LaunchButton({ aircraftIcao, flight = null, size = "md", classNa
   const line = dispatchLine(plan);
 
   const sm = size === "sm";
-  const label = running
+  const label = flying
+    ? t("launch.btn.view_flight")
+    : running
     ? t("launch.btn.running", { done: String(done), total: String(run?.steps.length ?? 0) })
     : seq
       ? t("launch.btn.launch_named", { name: seq.name })
@@ -129,7 +150,9 @@ export function LaunchButton({ aircraftIcao, flight = null, size = "md", classNa
           (running || busy) && "cursor-default hover:bg-brand-500",
         )}
       >
-        {running || busy ? (
+        {flying ? (
+          <PlaneTakeoff className={cn("shrink-0", sm ? "h-3.5 w-3.5" : "h-4 w-4")} />
+        ) : running || busy ? (
           <Loader2 className={cn("shrink-0 animate-spin", sm ? "h-3.5 w-3.5" : "h-4 w-4")} />
         ) : (
           <Rocket className={cn("shrink-0", sm ? "h-3.5 w-3.5" : "h-4 w-4")} />

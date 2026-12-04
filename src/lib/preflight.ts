@@ -185,9 +185,18 @@ export function pickTodayPlan(flights: SimBriefFlight[]): SimBriefFlight | null 
   )[0];
 }
 
+/** (04/12) What Launch does on its own before opening the sim (#24). */
+export interface LaunchPrep {
+  /** The aircraft is elsewhere: order its transfer to the origin. */
+  ferry?: { registration: string; toIcao: string; model: string | null; cost: string; duration: string };
+  /** A real aircraft whose real flights could move it: reserve it. */
+  reserve?: string;
+}
+
 export interface PreflightResult {
   route: PreflightRoute | null;
   checks: PreflightCheck[];
+  launchPrep: LaunchPrep;
   /** Number of checks in "warn" state (actionable). */
   issues: number;
   /** true if there is no warn at all: all ready. */
@@ -229,6 +238,7 @@ export function computePreflight(input: PreflightInput): PreflightResult {
   const gsxUpdatesMap =
     input.gsxUpdates ?? new Map<string, GsxProfileUpdate>();
   const checks: PreflightCheck[] = [];
+  const launchPrep: LaunchPrep = {};
   const route = pickRoute(plan, status);
 
   // 1. Flight plan.
@@ -314,6 +324,8 @@ export function computePreflight(input: PreflightInput): PreflightResult {
     const res = loc.reservation;
     // (6.2d) The real aircraft is flying now: it cannot be transferred; it gets reserved.
     const airborne = !!loc.live?.airborne && !(res && res.landedIcao);
+    // (04/12) Launch reserves only what real flights could move, and once.
+    if (!res && (airborne || !!loc.icao24)) launchPrep.reserve = reg;
     if (airborne && !res) {
       checks.push({
         id: "ferry",
@@ -381,6 +393,15 @@ export function computePreflight(input: PreflightInput): PreflightResult {
           : undefined,
         actionKey: q ? "preflight.action.ferry" : undefined,
       });
+      if (q) {
+        launchPrep.ferry = {
+          registration: reg,
+          toIcao: orig,
+          model: fl.model,
+          cost: fmtFerryCost(q.costTotal),
+          duration: fmtFerryDuration(q.arriveMinutes ?? q.blockMinutes),
+        };
+      }
     }
     // (6.2d) Active reservation (already on the ground): the aircraft will not move with real flights.
     if (res && !(res.airborne && !res.landedIcao)) {
@@ -644,5 +665,5 @@ export function computePreflight(input: PreflightInput): PreflightResult {
   }
 
   const issues = checks.filter((c) => c.status === "warn").length;
-  return { route, checks, issues, ready: issues === 0 };
+  return { route, checks, launchPrep, issues, ready: issues === 0 };
 }
