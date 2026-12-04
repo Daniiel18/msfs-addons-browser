@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Report a problem** (#23), from the sidebar or the command palette: a bug, an idea or a comment, with a picture of SimFleet taken on opening, your own images (Ctrl+V pastes one) and, optionally, the logs. What you write, the version, the simulator and Windows become a public GitHub issue; the logs, the app context and the images go privately to the developer, with your Windows user name, e-mails, keys and tokens removed. Everything that goes can be reviewed first. What you wrote stays if you close the window without sending, until SimFleet closes. Without a connection the report is kept and sent later.
 - **The sim stopped answering** (#11): when MSFS sends no data for 90 s during a flight and Windows marks it as not responding, SimFleet says so in minutes (it once took 80).
 - **Baggage loaded by GSX** (#10) in the FlightBook flight detail: bags or ULDs and weight, hold by hold, from the departure's handling receipt.
 

@@ -118,6 +118,9 @@ import type {
   AirlineLedger,
   BalancePoint,
   GsxHold,
+  ReportCollected,
+  ReportInput,
+  ReportOutcome,
   AirlinePolicy,
   AircraftMaint,
   MaintRecord,
@@ -798,6 +801,14 @@ interface Api {
   flightGsxBaggage: (flightId: number) => Promise<GsxHold[]>;
   /** (#8) The economy of the last recompute, without recomputing (instant). */
   airlineEconomyStored: () => Promise<AirlineLedger[]>;
+  /** (#23) What a problem report about `area` would carry. */
+  bugReportCollect: (area: string) => Promise<ReportCollected>;
+  /** (#23) Sends a problem report (or keeps it to retry later). */
+  bugReportSend: (input: ReportInput) => Promise<ReportOutcome>;
+  /** (#23) Reports kept to retry. */
+  bugReportPending: () => Promise<number>;
+  /** (#23) PNG data URL of SimFleet's window as it looks now. */
+  captureMainWindow: () => Promise<string | null>;
   /** (v8.3 · Stage 6.1) Where an aircraft is (last landing or transfer). */
   aircraftLocation: (registration: string) => Promise<AircraftLocation>;
   /** (v8.3) Cost and duration of a transfer between two airports. */
@@ -1260,6 +1271,10 @@ const realApi: Api = {
     invoke<BalancePoint[]>("airline_balance_history", { key }),
   flightGsxBaggage: (flightId) => invoke<GsxHold[]>("flight_gsx_baggage", { flightId }),
   airlineEconomyStored: () => invoke<AirlineLedger[]>("airline_economy_stored"),
+  bugReportCollect: (area) => invoke<ReportCollected>("bug_report_collect", { area }),
+  bugReportSend: (input) => invoke<ReportOutcome>("bug_report_send", { input }),
+  bugReportPending: () => invoke<number>("bug_report_pending"),
+  captureMainWindow: () => invoke<string | null>("capture_main_window"),
   aircraftLocation: (registration) =>
     invoke<AircraftLocation>("aircraft_location", { registration }),
   ferryQuote: (fromIcao, toIcao, model) =>
@@ -2934,6 +2949,23 @@ const demoApi: Api = {
   },
   async flightGsxBaggage() {
     return [];
+  },
+  async bugReportCollect(area) {
+    return {
+      publicContext: { build: "demo", sim: "MSFS 2024", windows: "Windows 11" },
+      context: { area, screen: area, navigation: [], flight: null, recentErrors: [] },
+      logs: "[INFO] demo log line",
+      logLines: 1,
+    };
+  },
+  async bugReportSend() {
+    return { status: "queued", reason: "test_env" } as const;
+  },
+  async bugReportPending() {
+    return 0;
+  },
+  async captureMainWindow() {
+    return null;
   },
   async airlineEconomyStored() {
     return this.airlineEconomy();

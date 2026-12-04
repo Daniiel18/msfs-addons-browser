@@ -5,6 +5,7 @@ pub mod adrenalin;
 pub mod airac;
 pub mod aircraft_maintenance;
 pub mod airline_economy;
+pub mod bug_report;
 pub mod fleet_report;
 pub mod error_capture;
 pub mod live_report;
@@ -525,6 +526,10 @@ pub fn run() {
             commands::economy::airline_economy,
             commands::economy::flight_gsx_baggage,
             commands::economy::airline_economy_stored,
+            commands::bug_report::bug_report_collect,
+            commands::bug_report::bug_report_send,
+            commands::bug_report::bug_report_pending,
+            commands::bug_report::capture_main_window,
             commands::economy::airline_balance_history,
             commands::economy::airline_policy,
             commands::economy::set_airline_policy,
@@ -1062,6 +1067,9 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     // (29/11) Fleet report for the owner's admin website: version, flight
     // totals, finished flights, add-ons and recent errors.
     fleet_report::spawn(db.clone(), app_data_dir.clone());
+
+    // (04/12) In-app problem reports kept offline are retried (#23).
+    bug_report::spawn(app.clone(), app_data_dir.clone());
 
     // (29/11) Live report: presence and, while flying, the live position and
     // traced route for the admin website.

@@ -885,6 +885,35 @@ export interface Reservation {
 }
 
 /** (v6.1) Point of the balance curve over time (detail chart). */
+/** (#23) What an in-app problem report carries, for the pilot to review. */
+export interface ReportCollected {
+  /** Public too (GitHub issue): build, sim, Windows. */
+  publicContext: Record<string, unknown>;
+  /** Private: screen, navigation, flight, sim, recent errors. */
+  context: Record<string, unknown>;
+  logs: string;
+  logLines: number;
+}
+
+export type ReportKind = "bug" | "feature" | "feedback";
+
+export interface ReportInput {
+  kind: ReportKind;
+  area: string;
+  title: string;
+  description: string;
+  steps?: string | null;
+  expected?: string | null;
+  actual?: string | null;
+  includeLogs: boolean;
+  /** Images, base64 without the data-URL prefix. */
+  files: { name: string; mime: string; data: string }[];
+}
+
+export type ReportOutcome =
+  | { status: "sent"; code: string; issueUrl: string | null }
+  | { status: "queued"; reason: string };
+
 /** (#10) One hold loaded by GSX, from the flight's handling receipt. */
 export interface GsxHold {
   /** "front", "rear" or the receipt's own name in lowercase. */

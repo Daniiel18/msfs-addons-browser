@@ -27,6 +27,16 @@ static ACTIVE_VIEW: Mutex<String> = Mutex::new(String::new());
 static NAV: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
 const NAV_CAP: usize = 100;
 
+/// (04/12) The last screens visited, kept (not sent) for problem reports.
+static HISTORY: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
+const HISTORY_CAP: usize = 30;
+
+/// The last screens visited as `[{at, view}, …]`, oldest first (`bug_report`).
+pub fn recent_views() -> Vec<Value> {
+    let Ok(h) = HISTORY.lock() else { return Vec::new() };
+    h.iter().map(|(at, view)| json!({ "at": at, "view": view })).collect()
+}
+
 pub fn set_active_view(view: &str) {
     let view: String = view.chars().take(48).collect();
     let mut changed = false;
@@ -37,6 +47,12 @@ pub fn set_active_view(view: &str) {
         }
     }
     if changed && !view.is_empty() {
+        if let Ok(mut h) = HISTORY.lock() {
+            h.push_back((chrono::Utc::now().to_rfc3339(), view.clone()));
+            while h.len() > HISTORY_CAP {
+                h.pop_front();
+            }
+        }
         if let Ok(mut n) = NAV.lock() {
             n.push_back((chrono::Utc::now().to_rfc3339(), view));
             while n.len() > NAV_CAP {
@@ -46,7 +62,7 @@ pub fn set_active_view(view: &str) {
     }
 }
 
-fn active_view() -> Option<String> {
+pub fn active_view() -> Option<String> {
     ACTIVE_VIEW.lock().ok().map(|v| v.clone()).filter(|v| !v.is_empty())
 }
 

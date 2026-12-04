@@ -13,6 +13,7 @@ import {
   Settings,
   Wallet,
   Warehouse,
+  Bug,
 } from "lucide-react";
 import { useAppStore, type View } from "../stores/useAppStore";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
@@ -23,6 +24,7 @@ import { BrandMark } from "./BrandMark";
 import { useFstoEmbedStore } from "./FlightsimEmbed";
 import { friendFlying, useCrewLiveStore } from "../stores/useCrewLiveStore";
 import { useEscapeLayer } from "../lib/escapeLayers";
+import { useReportStore } from "../stores/useReportStore";
 
 /**
  * (Redesign F1) Main side menu — replaces the horizontal
@@ -307,6 +309,16 @@ export function Sidebar({ safeMode }: SidebarProps) {
         </nav>
 
         <div className="shrink-0 space-y-1 border-t border-sf-border/70 px-3 py-3">
+          {/* (#23) Report a problem, from any screen. */}
+          <SidebarButton
+            icon={Bug}
+            label={t("nav.report")}
+            expanded={expanded}
+            active={false}
+            onClick={() => void useReportStore.getState().openReport()}
+            onShowTip={(el) => showTip(el, t("nav.report"))}
+            onHideTip={hideTip}
+          />
           <SimStatus
             expanded={expanded}
             onShowTip={showTip}

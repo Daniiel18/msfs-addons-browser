@@ -1,0 +1,41 @@
+//! (04/12) In-app problem reports (#23): thin commands over `bug_report`.
+
+use crate::bug_report::{self, Collected, Outcome, ReportInput};
+use crate::simconnect_watcher::SharedState;
+use crate::AppState;
+use tauri::Manager;
+
+/// What a report about `area` would carry (for the pilot to review).
+#[tauri::command]
+pub async fn bug_report_collect(
+    area: String,
+    state: tauri::State<'_, AppState>,
+    watcher: tauri::State<'_, SharedState>,
+) -> Result<Collected, String> {
+    Ok(bug_report::collect(&state.db, &state.data_dir, &watcher, &area).await)
+}
+
+/// Sends a report (or keeps it to retry later).
+#[tauri::command]
+pub async fn bug_report_send(
+    input: ReportInput,
+    state: tauri::State<'_, AppState>,
+    watcher: tauri::State<'_, SharedState>,
+) -> Result<Outcome, String> {
+    bug_report::send(&state.db, &state.data_dir, &watcher, &input).await
+}
+
+/// Reports kept for later.
+#[tauri::command]
+pub fn bug_report_pending(state: tauri::State<'_, AppState>) -> usize {
+    bug_report::pending_count(&state.data_dir)
+}
+
+/// PNG data URL of SimFleet's main window as it looks right now.
+#[tauri::command]
+pub async fn capture_main_window(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use base64::Engine;
+    let Some(wv) = app.get_webview("main") else { return Ok(None) };
+    let png = crate::commands::flightsim_embed::webview_png(&wv).await;
+    Ok(png.map(|b| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))))
+}

@@ -65,6 +65,13 @@ SimFleet is designed to run locally on your machine:
 - **Cloud sync is opt-in.** Flight-log and preference sync signs in with your
   Google account and writes only to the app's private `appDataFolder` in your
   Drive. Nothing is synced until you connect it.
+- **Problem reports are sent only when you send them.** "Report a problem"
+  shows everything before it goes. The title, description, app version,
+  simulator and Windows version become a public GitHub issue. The logs, the
+  app context (screen, recent screens, current or last flight, recent errors)
+  and any images are stored privately on the licence server for the
+  developer only. Your Windows user name and folders, e-mail addresses, keys
+  and tokens are removed first, and you can leave the logs out.
 - **Verified updates.** The app installs an update only when the installer's
   SHA-256 matches the checksum GitHub publishes for it.
 - **Third-party access.** Downloads and addon metadata are fetched from

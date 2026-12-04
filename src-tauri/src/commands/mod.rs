@@ -2,6 +2,7 @@ pub mod addons;
 pub mod adrenalin;
 pub mod airports;
 pub mod backup;
+pub mod bug_report;
 pub mod changelog;
 pub mod cloud;
 pub mod community;

@@ -55,6 +55,7 @@ import {
 } from "./components/WhatsNewModal";
 import { DownloadRecoveryModal } from "./components/DownloadRecoveryModal";
 import { IncompleteFlightModal } from "./components/IncompleteFlightModal";
+import { ReportProblemModal } from "./components/ReportProblemModal";
 import { PmdgEulaModal } from "./components/PmdgEulaModal";
 import { ReplayBanner } from "./components/ReplayBanner";
 import { GsxSearchSummary } from "./components/GsxSearchSummary";
@@ -1257,6 +1258,8 @@ export default function App() {
       <WhatsNewModal />
       <DownloadRecoveryModal />
       <IncompleteFlightModal />
+      {/* (#23) Report a problem (sidebar, command palette). */}
+      <ReportProblemModal />
       {/* (16/11) PMDG EULA before using its SDK (Tech Log failures). */}
       <PmdgEulaModal />
       <ReplayBanner />

@@ -38,6 +38,15 @@ static BUFFER: Mutex<Buffer> = Mutex::new(Buffer { next: 1, items: VecDeque::new
 
 /// Removes what identifies the person: the user folder and the user name.
 pub fn scrub(text: &str) -> String {
+    let mut out = scrub_full(text);
+    if out.chars().count() > MAX_TEXT {
+        out = out.chars().take(MAX_TEXT).collect::<String>() + "…";
+    }
+    out
+}
+
+/// [`scrub`] without shortening the text (whole log lines, `bug_report`).
+pub fn scrub_full(text: &str) -> String {
     let mut out = text.to_string();
     for var in ["USERPROFILE", "LOCALAPPDATA", "APPDATA"] {
         if let Some(p) = std::env::var_os(var).map(|p| p.to_string_lossy().to_string()) {
@@ -51,9 +60,6 @@ pub fn scrub(text: &str) -> String {
         if user.len() >= 3 {
             out = replace_ci(&out, &user, "<user>");
         }
-    }
-    if out.chars().count() > MAX_TEXT {
-        out = out.chars().take(MAX_TEXT).collect::<String>() + "…";
     }
     out
 }

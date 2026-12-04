@@ -15,7 +15,9 @@ import {
   Sparkles,
   Warehouse,
   Wallet,
+  Bug,
 } from "lucide-react";
+import { useReportStore } from "../stores/useReportStore";
 import { useAppStore } from "../stores/useAppStore";
 import { useCommunityStore } from "../stores/useCommunityStore";
 import { t } from "../lib/i18n";
@@ -236,6 +238,18 @@ export function CommandPalette({ onOpenSettings }: Props) {
         run: () => {
           close();
           onOpenSettings();
+        },
+      },
+      {
+        // (#23) The palette closes first so the screenshot shows the screen.
+        id: "nav-report",
+        group: "nav",
+        label: t("nav.report"),
+        icon: <Bug className="h-4 w-4 text-sf-muted" />,
+        haystack: "reportar problema error bug fallo report issue sugerencia feedback comentario",
+        run: () => {
+          close();
+          window.setTimeout(() => void useReportStore.getState().openReport(), 200);
         },
       },
     ];

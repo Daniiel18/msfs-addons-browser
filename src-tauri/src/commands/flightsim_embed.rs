@@ -150,10 +150,18 @@ pub fn fsto_embed_bounds(app: tauri::AppHandle, bounds: EmbedBounds) {
 /// "disappear". `None` if there is no webview or the capture fails.
 #[tauri::command]
 pub async fn fsto_embed_snapshot(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use base64::Engine;
+    let Some(wv) = app.get_webview(EMBED_LABEL) else { return Ok(None) };
+    let png = webview_png(&wv).await;
+    Ok(png.map(|b| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))))
+}
+
+/// PNG of what a webview shows right now (WebView2 `CapturePreview`); `None`
+/// if the capture fails or takes over 2 s. Also used for the in-app problem
+/// report's screenshot of SimFleet (`bug_report`).
+pub async fn webview_png(wv: &tauri::Webview) -> Option<Vec<u8>> {
     #[cfg(target_os = "windows")]
     {
-        use base64::Engine;
-        let Some(wv) = app.get_webview(EMBED_LABEL) else { return Ok(None) };
         type Tx = Arc<Mutex<Option<tokio::sync::oneshot::Sender<Option<Vec<u8>>>>>>;
         fn send(tx: &Tx, v: Option<Vec<u8>>) {
             if let Some(t) = tx.lock().unwrap().take() {
@@ -207,17 +215,16 @@ pub async fn fsto_embed_snapshot(app: tauri::AppHandle) -> Result<Option<String>
                 }
             }
         });
-        let png = tokio::time::timeout(std::time::Duration::from_secs(2), rx)
+        tokio::time::timeout(std::time::Duration::from_secs(2), rx)
             .await
             .ok()
             .and_then(Result::ok)
-            .flatten();
-        Ok(png.map(|b| format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))))
+            .flatten()
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = app;
-        Ok(None)
+        let _ = wv;
+        None
     }
 }
 
