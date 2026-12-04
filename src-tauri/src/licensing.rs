@@ -55,6 +55,7 @@ pub fn allowed_while_locked(command: &str) -> bool {
         || matches!(
             command,
             "set_backend_locale"
+                | "set_active_view"
                 | "get_app_settings"
                 | "ui_log"
                 | "check_for_update"
