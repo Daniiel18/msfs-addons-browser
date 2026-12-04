@@ -621,12 +621,12 @@ fn bypass() -> bool {
         && (crate::test_env::is_active() || std::env::var_os("SIMFLEET_LICENSE_BYPASS").is_some())
 }
 
-/// Background renewal: re-checks the licence with the server about every
-/// minute while the app runs, so a licence suspended, revoked or edited on
-/// the admin website locks the app within a minute (when online; offline it
-/// keeps working on the 7-day lease). The signed lease still only needs a
-/// fresh sign-in every 30 days.
-const RECHECK_EVERY: Duration = Duration::from_secs(60);
+/// Background renewal: re-checks the licence with the server every few minutes
+/// while the app runs, so a licence suspended, revoked or edited on the admin
+/// website locks the app within minutes (when online; offline it keeps working
+/// on the 7-day lease). Routine re-checks are not logged as events. The signed
+/// lease still only needs a fresh sign-in every 30 days.
+const RECHECK_EVERY: Duration = Duration::from_secs(300);
 
 pub fn spawn_renewal(app: tauri::AppHandle, data: PathBuf) {
     tauri::async_runtime::spawn(async move {

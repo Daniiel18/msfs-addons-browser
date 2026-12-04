@@ -9,6 +9,7 @@
 //! · Flying: a ping every 15 s with the live position; idle: every 60 s.
 //! · The test environment does not send unless `SIMFLEET_FLEET_REPORT_REAL`.
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -21,14 +22,38 @@ use crate::simconnect_watcher::SharedState;
 /// The screen the pilot is on (set by the frontend through `set_active_view`).
 static ACTIVE_VIEW: Mutex<String> = Mutex::new(String::new());
 
+/// (04/12) Recent screen changes, so the admin website can show what the pilot
+/// did in the app ("navigation"). Each ping sends and clears these.
+static NAV: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
+const NAV_CAP: usize = 100;
+
 pub fn set_active_view(view: &str) {
+    let view: String = view.chars().take(48).collect();
+    let mut changed = false;
     if let Ok(mut v) = ACTIVE_VIEW.lock() {
-        *v = view.chars().take(48).collect();
+        if *v != view {
+            *v = view.clone();
+            changed = true;
+        }
+    }
+    if changed && !view.is_empty() {
+        if let Ok(mut n) = NAV.lock() {
+            n.push_back((chrono::Utc::now().to_rfc3339(), view));
+            while n.len() > NAV_CAP {
+                n.pop_front();
+            }
+        }
     }
 }
 
 fn active_view() -> Option<String> {
     ACTIVE_VIEW.lock().ok().map(|v| v.clone()).filter(|v| !v.is_empty())
+}
+
+/// Takes the buffered navigation as `[{at, view}, …]` and clears it.
+fn take_nav() -> Vec<Value> {
+    let Ok(mut n) = NAV.lock() else { return Vec::new() };
+    n.drain(..).map(|(at, view)| json!({ "at": at, "view": view })).collect()
 }
 
 const FLYING_EVERY: Duration = Duration::from_secs(15);
@@ -83,7 +108,7 @@ pub async fn build(pool: &SqlitePool, watcher: &SharedState) -> Value {
     // A flight is in progress when SimConnect is live and we have a position.
     let flying = status.simconnect_connected && status.current_lat.is_some();
     if !flying {
-        return json!({ "flying": false, "view": view, "sim": sim, "locale": locale });
+        return json!({ "flying": false, "view": view, "sim": sim, "locale": locale, "nav": take_nav() });
     }
     let open = open_flight(pool).await;
     let (track_pts, flight_number, callsign, started_at) = match &open {
@@ -95,6 +120,7 @@ pub async fn build(pool: &SqlitePool, watcher: &SharedState) -> Value {
         "view": view,
         "sim": sim,
         "locale": locale,
+        "nav": take_nav(),
         "flight": {
             "lat": status.current_lat,
             "lon": status.current_lon,
