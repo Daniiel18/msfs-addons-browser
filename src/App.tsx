@@ -93,7 +93,7 @@ export default function App() {
   // (29/11) Report the screen the pilot is on to the live view (admin site).
   const activeView = useAppStore((s) => s.view);
   useEffect(() => {
-    void api.setActiveView(activeView);
+    void api.setActiveView(activeView).catch(() => {});
   }, [activeView]);
 
   const bootstrapDownloads = useDownloadsStore((s) => s.bootstrap);
@@ -390,9 +390,19 @@ export default function App() {
   };
   const applyLicense = (st: LicenseStatus) => {
     setLicense(st);
-    if (st.state === "ok") markUnlocked();
-    // Revoked or refused while the app was open: back to the licence screen.
-    else if (unlockedRef.current) window.location.reload();
+    if (st.state === "ok") {
+      markUnlocked();
+      return;
+    }
+    // Revoked or refused while the app was open: show the licence screen again
+    // IN PLACE. (Before, this reloaded the page; with the frequent re-check a
+    // stuck non-ok state — e.g. device_limit — reloaded, re-validated, got the
+    // same answer and reloaded again: an infinite start-up loop. Re-locking in
+    // place just unmounts the app and shows the lock, with no loop.)
+    if (unlockedRef.current) {
+      unlockedRef.current = false;
+      setUnlocked(false);
+    }
   };
   useEffect(() => {
     if (!isTauri) return;
