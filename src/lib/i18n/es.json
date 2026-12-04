@@ -3592,5 +3592,7 @@
   "settings.adrenalin.trigger.cierre_sim": "Al cerrar el simulador",
   "settings.adrenalin.trigger.lanzamiento": "Antes de lanzar el simulador",
   "launch.err.adrenalin": "Adrenalin no se pudo corregir (mira Ajustes › Adrenalin); el simulador se abre igual",
-  "launch.run.adrenalin_working": "revisando (si hay que corregir, reinicia Adrenalin antes de abrir el simulador)"
+  "launch.run.adrenalin_working": "revisando (si hay que corregir, reinicia Adrenalin antes de abrir el simulador)",
+  "settings.about.rollback_none": "No hay ninguna versión anterior publicada a la que volver.",
+  "settings.about.rollback_desc_any": "Si algo no funciona bien, puedes volver a la versión publicada anterior a la tuya."
 }

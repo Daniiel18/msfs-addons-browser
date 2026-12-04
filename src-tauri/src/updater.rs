@@ -204,18 +204,15 @@ pub async fn check_latest(http: &reqwest::Client) -> anyhow::Result<Option<Updat
     }))
 }
 
-/// Fetches a specific release by its tag (e.g. "v8.4.1").
-/// Returns the Windows asset URL and the release page URL.
-pub async fn fetch_release_by_tag(
+/// (04/12) The newest published release older than `current` (the
+/// version to go back to). Only one with a Windows installer counts.
+/// Returns `(tag, release page, installer)`; `None` when there is none.
+pub async fn fetch_previous_release(
     http: &reqwest::Client,
-    tag: &str,
-) -> anyhow::Result<Option<(String, Option<String>)>> {
-    let url = format!(
-        "https://api.github.com/repos/{}/releases/tags/{}",
-        OWNER_REPO, tag
-    );
+    current: &str,
+) -> anyhow::Result<Option<(String, String, String)>> {
+    let url = format!("https://api.github.com/repos/{}/releases?per_page=50", OWNER_REPO);
     tracing::info!(target: "updater", "rollback: querying {}", url);
-
     let resp = http
         .get(&url)
         .header("Accept", "application/vnd.github+json")
@@ -224,16 +221,27 @@ pub async fn fetch_release_by_tag(
         .timeout(std::time::Duration::from_secs(TIMEOUT_SECS))
         .send()
         .await?;
-
     if !resp.status().is_success() {
-        tracing::warn!(target: "updater", "rollback: github returned {}", resp.status());
-        return Ok(None);
+        anyhow::bail!("github returned {}", resp.status());
     }
+    let releases: Vec<GhRelease> = resp.json().await?;
+    let Some(pick) = previous_of(&releases, current) else {
+        return Ok(None);
+    };
+    remember_digests(&pick.assets);
+    let asset = pick_windows_asset(&pick.assets).unwrap_or_default();
+    Ok(Some((pick.tag_name.clone(), pick.html_url.clone(), asset)))
+}
 
-    let release: GhRelease = resp.json().await?;
-    remember_digests(&release.assets);
-    let asset_url = pick_windows_asset(&release.assets);
-    Ok(Some((release.html_url, asset_url)))
+fn previous_of<'a>(releases: &'a [GhRelease], current: &str) -> Option<&'a GhRelease> {
+    let current = Version::parse(current.trim_start_matches('v')).ok()?;
+    releases
+        .iter()
+        .filter(|r| !r.draft && !r.prerelease && pick_windows_asset(&r.assets).is_some())
+        .filter_map(|r| Version::parse(r.tag_name.trim_start_matches('v')).ok().map(|v| (v, r)))
+        .filter(|(v, _)| *v < current)
+        .max_by(|a, b| a.0.cmp(&b.0))
+        .map(|(_, r)| r)
 }
 
 /// Picks the preferred Windows asset. **Order matters**:
@@ -262,6 +270,28 @@ fn pick_windows_asset(assets: &[GhAsset]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previous_release_is_the_newest_older_one() {
+        let rel = |tag: &str, exe: bool, pre: bool| GhRelease {
+            tag_name: tag.into(),
+            html_url: format!("https://x/{tag}"),
+            body: None,
+            published_at: None,
+            prerelease: pre,
+            draft: false,
+            assets: if exe {
+                vec![GhAsset { name: "SimFleet_setup.exe".into(), browser_download_url: format!("https://x/{tag}.exe"), digest: None }]
+            } else {
+                vec![]
+            },
+        };
+        let all = [rel("v10.3.1", true, false), rel("v10.2.1", true, false), rel("v10.3.0", false, false), rel("v9.2.0", true, false), rel("v10.2.5", true, true)];
+        assert_eq!(previous_of(&all, "10.3.1").map(|r| r.tag_name.as_str()), Some("v10.2.1"));
+        assert!(previous_of(&all, "9.2.0").is_none());
+        // Only the installed one published: nothing to go back to.
+        assert!(previous_of(&all[..1], "10.3.1").is_none());
+    }
 
     #[test]
     fn github_digests_are_read_as_sha256_hex() {

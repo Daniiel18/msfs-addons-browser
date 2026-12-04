@@ -3592,5 +3592,7 @@
   "settings.adrenalin.trigger.cierre_sim": "When the sim closed",
   "settings.adrenalin.trigger.lanzamiento": "Before launching the sim",
   "launch.err.adrenalin": "Adrenalin could not be fixed (see Settings › Adrenalin); the sim opens anyway",
-  "launch.run.adrenalin_working": "checking (if something needs fixing, Adrenalin restarts before the sim opens)"
+  "launch.run.adrenalin_working": "checking (if something needs fixing, Adrenalin restarts before the sim opens)",
+  "settings.about.rollback_none": "There is no earlier published version to go back to.",
+  "settings.about.rollback_desc_any": "If something doesn't work right, you can go back to the published version before yours."
 }

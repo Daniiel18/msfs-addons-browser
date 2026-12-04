@@ -593,7 +593,6 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("updater.urlNotGithub", "La URL de actualización no es de GitHub; cancelado por seguridad.", "The update URL is not from GitHub; cancelled for security."),
     ("updater.rollbackFetchFailed", "No se pudo consultar la versión anterior en GitHub.", "Could not fetch the previous version from GitHub."),
     ("updater.rollbackNotFound", "No se encontró la versión anterior en GitHub.", "Previous version not found on GitHub."),
-    ("updater.rollbackNoAsset", "La versión anterior no tiene instalador disponible.", "The previous version has no installer available."),
     // Messages that used to be written in Spanish only.
     ("airac.invalidCycle", "Ciclo AIRAC inválido: {cycle}", "Invalid AIRAC cycle: {cycle}"),
     ("dl.direct.connection", "conexión: {e}", "connection: {e}"),

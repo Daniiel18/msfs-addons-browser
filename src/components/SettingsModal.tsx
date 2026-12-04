@@ -1101,7 +1101,7 @@ export function SettingsModal({
  *  (some components hardcoded to dark colors will stay the same).
  *  The FlightBook map does change basemap according to the theme. */
 function RollbackButton() {
-  const [state, setState] = useState<"idle" | "checking" | "confirming" | "rolling">("idle");
+  const [state, setState] = useState<"idle" | "checking" | "confirming" | "rolling" | "none" | "error">("idle");
   const [info, setInfo] = useState<{ available: boolean; version: string } | null>(null);
 
   const check = async () => {
@@ -1109,10 +1109,10 @@ function RollbackButton() {
     try {
       const r = await api.checkRollback();
       setInfo(r);
-      if (r.available) setState("confirming");
-      else setState("idle");
+      // (04/12) No older version published: say so instead of doing nothing.
+      setState(r.available ? "confirming" : "none");
     } catch {
-      setState("idle");
+      setState("error");
     }
   };
 
@@ -1125,7 +1125,7 @@ function RollbackButton() {
     }
   };
 
-  const ver = info?.version ?? "v8.4.1";
+  const ver = info?.version ?? "";
 
   if (state === "confirming") {
     return (
@@ -1173,7 +1173,11 @@ function RollbackButton() {
         {t("settings.about.rollback")}
       </button>
       <p className="mt-1 text-[10px] text-sf-muted/70">
-        {t("settings.about.rollback_desc", { version: "v8.4.1" })}
+        {state === "none"
+          ? t("settings.about.rollback_none")
+          : state === "error"
+            ? t("settings.about.rollback_unavailable")
+            : t("settings.about.rollback_desc_any")}
       </p>
     </div>
   );
