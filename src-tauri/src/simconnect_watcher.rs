@@ -367,6 +367,69 @@ fn detect_sim_running() -> bool {
     false
 }
 
+/// (#11) Seconds without SimConnect data during a flight before the sim's
+/// window is checked for "Not responding".
+const SIM_HANG_NOTICE_S: u64 = 90;
+
+/// (#11) How far (nm) from the last point an interrupted flight may come back
+/// and still be resumed; farther away it is a new session and the flight
+/// stays incomplete.
+const INTERRUPTED_RESUME_NM: f64 = 60.0;
+
+/// (#11) `true` when Windows marks a visible window of the sim as not
+/// responding (`IsHungAppWindow`: no message processed for 5 s).
+#[cfg(target_os = "windows")]
+fn sim_window_hung() -> bool {
+    use sysinfo::{ProcessRefreshKind, RefreshKind, System};
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowThreadProcessId, IsHungAppWindow, IsWindowVisible,
+    };
+    let mut sys =
+        System::new_with_specifics(RefreshKind::new().with_processes(ProcessRefreshKind::new()));
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, false);
+    let pids: Vec<u32> = sys
+        .processes()
+        .iter()
+        .filter(|(_, p)| {
+            let name = p.name().to_string_lossy();
+            MSFS_PROCESS_NAMES.iter().any(|t| name.eq_ignore_ascii_case(t))
+        })
+        .map(|(pid, _)| pid.as_u32())
+        .collect();
+    if pids.is_empty() {
+        return false;
+    }
+    struct Ctx {
+        pids: Vec<u32>,
+        hung: bool,
+    }
+    unsafe extern "system" fn each(hwnd: HWND, lp: LPARAM) -> BOOL {
+        // SAFETY: `lp` points to the live `Ctx` of `sim_window_hung` during EnumWindows.
+        let ctx = unsafe { &mut *(lp.0 as *mut Ctx) };
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid as *mut u32)) };
+        if ctx.pids.contains(&pid)
+            && unsafe { IsWindowVisible(hwnd) }.as_bool()
+            && unsafe { IsHungAppWindow(hwnd) }.as_bool()
+        {
+            ctx.hung = true;
+            return BOOL(0);
+        }
+        BOOL(1)
+    }
+    let mut ctx = Ctx { pids, hung: false };
+    // SAFETY: synchronous callback; `ctx` lives until EnumWindows returns.
+    let _ = unsafe { EnumWindows(Some(each), LPARAM(&mut ctx as *mut Ctx as isize)) };
+    ctx.hung
+}
+
+#[cfg(not(target_os = "windows"))]
+fn sim_window_hung() -> bool {
+    false
+}
+
 // ============================================================================
 // SimConnect FFI loop (Windows only)
 // ============================================================================
@@ -1999,11 +2062,25 @@ mod windows_simconnect {
                         ),
                         _ => {}
                     }
-                    crate::flight_log::latest_open_flight(pool).await.ok()?
+                    let open = crate::flight_log::latest_open_flight(pool).await.ok()?;
+                    let interrupted = crate::flight_log::interrupted_flight(pool).await;
+                    Some((open, interrupted))
                 })
             });
             handle.join().ok().flatten()
         });
+        // (#11) Was the restored flight cut short by the sim process ending?
+        // Then it only resumes if the aircraft comes back near its last point.
+        let (restore_result, restore_interrupted) = match restore_result {
+            Some((open, interrupted)) => {
+                let was = open.as_ref().is_some_and(|o| interrupted == Some(o.id));
+                (open, was)
+            }
+            None => (None, false),
+        };
+        // (#11) The sim stopped answering mid-flight: said once per hang.
+        let mut hang_noticed = false;
+        let mut last_hang_check_at = std::time::Instant::now();
         let mut max_alt_ft: i64 = 0;
         let mut max_gs_kt: i64 = 0;
         let mut max_tas_kt: i64 = 0;
@@ -2302,11 +2379,52 @@ mod windows_simconnect {
                             "MSFS not responding (no dispatch in {}s + process gone) — assuming crash; closing connection",
                             last_dispatch_at.elapsed().as_secs()
                         );
-                        // If a flight was left open, we don't close it
-                        // automatically — the restore on the next
-                        // startup will decide. But we clear the visible state
-                        // so the UI stops showing the aircraft "in flight".
+                        // (#11) A flight left open is not closed here: reopening
+                        // the sim at the same place resumes it. It is marked
+                        // as interrupted so the incomplete flights notice
+                        // offers it right away instead of after 24 h.
+                        let open_id = current_flight_id.lock().ok().and_then(|g| *g);
+                        if let Some(fid) = open_id {
+                            let pool_c = pool.clone();
+                            let marked = std::thread::spawn(move || {
+                                tokio::runtime::Builder::new_current_thread()
+                                    .enable_all()
+                                    .build()
+                                    .ok()
+                                    .map(|rt| rt.block_on(crate::flight_log::mark_interrupted(&pool_c, fid)))
+                            })
+                            .join();
+                            if let Ok(Some(Ok(()))) = marked {
+                                tracing::info!(target: "simconnect", "flight {fid} interrupted: the sim ended mid-flight");
+                                let _ = app.emit("flightlog://incomplete", ());
+                            }
+                        }
                         return Ok(());
+                    }
+                    // (#11) Process alive but silent: if Windows marks its
+                    // window as not responding for a while during a flight,
+                    // the pilot hears it in minutes (it once took 80).
+                    if !hang_noticed
+                        && last_dispatch_at.elapsed() >= Duration::from_secs(super::SIM_HANG_NOTICE_S)
+                        && last_hang_check_at.elapsed() >= Duration::from_secs(15)
+                    {
+                        last_hang_check_at = std::time::Instant::now();
+                        let flying = current_flight_id.lock().ok().and_then(|g| *g).is_some();
+                        if flying && super::sim_window_hung() {
+                            hang_noticed = true;
+                            tracing::warn!(
+                                target: "simconnect",
+                                "MSFS window not responding and no data for {}s during a flight",
+                                last_dispatch_at.elapsed().as_secs()
+                            );
+                            crate::desktop_notice::show(
+                                app,
+                                crate::tr!("sim.hang.title"),
+                                Some(crate::tr!("sim.hang.body")),
+                                Some("error".into()),
+                                false,
+                            );
+                        }
                     }
                 }
                 std::thread::sleep(Duration::from_millis(80));
@@ -2318,6 +2436,10 @@ mod windows_simconnect {
             }
 
             // We received something valid → reset the heartbeat.
+            if hang_noticed {
+                hang_noticed = false;
+                tracing::info!(target: "simconnect", "MSFS is answering again");
+            }
             last_dispatch_at = std::time::Instant::now();
             let dw_id = unsafe { (*p_data).dwID };
             match dw_id {
@@ -2913,7 +3035,17 @@ mod windows_simconnect {
                     // as 'partial' and the state is reset to start
                     // clean. Before, that flight was falsely "completed" on
                     // detecting engines-off at the new spawn (reported bug).
-                    if let Some((rid, rlat, rlon, rts)) = restore_check.take() {
+                    // (#11) Not on the loading position: the aircraft is
+                    // not in its place yet.
+                    let restore_check_now = if crate::flight_log::is_limbo(
+                        data.latitude_deg,
+                        data.longitude_deg,
+                    ) {
+                        None
+                    } else {
+                        restore_check.take()
+                    };
+                    if let Some((rid, rlat, rlon, rts)) = restore_check_now {
                         let dist = crate::flight_log::haversine_nm(
                             rlat, rlon, data.latitude_deg, data.longitude_deg,
                         );
@@ -2947,10 +3079,27 @@ mod windows_simconnect {
                         // continuity. Now we RESUME the same flight and the
                         // gap is left without track (the render segments it, it does not
                         // interpolate it). `dist` is kept only for the log.
-                        if stale_by_time {
+                        // (#11) A flight cut short by the sim ending only
+                        // resumes where it was left (an autosave reload);
+                        // anywhere else it is a new session.
+                        let interrupted_far =
+                            restore_interrupted && dist > super::INTERRUPTED_RESUME_NM;
+                        if restore_interrupted {
+                            let pool_c = pool.clone();
+                            let _ = std::thread::spawn(move || {
+                                tokio::runtime::Builder::new_current_thread()
+                                    .enable_all()
+                                    .build()
+                                    .ok()
+                                    .map(|rt| rt.block_on(crate::flight_log::clear_interrupted(&pool_c)))
+                            })
+                            .join();
+                            let _ = app.emit("flightlog://incomplete", ());
+                        }
+                        if stale_by_time || interrupted_far {
                             tracing::warn!(
                                 target: "simconnect",
-                                "restore ORPHANED: flight {} at {:.1} nm from the last point, >6h without data — closing as 'partial'",
+                                "restore ORPHANED: flight {} at {:.1} nm from the last point (>6h without data or interrupted far away) — closing as 'partial'",
                                 rid, dist
                             );
                             if let Ok(mut g) = current_flight_id.lock() {

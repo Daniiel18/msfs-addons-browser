@@ -85,3 +85,25 @@ pub async fn maintenance_alerts(
         .await
         .map_err(|e| e.to_string())
 }
+
+/// (#10) Baggage GSX loaded for a flight, hold by hold (empty without a
+/// handling receipt matched to it).
+#[tauri::command]
+pub async fn flight_gsx_baggage(
+    state: tauri::State<'_, AppState>,
+    flight_id: i64,
+) -> Result<Vec<airline_economy::GsxHold>, String> {
+    airline_economy::gsx_baggage(&state.db, flight_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// (#8) The ledgers of the last recompute, without recomputing (instant).
+#[tauri::command]
+pub async fn airline_economy_stored(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<AirlineLedger>, String> {
+    airline_economy::stored_ledgers(&state.db)
+        .await
+        .map_err(|e| e.to_string())
+}

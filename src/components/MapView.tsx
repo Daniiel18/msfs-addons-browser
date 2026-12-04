@@ -96,6 +96,8 @@ export function MapView() {
   // outside the initial viewport and the user had to zoom out
   // manually to see them.
   const didAutoFitRef = useRef(false);
+  // The style finished its first load (framings are redone then).
+  const [mapLoaded, setMapLoaded] = useState(false);
 
   const allPackages = useCommunityStore((s) => s.packages);
   const updates = useCommunityStore((s) => s.updates);
@@ -356,7 +358,13 @@ export function MapView() {
       const b = new maplibregl.LngLatBounds([-170, -55], [170, 75]);
       map.fitBounds(b, { padding: 30, duration: 0, animate: false });
     };
-    map.on("load", fitWorld);
+    // Opened on an airport (from In flight, the bell, the palette…): the
+    // world view must not undo its framing, which is redone once loaded.
+    const hasFocus = () => !!useCommunityStore.getState().focused;
+    map.on("load", () => {
+      if (!hasFocus()) fitWorld();
+      setMapLoaded(true);
+    });
 
     // ResizeObserver: when the container changes size,
     // we recenter. Using `map.resize()` and `fitWorld` keeps the
@@ -365,7 +373,7 @@ export function MapView() {
       map.resize();
       // Only re-fit if the user has not zoomed in (zoom < 3
       // means world view). This way we don't break their navigation.
-      if (map.getZoom() < 3) fitWorld();
+      if (map.getZoom() < 3 && !hasFocus()) fitWorld();
     });
     ro.observe(containerRef.current);
 
@@ -519,6 +527,11 @@ export function MapView() {
       }
     };
     run();
+    // A newer run replaces this one: its pending retry would write old data
+    // (it emptied the GSX gates when the map opened on a focused airport).
+    return () => {
+      map.off("idle", run);
+    };
   }, [geojson, setFocused, styleEpoch]);
 
   // (05/11) Simulator airports: gray pins, only if you ask for them and only
@@ -607,6 +620,11 @@ export function MapView() {
       }
     };
     run();
+    // A newer run replaces this one: its pending retry would write old data
+    // (it emptied the GSX gates when the map opened on a focused airport).
+    return () => {
+      map.off("idle", run);
+    };
   }, [showSim, simPoints, styleEpoch]);
 
   // (06/11) The route of the last OFP, while looking at nearby sceneries.
@@ -653,6 +671,11 @@ export function MapView() {
       );
       map.fitBounds(bounds, { padding: 80, maxZoom: 6, duration: 700 });
     }
+    // A newer run replaces this one: its pending retry would write old data
+    // (it emptied the GSX gates when the map opened on a focused airport).
+    return () => {
+      map.off("idle", run);
+    };
   }, [nearOn, route, styleEpoch]);
 
   // When the focused package changes (by click on the sidebar or
@@ -663,7 +686,7 @@ export function MapView() {
     if (focusedPkg.latitude === null || focusedPkg.longitude === null) return;
     const coords: [number, number] = [focusedPkg.longitude, focusedPkg.latitude];
     map.easeTo({ center: coords, zoom: Math.max(map.getZoom(), 9), duration: 600 });
-  }, [focusedPkg]);
+  }, [focusedPkg, mapLoaded]);
 
   // (19/10) GATES AND PARKING SPOTS OF THE GSX PROFILE. When focusing an airport with an
   // installed GSX profile we load its positions (GSX INI on disk), the
@@ -800,6 +823,11 @@ export function MapView() {
       }
     };
     run();
+    // A newer run replaces this one: its pending retry would write old data
+    // (it emptied the GSX gates when the map opened on a focused airport).
+    return () => {
+      map.off("idle", run);
+    };
   }, [gsxParkings, styleEpoch]);
 
   // Framing: when the positions arrive, the map zooms to the airport
@@ -814,7 +842,7 @@ export function MapView() {
       maxZoom: 16.5,
       duration: 900,
     });
-  }, [gsxParkings]);
+  }, [gsxParkings, mapLoaded]);
 
   // (26/10) The card's airline chip: only its pins (and labels).
   useEffect(() => {

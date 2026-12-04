@@ -25,7 +25,8 @@ import { isFinishedFlight } from "../lib/finishedFlight";
 import { useAppStore } from "../stores/useAppStore";
 import { findVsSnapshot } from "../stores/useLiveVsStore";
 import { useUnits } from "../lib/units";
-import type { AirportBrief, AirlineTag, FlightLogEntry } from "../lib/types";
+import type { AirportBrief, AirlineTag, FlightLogEntry, GsxHold } from "../lib/types";
+import { api } from "../lib/tauri";
 import { RoutesMapView } from "./RoutesMapView";
 import { ShareCardModal } from "./ShareCardModal";
 import { buildFlightCardSvg } from "../lib/shareCards";
@@ -1273,6 +1274,7 @@ function SelectedFlightPanel({
                   <DetailBlock title={t("fb.block.load")} icon="load">
                     <BlockRow label={t("fb.load.passengers")} value={entry.passengers != null ? entry.passengers.toLocaleString("en-US") : "—"} />
                     <BlockRow label={t("fb.load.cargo")} value={u.fmt.weight(entry.cargoKg)} />
+                    <GsxBaggageRow flightId={entry.id} />
                     <BlockRow label={t("fb.load.fuel_used")} value={u.fmt.weight(entry.fuelUsedKg)} />
                   </DetailBlock>
                 </div>
@@ -1404,6 +1406,50 @@ function DetailBlock({
 
 /** (v3.3.0) Block row: left label in slate-500, right value
  *  in slate-100. Generous vertical padding for readability. */
+/** (#10) Baggage GSX loaded for the flight (its handling receipt); nothing
+ *  without one. */
+function GsxBaggageRow({ flightId }: { flightId: number }) {
+  const u = useUnits();
+  const [holds, setHolds] = useState<GsxHold[]>([]);
+  useEffect(() => {
+    let alive = true;
+    setHolds([]);
+    api
+      .flightGsxBaggage(flightId)
+      .then((h) => alive && setHolds(h))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [flightId]);
+  if (holds.length === 0) return null;
+  const count = (unit: GsxHold["unit"]) =>
+    holds.filter((h) => h.unit === unit).reduce((n, h) => n + h.count, 0);
+  const counts = (["bags", "ulds"] as const)
+    .map((unit) => ({ unit, n: count(unit) }))
+    .filter((c) => c.n > 0)
+    .map((c) => t(`fb.load.${c.unit}`, { n: c.n.toLocaleString(intlLocale()) }))
+    .join(" + ");
+  const weighed = holds.filter((h) => h.weightKg != null);
+  const kg = weighed.reduce((n, h) => n + (h.weightKg ?? 0), 0);
+  const estimated = holds.some((h) => h.estimated);
+  const holdName = (h: string) =>
+    h === "front" || h === "rear" ? t(`fb.load.hold.${h}`) : h.charAt(0).toUpperCase() + h.slice(1);
+  const detail = holds.map((h) => `${holdName(h.hold)} ${h.count.toLocaleString(intlLocale())}`).join(" · ");
+  return (
+    <BlockRow
+      label={t("fb.load.baggage")}
+      value={
+        <span title={t("fb.load.baggage_hint")}>
+          {counts}
+          {weighed.length > 0 && ` · ${estimated ? "≈" : ""}${u.fmt.weight(kg)}`}
+          <span className="block text-[10px] text-sf-muted">{detail}</span>
+        </span>
+      }
+    />
+  );
+}
+
 function BlockRow({
   label,
   value,

@@ -127,7 +127,32 @@ function IncompleteFlightCard({
       zoom: 3,
       attributionControl: false,
       interactive: false,
+      renderWorldCopies: false,
     });
+    // The modal often opens while the window is still hidden or minimized
+    // (SimFleet starts with the sim): the first framing is then computed
+    // on a tiny canvas and the map ends up zoomed out with the world
+    // repeated. Re-frame whenever the container gets its real size.
+    let bounds: maplibregl.LngLatBoundsLike | null = null;
+    const frame = () => {
+      if (!bounds) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w < 100 || h < 80) return;
+      map.fitBounds(bounds, { padding: 30, duration: 0, maxZoom: 9 });
+    };
+    let raf = 0;
+    const ro =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            cancelAnimationFrame(raf);
+            raf = requestAnimationFrame(() => {
+              map.resize();
+              frame();
+            });
+          });
+    ro?.observe(container);
     map.on("load", () => {
       api
         .getFlightTrack(entry.id)
@@ -156,17 +181,17 @@ function IncompleteFlightCard({
           const all = lines.flat();
           const lons = all.map((c) => c[0]);
           const lats = all.map((c) => c[1]);
-          map.fitBounds(
-            [
-              [Math.min(...lons), Math.min(...lats)],
-              [Math.max(...lons), Math.max(...lats)],
-            ],
-            { padding: 30, duration: 0, maxZoom: 9 },
-          );
+          bounds = [
+            [Math.min(...lons), Math.min(...lats)],
+            [Math.max(...lons), Math.max(...lats)],
+          ];
+          frame();
         })
         .catch(() => {});
     });
     return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
       map.remove();
     };
   }, [entry.id, entry.originLat, entry.originLon]);
@@ -218,6 +243,11 @@ function IncompleteFlightCard({
           <p className="text-xs leading-relaxed text-sf-muted">
             {t("fb.incomplete.body")}
           </p>
+          {!entry.endedAt && (
+            <p className="text-xs leading-relaxed text-amber-200/90">
+              {t("fb.incomplete.resume_hint")}
+            </p>
+          )}
           <div className="flex items-baseline gap-3 font-mono">
             <span className="text-lg font-bold text-sf-text">
               {entry.originIcao ?? "?"}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   ResponsiveContainer,
@@ -14,6 +14,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import {
+  Loader2,
   ArrowLeft,
   ChevronRight,
   TrendingUp,
@@ -177,13 +178,37 @@ export function EconomyView() {
 
   const [list, setList] = useState<AirlineLedger[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // (#8) A fresh recompute is running behind figures already on screen.
+  const [refreshing, setRefreshing] = useState(false);
+  const shownRef = useRef(false);
+  const loadSeq = useRef(0);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     setError(null);
+    // (#8) The last stored result first, so Finances opens at once; the
+    // full recompute then replaces it.
+    if (!shownRef.current) {
+      try {
+        const stored = await api.airlineEconomyStored();
+        if (seq === loadSeq.current && stored.length > 0) {
+          shownRef.current = true;
+          setList(stored);
+        }
+      } catch {
+        /* the recompute below reports errors */
+      }
+    }
+    setRefreshing(true);
     try {
-      setList(await api.airlineEconomy());
+      const fresh = await api.airlineEconomy();
+      if (seq !== loadSeq.current) return;
+      shownRef.current = true;
+      setList(fresh);
     } catch (e) {
-      setError(String(e));
+      if (seq === loadSeq.current && !shownRef.current) setError(String(e));
+    } finally {
+      if (seq === loadSeq.current) setRefreshing(false);
     }
   }, []);
 
@@ -222,7 +247,15 @@ export function EconomyView() {
         <h1 className="text-xl font-semibold tracking-tight text-sf-text">
           {t("economy.title")}
         </h1>
-        <p className="mt-0.5 text-sm text-sf-muted">{t("economy.subtitle")}</p>
+        <p className="mt-0.5 flex items-center gap-2 text-sm text-sf-muted">
+          {t("economy.subtitle")}
+          {refreshing && list && (
+            <span className="inline-flex items-center gap-1 text-[11px] text-sf-muted/80">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {t("economy.refreshing")}
+            </span>
+          )}
+        </p>
       </header>
 
       {error && (

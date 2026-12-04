@@ -523,6 +523,8 @@ pub fn run() {
             commands::flight_log::pilot_profile,
             commands::flight_log::list_achievements,
             commands::economy::airline_economy,
+            commands::economy::flight_gsx_baggage,
+            commands::economy::airline_economy_stored,
             commands::economy::airline_balance_history,
             commands::economy::airline_policy,
             commands::economy::set_airline_policy,

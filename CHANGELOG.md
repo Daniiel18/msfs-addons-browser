@@ -7,11 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The sim stopped answering** (#11): when MSFS sends no data for 90 s during a flight and Windows marks it as not responding, SimFleet says so in minutes (it once took 80).
+- **Baggage loaded by GSX** (#10) in the FlightBook flight detail: bags or ULDs and weight, hold by hold, from the departure's handling receipt.
+
 ### Changed
+- **A flight cut short by the sim closing** (#11) shows in the incomplete-flight notice right away instead of after 24 h. Reopening the sim where it was left still resumes it; anywhere else it stays incomplete.
+- **Finances opens at once** (#8): it shows the last computed figures and recomputes behind them, with a discreet "Updating figures…" note.
 - **Launch takes care of the aircraft** (#24): when the plan's aircraft is at another airport, Launch orders its transfer on its own and opens the sim without waiting for it; an aircraft whose real flights could move it is reserved first (only once). If either step fails, the sim is not launched and SimFleet says why.
 - **With a flight in progress** the Launch button becomes "View the flight in progress" and opens In flight.
 
 ### Fixed
+- **Scenery map opened on an airport** (from In flight, the bell or the palette): it stayed on the world view and its GSX gates never appeared, so picking a gate zoomed in with no pin. A stale retry emptied the gates; the world framing no longer undoes the airport's.
+- **Incomplete-flight map** (#26): when the notice opened with the window still hidden, its map stayed zoomed out with the world repeated. It now frames the track once the window shows.
 - **A plan already flown came back** (#24): after the flight closed, Prepare flight and In flight offered the same SimBrief plan again (with a transfer from the destination). A plan with a closed flight on its route is no longer prepared.
 - **"Revert to previous version" did nothing** (#25): it always looked for v8.4.1, which is no longer published. It now offers the newest published version older than yours and, when there is none, says so.
 

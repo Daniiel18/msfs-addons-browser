@@ -885,6 +885,18 @@ export interface Reservation {
 }
 
 /** (v6.1) Point of the balance curve over time (detail chart). */
+/** (#10) One hold loaded by GSX, from the flight's handling receipt. */
+export interface GsxHold {
+  /** "front", "rear" or the receipt's own name in lowercase. */
+  hold: string;
+  count: number;
+  unit: "bags" | "ulds";
+  volumeM3: number | null;
+  weightKg: number | null;
+  /** GSX estimated the weight. */
+  estimated: boolean;
+}
+
 export interface BalancePoint {
   /** ISO-8601 timestamp of the event. */
   t: string;

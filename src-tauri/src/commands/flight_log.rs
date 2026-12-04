@@ -76,6 +76,15 @@ pub async fn keep_partial_flight(
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     use tauri::Emitter;
+    // (#11) A flight whose sim ended mid-flight is still open: it is closed
+    // as partial first, as the watcher would have done on reconnecting far away.
+    if flight_log::interrupted_flight(&state.db).await == Some(id) {
+        flight_log::close_flight_as_partial(&state.db, id)
+            .await
+            .map_err(|e| e.to_string())?;
+        let _ = flight_log::clear_interrupted(&state.db).await;
+        crate::mx::flight_closed(&state.db, &app, id, None).await;
+    }
     flight_log::keep_partial_flight(&state.db, id)
         .await
         .map_err(|e| e.to_string())?;
@@ -125,6 +134,9 @@ pub async fn delete_flight_log_entry(
     flight_log::delete_entry(&state.db, id)
         .await
         .map_err(|e| e.to_string())?;
+    if flight_log::interrupted_flight(&state.db).await == Some(id) {
+        let _ = flight_log::clear_interrupted(&state.db).await;
+    }
     // (v6.2.18) Notifies the views (FlightBook, dashboard) — before only
     // force_close emitted the event and the rest was left outdated.
     use tauri::Emitter;

@@ -117,6 +117,7 @@ import type {
   AirlineTag,
   AirlineLedger,
   BalancePoint,
+  GsxHold,
   AirlinePolicy,
   AircraftMaint,
   MaintRecord,
@@ -793,6 +794,10 @@ interface Api {
   airlineEconomy: () => Promise<AirlineLedger[]>;
   /** (v6.1) Time series of an airline's balance (detail chart). */
   airlineBalanceHistory: (key: string) => Promise<BalancePoint[]>;
+  /** (#10) Baggage GSX loaded for a flight (empty without a receipt). */
+  flightGsxBaggage: (flightId: number) => Promise<GsxHold[]>;
+  /** (#8) The economy of the last recompute, without recomputing (instant). */
+  airlineEconomyStored: () => Promise<AirlineLedger[]>;
   /** (v8.3 · Stage 6.1) Where an aircraft is (last landing or transfer). */
   aircraftLocation: (registration: string) => Promise<AircraftLocation>;
   /** (v8.3) Cost and duration of a transfer between two airports. */
@@ -1253,6 +1258,8 @@ const realApi: Api = {
   airlineEconomy: () => invoke<AirlineLedger[]>("airline_economy"),
   airlineBalanceHistory: (key) =>
     invoke<BalancePoint[]>("airline_balance_history", { key }),
+  flightGsxBaggage: (flightId) => invoke<GsxHold[]>("flight_gsx_baggage", { flightId }),
+  airlineEconomyStored: () => invoke<AirlineLedger[]>("airline_economy_stored"),
   aircraftLocation: (registration) =>
     invoke<AircraftLocation>("aircraft_location", { registration }),
   ferryQuote: (fromIcao, toIcao, model) =>
@@ -2924,6 +2931,12 @@ const demoApi: Api = {
       unknown: 0,
       dbReady: false,
     };
+  },
+  async flightGsxBaggage() {
+    return [];
+  },
+  async airlineEconomyStored() {
+    return this.airlineEconomy();
   },
   async airlineBalanceHistory(key) {
     const all = await this.airlineEconomy();

@@ -956,15 +956,42 @@ pub async fn list_unacked_partial(pool: &SqlitePool) -> anyhow::Result<Vec<Fligh
                max_brake_temp_c, max_tire_wear_pct,
                metar_origin, metar_dest
         FROM flight_log
-        WHERE status = 'partial'
-          AND partial_ack = 0
-          AND source = 'simconnect'
+        WHERE (status = 'partial'
+               AND partial_ack = 0
+               AND source = 'simconnect')
+           OR (ended_at IS NULL
+               AND id = (SELECT CAST(value AS INTEGER) FROM settings
+                         WHERE key = ?1 AND value <> ''))
         ORDER BY started_at DESC
         "#,
     )
+    .bind(INTERRUPTED_KEY)
     .fetch_all(pool)
     .await?;
     Ok(rows)
+}
+
+/// Settings key holding the id of the open flight whose simulator process
+/// ended mid-flight (#11). Empty when there is none.
+const INTERRUPTED_KEY: &str = "flight_interrupted_id";
+
+/// The sim process ended while flight `id` was open. The flight stays open
+/// (reopening the sim at the same place resumes it), but it is listed with
+/// the incomplete flights right away so the pilot can keep or delete it.
+pub async fn mark_interrupted(pool: &SqlitePool, id: i64) -> anyhow::Result<()> {
+    crate::settings_kv::set(pool, INTERRUPTED_KEY, &id.to_string()).await
+}
+
+/// The flight marked by [`mark_interrupted`], if any.
+pub async fn interrupted_flight(pool: &SqlitePool) -> Option<i64> {
+    crate::settings_kv::get(pool, INTERRUPTED_KEY)
+        .await
+        .and_then(|v| v.trim().parse().ok())
+}
+
+/// Forgets the interrupted flight (resumed, kept, deleted or closed).
+pub async fn clear_interrupted(pool: &SqlitePool) -> anyhow::Result<()> {
+    crate::settings_kv::set(pool, INTERRUPTED_KEY, "").await
 }
 
 /// (v4.23.0) "Keep" an incomplete flight: it becomes 'completed' (appears
@@ -2590,5 +2617,47 @@ mod insight_tests {
         assert_eq!(i.aircraft.len(), 1, "only N1 flew to KJFK");
         assert_eq!(i.origins[0].code.as_deref(), Some("KATL"));
         assert_eq!(i.recent[0].started_at, "2026-10-11T10:00:00Z", "most recent first");
+    }
+}
+
+#[cfg(test)]
+mod interrupted_tests {
+    use super::*;
+
+    /// (#11) The sim ended mid-flight: the open flight is offered with the
+    /// incomplete ones right away, and no longer once it is forgotten.
+    #[tokio::test]
+    async fn an_interrupted_open_flight_is_listed_until_cleared() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let open = sqlx::query(
+            "INSERT INTO flight_log (started_at, origin_lat, origin_lon, origin_icao, source)
+             VALUES ('2026-12-02T21:58:00Z', 51.13, -114.01, 'CYYC', 'simconnect')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_rowid();
+        let ids = |rows: Vec<FlightLogEntry>| rows.into_iter().map(|r| r.id).collect::<Vec<_>>();
+
+        assert!(list_unacked_partial(&pool).await.unwrap().is_empty(), "open flights are not incomplete");
+        mark_interrupted(&pool, open).await.unwrap();
+        assert_eq!(interrupted_flight(&pool).await, Some(open));
+        assert_eq!(ids(list_unacked_partial(&pool).await.unwrap()), vec![open]);
+
+        clear_interrupted(&pool).await.unwrap();
+        assert_eq!(interrupted_flight(&pool).await, None);
+        assert!(list_unacked_partial(&pool).await.unwrap().is_empty(), "resumed: gone from the notice");
+
+        // Kept: closed as partial, then completed; never listed twice.
+        mark_interrupted(&pool, open).await.unwrap();
+        close_flight_as_partial(&pool, open).await.unwrap();
+        assert_eq!(ids(list_unacked_partial(&pool).await.unwrap()), vec![open]);
+        keep_partial_flight(&pool, open).await.unwrap();
+        assert!(list_unacked_partial(&pool).await.unwrap().is_empty());
     }
 }
