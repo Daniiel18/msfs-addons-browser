@@ -1268,7 +1268,12 @@ function SelectedFlightPanel({
                     />
                     <BlockRow
                       label={t("fb.times.block")}
-                      value={<span className="font-mono font-semibold text-sf-text">{entry.flightTimeS !== null ? formatHM(entry.flightTimeS) : "—"}</span>}
+                      value={
+                        <span className="inline-flex items-center gap-1.5">
+                          {entry.maxSimRate != null && <AcceleratedBadge rate={entry.maxSimRate} />}
+                          <span className="font-mono font-semibold text-sf-text">{entry.flightTimeS !== null ? formatHM(entry.flightTimeS) : "—"}</span>
+                        </span>
+                      }
                     />
                     <BlockRow
                       label={t("fb.times.paused")}
@@ -2143,7 +2148,8 @@ function CompactFlightRow({
             <span>{entry.destinationIcao ?? "?"}</span>
           </span>
         </span>
-        <span className="shrink-0 font-sans text-[10px] tabular-nums text-sf-muted">
+        <span className="flex shrink-0 items-center gap-1 font-sans text-[10px] tabular-nums text-sf-muted">
+          {entry.maxSimRate != null && <AcceleratedBadge rate={entry.maxSimRate} />}
           {duration}
         </span>
       </div>
@@ -2784,4 +2790,18 @@ function ruleLabelText(ruleId: string, fallback: string): string {
     return fallback;
   }
   return translated;
+}
+
+/** (#32) The flight was flown with time acceleration: its times are not
+ *  real-time times. Shows the highest rate ("x4"). */
+function AcceleratedBadge({ rate }: { rate: number }) {
+  const r = Number.isInteger(rate) ? String(rate) : rate.toFixed(1);
+  return (
+    <span
+      title={t("fb.accelerated.tooltip", { rate: r })}
+      className="rounded border border-violet-400/30 bg-violet-500/10 px-1 py-px text-[9px] font-semibold text-violet-300"
+    >
+      {t("fb.accelerated.badge", { rate: r })}
+    </span>
+  );
 }

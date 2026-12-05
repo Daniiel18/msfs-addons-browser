@@ -1113,8 +1113,8 @@ fn upsert_snapshot_flight<'q>(
              paused_seconds,
              flight_number, callsign, airline_icao, status,
              score_total, score_max, score_grade,
-             metar_origin, metar_dest)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+             metar_origin, metar_dest, max_sim_rate)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
            ON CONFLICT(id) DO UPDATE SET
              started_at = excluded.started_at,
              ended_at = excluded.ended_at,
@@ -1151,7 +1151,8 @@ fn upsert_snapshot_flight<'q>(
              score_max = excluded.score_max,
              score_grade = excluded.score_grade,
              metar_origin = COALESCE(excluded.metar_origin, flight_log.metar_origin),
-             metar_dest = COALESCE(excluded.metar_dest, flight_log.metar_dest)"#,
+             metar_dest = COALESCE(excluded.metar_dest, flight_log.metar_dest),
+             max_sim_rate = COALESCE(excluded.max_sim_rate, flight_log.max_sim_rate)"#,
     )
     .bind(id)
     .bind(started_at)
@@ -1190,6 +1191,7 @@ fn upsert_snapshot_flight<'q>(
     .bind(json_str(row, "scoreGrade"))
     .bind(json_str(row, "metarOrigin"))
     .bind(json_str(row, "metarDest"))
+    .bind(json_f64(row, "maxSimRate"))
 }
 
 async fn restore_snapshot(pool: &SqlitePool, snap: &Snapshot) -> anyhow::Result<RestoreReport> {
@@ -2638,8 +2640,8 @@ fn insert_cloud_flight<'q>(
                  paused_seconds, source, external_id,
                  flight_number, callsign, airline_icao, status,
                  score_total, score_max, score_grade,
-                 metar_origin, metar_dest)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"#,
+                 metar_origin, metar_dest, max_sim_rate)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"#,
     )
     .bind(started_at)
     .bind(ended_at)
@@ -2679,6 +2681,7 @@ fn insert_cloud_flight<'q>(
     .bind(json_str(row, "scoreGrade"))
     .bind(json_str(row, "metarOrigin"))
     .bind(json_str(row, "metarDest"))
+    .bind(json_f64(row, "maxSimRate"))
 }
 
 /// (v7.4.2) Keys of the `uq_flight_log_va_dedup_completed` index for the

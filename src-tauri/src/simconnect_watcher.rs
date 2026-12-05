@@ -2122,6 +2122,8 @@ mod windows_simconnect {
         let mut max_alt_ft: i64 = 0;
         let mut max_gs_kt: i64 = 0;
         let mut max_tas_kt: i64 = 0;
+        // (#32) Highest simulation rate of the open flight (1.0 = real time).
+        let mut max_sim_rate: f64 = 1.0;
         let mut ticks_since_persist: u32 = 0;
         // (v1.1.4) Throttle of the frontend emit — the watcher samples
         // at 4Hz but the UI only needs one emit/second.
@@ -3169,6 +3171,7 @@ mod windows_simconnect {
                             max_alt_ft = 0;
                             max_gs_kt = 0;
                             max_tas_kt = 0;
+                            max_sim_rate = 1.0;
                             engines_seen_running = false;
                             let pool_c = pool.clone();
                             let app_c = app.clone();
@@ -3226,6 +3229,7 @@ mod windows_simconnect {
                         &mut max_alt_ft,
                         &mut max_gs_kt,
                         &mut max_tas_kt,
+                        &mut max_sim_rate,
                         &mut recent_vs,
                         &mut ticks_since_persist,
                         &mut ticks_since_emit,
@@ -4001,6 +4005,7 @@ mod windows_simconnect {
         max_alt_ft: &mut i64,
         max_gs_kt: &mut i64,
         max_tas_kt: &mut i64,
+        max_sim_rate: &mut f64,
         recent_vs: &mut std::collections::VecDeque<f64>,
         ticks_since_persist: &mut u32,
         ticks_since_emit: &mut u32,
@@ -4052,7 +4057,12 @@ mod windows_simconnect {
             _ => false,
         };
         *prev_absolute_time_s = if abs_time.is_finite() { Some(abs_time) } else { None };
-        let rate_abnormal = sim_rate.is_finite() && (sim_rate < 0.95 || sim_rate > 1.05);
+        // (#32) Time acceleration (rate > 1) is a real flight flown faster:
+        // it is recorded normally and the flight is marked as accelerated.
+        // Only a slowed or reversed rate (replay scrubbing) is a replay
+        // signal; a fast rate only keeps an ongoing replay (fast-forward).
+        let rate_slow = sim_rate.is_finite() && sim_rate < 0.95;
+        let rate_fast = sim_rate.is_finite() && sim_rate > 1.05;
         // (v4.0.0 P7.7 iter 2) External replay detection.
         let lat_lon_frozen = data.is_lat_lon_freeze >= 0.5;
         let altitude_frozen = data.is_altitude_freeze >= 0.5;
@@ -4140,10 +4150,10 @@ mod windows_simconnect {
             std::time::Instant::now(),
         );
         let reloading = crate::flight_autosave::reloading(std::time::Instant::now());
-        let hard_signal = rate_abnormal || time_regressed || reloading;
+        let hard_signal = rate_slow || time_regressed || reloading;
         let soft_signal = any_freeze || slew_active;
         let is_replay_enter = hard_signal || (airborne && soft_signal);
-        let is_replay_stay = hard_signal || soft_signal;
+        let is_replay_stay = hard_signal || soft_signal || rate_fast;
         let is_replay_now = if *in_replay_mode {
             is_replay_stay
         } else {
@@ -4162,7 +4172,7 @@ mod windows_simconnect {
             "slew"
         } else if time_regressed {
             "time_regress"
-        } else if rate_abnormal {
+        } else if rate_slow || (rate_fast && *in_replay_mode) {
             "sim_rate"
         } else {
             "normal"
@@ -4391,6 +4401,21 @@ mod windows_simconnect {
                         let _ = crate::flight_log::touch_max_altitude(&pool_c, id, alt_c).await;
                     });
                 }
+            }
+        }
+
+        // (#32) The highest time acceleration of the open flight, outside
+        // replays (a replay's fast-forward is not the flight's).
+        if rate_fast && !*in_replay_mode && sim_rate > *max_sim_rate {
+            if let Some(id) = current_flight_id.lock().ok().and_then(|g| *g) {
+                tracing::info!(target: "simconnect", "Flight {id} accelerated: sim rate {:.1}x", sim_rate);
+                *max_sim_rate = sim_rate;
+                let pool_c = pool.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = crate::flight_log::note_sim_rate(&pool_c, id, sim_rate).await {
+                        tracing::warn!(target: "simconnect", "sim rate of flight {id}: {e:#}");
+                    }
+                });
             }
         }
 
@@ -5080,6 +5105,7 @@ mod windows_simconnect {
                         *max_alt_ft = 0;
                         *max_gs_kt = 0;
                         *max_tas_kt = 0;
+                        *max_sim_rate = 1.0;
                         recent_vs.clear();
                         *captured_landing_fpm = None;
                         *engines_seen_running = false;

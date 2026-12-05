@@ -3935,5 +3935,7 @@
   "autosave.dir.reset": "Back to the default",
   "autosave.dir.pick": "Folder for flight saves",
   "autosave.dir.open_failed": "Could not open the folder: {error}",
-  "autosave.dir.set_failed": "Could not use that folder: {error}"
+  "autosave.dir.set_failed": "Could not use that folder: {error}",
+  "fb.accelerated.badge": "×{rate}",
+  "fb.accelerated.tooltip": "Accelerated flight: the simulator's time acceleration was used (up to ×{rate}). Times are not real time."
 }

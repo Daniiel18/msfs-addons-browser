@@ -757,6 +757,9 @@ export interface FlightLogEntry {
    *  VAS imports / flights without an OFP. */
   metarOrigin?: string | null;
   metarDest?: string | null;
+  /** (#32) Highest simulation rate when flown with time acceleration
+   *  (4 = 4x); `null` = real time. */
+  maxSimRate?: number | null;
 }
 
 /** (v3.6.0 Phase H — Epic E) Scoring report for a flight. */

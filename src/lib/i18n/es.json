@@ -3935,5 +3935,7 @@
   "autosave.dir.reset": "Volver a la de por defecto",
   "autosave.dir.pick": "Carpeta para los guardados de vuelo",
   "autosave.dir.open_failed": "No se pudo abrir la carpeta: {error}",
-  "autosave.dir.set_failed": "No se pudo usar esa carpeta: {error}"
+  "autosave.dir.set_failed": "No se pudo usar esa carpeta: {error}",
+  "fb.accelerated.badge": "×{rate}",
+  "fb.accelerated.tooltip": "Vuelo acelerado: se usó la aceleración del tiempo del simulador (hasta ×{rate}). Los tiempos no son de tiempo real."
 }
