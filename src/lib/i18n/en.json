@@ -1706,6 +1706,8 @@
   "gsxoffer.empty_icao": "Airport searched: {icao}",
   "gsxoffer.most_popular": "Most popular",
   "gsxoffer.compatible": "Compatible",
+  "notifications.airac_revision": "New AIRAC revision",
+  "notifications.airac_revision_date": "Released by Navigraph on {date}",
   "notifications.airac_update": "New AIRAC available",
   "notifications.airac_update_now": "Update AIRAC",
   "notifications.airac_cycle": "Cycle",

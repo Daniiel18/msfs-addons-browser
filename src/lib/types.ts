@@ -1731,6 +1731,9 @@ export interface AiracUpdateInfo {
   installedRevision: number | null;
   /** (28/11) Navdata of each add-on, from Navigraph Hub's log. */
   addons: AiracAddon[];
+  /** (05/12) #12 — newer revision of the installed cycle, from Navigraph's
+   *  public release notes for this sim. */
+  revisionUpdate: { cycle: string; revision: number; date: string } | null;
 }
 
 /** (28/11) The navdata Navigraph Hub last installed for one add-on format. */

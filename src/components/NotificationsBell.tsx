@@ -34,6 +34,7 @@ import {
   airacUpdateVisible,
   airacAddonList,
   airacCycleLabel,
+  airacNoticeTitleKey,
   airacStaleAddons,
 } from "../stores/useAiracUpdateStore";
 import { useLiveVsStore } from "../stores/useLiveVsStore";
@@ -482,7 +483,7 @@ export function NotificationsBell() {
                     <NoticeCard
                       tone="indigo"
                       icon={<Navigation className="h-4 w-4" />}
-                      title={t(airacInfo.hasUpdate ? "notifications.airac_update" : "notifications.airac_addons_stale")}
+                      title={t(airacNoticeTitleKey(airacInfo))}
                       chip={
                         airacInfo.hasUpdate ? (
                           <VersionChip
@@ -490,10 +491,19 @@ export function NotificationsBell() {
                             from={`${t("notifications.airac_cycle")} ${airacCycleLabel(airacInfo)}`}
                             to={String(airacInfo.latestCycle)}
                           />
+                        ) : airacInfo.revisionUpdate ? (
+                          <VersionChip
+                            plain
+                            from={`${t("notifications.airac_cycle")} ${airacCycleLabel(airacInfo)}`}
+                            to={`rev.${airacInfo.revisionUpdate.revision}`}
+                          />
                         ) : undefined
                       }
                       lines={[
                         ...(airacInfo.hasUpdate && airacInfo.effectiveDate ? [airacInfo.effectiveDate] : []),
+                        ...(!airacInfo.hasUpdate && airacInfo.revisionUpdate
+                          ? [t("notifications.airac_revision_date", { date: airacInfo.revisionUpdate.date })]
+                          : []),
                         ...(airacStaleAddons(airacInfo).length > 0
                           ? [t("notifications.airac_addons_list", { list: airacAddonList(airacStaleAddons(airacInfo)), cycle: airacInfo.latestCycle })]
                           : []),

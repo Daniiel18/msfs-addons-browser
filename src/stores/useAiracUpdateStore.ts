@@ -79,7 +79,14 @@ export const useAiracUpdateStore = create<AiracUpdateState>((set, get) => ({
 /** Is there an AIRAC update to show? It persists until updated (not dismissible).
  *  (28/11) Also when an add-on's navdata is behind the cycle in force. */
 export function airacUpdateVisible(info: AiracUpdateInfo | null): boolean {
-  return !!info?.hasUpdate || airacStaleAddons(info).length > 0;
+  return !!info?.hasUpdate || !!info?.revisionUpdate || airacStaleAddons(info).length > 0;
+}
+
+/** (05/12) Notice title: a new cycle, a new revision of the installed one, or add-ons behind. */
+export function airacNoticeTitleKey(info: AiracUpdateInfo): string {
+  if (info.hasUpdate) return "notifications.airac_update";
+  if (info.revisionUpdate) return "notifications.airac_revision";
+  return "notifications.airac_addons_stale";
 }
 
 /** (28/11) Installed cycle with its revision: "2612 rev.1". */

@@ -3232,6 +3232,7 @@ const demoApi: Api = {
       nextEffectiveDate: "2026-10-29",
       installedRevision: 1,
       addons: [],
+      revisionUpdate: null,
     };
   },
   async airacSetInstalledCycle() {
