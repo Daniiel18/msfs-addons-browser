@@ -154,9 +154,12 @@ export const useReportStore = create<ReportState>((set, get) => ({
     const now = new Date().toISOString();
     set((s) => ({
       mine: (s.mine ?? []).map((r) =>
-        r.id === id
-          ? { ...r, rating: satisfied ? "satisfied" : "unsatisfied", ratingComment: comment, ratedAt: now }
-          : r,
+        r.id !== id
+          ? r
+          : satisfied
+            ? { ...r, rating: "satisfied", ratingComment: comment, ratedAt: now }
+            : // Not satisfied: the server reopens it as «in progress».
+              { ...r, rating: "unsatisfied", ratingComment: comment, ratedAt: now, status: "in_progress", doneAt: null, updatedAt: now },
       ),
     }));
   },

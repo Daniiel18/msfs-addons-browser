@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl, { type GeoJSONSource } from "maplibre-gl";
+import { phaseDisplay } from "./FlyingNowBadge";
 import {
   Crosshair,
   ChevronUp,
@@ -2493,7 +2494,7 @@ function LiveFlightPanel({
       minute: "2-digit",
     });
   }
-  const phase = (status.phaseLabel ?? "").replace(/_/g, " ");
+  const phase = status.phaseLabel ? phaseDisplay(status.phaseLabel).short : "";
 
   const accentText = accent === "fuchsia" ? "text-fuchsia-300" : "text-sky-300";
   return (

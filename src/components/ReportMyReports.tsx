@@ -162,7 +162,7 @@ function ReportItem({ report: r, open, onToggle }: { report: MyReport; open: boo
       {open && (
         <div className="border-t border-sf-border bg-sf-bg/40">
           <Thread report={r} />
-          {r.status === "done" && !r.isTest && <RatePanel report={r} />}
+          {(r.status === "done" || r.rating) && !r.isTest && <RatePanel report={r} />}
           <Composer report={r} />
           {r.issueUrl && (
             <div className="px-4 pb-3">
@@ -226,9 +226,10 @@ function Bubble({ reply }: { reply: ReportReply }) {
 
 /** The conversation, in order, with «sent» and «resolved» marks. */
 function Thread({ report: r }: { report: MyReport }) {
-  type Entry = { at: string; reply?: ReportReply; done?: true };
+  type Entry = { at: string; reply?: ReportReply; done?: true; reopened?: true };
   const entries: Entry[] = r.replies.map((x) => ({ at: x.createdAt, reply: x }));
   if (r.status === "done" && r.doneAt) entries.push({ at: r.doneAt, done: true });
+  if (r.status !== "done" && r.rating === "unsatisfied" && r.ratedAt) entries.push({ at: r.ratedAt, reopened: true });
   entries.sort((a, b) => a.at.localeCompare(b.at));
   return (
     <div className="space-y-2.5 px-4 py-3">
@@ -239,6 +240,8 @@ function Thread({ report: r }: { report: MyReport }) {
       {entries.map((e) =>
         e.reply ? (
           <Bubble key={e.reply.id} reply={e.reply} />
+        ) : e.reopened ? (
+          <Milestone key="reopened">{t("report.thread.reopened", { at: formatDateTime(e.at) })}</Milestone>
         ) : (
           <Milestone key="done" tone="done">
             {t("report.thread.resolved", { at: formatDateTime(e.at) })}
@@ -274,7 +277,9 @@ function RatePanel({ report: r }: { report: MyReport }) {
               {t(good ? "report.rate.given_satisfied" : "report.rate.given_unsatisfied")}
             </p>
             {r.ratingComment && <p className="mt-0.5 whitespace-pre-wrap text-sf-muted">«{r.ratingComment}»</p>}
-            <p className="mt-0.5 text-[10px] text-sf-muted">{t("report.rate.thanks")}</p>
+            <p className="mt-0.5 text-[10px] text-sf-muted">
+              {t(!good && r.status !== "done" ? "report.rate.reopened" : "report.rate.thanks")}
+            </p>
           </div>
         </div>
       </div>

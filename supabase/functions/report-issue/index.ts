@@ -11,6 +11,7 @@
 //   { action: "seen", replyIds: number[] }     → { ok }
 //   { action: "message", id, body }            → the pilot answers in his report
 //   { action: "rate", id, satisfied, comment? } → done reports: was he satisfied?
+//                                                  (not satisfied reopens it as in_progress)
 //
 // From the admin website (fleet.admins only):
 //   { action: "retry" }                        → opens the GitHub issues still missing
@@ -296,12 +297,23 @@ Deno.serve(async (req) => {
     // rate
     if (own.status !== "done") return reply(409, { code: "not_done" });
     if (typeof body.satisfied !== "boolean") return reply(400, { code: "bad_request" });
-    const rating = body.satisfied ? "satisfied" : "unsatisfied";
     const comment = text(body.comment, 1000) || null;
-    await sql`
-      update fleet.bug_reports set rating = ${rating}, rating_comment = ${comment}, rated_at = now()
-      where id = ${id}`;
-    return reply(200, { rating });
+    if (body.satisfied) {
+      await sql`
+        update fleet.bug_reports set rating = 'satisfied', rating_comment = ${comment}, rated_at = now()
+        where id = ${id}`;
+      return reply(200, { rating: "satisfied", status: "done" });
+    }
+    // Not satisfied: the report goes back to «in progress», keeping the
+    // verdict and its comment so the developer sees why it was reopened.
+    const [r] = await sql`
+      update fleet.bug_reports set rating = 'unsatisfied', rating_comment = ${comment}, rated_at = now(),
+        status = 'in_progress', done_at = null, updated_at = now()
+      where id = ${id} returning issue_number, is_test`;
+    if (r?.issue_number && !r.is_test) {
+      await github(`/issues/${r.issue_number}`, "PATCH", { state: "open" });
+    }
+    return reply(200, { rating: "unsatisfied", status: "in_progress" });
   }
 
   // ================================================================ admin
@@ -341,12 +353,15 @@ Deno.serve(async (req) => {
       if (!Number.isInteger(id) || !STATUSES.includes(status)) return reply(400, { code: "bad_request" });
       const [r] = await sql`
         update fleet.bug_reports set status = ${status}, updated_at = now(),
-          -- Done: SimFleet tells the pilot and asks whether he was satisfied.
-          -- Reopened: that answer no longer applies.
-          done_at = case when ${status} = 'done' then coalesce(done_at, now()) else null end,
-          rating = case when ${status} = 'done' then rating else null end,
-          rating_comment = case when ${status} = 'done' then rating_comment else null end,
-          rated_at = case when ${status} = 'done' then rated_at else null end
+          -- Done: SimFleet tells the pilot and asks whether he was satisfied;
+          -- a new resolution (it was not done) asks again, so an earlier
+          -- verdict is dropped. Reopened by the developer: the verdict no
+          -- longer applies. (Right-hand status is the old row value.)
+          done_at = case when ${status} <> 'done' then null
+                         when status = 'done' then coalesce(done_at, now()) else now() end,
+          rating = case when ${status} = 'done' and status = 'done' then rating else null end,
+          rating_comment = case when ${status} = 'done' and status = 'done' then rating_comment else null end,
+          rated_at = case when ${status} = 'done' and status = 'done' then rated_at else null end
         where id = ${id} returning issue_number`;
       if (!r) return reply(404, { code: "not_found" });
       let synced = false;
