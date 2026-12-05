@@ -483,7 +483,15 @@ mod windows_simconnect {
         SEND_LABELS
             .lock()
             .ok()
-            .and_then(|m| m.get(&send_id).cloned())
+            .map(|m| match m.get(&send_id) {
+                Some(label) => label.clone(),
+                // Untracked: name the closest tracked send before it, so
+                // the culprit can still be found from the log.
+                None => match m.iter().filter(|(id, _)| **id < send_id).max_by_key(|(id, _)| **id) {
+                    Some((id, label)) => format!("? (after #{id} {label})"),
+                    None => "?".to_string(),
+                },
+            })
             .unwrap_or_else(|| "?".to_string())
     }
 
@@ -1819,6 +1827,7 @@ mod windows_simconnect {
                 event_pause_name.as_ptr(),
             )
         };
+        note_sent(lib, handle, "SubscribeToSystemEvent 'Pause'");
         if !sc::succeeded(hr) {
             // Non-fatal: if the subscription fails we continue without pause
             // detection (pauses will count toward block time as before).
@@ -1832,6 +1841,7 @@ mod windows_simconnect {
         }
         let event_sim_name = sc::cstr("Sim");
         let hr = unsafe { (lib.SubscribeToSystemEvent)(handle, EVENT_ID_SIM, event_sim_name.as_ptr()) };
+        note_sent(lib, handle, "SubscribeToSystemEvent 'Sim'");
         if !sc::succeeded(hr) {
             tracing::warn!(target: "simconnect", "SubscribeToSystemEvent('Sim') failed (0x{hr:08x})");
         }
@@ -1907,6 +1917,7 @@ mod windows_simconnect {
                 let hr = unsafe {
                     add_fac(handle, DEFINE_ID_AIRPORT_PARKING, cname.as_ptr())
                 };
+                note_sent(lib, handle, &format!("AddToFacilityDefinition '{fname}'"));
                 if !sc::succeeded(hr) {
                     tracing::warn!(
                         target: "simconnect",
@@ -2888,7 +2899,11 @@ mod windows_simconnect {
                         }
                         let meta = unsafe { *data_ptr };
                         let title = read_cstr(&meta.title);
-                        let atc_type = read_cstr(&meta.atc_type);
+                        let atc_type_raw = read_cstr(&meta.atc_type);
+                        // (05/12) MSFS 2024 sends some types as a
+                        // localization key ("ATCCOM.ATC_NAME BOEING.0.text"):
+                        // the flight keeps the readable name.
+                        let atc_type = atc_type_raw.as_deref().map(crate::livery_meta::readable_atc_type);
                         // (v4.23.0) SMART extraction: livery creators
                         // fill ATC AIRLINE with the dev ("Fly By
                         // Wire") and ATC ID with garbage ("'"), but the TITLE carries
@@ -2898,13 +2913,13 @@ mod windows_simconnect {
                         let raw_airline = read_cstr(&meta.atc_airline);
                         let raw_reg = read_cstr(&meta.atc_id);
                         // (19/10) Tech Log: profile (family/variant/engine).
-                        crate::mx::recorder::set_aircraft(title.clone(), atc_type.clone());
+                        crate::mx::recorder::set_aircraft(title.clone(), atc_type_raw.clone());
                         // (21/10) FlyByWire? Its parking brake goes through its own variable.
                         {
                             let t = format!(
                                 "{} {}",
                                 title.as_deref().unwrap_or(""),
-                                atc_type.as_deref().unwrap_or("")
+                                atc_type_raw.as_deref().unwrap_or("")
                             )
                             .to_uppercase();
                             let fbw = ["FBW", "A32NX", "A380X", "FLYBYWIRE"].iter().any(|k| t.contains(k));
@@ -2948,7 +2963,7 @@ mod windows_simconnect {
                             None => true,
                             Some(prev) => {
                                 read_cstr(&prev.title) != title
-                                    || read_cstr(&prev.atc_type) != atc_type
+                                    || read_cstr(&prev.atc_type) != atc_type_raw
                                     || read_cstr(&prev.atc_airline) != raw_airline
                                     || read_cstr(&prev.atc_id) != raw_reg
                             }
@@ -6322,12 +6337,16 @@ mod windows_simconnect {
                     }
                 } else if parking_brake_set {
                     "engine_running".to_string()
-                } else {
+                } else if flight_just_ended {
                     // Engines on, brake released, but we're not in a formal
-                    // BlockOut — rare case (current_flight_id
-                    // already None after a recent IN). Probably "deboarding"
-                    // or moving but without a detected OUT.
+                    // BlockOut: right after an IN this is the arrival.
                     "deboarding".to_string()
+                } else {
+                    // (05/12) Before the OUT (engines started, brake
+                    // released at the gate) it is the departure, not an
+                    // arrival: a real flight showed «deboarding» before its
+                    // pushback.
+                    "engine_running".to_string()
                 }
             }
             FlightPhase::BlockOut => {
@@ -6546,6 +6565,21 @@ mod windows_simconnect {
     // without changing the external call site.
     #[allow(dead_code)]
     fn _force_imports(_a: &TokioMutex<()>, _b: *mut c_void) {}
+
+    #[cfg(test)]
+    mod phase_label_tests {
+        use super::*;
+
+        #[test]
+        fn engines_on_at_the_gate_is_not_an_arrival() {
+            // Engines running, brake released, no OUT yet: the departure.
+            let before = derive_phase_label(FlightPhase::OnGround, true, 0.0, 200.0, 0.0, false, true, false, false, false);
+            assert_eq!(before, "engine_running");
+            // The same right after an IN: the arrival.
+            let after = derive_phase_label(FlightPhase::OnGround, true, 0.0, 200.0, 0.0, false, true, false, false, true);
+            assert_eq!(after, "deboarding");
+        }
+    }
 
     #[cfg(test)]
     mod connect_tests {

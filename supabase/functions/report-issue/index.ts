@@ -8,6 +8,7 @@
 //     context: {…}, logs?: string, files?: [{ name, mime, data /* base64 */ }],
 //     test?: boolean }                         → { code, issueUrl | null }
 //   { action: "mine" }                         → { reports: [...] } (own, with answers)
+//                                                  (first picks up issues closed/reopened on GitHub)
 //   { action: "seen", replyIds: number[] }     → { ok }
 //   { action: "message", id, body }            → the pilot answers in his report
 //   { action: "rate", id, satisfied, comment? } → done reports: was he satisfied?
@@ -133,7 +134,7 @@ async function github(path: string, method: string, body: unknown): Promise<Resp
       "x-github-api-version": "2022-11-28",
       "user-agent": "simfleet-report-issue",
     },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
 
@@ -166,6 +167,41 @@ async function openIssue(id: number): Promise<string | null> {
             set issue_number = ${issue.number}, issue_url = ${issue.html_url}, issue_error = null
             where id = ${id}`;
   return issue.html_url as string;
+}
+
+/** Last GitHub pull per pilot (this instance), so listing stays cheap. */
+const LAST_PULL = new Map<string, number>();
+const PULL_EVERY_MS = 60_000;
+
+/**
+ * GitHub -> SimFleet: an issue closed on GitHub (by hand or by a "Fixes #N"
+ * commit) marks the pilot's report done; one reopened there puts a done
+ * report back in progress. Only the pilot's own linked reports are checked,
+ * at most once a minute.
+ */
+async function pullIssueStates(userId: string): Promise<void> {
+  const now = Date.now();
+  if (now - (LAST_PULL.get(userId) ?? 0) < PULL_EVERY_MS) return;
+  LAST_PULL.set(userId, now);
+  const linked = await sql<{ id: number; status: string; issue_number: number }[]>`
+    select id::int as id, status, issue_number from fleet.bug_reports
+    where user_id = ${userId} and issue_number is not null and not is_test
+    order by created_at desc limit 20`;
+  for (const r of linked) {
+    const res = await github(`/issues/${r.issue_number}`, "GET", undefined);
+    if (!res?.ok) continue;
+    const issue = await res.json();
+    if (issue.state === "closed" && issue.state_reason !== "not_planned" && r.status !== "done") {
+      await sql`update fleet.bug_reports
+                set status = 'done', done_at = coalesce(done_at, now()), updated_at = now()
+                where id = ${r.id}`;
+    } else if (issue.state === "open" && r.status === "done") {
+      await sql`update fleet.bug_reports
+                set status = 'in_progress', done_at = null, rating = null, rating_comment = null,
+                    rated_at = null, updated_at = now()
+                where id = ${r.id}`;
+    }
+  }
 }
 
 function decodeBase64(s: string): Uint8Array | null {
@@ -242,6 +278,8 @@ Deno.serve(async (req) => {
 
   // ================================================================ pilot
   if (action === "mine") {
+    // Best effort: a GitHub hiccup must not hide the pilot's reports.
+    await pullIssueStates(user.id).catch(() => {});
     const reports = await sql`
       select b.id::int as id, b.code, b.kind, b.title, b.status, b.issue_url as "issueUrl",
              b.created_at as "createdAt", b.updated_at as "updatedAt", b.is_test as "isTest",

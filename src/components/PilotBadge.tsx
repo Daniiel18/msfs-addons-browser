@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, ChevronDown, PencilLine, Trophy, Users } from "lucide-react";
+import { Camera, ChevronDown, LogOut, PencilLine, Trophy, Users } from "lucide-react";
 import type { PilotProfile } from "../lib/types";
 import { usePilotStore } from "../stores/usePilotStore";
 import { useCrewStore } from "../stores/useCrewStore";
 import { useCrewActivityStore } from "../stores/useCrewActivityStore";
 import { t } from "../lib/i18n";
+import { signOutWithConfirm } from "../lib/signOut";
 import {
   loadAvatar,
   saveAvatar,
@@ -209,6 +210,18 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
             {incoming > 0 && (
               <span className="rounded-full bg-brand-500 px-1.5 text-[10px] font-bold text-white">{incoming}</span>
             )}
+          </button>
+
+          {/* (05/12) Sign out on this PC: frees its licence slot. */}
+          <button
+            onClick={() => {
+              setOpen(false);
+              void signOutWithConfirm();
+            }}
+            className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-[11px] font-medium text-sf-muted transition-colors hover:bg-rose-500/10 hover:text-rose-200"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            {t("settings.account.sign_out")}
           </button>
         </div>
       )}

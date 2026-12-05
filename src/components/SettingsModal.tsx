@@ -63,6 +63,7 @@ import { useGsxLocalStore } from "../stores/useGsxLocalStore";
 import { useCommunityStore } from "../stores/useCommunityStore";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
 import { api } from "../lib/tauri";
+import { signOutWithConfirm } from "../lib/signOut";
 import { sceneriesFor } from "../lib/dispatch";
 import { gsxStatusFor } from "../lib/gsxStatus";
 import { t, intlLocale } from "../lib/i18n";
@@ -578,6 +579,7 @@ export function SettingsModal({
               )}
 
               <Section navKey="general" title={t("settings.section.general")} icon={<Power className="h-3.5 w-3.5" />} tourId="settings-general">
+                <AccountRow />
                 <PilotNameRow />
                 <ThemeRow
                   current={settings.theme}
@@ -1241,6 +1243,50 @@ function RollbackButton() {
             ? t("settings.about.rollback_unavailable")
             : t("settings.about.rollback_desc_any")}
       </p>
+    </div>
+  );
+}
+
+/** (05/12) The Google account holding the licence on this PC, and sign-out. */
+function AccountRow() {
+  const [email, setEmail] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void api
+      .licenseStatus()
+      .then((s) => setEmail(s.email))
+      .catch(() => {});
+  }, []);
+  const signOut = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (!(await signOutWithConfirm())) setBusy(false);
+    } catch (e) {
+      setError(String(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex items-start justify-between gap-3 rounded-md border border-sf-border bg-sf-surface px-3 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="text-xs text-sf-text">{t("settings.account.title")}</div>
+        <p className="mt-0.5 text-[11px] text-sf-muted">{t("settings.account.desc")}</p>
+        {error && <p className="mt-1 text-[11px] text-rose-300">{error}</p>}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <span className="max-w-[14rem] truncate text-xs font-medium text-sf-text">
+          {email ?? t("settings.account.none")}
+        </span>
+        <button
+          onClick={() => void signOut()}
+          disabled={busy}
+          className="rounded-md border border-sf-border bg-sf-bg/50 px-2.5 py-1 text-[11px] text-sf-text hover:border-rose-500/40 hover:text-rose-200 disabled:opacity-50"
+        >
+          {t("settings.account.sign_out")}
+        </button>
+      </div>
     </div>
   );
 }

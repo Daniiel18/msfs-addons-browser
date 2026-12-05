@@ -710,7 +710,7 @@ pub async fn license_request(state: tauri::State<'_, crate::AppState>, note: Opt
 
 /// Signs out on this PC and frees its device slot (online when possible).
 #[tauri::command]
-pub async fn license_sign_out(state: tauri::State<'_, crate::AppState>) -> Result<LicenseStatus, String> {
+pub async fn license_sign_out(app: tauri::AppHandle, state: tauri::State<'_, crate::AppState>) -> Result<LicenseStatus, String> {
     let data = state.data_dir.clone();
     if let Ok(tok) = access_token(&data).await {
         let _ = call_service(&tok, "deactivate").await;
@@ -719,6 +719,9 @@ pub async fn license_sign_out(state: tauri::State<'_, crate::AppState>) -> Resul
     let _ = std::fs::remove_file(store_path(&data));
     let st = LicenseStatus::of("signed_out");
     apply(&st);
+    // The open app (Settings > Account) goes back to the licence screen.
+    use tauri::Emitter;
+    let _ = app.emit("license://status", &st);
     Ok(st)
 }
 

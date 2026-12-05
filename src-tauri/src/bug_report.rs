@@ -549,7 +549,8 @@ fn take_newly_done(data_dir: &Path, reports: &[MyReport]) -> Vec<String> {
     let mut seen: std::collections::HashSet<String> =
         std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let mut new = Vec::new();
-    for r in reports.iter().filter(|r| r.status == "done" && r.rating.is_none()) {
+    // (05/12) Test reports (the test environment, the admin's trials) are never announced.
+    for r in reports.iter().filter(|r| r.status == "done" && r.rating.is_none() && !r.is_test) {
         let key = format!("{}@{}", r.id, r.done_at.as_deref().unwrap_or(""));
         if seen.insert(key) && !first {
             new.push(r.code.clone());
@@ -704,6 +705,10 @@ mod tests {
         assert!(take_newly_done(&dir, &now).is_empty());
         // Reopened and closed again: a new done_at.
         assert_eq!(take_newly_done(&dir, &[report(1, "done", Some("c"), vec![])]), vec!["SF-1".to_string()]);
+        // A test report is never announced.
+        let mut test = report(4, "done", Some("d"), vec![]);
+        test.is_test = true;
+        assert!(take_newly_done(&dir, &[test]).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

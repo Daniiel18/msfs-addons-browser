@@ -241,3 +241,53 @@ mod tests {
         );
     }
 }
+
+
+/// (05/12) MSFS 2024 sends some ATC types as a localization key,
+/// `ATCCOM.ATC_NAME <MAKER>.<n>.text` (optionally after `TT:`): the maker in
+/// readable form ("Boeing"). Anything else is returned as it came.
+pub fn readable_atc_type(raw: &str) -> String {
+    let t = raw.trim();
+    let upper = t.to_ascii_uppercase();
+    if let Some(pos) = upper.find("ATC_NAME") {
+        let rest = t[pos + "ATC_NAME".len()..].trim_start_matches([' ', '_', '.']);
+        let lower = rest.to_ascii_lowercase();
+        if let Some(end) = lower.strip_suffix(".text").map(|s| s.len()) {
+            let body = &rest[..end];
+            // Drop the ".<n>" index before ".text".
+            let name = match body.rsplit_once('.') {
+                Some((n, idx)) if idx.chars().all(|c| c.is_ascii_digit()) => n,
+                _ => body,
+            };
+            let words: Vec<String> = name
+                .split(['.', '_', ' '])
+                .filter(|w| !w.is_empty())
+                .map(|w| {
+                    let mut c = w.chars();
+                    match c.next() {
+                        Some(f) => f.to_uppercase().collect::<String>() + &c.as_str().to_lowercase(),
+                        None => String::new(),
+                    }
+                })
+                .collect();
+            if !words.is_empty() {
+                return words.join(" ");
+            }
+        }
+    }
+    t.to_string()
+}
+
+#[cfg(test)]
+mod readable_atc_type_tests {
+    use super::readable_atc_type;
+
+    #[test]
+    fn msfs_2024_keys_become_the_maker() {
+        assert_eq!(readable_atc_type("ATCCOM.ATC_NAME BOEING.0.text"), "Boeing");
+        assert_eq!(readable_atc_type("TT:ATCCOM.ATC_NAME AIRBUS.0.text"), "Airbus");
+        assert_eq!(readable_atc_type("ATCCOM.ATC_NAME DE_HAVILLAND.0.text"), "De Havilland");
+        assert_eq!(readable_atc_type("Boeing"), "Boeing");
+        assert_eq!(readable_atc_type("TT:ATCCOM.AC_MODEL_A20N.0.text"), "TT:ATCCOM.AC_MODEL_A20N.0.text");
+    }
+}
