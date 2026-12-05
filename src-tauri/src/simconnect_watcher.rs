@@ -988,13 +988,13 @@ mod windows_simconnect {
     /// A TAXI_PARKING entry parsed from the buffer of
     /// SIMCONNECT_RECV_FACILITY_DATA. Expected buffer layout
     /// (order of AddToFacilityDefinition — v3.4.5):
-    ///   [u32 TYPE enum] [u32 NAME enum] [u32 NUMBER] [u32 SUFFIX]
-    ///   [f64 BIAS_X] [f64 BIAS_Y]
-    /// Total 4×4 + 8×2 = 32 bytes.
+    ///   [i32 TYPE enum] [i32 NAME enum] [u32 NUMBER] [i32 SUFFIX]
+    ///   [f32 BIAS_X] [f32 BIAS_Z]
+    /// Total 4×6 = 24 bytes (types from the SDK's TAXI_PARKING table).
     ///
-    /// `BIAS_X` (east) and `BIAS_Y` (north) are offsets in METERS
-    /// from the airport center — to convert them to degrees:
-    ///   d_lat = bias_y / 111_320
+    /// `BIAS_X` (east) and `BIAS_Z` (north) are offsets in METERS
+    /// from the airport reference — to convert them to degrees:
+    ///   d_lat = bias_z / 111_320
     ///   d_lon = bias_x / (111_320 * cos(airport_lat_rad))
     #[derive(Debug, Clone)]
     struct ParkingSpot {
@@ -1013,8 +1013,8 @@ mod windows_simconnect {
         /// SimConnect rejected it with DATA_ERROR — TAXI_PARKING does not
         /// have those fields in the MSFS 2020 SDK.
         bias_x: f64,
-        /// BIAS_Y — north offset in meters from the airport center.
-        bias_y: f64,
+        /// BIAS_Z — north offset in meters from the airport reference.
+        bias_z: f64,
     }
 
     impl ParkingSpot {
@@ -1028,10 +1028,10 @@ mod windows_simconnect {
         ///   · cardinal PARKING         →  "NE Parking 12"
         ///   · RAMP/DOCK_GA             →  "Ramp 4" / "Dock 2"
         fn display_name(&self) -> String {
-            // Letter of the NAME enum (13..=38 = A..Z) if applicable.
+            // Letter of the NAME enum (12..=37 = GATE_A..GATE_Z, SDK table).
             let letter_from_name: Option<char> = match self.name_id {
-                n if (13..=38).contains(&n) => {
-                    Some((b'A' + (n - 13) as u8) as char)
+                n if (12..=37).contains(&n) => {
+                    Some((b'A' + (n - 12) as u8) as char)
                 }
                 _ => None,
             };
@@ -1053,17 +1053,17 @@ mod windows_simconnect {
 
             // 2) Prefix from the NAME enum (cardinals + generics).
             let name_prefix = match self.name_id {
-                2 => "Parking",
-                3 => "N Parking",
-                4 => "NE Parking",
-                5 => "E Parking",
-                6 => "SE Parking",
-                7 => "S Parking",
-                8 => "SW Parking",
-                9 => "W Parking",
-                10 => "NW Parking",
-                11 => "Gate",
-                12 => "Dock",
+                1 => "Parking",
+                2 => "N Parking",
+                3 => "NE Parking",
+                4 => "E Parking",
+                5 => "SE Parking",
+                6 => "S Parking",
+                7 => "SW Parking",
+                8 => "W Parking",
+                9 => "NW Parking",
+                10 => "Gate",
+                11 => "Dock",
                 _ => "",
             };
 
@@ -1072,13 +1072,13 @@ mod windows_simconnect {
                 name_prefix.to_string()
             } else {
                 match self.type_id {
-                    2..=5 => "Ramp".to_string(),     // RAMP_GA*
-                    6 => "Cargo".to_string(),         // RAMP_CARGO
-                    7 | 8 => "Military".to_string(),  // RAMP_MIL_*
-                    9..=11 => "Gate".to_string(),     // GATE_SMALL/MED/HEAVY
-                    12 => "Dock".to_string(),         // DOCK_GA
-                    13 => "Fuel".to_string(),
-                    14 => "Vehicles".to_string(),
+                    1..=4 | 14 => "Ramp".to_string(), // RAMP_GA* (14 = RAMP_GA_EXTRA)
+                    5 => "Cargo".to_string(),          // RAMP_CARGO
+                    6 | 7 => "Military".to_string(),   // RAMP_MIL_*
+                    8..=10 | 15 => "Gate".to_string(), // GATE_SMALL/MED/HEAVY (15 = GATE_EXTRA)
+                    11 => "Dock".to_string(),          // DOCK_GA
+                    12 => "Fuel".to_string(),
+                    13 => "Vehicles".to_string(),
                     _ => "Stand".to_string(),
                 }
             };
@@ -1088,6 +1088,26 @@ mod windows_simconnect {
             } else {
                 format!("{} {}{}", prefix, self.number, suffix_char)
             }
+        }
+    }
+
+    #[cfg(test)]
+    mod parking_name_tests {
+        use super::ParkingSpot;
+
+        fn spot(type_id: u32, name_id: u32, number: u32, suffix: u32) -> ParkingSpot {
+            ParkingSpot { type_id, name_id, number, suffix, bias_x: 0.0, bias_z: 0.0 }
+        }
+
+        /// NAME/TYPE values from the SDK's TAXI_PARKING table (NONE = 0).
+        #[test]
+        fn names_follow_the_sdk_numbering() {
+            assert_eq!(spot(9, 12, 34, 0).display_name(), "A34"); // GATE_A
+            assert_eq!(spot(10, 37, 7, 2).display_name(), "Z7B"); // GATE_Z, suffix B
+            assert_eq!(spot(8, 10, 5, 0).display_name(), "Gate 5"); // GATE
+            assert_eq!(spot(1, 3, 12, 0).display_name(), "NE Parking 12");
+            assert_eq!(spot(5, 0, 4, 0).display_name(), "Cargo 4"); // RAMP_CARGO, no name
+            assert_eq!(spot(2, 0, 3, 0).display_name(), "Ramp 3"); // RAMP_GA_SMALL
         }
     }
 
@@ -1893,8 +1913,13 @@ mod windows_simconnect {
         // MSFS itself (where GSX also takes them from). The layout must
         // match the RECV_FACILITY_DATA parser EXACTLY:
         //   AIRPORT      → [f64 LATITUDE][f64 LONGITUDE]
-        //   TAXI_PARKING → [u32 TYPE][u32 NAME][u32 NUMBER][u32 SUFFIX]
-        //                  [f64 BIAS_X][f64 BIAS_Y]
+        //   TAXI_PARKING → [i32 TYPE][i32 NAME][u32 NUMBER][i32 SUFFIX]
+        //                  [f32 BIAS_X][f32 BIAS_Z]
+        // (05/12) #31 — checked against the SDK's TAXI_PARKING table: the
+        // north offset is BIAS_Z (there is no BIAS_Y, which made MSFS 2024
+        // answer DATA_ERROR and drop the whole definition), both offsets are
+        // FLOAT32, and NAME/TYPE start at NONE = 0 (GATE_A..GATE_Z = 12..37).
+        // The older notes above (BIAS_Y, FLOAT64, 13..=38) are superseded.
         let mut facility_def_ok = false;
         if let Some(add_fac) = lib.AddToFacilityDefinition {
             let fields = &[
@@ -1907,7 +1932,9 @@ mod windows_simconnect {
                 "NUMBER",
                 "SUFFIX",
                 "BIAS_X",
-                "BIAS_Y",
+                // (05/12) BIAS_Z is the north offset: there is no BIAS_Y
+                // (SDK table; MSFS 2024 rejected it with DATA_ERROR #31).
+                "BIAS_Z",
                 "CLOSE TAXI_PARKING",
                 "CLOSE AIRPORT",
             ];
@@ -3617,8 +3644,8 @@ mod windows_simconnect {
                         }
                     } else if ntype == sc::SIMCONNECT_FACILITY_DATA_TAXI_PARKING {
                         // Layout TAXI_PARKING en nuestra def (v3.4.5):
-                        //   [u32 TYPE] [u32 NAME] [u32 NUMBER] [u32 SUFFIX]
-                        //   [f64 BIAS_X] [f64 BIAS_Y]
+                        //   [i32 TYPE] [i32 NAME] [u32 NUMBER] [i32 SUFFIX]
+                        //   [f32 BIAS_X] [f32 BIAS_Z]  (SDK types)
                         // unaligned reads — the bytes are packed(4).
                         let type_id = unsafe {
                             std::ptr::read_unaligned(base as *const u32)
@@ -3633,11 +3660,11 @@ mod windows_simconnect {
                             std::ptr::read_unaligned(base.add(12) as *const u32)
                         };
                         let bias_x = unsafe {
-                            std::ptr::read_unaligned(base.add(16) as *const f64)
-                        };
-                        let bias_y = unsafe {
-                            std::ptr::read_unaligned(base.add(24) as *const f64)
-                        };
+                            std::ptr::read_unaligned(base.add(16) as *const f32)
+                        } as f64;
+                        let bias_z = unsafe {
+                            std::ptr::read_unaligned(base.add(20) as *const f32)
+                        } as f64;
                         if let Some(p) = pending_gates.get_mut(&req_id) {
                             p.parkings.push(ParkingSpot {
                                 type_id,
@@ -3645,7 +3672,7 @@ mod windows_simconnect {
                                 number,
                                 suffix,
                                 bias_x,
-                                bias_y,
+                                bias_z,
                             });
                         }
                     }
@@ -6186,7 +6213,7 @@ mod windows_simconnect {
 
         let mut best: Option<(f64, &ParkingSpot)> = None;
         for p in &pending.parkings {
-            let p_lat = airport_lat + (p.bias_y / m_per_deg_lat);
+            let p_lat = airport_lat + (p.bias_z / m_per_deg_lat);
             let p_lon = airport_lon + (p.bias_x / m_per_deg_lon);
             let dlat = p_lat - pending.player_lat;
             let dlon = p_lon - pending.player_lon;
