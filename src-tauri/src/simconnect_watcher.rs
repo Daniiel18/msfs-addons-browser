@@ -2388,22 +2388,7 @@ mod windows_simconnect {
                         // the sim at the same place resumes it. It is marked
                         // as interrupted so the incomplete flights notice
                         // offers it right away instead of after 24 h.
-                        let open_id = current_flight_id.lock().ok().and_then(|g| *g);
-                        if let Some(fid) = open_id {
-                            let pool_c = pool.clone();
-                            let marked = std::thread::spawn(move || {
-                                tokio::runtime::Builder::new_current_thread()
-                                    .enable_all()
-                                    .build()
-                                    .ok()
-                                    .map(|rt| rt.block_on(crate::flight_log::mark_interrupted(&pool_c, fid)))
-                            })
-                            .join();
-                            if let Ok(Some(Ok(()))) = marked {
-                                tracing::info!(target: "simconnect", "flight {fid} interrupted: the sim ended mid-flight");
-                                let _ = app.emit("flightlog://incomplete", ());
-                            }
-                        }
+                        mark_open_flight_interrupted(pool, app, &current_flight_id, "the sim ended mid-flight");
                         return Ok(());
                     }
                     // (#11) Process alive but silent: if Windows marks its
@@ -2450,6 +2435,9 @@ mod windows_simconnect {
             match dw_id {
                 SIMCONNECT_RECV_ID_QUIT => {
                     tracing::info!(target: "simconnect", "MSFS sent QUIT — closing cycle");
+                    // (05/12) Closing the sim mid-flight is an interruption
+                    // too (before, only a crash was): offer to resume.
+                    mark_open_flight_interrupted(pool, app, &current_flight_id, "the sim closed mid-flight");
                     return Ok(());
                 }
                 SIMCONNECT_RECV_ID_EXCEPTION => {
@@ -3784,8 +3772,78 @@ mod windows_simconnect {
             .join();
             let _ = app.emit("flightlog://changed", ());
             let _ = app.emit("flightlog://incomplete", ());
+        } else if req.flight_id.is_some() {
+            // (05/12) Resuming the current flight (the sim was left at its
+            // menu): the resume notice is answered.
+            clear_interrupted_blocking(pool);
+            let _ = app.emit("flightlog://incomplete", ());
         }
         done(true, "loading");
+    }
+
+    /// (05/12) Marks the open flight as interrupted (the sim closed or went
+    /// back to its menu mid-flight) and tells the interface, which then
+    /// offers to resume it from a save, keep it or delete it.
+    fn mark_open_flight_interrupted(
+        pool: &SqlitePool,
+        app: &AppHandle,
+        current_flight_id: &std::sync::Arc<std::sync::Mutex<Option<i64>>>,
+        why: &str,
+    ) {
+        let Some(fid) = current_flight_id.lock().ok().and_then(|g| *g) else { return };
+        let pool_c = pool.clone();
+        let marked = std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .ok()
+                .map(|rt| rt.block_on(crate::flight_log::mark_interrupted(&pool_c, fid)))
+        })
+        .join();
+        if let Ok(Some(Ok(()))) = marked {
+            tracing::info!(target: "simconnect", "flight {fid} interrupted: {why}");
+            let _ = app.emit("flightlog://incomplete", ());
+        }
+    }
+
+    /// How long the aircraft must sit at a loading position, outside a
+    /// reload, before an open flight counts as interrupted.
+    const LIMBO_INTERRUPTS_AFTER: Duration = Duration::from_secs(15);
+    /// (first loading-position sample, already reported)
+    static LIMBO: std::sync::Mutex<Option<(std::time::Instant, bool)>> = std::sync::Mutex::new(None);
+
+    /// One sample at a loading position: true once, when it has lasted
+    /// [`LIMBO_INTERRUPTS_AFTER`] (a reload in progress never counts).
+    fn limbo_tick(now: std::time::Instant, reloading: bool) -> bool {
+        let Ok(mut g) = LIMBO.lock() else { return false };
+        if reloading {
+            *g = None;
+            return false;
+        }
+        let (since, reported) = g.get_or_insert((now, false));
+        if !*reported && now.duration_since(*since) >= LIMBO_INTERRUPTS_AFTER {
+            *reported = true;
+            return true;
+        }
+        false
+    }
+
+    fn limbo_clear() {
+        if let Ok(mut g) = LIMBO.lock() {
+            *g = None;
+        }
+    }
+
+    fn clear_interrupted_blocking(pool: &SqlitePool) {
+        let pool_c = pool.clone();
+        let _ = std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .ok()
+                .map(|rt| rt.block_on(crate::flight_log::clear_interrupted(&pool_c)))
+        })
+        .join();
     }
 
     fn autosave_tick(
@@ -3805,7 +3863,19 @@ mod windows_simconnect {
         let flight_id = current_flight_id.lock().ok().and_then(|g| *g);
         let sample = fa::Sample { flight_id, on_ground, agl_ft, paused, replay };
         let now = std::time::Instant::now();
-        if !ticker.due(&sample, &fa::config(), now) {
+        // (05/12) «Save now»: any height, only refused with no flight open
+        // or while a replay or a reload freezes the flight.
+        let manual = fa::take_manual_save();
+        if manual && (flight_id.is_none() || replay) {
+            let reason = if flight_id.is_none() { "no_flight" } else { "replay" };
+            tracing::info!(target: "autosave", "manual save refused: {reason}");
+            let _ = app.emit(
+                fa::EVENT_SAVED,
+                serde_json::json!({ "flightId": flight_id, "ok": false, "manual": true, "reason": reason }),
+            );
+            return;
+        }
+        if !manual && !ticker.due(&sample, &fa::config(), now) {
             return;
         }
         let Some(fid) = flight_id else { return };
@@ -3840,7 +3910,8 @@ mod windows_simconnect {
         let c_path = sc::cstr(&path.to_string_lossy());
         let c_title = sc::cstr(&title);
         let c_desc = sc::cstr("SimFleet autosave");
-        let hr = unsafe { save(handle, c_path.as_ptr(), c_title.as_ptr(), c_desc.as_ptr(), 0) };
+        // Flags 1, as MSFS_Autosave sends it.
+        let hr = unsafe { save(handle, c_path.as_ptr(), c_title.as_ptr(), c_desc.as_ptr(), 1) };
         note_sent(lib, handle, "FlightSave");
         if !sc::succeeded(hr) {
             tracing::warn!(target: "autosave", "FlightSave failed (0x{:08x}) for flight {fid}", hr as u32);
@@ -3858,7 +3929,7 @@ mod windows_simconnect {
                 alt_ft: Some(alt_ft.round() as i64),
                 agl_ft: Some(agl_ft.round() as i64),
                 phase,
-                manual: false,
+                manual,
             },
         );
     }
@@ -4005,6 +4076,12 @@ mod windows_simconnect {
         //     detected during and after the landing.
         // (#22) A save being loaded: the aircraft jumps and the sim rebuilds
         // the flight. Treated like a replay until it settles.
+        crate::flight_autosave::note_reload_position(
+            data.latitude_deg,
+            data.longitude_deg,
+            any_freeze,
+            std::time::Instant::now(),
+        );
         let reloading = crate::flight_autosave::reloading(std::time::Instant::now());
         let hard_signal = rate_abnormal || time_regressed || reloading;
         let soft_signal = any_freeze || slew_active;
@@ -4083,7 +4160,11 @@ mod windows_simconnect {
             // touchdowns, engine shutdowns that closed the open flight).
             // 15s gives margin for the aircraft to "settle" or for
             // the user to start/finish manually.
-            if *replay_stable_ticks_normal >= 60 {
+            // (05/12) After a resumed save the reload window already
+            // covered the settling: 2 s are enough.
+            let calm_ticks =
+                if crate::flight_autosave::reload_recently_ended(std::time::Instant::now()) { 8 } else { 60 };
+            if *replay_stable_ticks_normal >= calm_ticks {
                 tracing::info!(
                     target: "simconnect",
                     "REPLAY/SLEW disabled — normal operation sustained for {}s, resuming state machine",
@@ -4124,6 +4205,19 @@ mod windows_simconnect {
         if *in_replay_mode {
             return;
         }
+
+        // (05/12) The aircraft at a loading position: MSFS is loading a
+        // flight or is back at its menu. Nothing flies there (a real test
+        // went Airborne → pushback at 0,90 on exiting to the menu), so the
+        // state machine skips it. A flight left open there for a while is
+        // offered to resume.
+        if crate::flight_log::is_limbo(data.latitude_deg, data.longitude_deg) {
+            if limbo_tick(std::time::Instant::now(), crate::flight_autosave::reloading(std::time::Instant::now())) {
+                mark_open_flight_interrupted(pool, app, current_flight_id, "the sim went back to its menu mid-flight");
+            }
+            return;
+        }
+        limbo_clear();
 
         // (19/10) Stage 3A — own Tech Log: every real sample (not replay)
         // feeds the open flight's maintenance recorder.

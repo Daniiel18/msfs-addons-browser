@@ -270,7 +270,12 @@ export interface AutosaveConfig {
 /** (#22) One autosave of a flight. */
 /** (#22) Folders the autosave settings open. */
 export interface AutosaveFolders {
+  /** Where saves go now (inside the sim's folder unless the pilot chose one). */
   saves: string;
+  /** The default folder, inside the sim's own user folder. */
+  defaultSaves: string;
+  /** The pilot chose `saves` himself. */
+  custom: boolean;
   /** PMDG PanelState folders, one per installed PMDG aircraft. */
   pmdg: { name: string; path: string }[];
 }

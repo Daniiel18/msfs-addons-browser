@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, History, Loader2, Play, Save } from "lucide-react";
+import { ChevronDown, History, Loader2, MonitorPlay, Play, Save } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { api, isTauri } from "../lib/tauri";
 import { t, intlLocale } from "../lib/i18n";
@@ -9,8 +9,10 @@ import { useEscapeLayer } from "../lib/escapeLayers";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
 import { useToastStore } from "../stores/useToastStore";
 import { useAppStore } from "../stores/useAppStore";
-import type { AutosaveConfig, FlightSave } from "../lib/types";
+import { useLaunchStore } from "../stores/useLaunchStore";
+import type { AutosaveConfig, FlightSave, LaunchStep } from "../lib/types";
 import { phaseDisplay } from "./FlyingNowBadge";
+import { LaunchRunSteps } from "./LaunchProgressCard";
 import { requestSettingsGroup, scrollToSettingsSection } from "./SettingsModal";
 
 /**
@@ -20,7 +22,10 @@ import { requestSettingsGroup, scrollToSettingsSection } from "./SettingsModal";
  */
 
 /** A flight's saves, newest first; refreshed when a new one is written. */
-export function useFlightSaves(flightId: number | null): { saves: FlightSave[]; loaded: boolean } {
+export function useFlightSaves(flightId: number | null): {
+  saves: FlightSave[];
+  loaded: boolean;
+} {
   const [saves, setSaves] = useState<FlightSave[]>([]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -49,7 +54,10 @@ export function useFlightSaves(flightId: number | null): { saves: FlightSave[]; 
 function useAutosaveConfig(): AutosaveConfig | null {
   const [cfg, setCfg] = useState<AutosaveConfig | null>(null);
   useEffect(() => {
-    void api.autosaveConfig().then(setCfg).catch(() => {});
+    void api
+      .autosaveConfig()
+      .then(setCfg)
+      .catch(() => {});
   }, []);
   return cfg;
 }
@@ -73,7 +81,12 @@ async function resume(save: FlightSave): Promise<boolean> {
 
 function clock(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" });
+  return Number.isNaN(d.getTime())
+    ? ""
+    : d.toLocaleTimeString(intlLocale(), {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
 }
 
 function ago(iso: string, now = Date.now()): string {
@@ -89,17 +102,109 @@ function ago(iso: string, now = Date.now()): string {
 }
 
 /** Whether the sim is open (a save can only be loaded then). */
-function SimState({ connected }: { connected: boolean }) {
+function SimState({ connected, flightId }: { connected: boolean; flightId?: number }) {
+  const run = useLaunchStore((s) => s.run);
   return (
-    <div
-      className={cn(
-        "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11px]",
-        connected ? "bg-emerald-500/10 text-emerald-200" : "bg-amber-500/10 text-amber-200",
-      )}
-    >
-      <span className={cn("h-2 w-2 shrink-0 rounded-full", connected ? "bg-emerald-400" : "animate-pulse bg-amber-400")} />
-      {connected ? t("autosave.sim.ready") : t("autosave.resume.need_sim")}
+    <div className="space-y-2">
+      <div
+        className={cn(
+          "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11px]",
+          connected ? "bg-emerald-500/10 text-emerald-200" : "bg-amber-500/10 text-amber-200",
+        )}
+      >
+        <span
+          className={cn("h-2 w-2 shrink-0 rounded-full", connected ? "bg-emerald-400" : "animate-pulse bg-amber-400")}
+        />
+        <span className="min-w-0 flex-1">{connected ? t("autosave.sim.ready") : t("autosave.resume.need_sim")}</span>
+        {!connected && flightId != null && <OpenSimButton flightId={flightId} />}
+      </div>
+      {/* (05/12) The sequence's steps here: its card stays under this dialog. */}
+      {flightId != null && run && !run.testAll && (run.state === "running" || !connected) && <LaunchRunSteps />}
     </div>
+  );
+}
+
+/** The simulator alone (no sequence): what «Test» opens for a sim step. */
+const SIM_ONLY: LaunchStep = {
+  id: "sim",
+  kind: "sim",
+  name: "",
+  target: "",
+  args: "",
+  process: [],
+  open: "normal",
+  wait: "seconds",
+  waitSeconds: 0,
+  close: "stay",
+};
+
+/**
+ * (05/12) «Open the simulator» for an interrupted flight: with the startup
+ * sequence that opened it for this flight when there was one (its apps and
+ * the sim, in order), else the simulator alone.
+ */
+export function OpenSimButton({ flightId }: { flightId: number }) {
+  const sequences = useLaunchStore((s) => s.sequences);
+  const loaded = useLaunchStore((s) => s.loaded);
+  const run = useLaunchStore((s) => s.run);
+  const [seqId, setSeqId] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!loaded) void useLaunchStore.getState().load();
+  }, [loaded]);
+  useEffect(() => {
+    if (!isTauri) return;
+    let alive = true;
+    void api
+      .launchSequenceForFlight(flightId)
+      .then((id) => alive && setSeqId(id))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [flightId]);
+  const seq = seqId != null ? sequences.find((s) => s.id === seqId) : undefined;
+  const running = run?.state === "running";
+  const done = run ? run.steps.filter((s) => !["pending", "waiting", "opening"].includes(s.status)).length : 0;
+
+  const go = async () => {
+    if (busy || running) return;
+    setBusy(true);
+    try {
+      if (seq) {
+        await useLaunchStore.getState().launch(seq.id);
+      } else {
+        await useLaunchStore.getState().testStep({ ...SIM_ONLY, name: t("autosave.open_sim.sim") });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={() => void go()}
+      disabled={busy || running}
+      title={seq ? t("autosave.open_sim.flow_tooltip", { name: seq.name }) : t("autosave.open_sim.tooltip")}
+      className="inline-flex max-w-[60%] shrink-0 items-center gap-1.5 rounded-md bg-amber-400 px-2.5 py-1 text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-300 disabled:cursor-wait disabled:opacity-60"
+    >
+      {busy || running ? (
+        <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+      ) : (
+        <MonitorPlay className="h-3 w-3 shrink-0" />
+      )}
+      <span className="truncate">
+        {running
+          ? t("launch.btn.running", {
+              done: String(done),
+              total: String(run?.steps.length ?? 0),
+            })
+          : seq
+            ? t("autosave.open_sim.flow", { name: seq.name })
+            : t("autosave.open_sim")}
+      </span>
+    </button>
   );
 }
 
@@ -197,7 +302,7 @@ export function FlightSavesList({
     <div className="space-y-2.5">
       {!hideLatest && (
         <>
-          <SimState connected={connected} />
+          <SimState connected={connected} flightId={flightId} />
           <div className="flex items-center gap-3 rounded-xl bg-sf-surface p-3 ring-1 ring-emerald-500/30">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30">
               <Save className="h-4 w-4" />
@@ -214,7 +319,13 @@ export function FlightSavesList({
                 <SaveChips save={latest} />
               </span>
             </span>
-            <ResumeButton save={latest} connected={connected} busy={busy === latest.id} onClick={() => void go(latest)} big />
+            <ResumeButton
+              save={latest}
+              connected={connected}
+              busy={busy === latest.id}
+              onClick={() => void go(latest)}
+              big
+            />
           </div>
         </>
       )}
@@ -243,6 +354,103 @@ export function FlightSavesList({
   );
 }
 
+/**
+ * (05/12) «Save now» while flying. The watcher takes it on its next sample;
+ * the outcome arrives as `autosave://saved` (with a timeout in case the sim
+ * never answers).
+ */
+function SaveNowButton({ flightId }: { flightId: number }) {
+  const connected = useFlightLogStore((s) => !!s.status?.simconnectConnected);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!busy || !isTauri) return;
+    const stop = window.setTimeout(() => setBusy(false), 15_000);
+    const un = listen<{
+      flightId: number | null;
+      ok: boolean;
+      manual?: boolean;
+      reason?: string;
+    }>("autosave://saved", (e) => {
+      if (e.payload.flightId != null && e.payload.flightId !== flightId) return;
+      setBusy(false);
+      if (!e.payload.ok && e.payload.manual) {
+        const key = `autosave.save_now.err.${e.payload.reason ?? "other"}`;
+        useToastStore.getState().push({
+          kind: "error",
+          title: t("autosave.save_now.failed"),
+          message: t(key) === key ? undefined : t(key),
+        });
+      }
+    });
+    return () => {
+      window.clearTimeout(stop);
+      void un.then((f) => f());
+    };
+  }, [busy, flightId]);
+
+  return (
+    <button
+      type="button"
+      disabled={!connected || busy}
+      title={connected ? t("autosave.save_now.tooltip") : t("autosave.load.err.not_connected")}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await api.autosaveSaveNow();
+        } catch (e) {
+          setBusy(false);
+          const key = `autosave.load.err.${typeof e === "string" ? e : "other"}`;
+          useToastStore.getState().push({
+            kind: "error",
+            title: t("autosave.save_now.failed"),
+            message: t(key) === key ? String(e) : t(key),
+          });
+        }
+      }}
+      className="mb-3 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-45"
+    >
+      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+      {busy ? t("autosave.save_now.busy") : t("autosave.save_now")}
+    </button>
+  );
+}
+
+/** (05/12) The current flight's saves, read only: one line each. */
+function SaveTimeline({ saves }: { saves: FlightSave[] }) {
+  const u = useUnits();
+  if (saves.length === 0) {
+    return (
+      <p className="rounded-lg bg-sf-surface px-3 py-3 text-center text-[11px] leading-relaxed text-sf-muted ring-1 ring-sf-border">
+        {t("autosave.badge.none")}
+      </p>
+    );
+  }
+  return (
+    <ul className="divide-y divide-sf-border overflow-hidden rounded-xl bg-sf-surface/60 ring-1 ring-sf-border">
+      {saves.map((s, i) => {
+        const detail = [
+          s.altFt != null ? u.fmt.altitude(s.altFt) : null,
+          s.phase ? phaseDisplay(s.phase.toLowerCase()).short : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <li key={s.id} className="flex items-center gap-2.5 whitespace-nowrap px-3 py-2">
+            <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", i === 0 ? "bg-emerald-400" : "bg-sf-muted/50")} />
+            <span className="font-mono text-xs font-semibold tabular-nums text-sf-text">{clock(s.createdAt)}</span>
+            <span className="text-[11px] text-sf-muted">{ago(s.createdAt)}</span>
+            <span className="ml-auto truncate text-[11px] text-sf-text/80">{detail}</span>
+            {s.trigger === "manual" && (
+              <span className="rounded bg-sky-500/15 px-1.5 py-px text-[10px] font-medium text-sky-300">
+                {t("autosave.list.manual")}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 /**
  * «In flight»: how the current flight's autosave goes (last save, how many
@@ -298,7 +506,7 @@ export function AutosaveBadge({ flightId }: { flightId: number }) {
         {saves.length > 0 && <span className="tabular-nums opacity-70">· {saves.length}</span>}
       </button>
       {open && (
-        <div className="absolute left-0 top-full z-30 mt-2 w-80 rounded-xl border border-sf-border bg-sf-bg p-3 shadow-2xl">
+        <div className="absolute left-0 top-full z-30 mt-2 w-[22rem] rounded-xl border border-sf-border bg-sf-bg p-3 shadow-2xl">
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-sf-text">{t("autosave.badge.title")}</span>
             <button
@@ -316,10 +524,15 @@ export function AutosaveBadge({ flightId }: { flightId: number }) {
           </div>
           <p className="mb-2.5 text-[11px] leading-relaxed text-sf-muted">
             {cfg.enabled
-              ? t("autosave.summary", { min: cfg.intervalMin, height: u.fmt.altitude(cfg.minAglFt) })
+              ? t("autosave.summary", {
+                  min: cfg.intervalMin,
+                  height: u.fmt.altitude(cfg.minAglFt),
+                })
               : t("autosave.summary.off")}
           </p>
-          <FlightSavesList flightId={flightId} onResumed={() => setOpen(false)} emptyText={t("autosave.badge.none")} />
+          <SaveNowButton flightId={flightId} />
+          <SaveTimeline saves={saves} />
+          <p className="mt-2.5 text-[10px] leading-relaxed text-sf-muted">{t("autosave.badge.resume_note")}</p>
         </div>
       )}
     </div>
@@ -369,6 +582,7 @@ export function InterruptedFlightBar({
             {!connected && <span className="text-amber-200/90">· {t("autosave.bar.open_sim")}</span>}
           </div>
         </div>
+        {!connected && <OpenSimButton flightId={flightId} />}
         {older > 0 && (
           <button
             type="button"

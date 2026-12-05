@@ -72,6 +72,21 @@ pub fn launch_skip_wait() {
     launch_flow::skip_wait();
 }
 
+/// (05/12) The sequence that opened the sim for this flight, if any (the
+/// interrupted-flight notice reopens the sim with it).
+#[tauri::command]
+pub async fn launch_sequence_for_flight(state: State<'_, AppState>, flight_id: i64) -> Result<Option<i64>, String> {
+    let started: Option<String> = sqlx::query_scalar("SELECT started_at FROM flight_log WHERE id = ?1")
+        .bind(flight_id)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(match started {
+        Some(s) => launch_flow::sequence_for_flight(&state.db, &s).await,
+        None => None,
+    })
+}
+
 /// «Test»: opens only that step, now.
 #[tauri::command]
 pub async fn launch_test_step(state: State<'_, AppState>, step: LaunchStep) -> Result<String, String> {

@@ -1243,7 +1243,9 @@ pub async fn list_track_for_flight(
     .bind(flight_id)
     .fetch_all(pool)
     .await?;
-    Ok(rows)
+    // (05/12) Samples taken while MSFS showed its loading position (older
+    // builds stored them on exiting to the menu) would stretch every map.
+    Ok(rows.into_iter().filter(|p| !is_limbo(p.lat, p.lon)).collect())
 }
 
 // (v6.2.18) `WeatherSample` + `list_weather_for_flight` REMOVED — only

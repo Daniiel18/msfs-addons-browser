@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FileUp, FolderOpen, Loader2 } from "lucide-react";
+import { FileUp, FolderCog, FolderOpen, Loader2, RotateCcw } from "lucide-react";
 import type { AutosaveConfig, AutosaveFolders } from "../lib/types";
 import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
@@ -29,6 +29,29 @@ export function AutosaveSettings() {
   }, []);
 
   if (!cfg) return null;
+
+  // (05/12) Explorer directly, as MSFS_Autosave does (the folder is created
+  // when missing).
+  const openDir = async (path: string) => {
+    setError(null);
+    try {
+      await api.autosaveOpenDir(path);
+    } catch (e) {
+      setError(t("autosave.dir.open_failed", { error: String(e) }));
+    }
+  };
+  const setDir = async (path: string | null) => {
+    setError(null);
+    try {
+      setFolders(await api.autosaveSetDir(path));
+    } catch (e) {
+      setError(t("autosave.dir.set_failed", { error: String(e) }));
+    }
+  };
+  const chooseDir = async () => {
+    const picked = await api.pickFolderPath({ title: t("autosave.dir.pick"), defaultPath: folders?.saves });
+    if (picked) await setDir(picked);
+  };
 
   const save = async (next: AutosaveConfig) => {
     setCfg(next);
@@ -111,17 +134,47 @@ export function AutosaveSettings() {
         <p className="mt-3 text-[11px] leading-relaxed text-sf-muted/80">{t("autosave.note")}</p>
       </div>
 
+      {folders && (
+        <div className="rounded-md border border-sf-border bg-sf-surface px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-sf-text">{t("autosave.dir.title")}</span>
+            <span className="rounded bg-sf-raised px-1.5 py-px text-[10px] text-sf-muted">
+              {folders.custom ? t("autosave.dir.custom") : t("autosave.dir.default")}
+            </span>
+          </div>
+          <p
+            className="mt-1.5 truncate rounded bg-sf-bg px-2 py-1 font-mono text-[11px] text-sf-text/90"
+            title={folders.saves}
+          >
+            {folders.saves}
+          </p>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-sf-muted">{t("autosave.dir.hint")}</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <FolderButton label={t("autosave.folder.saves")} onClick={() => void openDir(folders.saves)} />
+            <FolderButton
+              label={t("autosave.dir.change")}
+              icon={<FolderCog className="h-3.5 w-3.5 text-sf-muted" />}
+              onClick={() => void chooseDir()}
+            />
+            {folders.custom && (
+              <FolderButton
+                label={t("autosave.dir.reset")}
+                icon={<RotateCcw className="h-3.5 w-3.5 text-sf-muted" />}
+                onClick={() => void setDir(null)}
+              />
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="rounded-md border border-sf-border bg-sf-surface px-3 py-2.5">
         <div className="text-xs text-sf-text">{t("autosave.folders")}</div>
         <div className="mt-2 flex flex-wrap gap-2">
-          {folders && (
-            <FolderButton label={t("autosave.folder.saves")} onClick={() => void api.revealPath(folders.saves, false)} />
-          )}
           {folders?.pmdg.map((f) => (
             <FolderButton
               key={f.path}
               label={t("autosave.folder.pmdg", { name: f.name.replace(/^pmdg-aircraft-/i, "").toUpperCase() })}
-              onClick={() => void api.revealPath(f.path, false)}
+              onClick={() => void openDir(f.path)}
             />
           ))}
         </div>
@@ -150,14 +203,14 @@ export function AutosaveSettings() {
   );
 }
 
-function FolderButton({ label, onClick }: { label: string; onClick: () => void }) {
+function FolderButton({ label, onClick, icon }: { label: string; onClick: () => void; icon?: React.ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
       className="inline-flex items-center gap-1.5 rounded-md border border-sf-border bg-sf-bg px-3 py-1.5 text-xs text-sf-text hover:border-brand-500/40"
     >
-      <FolderOpen className="h-3.5 w-3.5 text-sf-muted" />
+      {icon ?? <FolderOpen className="h-3.5 w-3.5 text-sf-muted" />}
       {label}
     </button>
   );

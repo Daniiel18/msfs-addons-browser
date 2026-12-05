@@ -29,6 +29,44 @@ pub fn autosave_folders(state: tauri::State<'_, AppState>) -> flight_autosave::A
     flight_autosave::folders(&state.data_dir)
 }
 
+/// (05/12) The pilot picks the saves folder (`None`: back to the default
+/// inside the sim's folder).
+#[tauri::command]
+pub async fn autosave_set_dir(
+    path: Option<String>,
+    state: tauri::State<'_, AppState>,
+) -> Result<flight_autosave::AutosaveFolders, String> {
+    let dir = path.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).map(std::path::PathBuf::from);
+    flight_autosave::set_dir(&state.db, dir).await.map_err(|e| e.to_string())?;
+    Ok(flight_autosave::folders(&state.data_dir))
+}
+
+/// (05/12) Opens a folder in Windows Explorer (created first when missing),
+/// as MSFS_Autosave does.
+#[tauri::command]
+pub fn autosave_open_dir(path: String) -> Result<(), String> {
+    let dir = std::path::PathBuf::from(path.trim());
+    if dir.as_os_str().is_empty() {
+        return Err("not_found".into());
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::process::Command::new("explorer.exe").arg(&dir).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// (05/12) «Save now» for the current flight. Errors: "not_connected".
+/// The result arrives as `autosave://saved`.
+#[tauri::command]
+pub async fn autosave_save_now(
+    watcher: tauri::State<'_, crate::simconnect_watcher::SharedState>,
+) -> Result<(), String> {
+    if !watcher.lock().await.status.simconnect_connected {
+        return Err("not_connected".into());
+    }
+    flight_autosave::request_manual_save();
+    Ok(())
+}
+
 /// Loads a .FLT in the sim: one of a flight's saves (`flight_id` given, that
 /// flight continues) or any file the pilot picked (copied first, never
 /// touched). The watcher sends it; the result arrives as `autosave://loaded`.

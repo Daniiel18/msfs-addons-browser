@@ -373,6 +373,8 @@ interface Api {
   launchSkipWait: () => Promise<void>;
   /** «Test»: opens only that step. */
   launchTestStep: (step: LaunchStep) => Promise<"opened" | "already">;
+  /** (05/12) The sequence that opened the sim for this flight, if any. */
+  launchSequenceForFlight: (flightId: number) => Promise<number | null>;
   launchScriptsPending: (steps: LaunchStep[]) => Promise<LaunchScriptPermission[]>;
   launchScriptsApprove: (hashes: string[]) => Promise<void>;
   /** (19/10) Gates and parking spots of an airport's installed GSX profile
@@ -868,6 +870,12 @@ interface Api {
   autosaveSetConfig: (config: AutosaveConfig) => Promise<AutosaveConfig>;
   flightSaves: (flightId: number) => Promise<FlightSave[]>;
   autosaveFolders: () => Promise<AutosaveFolders>;
+  /** (05/12) Saves folder chosen by the pilot (null: back to the default). */
+  autosaveSetDir: (path: string | null) => Promise<AutosaveFolders>;
+  /** (05/12) Opens a folder in Windows Explorer. */
+  autosaveOpenDir: (path: string) => Promise<void>;
+  /** (05/12) «Save now» for the current flight; the result is `autosave://saved`. */
+  autosaveSaveNow: () => Promise<void>;
   /** Loads a .FLT in the sim (`flightId`: that SimFleet flight continues). */
   autosaveLoad: (path: string, flightId: number | null) => Promise<void>;
   /** (v6 #2b) State of the recording engine (built-in, no downloads). */
@@ -1036,6 +1044,7 @@ const realApi: Api = {
   launchCancel: () => invoke<void>("launch_cancel"),
   launchSkipWait: () => invoke<void>("launch_skip_wait"),
   launchTestStep: (step) => invoke<"opened" | "already">("launch_test_step", { step }),
+  launchSequenceForFlight: (flightId) => invoke<number | null>("launch_sequence_for_flight", { flightId }),
   launchScriptsPending: (steps) => invoke<LaunchScriptPermission[]>("launch_scripts_pending", { steps }),
   launchScriptsApprove: (hashes) => invoke<void>("launch_scripts_approve", { hashes }),
   gsxAirportParkings: (icao) =>
@@ -1341,6 +1350,9 @@ const realApi: Api = {
   autosaveSetConfig: (config) => invoke<AutosaveConfig>("autosave_set_config", { config }),
   flightSaves: (flightId) => invoke<FlightSave[]>("flight_saves", { flightId }),
   autosaveFolders: () => invoke<AutosaveFolders>("autosave_folders"),
+  autosaveSetDir: (path) => invoke<AutosaveFolders>("autosave_set_dir", { path }),
+  autosaveOpenDir: (path) => invoke<void>("autosave_open_dir", { path }),
+  autosaveSaveNow: () => invoke<void>("autosave_save_now"),
   autosaveLoad: (path, flightId) => invoke<void>("autosave_load", { path, flightId }),
   recordingEngineStatus: () =>
     invoke<EngineStatus>("recording_engine_status"),
@@ -2089,6 +2101,9 @@ const demoApi: Api = {
     return [];
   },
   async launchScriptsApprove() {},
+  async launchSequenceForFlight() {
+    return null;
+  },
   async launchTestStep() {
     return "opened";
   },
@@ -3294,10 +3309,17 @@ const demoApi: Api = {
   },
   async autosaveFolders() {
     return {
-      saves: "C:\Users\demo\AppData\Local\SimFleet\data\flight_saves",
-      pmdg: [{ name: "pmdg-aircraft-77w", path: "C:\demo\pmdg-aircraft-77w\work\PanelState" }],
+      saves: "C:\\Users\\demo\\AppData\\Roaming\\Microsoft Flight Simulator 2024\\SimFleet Autosaves",
+      defaultSaves: "C:\\Users\\demo\\AppData\\Roaming\\Microsoft Flight Simulator 2024\\SimFleet Autosaves",
+      custom: false,
+      pmdg: [{ name: "pmdg-aircraft-77w", path: "C:\\demo\\pmdg-aircraft-77w\\work\\PanelState" }],
     };
   },
+  async autosaveSetDir() {
+    return this.autosaveFolders();
+  },
+  async autosaveOpenDir() {},
+  async autosaveSaveNow() {},
   async autosaveLoad() {
     throw "not_connected";
   },
