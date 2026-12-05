@@ -65,23 +65,25 @@ const MAX_TRACK: usize = 120;
 /// flights, or ones recorded before tracking existed).
 async fn track(pool: &SqlitePool, flight_id: i64) -> Vec<[f64; 2]> {
     let round = |v: f64| (v * 1e5).round() / 1e5;
-    let rows = sqlx::query("SELECT lat, lon FROM flight_log_track WHERE flight_id = ?1 ORDER BY id")
+    let rows = sqlx::query("SELECT lat, lon FROM flight_log_track WHERE flight_id = ?1 ORDER BY ts ASC, id ASC")
         .bind(flight_id)
         .fetch_all(pool)
         .await
         .unwrap_or_default();
-    if rows.len() < 2 {
+    // Drop loading/menu positions and menu/reload excursions (e.g. the MSFS
+    // 2024 menu airport KBFI mid-flight) so the route isn't stretched across
+    // the globe — same rule as list_track_for_flight.
+    let ll: Vec<(f64, f64)> = rows.iter().map(|r| (r.get::<f64, _>("lat"), r.get::<f64, _>("lon"))).collect();
+    let keep = crate::flight_log::track_keep_mask(&ll);
+    let pts: Vec<[f64; 2]> = ll.iter().zip(&keep).filter(|(_, k)| **k).map(|((la, lo), _)| [*la, *lo]).collect();
+    if pts.len() < 2 {
         return Vec::new();
     }
-    let step = (rows.len() / MAX_TRACK).max(1);
-    let mut out: Vec<[f64; 2]> = rows
-        .iter()
-        .step_by(step)
-        .map(|r| [round(r.get::<f64, _>("lat")), round(r.get::<f64, _>("lon"))])
-        .collect();
+    let step = (pts.len() / MAX_TRACK).max(1);
+    let mut out: Vec<[f64; 2]> = pts.iter().step_by(step).map(|p| [round(p[0]), round(p[1])]).collect();
     // Always keep the last point so the trace reaches the destination.
-    if let Some(last) = rows.last() {
-        let p = [round(last.get::<f64, _>("lat")), round(last.get::<f64, _>("lon"))];
+    if let Some(last) = pts.last() {
+        let p = [round(last[0]), round(last[1])];
         if out.last() != Some(&p) {
             out.push(p);
         }
@@ -334,14 +336,17 @@ mod tests {
         .execute(&pool)
         .await
         .unwrap();
-        for (lat, lon) in [(51.1, -114.0), (51.5, -113.8), (53.5, -113.5)] {
-            sqlx::query("INSERT INTO flight_log_track (flight_id, lat, lon, ts) VALUES (1, ?1, ?2, '2026-11-28T10:30:00Z')")
-                .bind(lat).bind(lon).execute(&pool).await.unwrap();
+        // (0, 0) and (0, 90) are MSFS loading positions; (47.5, -122.3) is the
+        // MSFS 2024 menu airport KBFI reached by a mid-flight teleport. All
+        // three must be dropped, not drawn as lines across the globe.
+        for (i, (lat, lon)) in [(51.1, -114.0), (0.0, 0.0), (47.5, -122.3), (51.5, -113.8), (0.0, 90.0), (53.5, -113.5)].iter().enumerate() {
+            sqlx::query("INSERT INTO flight_log_track (flight_id, lat, lon, ts) VALUES (1, ?1, ?2, ?3)")
+                .bind(lat).bind(lon).bind(format!("2026-11-28T10:3{i}:00Z")).execute(&pool).await.unwrap();
         }
         let r = build(&pool).await.unwrap();
         assert_eq!(r["flights"].as_array().unwrap().len(), 1, "the open flight is left out");
         assert_eq!(r["flights"][0]["originIcao"], "CYYC");
-        assert_eq!(r["flights"][0]["track"].as_array().unwrap().len(), 3, "the flown route goes with the flight");
+        assert_eq!(r["flights"][0]["track"].as_array().unwrap().len(), 3, "loading/menu positions are dropped from the route");
         assert_eq!(r["flights"][0]["track"][0][0], 51.1);
         assert_eq!(r["stats"]["flights"], 1);
         assert_eq!(r["appVersion"], env!("CARGO_PKG_VERSION"));

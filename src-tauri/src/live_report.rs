@@ -79,23 +79,23 @@ const MAX_TRACK: usize = 300;
 
 /// The track of the open flight, downsampled to `[[lat, lon], …]`.
 async fn track(pool: &SqlitePool, flight_id: i64) -> Vec<[f64; 2]> {
-    let rows = sqlx::query("SELECT lat, lon FROM flight_log_track WHERE flight_id = ?1 ORDER BY id")
+    let rows = sqlx::query("SELECT lat, lon FROM flight_log_track WHERE flight_id = ?1 ORDER BY ts ASC, id ASC")
         .bind(flight_id)
         .fetch_all(pool)
         .await
         .unwrap_or_default();
-    let n = rows.len();
-    let step = (n / MAX_TRACK).max(1);
-    let mut out: Vec<[f64; 2]> = rows
-        .iter()
-        .step_by(step)
-        .map(|r| [r.get::<f64, _>("lat"), r.get::<f64, _>("lon")])
-        .collect();
+    // Drop loading/menu positions and menu/reload excursions (e.g. the MSFS
+    // 2024 menu airport KBFI mid-flight) so the map isn't stretched across the
+    // globe — same rule as list_track_for_flight.
+    let ll: Vec<(f64, f64)> = rows.iter().map(|r| (r.get::<f64, _>("lat"), r.get::<f64, _>("lon"))).collect();
+    let keep = crate::flight_log::track_keep_mask(&ll);
+    let pts: Vec<[f64; 2]> = ll.iter().zip(&keep).filter(|(_, k)| **k).map(|((la, lo), _)| [*la, *lo]).collect();
+    let step = (pts.len() / MAX_TRACK).max(1);
+    let mut out: Vec<[f64; 2]> = pts.iter().step_by(step).copied().collect();
     // Always keep the last point so the trace reaches the aircraft.
-    if let Some(last) = rows.last() {
-        let p = [last.get::<f64, _>("lat"), last.get::<f64, _>("lon")];
-        if out.last() != Some(&p) {
-            out.push(p);
+    if let Some(last) = pts.last() {
+        if out.last() != Some(last) {
+            out.push(*last);
         }
     }
     out
@@ -238,7 +238,8 @@ mod tests {
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         sqlx::query("INSERT INTO flight_log (id, started_at, origin_lat, origin_lon, origin_icao, status, source) VALUES (1, '2026-11-29T10:00:00Z', 51.1, -114.0, 'CYYC', 'in_progress', 'simconnect')")
             .execute(&pool).await.unwrap();
-        for (i, (lat, lon)) in [(51.1, -114.0), (51.5, -114.2), (52.0, -114.1)].iter().enumerate() {
+        // The (0, 0) row is an MSFS loading/menu position and must be dropped.
+        for (i, (lat, lon)) in [(51.1, -114.0), (0.0, 0.0), (51.5, -114.2), (52.0, -114.1)].iter().enumerate() {
             sqlx::query("INSERT INTO flight_log_track (flight_id, lat, lon, ts) VALUES (1, ?1, ?2, ?3)")
                 .bind(lat).bind(lon).bind(format!("2026-11-29T10:0{i}:00Z")).execute(&pool).await.unwrap();
         }
