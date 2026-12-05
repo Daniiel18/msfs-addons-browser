@@ -5,7 +5,7 @@ All notable changes to SimFleet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [11.0.0]
 
 ### Added
 - **Crew VS between friends**: every pilot gets a friend code (Settings › Flights › Crew VS friends, or Friends on the pilot card). Add a friend by his code; once he accepts, you see each other's duels, photo and live flight on the In flight screen. Only friends see each other: the server enforces it, and each duel runs on a channel open only to the pair.
@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Report a problem** (#23), from the sidebar or the command palette: a bug, an idea or a comment, with a picture of SimFleet taken on opening, your own images (Ctrl+V pastes one) and, optionally, the logs. What you write, the version, the simulator and Windows become a public GitHub issue; the logs, the app context and the images go privately to the developer, with your Windows user name, e-mails, keys and tokens removed. What you wrote stays if you close the window without sending, until SimFleet closes. Without a connection the report is kept and sent later. The «My reports» tab lists what you sent, its state (open, in progress, completed) and the developer's answers; a new answer shows in the bell and as a desktop notice. Reports sent from the test environment are marked as tests and never reach GitHub.
 - **Talk to the developer about your reports**: «My reports» shows each report as a conversation, and you can answer the developer from there (your messages are private, never on GitHub). When a report is marked completed, SimFleet asks whether you were satisfied (yes or not really, with an optional comment) from the report, the bell and a desktop notice. A new answer or a resolved report also plays a short chime, and SimFleet looks for them every few minutes instead of every half hour.
 - **The sim stopped answering** (#11): when MSFS sends no data for 90 s during a flight and Windows marks it as not responding, SimFleet says so in minutes (it once took 80).
+- **GSX turnaround, live** (#7): «In flight» shows each GSX service (deboarding, catering, refuelling, boarding, pushback, de-icing) as GSX reports it: available, requested, in progress (with passengers and cargo while boarding or deboarding), completed or bypassed. A completed catering, water or lavatory service reaches the Tech Log within seconds.
+- **New AIRAC revision** (#12): when Navigraph publishes a new revision of the cycle you have installed (for example 2612 rev.1 → rev.3), the bell and Home say so, with its date. A new cycle still comes first.
+- **Sign out** (#27) from Settings › General › Account or the pilot card: SimFleet goes back to the sign-in screen.
+- **Real flights on or off**: Settings › Real flights has a switch (on by default) for the OpenSky real-flight data, and no activation code is asked any more.
+- **Accelerated flights** (#32): a flight flown with the simulator's time acceleration is recorded like any other (before, it was taken for a replay and its phases froze) and the FlightBook marks it with the highest rate used (×4).
 - **Baggage loaded by GSX** (#10) in the FlightBook flight detail: bags or ULDs and weight, hold by hold, from the departure's handling receipt.
 
 ### Changed
@@ -24,9 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A flight cut short by the sim closing** (#11) shows in the incomplete-flight notice right away instead of after 24 h. Reopening the sim where it was left still resumes it; anywhere else it stays incomplete.
 - **Finances opens at once** (#8): it shows the last computed figures and recomputes behind them, with a discreet "Updating figures…" note.
 - **Launch takes care of the aircraft** (#24): when the plan's aircraft is at another airport, Launch orders its transfer on its own and opens the sim without waiting for it; an aircraft whose real flights could move it is reserved first (only once). If either step fails, the sim is not launched and SimFleet says why.
+- **Suspending or revoking a licence** reaches an open SimFleet at once instead of at the next check.
+- **Reports follow GitHub**: an issue closed there marks your report completed, a reopened one puts it back in progress, and answering «not really» to a completed report reopens it.
 - **With a flight in progress** the Launch button becomes "View the flight in progress" and opens In flight.
 
 ### Fixed
+- **MSFS gates** (#31): every flight load gave a SimConnect DATA_ERROR and the MSFS parking spots (used at airports without a GSX profile) never loaded. Gate names now follow the SDK numbering.
+- **«Deboarding» before departure** (#29): with engines running before pushback the phase said deboarding; it now says engine running, and deboarding only shows after a flight.
+- **Aircraft type names** (#30) like «ATCCOM.ATC_NAME BOEING.0.text» show as «Boeing».
+- **Flight phases** follow the app language.
 - **Settings section shortcuts** scrolled the whole window and left an empty strip under the app; they now scroll only the settings panel, and opening Settings on a given group no longer falls back to General.
 - **Long-haul tracks over the Pacific**: a flight crossing the 180° meridian (for example Tokyo to Calgary) drew its track, replay trail and Crew VS rival track the long way round the globe. Tracks and planned routes are now cut at the meridian, and the night shading no longer leaves a thin line along it.
 - **SimBrief plans of new pilots**: the 357 flight-number rule (two pilots sharing one SimBrief account) applied to every pilot who was not the owner, so other pilots could lose their plans. It now applies only to that shared account.
