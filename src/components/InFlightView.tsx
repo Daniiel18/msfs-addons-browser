@@ -30,6 +30,7 @@ import { useFlightLogStore } from "../stores/useFlightLogStore";
 import { useSimBriefStore } from "../stores/useSimBriefStore";
 import { useCommunityStore } from "../stores/useCommunityStore";
 import { useGsxLocalStore } from "../stores/useGsxLocalStore";
+import { GsxServicesStrip } from "./GsxServicesStrip";
 import { usePreflightStore } from "../stores/usePreflightStore";
 import { useAppStore } from "../stores/useAppStore";
 import { useToastStore } from "../stores/useToastStore";
@@ -1196,6 +1197,8 @@ export function InFlightView() {
               </Column>
             </div>
           )}
+          {/* (05/12) #7 — GSX services, live, while GSX is running. */}
+          <GsxServicesStrip />
         </div>
       </div>
       {playing && clip && resultEntry && (

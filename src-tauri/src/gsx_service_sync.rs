@@ -30,6 +30,25 @@ use sqlx::SqlitePool;
 
 use crate::service_refunds::Svc;
 
+/// (05/12) Wakes the once-a-minute receipt check early (a GSX service just
+/// completed). The time mark still keeps every receipt to a single use.
+static CHECK_SOON: once_cell::sync::Lazy<tokio::sync::Notify> = once_cell::sync::Lazy::new(tokio::sync::Notify::new);
+
+pub fn check_soon() {
+    CHECK_SOON.notify_one();
+}
+
+/// Waits for the next check: a minute, or a few seconds after [`check_soon`]
+/// (GSX writes the receipt as the service ends).
+pub async fn wait_next() {
+    tokio::select! {
+        _ = tokio::time::sleep(std::time::Duration::from_secs(60)) => {}
+        _ = CHECK_SOON.notified() => {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        }
+    }
+}
+
 /// Setting with the time (RFC 3339) of the newest receipt already looked at.
 const SINCE_KEY: &str = "gsx_service_sync.since";
 

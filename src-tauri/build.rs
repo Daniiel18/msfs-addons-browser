@@ -37,12 +37,10 @@ fn main() {
             .map(|(k, v)| (k.trim().to_string(), v.trim().trim_matches('"').trim_matches('\x27').to_string()))
             .filter(|(k, v)| !k.is_empty() && !v.is_empty())
             .collect();
-        // (v8.3) Activation code: it encrypts the OpenSky keys and is NOT
-        // embedded. Without it (or without typing it in Settings) they cannot be used.
-        let activation = pairs
-            .iter()
-            .find(|(k, _)| k == "SIMFLEET_OPENSKY_ACTIVATION")
-            .map(|(_, v)| v.clone());
+        // (05/12) The OpenSky keys ship ready to use: no activation code is
+        // asked any more (pilots only switch real flights on or off in
+        // Settings). A leftover SIMFLEET_OPENSKY_ACTIVATION line is ignored.
+        let activation: Option<String> = None;
         for (key, value) in &pairs {
             if key == "SIMFLEET_OPENSKY_ACTIVATION" {
                 continue;

@@ -2155,6 +2155,9 @@ mod windows_simconnect {
         // `L:FSDT_GSX_MENU_SUBTITLE_*` L-vars read through SimConnect
         // (`sim_lvars`, once a second); the gate detection below uses it.
         let mut latest_gsx_subtitle: Option<String> = None;
+        // (05/12) #7 — GSX service states (requested, being performed,
+        // completed…), sent to the interface whenever they change.
+        let mut latest_gsx_services: Option<crate::sim_lvars::GsxServices> = None;
         // (v3.0.0) Throttle of the preflight gate detection — we re-fire
         // every time the aircraft changes airport on the ground. If
         // it sits at the same gate we only request it ONCE.
@@ -2795,6 +2798,18 @@ mod windows_simconnect {
                             reading.max_tire_wear_pct = None;
                         }
                         latest_gsx_subtitle = reading.gsx_subtitle;
+                        if reading.gsx != latest_gsx_services {
+                            let before = latest_gsx_services.map(|g| g.states()).unwrap_or_default();
+                            let after = reading.gsx.map(|g| g.states()).unwrap_or_default();
+                            // A service just completed: its receipt is written now, so
+                            // the Tech Log does not wait for the once-a-minute check.
+                            if before.iter().zip(after).any(|(b, a)| a == crate::sim_lvars::GSX_COMPLETED && *b != a) {
+                                crate::gsx_service_sync::check_soon();
+                            }
+                            latest_gsx_services = reading.gsx;
+                            crate::sim_lvars::set_gsx_now(reading.gsx);
+                            let _ = app.emit("gsx://services", &reading.gsx);
+                        }
                         let fid = current_flight_id.lock().ok().and_then(|g| *g);
                         if fid != lvar_flight {
                             lvar_flight = fid;

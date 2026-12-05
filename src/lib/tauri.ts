@@ -50,6 +50,7 @@ import type {
   SavedExternal,
   GsxInstallReport,
   GsxProfile,
+  GsxServices,
   TechLogAircraft,
   TechLogPart,
   ContentChange,
@@ -272,6 +273,7 @@ interface Api {
    *  empty). The backend caches ~24h in SQLite, so calling it for
    *  each search result is cheap after the first sweep. */
   gsxLookup: (icao: string) => Promise<GsxProfile[]>;
+  gsxServicesNow: () => Promise<GsxServices | null>;
   /** (v1.1.4) Lists the ICAOs that have at least one GSX profile
    *  installed in `%APPDATA%\Virtuali\GSX\MSFS`. The frontend uses this
    *  to show a check on each scenery card. */
@@ -844,6 +846,7 @@ interface Api {
   openskySyncNow: () => Promise<OpenSkySyncReport>;
   /** (v8.3) Tests and saves the activation code for the OpenSky keys. */
   openskySetActivation: (code: string) => Promise<OpenSkyStatus>;
+  openskySetEnabled: (on: boolean) => Promise<OpenSkyStatus>;
   /** (v8.3 · Stage 6.2b) Real fleet of an airline (by ICAO). */
   airlineFleet: (airlineIcao: string) => Promise<AirlineFleet>;
   /** (v6.1) An airline's management policy (maintenance + services). */
@@ -968,6 +971,7 @@ const realApi: Api = {
   forgetInstall: (id) => invoke<void>("forget_install", { id }),
 
   gsxLookup: (icao) => invoke<GsxProfile[]>("gsx_lookup", { icao }),
+  gsxServicesNow: () => invoke<GsxServices | null>("gsx_services_now"),
   gsxListInstalledIcaos: () => invoke<string[]>("gsx_list_installed_icaos"),
   gsxLocalProfiles: () => invoke<GsxLocalProfile[]>("gsx_local_profiles"),
   simAirports: () => invoke<SimAirport[]>("sim_airports"),
@@ -1329,6 +1333,7 @@ const realApi: Api = {
   openskyStatus: () => invoke<OpenSkyStatus>("opensky_status"),
   openskySyncNow: () => invoke<OpenSkySyncReport>("opensky_sync_now"),
   openskySetActivation: (code) => invoke<OpenSkyStatus>("opensky_set_activation", { code }),
+  openskySetEnabled: (on) => invoke<OpenSkyStatus>("opensky_set_enabled", { on }),
   airlineFleet: (airlineIcao) => invoke<AirlineFleet>("airline_fleet", { airlineIcao }),
   airlinePolicy: (key) => invoke<AirlinePolicy>("airline_policy", { key }),
   setAirlinePolicy: (key, policy) =>
@@ -1769,6 +1774,9 @@ const demoApi: Api = {
     // no-op in the demo
   },
 
+  async gsxServicesNow() {
+    return null;
+  },
   async gsxLookup(icao) {
     // In demo mode we simulate that only LFPG and KJFK have a GSX profile;
     // that is enough to validate both branches (badge yes / badge no)
@@ -2984,6 +2992,7 @@ const demoApi: Api = {
     return {
       configured: false,
       needsCode: false,
+      enabled: true,
       running: false,
       lastFetchAt: null,
       lastError: null,
@@ -3005,6 +3014,9 @@ const demoApi: Api = {
     return { windows: 0, kept: 0, credits: 0, stopped: "not_configured" };
   },
   async openskySetActivation() {
+    throw new Error("demo");
+  },
+  async openskySetEnabled() {
     throw new Error("demo");
   },
   async airlineFleet(airlineIcao) {

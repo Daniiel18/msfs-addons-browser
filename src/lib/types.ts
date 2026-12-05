@@ -899,11 +899,30 @@ export interface FerryQuote {
 }
 
 /** (v8.3 · Stage 6.2a) State of the real OpenSky flights. */
+/** (05/12) #7 — GSX service states as its manual lists them: 1 can be
+ *  called, 2 not available, 3 bypassed, 4 requested, 5 being performed,
+ *  6 completed (0: unknown). */
+export interface GsxServices {
+  boarding: number;
+  deboarding: number;
+  catering: number;
+  refueling: number;
+  /** Pushback. */
+  departure: number;
+  deice: number;
+  boardingCargoPct: number;
+  deboardingCargoPct: number;
+  paxBoarded: number;
+  paxDeboarded: number;
+}
+
 export interface OpenSkyStatus {
   /** The build carries OpenSky keys (encrypted) and they can be used. */
   configured: boolean;
   /** (v8.3) Keys exist but the activation code is missing (or invalid). */
   needsCode: boolean;
+  /** (05/12) Real flights switched on (default on). */
+  enabled: boolean;
   running: boolean;
   lastFetchAt: string | null;
   lastError: string | null;

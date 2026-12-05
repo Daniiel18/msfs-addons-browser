@@ -111,10 +111,31 @@ fn splitmix64(s: &mut u64) -> u64 {
     z ^ (z >> 31)
 }
 
-// (v8.3) Activation code: the user types it in Settings and it is stored
-// in `settings` (local key, not synced with Drive). Without it, a build
-// with `v2` keys cannot use the OpenSky account.
+// (v8.3) Activation code for builds whose keys were sealed with one (`v2`).
+// (05/12) Builds no longer use it: the keys ship ready and the pilot only
+// switches real flights on or off.
 const KEY_ACTIVATION: &str = "opensky_activation";
+/// (05/12) Real flights on or off ("0" = off; absent = on).
+const KEY_ENABLED: &str = "opensky_enabled";
+static ENABLED: AtomicBool = AtomicBool::new(true);
+
+/// Real flights are switched on (the default).
+pub fn is_enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed)
+}
+
+/// Keys usable and real flights switched on.
+pub fn is_active() -> bool {
+    is_enabled() && is_configured()
+}
+
+/// (05/12) Switches real flights on or off on this PC.
+pub async fn set_enabled(pool: &SqlitePool, on: bool) -> Result<()> {
+    crate::settings_kv::set(pool, KEY_ENABLED, if on { "1" } else { "0" }).await?;
+    ENABLED.store(on, Ordering::Relaxed);
+    tracing::info!(target: "opensky", "real flights {}", if on { "on" } else { "off" });
+    Ok(())
+}
 type CredsCache = Mutex<Option<(Option<String>, Option<(String, String)>)>>;
 static ACTIVATION: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 static CREDS: OnceLock<CredsCache> = OnceLock::new();
@@ -138,6 +159,8 @@ pub async fn load_activation(pool: &SqlitePool) {
         .ok()
         .flatten();
     store_activation(code);
+    let enabled = crate::settings_kv::get(pool, KEY_ENABLED).await;
+    ENABLED.store(enabled.as_deref() != Some("0"), Ordering::Relaxed);
 }
 
 /// The build carries keys that require an activation code.
@@ -535,6 +558,9 @@ pub async fn sync(pool: &SqlitePool, http: &reqwest::Client) -> Result<SyncRepor
     if !is_configured() {
         return Err(anyhow!(crate::tr!("opensky.err.notConfigured")));
     }
+    if !is_enabled() {
+        return Err(anyhow!(crate::tr!("opensky.err.disabled")));
+    }
     if RUNNING.swap(true, Ordering::SeqCst) {
         return Err(anyhow!(crate::tr!("opensky.err.busy")));
     }
@@ -658,7 +684,7 @@ pub fn spawn_loop(pool: SqlitePool, http: reqwest::Client) {
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(600)).await;
-                if !is_configured() {
+                if !is_active() {
                     continue;
                 }
                 if let Err(e) = crate::ferry::poll_reservation_landings(&pool, &http).await {
@@ -674,7 +700,7 @@ pub fn spawn_loop(pool: SqlitePool, http: reqwest::Client) {
         }
         tokio::time::sleep(Duration::from_secs(60)).await;
         loop {
-            if is_configured() {
+            if is_active() {
                 run_cycle(&pool, &http).await;
             }
             tokio::time::sleep(LOOP_EVERY).await;
@@ -699,6 +725,8 @@ pub struct OpenSkyStatus {
     /// (v8.3) The build carries keys but the activation code is missing (or invalid):
     /// Settings asks for it.
     pub needs_code: bool,
+    /// (05/12) Real flights switched on (default on).
+    pub enabled: bool,
     pub running: bool,
     pub last_fetch_at: Option<String>,
     pub last_error: Option<String>,
@@ -774,6 +802,7 @@ pub async fn status(pool: &SqlitePool) -> Result<OpenSkyStatus> {
         adsbdb_today,
         configured: is_configured(),
         needs_code: needs_activation() && !is_configured(),
+        enabled: is_enabled(),
         running: RUNNING.load(Ordering::SeqCst),
         last_fetch_at,
         last_error,

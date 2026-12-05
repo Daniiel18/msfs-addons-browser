@@ -366,6 +366,7 @@ pub fn run() {
             commands::install::install_archive,
             commands::install::forget_install,
             commands::gsx::gsx_lookup,
+            commands::gsx::gsx_services_now,
             commands::gsx::gsx_list_installed_icaos,
             commands::gsx::gsx_local_profiles,
             commands::gsx::gsx_airport_parkings,
@@ -568,6 +569,7 @@ pub fn run() {
             commands::opensky::opensky_status,
             commands::opensky::opensky_sync_now,
             commands::opensky::opensky_set_activation,
+            commands::opensky::opensky_set_enabled,
             commands::opensky::airline_fleet,
             commands::recording::recording_config,
             commands::recording::recording_engine_status,
@@ -1030,7 +1032,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
                 if let Err(e) = gsx_service_sync::sync(&gsx_pool).await {
                     tracing::warn!(target: "mx", "GSX → Tech Log sync: {e:#}");
                 }
-                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                gsx_service_sync::wait_next().await;
             }
         });
     }

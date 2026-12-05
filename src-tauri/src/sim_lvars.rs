@@ -49,12 +49,75 @@ pub const TIRE_WEAR: &[&str] = &[
     "L:INI_TIRE1_NG_WEAR",
 ];
 
+/// (05/12) GSX Pro service states, as its manual lists them ("Developers -
+/// Interfacing with GSX", read-only variables): 1 can be called, 2 not
+/// available, 3 bypassed, 4 requested, 5 being performed, 6 completed. 0 means
+/// GSX is not running. Order: [`GsxServices::states`].
+pub const GSX_STATES: &[&str] = &[
+    "L:FSDT_GSX_BOARDING_STATE",
+    "L:FSDT_GSX_DEBOARDING_STATE",
+    "L:FSDT_GSX_CATERING_STATE",
+    "L:FSDT_GSX_REFUELING_STATE",
+    "L:FSDT_GSX_DEPARTURE_STATE",
+    "L:FSDT_GSX_DEICE_STATE",
+];
+/// Cargo loading / unloading progress (0–100, average of the loaders) and the
+/// running passenger counts across buses.
+pub const GSX_PROGRESS: &[&str] = &[
+    "L:FSDT_GSX_BOARDING_CARGO_PERCENT",
+    "L:FSDT_GSX_DEBOARDING_CARGO_PERCENT",
+    "L:FSDT_GSX_NUMPASSENGERS_BOARDING_TOTAL",
+    "L:FSDT_GSX_NUMPASSENGERS_DEBOARDING_TOTAL",
+];
+
+/// The turnaround as GSX reports it.
+#[derive(Debug, Default, Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GsxServices {
+    pub boarding: u8,
+    pub deboarding: u8,
+    pub catering: u8,
+    pub refueling: u8,
+    /// Pushback.
+    pub departure: u8,
+    pub deice: u8,
+    pub boarding_cargo_pct: u8,
+    pub deboarding_cargo_pct: u8,
+    pub pax_boarded: u32,
+    pub pax_deboarded: u32,
+}
+
+/// GSX's "service has been completed".
+pub const GSX_COMPLETED: u8 = 6;
+
+static GSX_NOW: std::sync::Mutex<Option<GsxServices>> = std::sync::Mutex::new(None);
+
+/// The latest GSX states (for a screen that opens mid-turnaround).
+pub fn gsx_now() -> Option<GsxServices> {
+    GSX_NOW.lock().ok().and_then(|g| *g)
+}
+
+pub fn set_gsx_now(g: Option<GsxServices>) {
+    if let Ok(mut now) = GSX_NOW.lock() {
+        *now = g;
+    }
+}
+
+impl GsxServices {
+    pub fn states(&self) -> [u8; 6] {
+        [self.boarding, self.deboarding, self.catering, self.refueling, self.departure, self.deice]
+    }
+}
+
 /// Every L-var of the request, in the order the values arrive.
 pub fn names() -> Vec<String> {
     let mut v: Vec<String> = BRAKE_TEMP.iter().map(|s| s.to_string()).collect();
     v.push(GSX_SUBTITLE_LEN.to_string());
     v.extend((0..GSX_SUBTITLE_CHUNKS).map(|i| format!("L:FSDT_GSX_MENU_SUBTITLE_B{i}")));
     v.extend(TIRE_WEAR.iter().map(|s| s.to_string()));
+    // Appended last so the earlier offsets never move.
+    v.extend(GSX_STATES.iter().map(|s| s.to_string()));
+    v.extend(GSX_PROGRESS.iter().map(|s| s.to_string()));
     v
 }
 
@@ -64,6 +127,8 @@ pub struct Reading {
     pub max_brake_temp_c: Option<f64>,
     pub gsx_subtitle: Option<String>,
     pub max_tire_wear_pct: Option<f64>,
+    /// `None` while GSX is not running (every state reads 0).
+    pub gsx: Option<GsxServices>,
 }
 
 /// One sample, with the values in the order of [`names`]. L-vars an aircraft
@@ -71,12 +136,40 @@ pub struct Reading {
 pub fn read(values: &[f64]) -> Reading {
     let gsx_at = BRAKE_TEMP.len();
     let tyres_at = gsx_at + 1 + GSX_SUBTITLE_CHUNKS;
+    let states_at = tyres_at + TIRE_WEAR.len();
     let part = |from: usize, len: usize| values.get(from..from + len).unwrap_or_default();
     Reading {
         max_brake_temp_c: max_of(part(0, BRAKE_TEMP.len()), |f| f > 1.0 && f < 3000.0),
         gsx_subtitle: gsx_subtitle(part(gsx_at, 1 + GSX_SUBTITLE_CHUNKS)),
         max_tire_wear_pct: max_of(part(tyres_at, TIRE_WEAR.len()), |f| f > 0.0 && f <= 100.0),
+        gsx: gsx_services(part(states_at, GSX_STATES.len()), part(states_at + GSX_STATES.len(), GSX_PROGRESS.len())),
     }
+}
+
+/// GSX's service states; `None` when none is a known state (GSX not running).
+fn gsx_services(states: &[f64], progress: &[f64]) -> Option<GsxServices> {
+    if states.len() != GSX_STATES.len() || progress.len() != GSX_PROGRESS.len() {
+        return None;
+    }
+    let state = |f: f64| -> u8 {
+        let n = if f.is_finite() { f.round() } else { 0.0 };
+        if (1.0..=6.0).contains(&n) { n as u8 } else { 0 }
+    };
+    let pct = |f: f64| -> u8 { if f.is_finite() { f.clamp(0.0, 100.0).round() as u8 } else { 0 } };
+    let count = |f: f64| -> u32 { if f.is_finite() && f > 0.0 { f.round().min(10_000.0) as u32 } else { 0 } };
+    let g = GsxServices {
+        boarding: state(states[0]),
+        deboarding: state(states[1]),
+        catering: state(states[2]),
+        refueling: state(states[3]),
+        departure: state(states[4]),
+        deice: state(states[5]),
+        boarding_cargo_pct: pct(progress[0]),
+        deboarding_cargo_pct: pct(progress[1]),
+        pax_boarded: count(progress[2]),
+        pax_deboarded: count(progress[3]),
+    };
+    g.states().iter().any(|s| *s != 0).then_some(g)
 }
 
 fn max_of(values: &[f64], valid: impl Fn(f64) -> bool) -> Option<f64> {
@@ -151,7 +244,10 @@ mod tests {
     #[test]
     fn the_request_lists_every_lvar_once_in_order() {
         let n = names();
-        assert_eq!(n.len(), BRAKE_TEMP.len() + 1 + GSX_SUBTITLE_CHUNKS + TIRE_WEAR.len());
+        assert_eq!(
+            n.len(),
+            BRAKE_TEMP.len() + 1 + GSX_SUBTITLE_CHUNKS + TIRE_WEAR.len() + GSX_STATES.len() + GSX_PROGRESS.len()
+        );
         assert_eq!(n[BRAKE_TEMP.len()], GSX_SUBTITLE_LEN);
         assert_eq!(n[BRAKE_TEMP.len() + 1], "L:FSDT_GSX_MENU_SUBTITLE_B0");
         assert!(n.iter().all(|s| s.starts_with("L:")));
@@ -164,6 +260,23 @@ mod tests {
             assert_eq!(r.gsx_subtitle.as_deref(), Some(gate));
         }
         assert_eq!(read(&sample(&[], &[], &[])).gsx_subtitle, None);
+    }
+
+    #[test]
+    fn gsx_states_follow_the_manual_and_absent_gsx_is_none() {
+        let mut v = vec![0.0; names().len()];
+        assert_eq!(read(&v).gsx, None);
+        let at = BRAKE_TEMP.len() + 1 + GSX_SUBTITLE_CHUNKS + TIRE_WEAR.len();
+        // boarding being performed, deboarding completed, catering requested,
+        // refuel can be called, pushback not available, de-ice bypassed.
+        v[at..at + 6].copy_from_slice(&[5.0, 6.0, 4.0, 1.0, 2.0, 3.0]);
+        v[at + 6..at + 10].copy_from_slice(&[37.5, 0.0, 88.0, 0.0]);
+        let g = read(&v).gsx.unwrap();
+        assert_eq!(g.states(), [5, 6, 4, 1, 2, 3]);
+        assert_eq!((g.boarding_cargo_pct, g.pax_boarded), (38, 88));
+        // Unknown values count as "GSX not running".
+        v[at..at + 6].copy_from_slice(&[9.0, -1.0, f64::NAN, 0.0, 0.0, 0.0]);
+        assert_eq!(read(&v).gsx, None);
     }
 
     #[test]

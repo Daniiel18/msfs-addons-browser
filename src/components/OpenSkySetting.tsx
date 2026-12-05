@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
+import { cn } from "../lib/cn";
 import type { OpenSkyStatus } from "../lib/types";
 import { useToastStore } from "../stores/useToastStore";
 
@@ -63,6 +64,20 @@ export function OpenSkySetting() {
     }
   };
 
+  const toggle = async () => {
+    if (!st) return;
+    setBusy(true);
+    try {
+      setSt(await api.openskySetEnabled(!st.enabled));
+    } catch (e) {
+      pushToast({ kind: "error", title: t("settings.opensky.error"), message: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  // (05/12) Switched off: nothing is downloaded or asked from OpenSky.
+  const on = !!st?.configured && st.enabled;
+
   const fmtTime = (iso: string | null) =>
     iso
       ? new Date(iso).toLocaleString([], {
@@ -75,7 +90,36 @@ export function OpenSkySetting() {
 
   return (
     <div className="rounded-md border border-sf-border bg-sf-surface px-3 py-2.5">
-      <div className="flex items-center gap-2 text-xs text-sf-text">
+      {st?.configured && (
+        <div className="mb-2 flex items-center justify-between gap-3 border-b border-sf-border pb-2">
+          <span>
+            <span className="block text-xs text-sf-text">{t("settings.opensky.enabled")}</span>
+            <span className="mt-0.5 block text-[11px] text-sf-muted">
+              {st.enabled ? t("settings.opensky.enabled_on") : t("settings.opensky.enabled_off")}
+            </span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={st.enabled}
+            aria-label={t("settings.opensky.enabled")}
+            disabled={busy}
+            onClick={() => void toggle()}
+            className={cn(
+              "relative h-6 w-11 shrink-0 rounded-full border p-0 transition-colors disabled:opacity-60",
+              st.enabled ? "border-brand-400 bg-brand-500" : "border-slate-600 bg-sf-border",
+            )}
+          >
+            <span
+              className={cn(
+                "absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow-md transition-transform",
+                st.enabled ? "translate-x-[22px]" : "translate-x-0.5",
+              )}
+            />
+          </button>
+        </div>
+      )}
+      <div className={cn("flex items-center gap-2 text-xs text-sf-text", st?.configured && !st.enabled && "opacity-50")}>
         <span
           className={`h-2 w-2 rounded-full ${st?.configured ? (st.lastError ? "bg-amber-400" : "bg-emerald-400") : "bg-slate-500"}`}
         />
@@ -85,7 +129,7 @@ export function OpenSkySetting() {
             ? t("settings.opensky.needs_code")
             : t("settings.opensky.not_configured")}
         {(busy || st?.running) && <Loader2 className="h-3 w-3 animate-spin text-sf-muted" />}
-        {st?.configured && (
+        {on && (
           <button
             onClick={() => void syncNow()}
             disabled={busy || st.running}
@@ -125,7 +169,7 @@ export function OpenSkySetting() {
           </button>
         </div>
       )}
-      {st?.configured && (
+      {on && st && (
         <dl className="mt-2 grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-[11px]">
           <dt className="text-sf-muted">{t("settings.opensky.last")}</dt>
           <dd className="text-sf-text">{fmtTime(st.lastFetchAt)}</dd>
