@@ -207,7 +207,13 @@ export default function App() {
     // (#23) Answers from the developer to the pilot's reports: first look
     // on startup; the backend announces new ones with "report://replies".
     void useReportStore.getState().loadMine();
-    const offReplies = listen("report://replies", () => void useReportStore.getState().loadMine());
+    // (05/12) A chime too: an answer or a report resolved is worth hearing.
+    const offReplies = listen<{ replies?: number; resolved?: number } | null>("report://replies", (e) => {
+      if ((e.payload?.replies ?? 0) + (e.payload?.resolved ?? 0) > 0) {
+        void import("./lib/sound").then((m) => m.playNoticeChime());
+      }
+      void useReportStore.getState().loadMine();
+    });
     // (04/12) A new pilot name (this window or another) reaches every view.
     const offPilot = listen<import("./lib/types").PilotProfile>("pilot://profile", (e) =>
       usePilotStore.getState().set(e.payload),

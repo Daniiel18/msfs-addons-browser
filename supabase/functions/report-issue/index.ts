@@ -9,6 +9,8 @@
 //     test?: boolean }                         → { code, issueUrl | null }
 //   { action: "mine" }                         → { reports: [...] } (own, with answers)
 //   { action: "seen", replyIds: number[] }     → { ok }
+//   { action: "message", id, body }            → the pilot answers in his report
+//   { action: "rate", id, satisfied, comment? } → done reports: was he satisfied?
 //
 // From the admin website (fleet.admins only):
 //   { action: "retry" }                        → opens the GitHub issues still missing
@@ -37,6 +39,7 @@ const MAX_CONTEXT = 200_000;
 const MIMES = ["image/png", "image/jpeg", "image/webp"];
 const KINDS = ["bug", "feature", "feedback"];
 const STATUSES = ["open", "in_progress", "done"];
+const MESSAGES_PER_DAY = 30; // pilot messages per pilot per 24 h
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 2, prepare: false });
 const admin = createClient(
@@ -241,7 +244,8 @@ Deno.serve(async (req) => {
     const reports = await sql`
       select b.id::int as id, b.code, b.kind, b.title, b.status, b.issue_url as "issueUrl",
              b.created_at as "createdAt", b.updated_at as "updatedAt", b.is_test as "isTest",
-             coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'body', x.body,
+             b.done_at as "doneAt", b.rating, b.rating_comment as "ratingComment", b.rated_at as "ratedAt",
+             coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'body', x.body, 'author', x.author,
                                                           'createdAt', x.created_at, 'seenAt', x.seen_at)
                                         order by x.created_at)
                        from fleet.bug_report_replies x where x.report_id = b.id), '[]'::jsonb) as replies
@@ -262,9 +266,42 @@ Deno.serve(async (req) => {
         update fleet.bug_report_replies x set seen_at = now()
         from fleet.bug_reports b
         where x.report_id = b.id and b.user_id = ${user.id} and x.seen_at is null
-          and x.id = any(${sql.array(ids)}::bigint[])`;
+          and x.author = 'dev' and x.id = any(${sql.array(ids)}::bigint[])`;
     }
     return reply(200, { ok: true });
+  }
+
+  if (action === "message" || action === "rate") {
+    const id = Number(body.id);
+    if (!Number.isInteger(id)) return reply(400, { code: "bad_request" });
+    const [own] = await sql`select status from fleet.bug_reports where id = ${id} and user_id = ${user.id}`;
+    if (!own) return reply(404, { code: "not_found" });
+
+    if (action === "message") {
+      const message = text(body.body, 4000);
+      if (!message) return reply(400, { code: "missing_text" });
+      const [{ n }] = await sql`
+        select count(*)::int as n from fleet.bug_report_replies x
+        join fleet.bug_reports b on b.id = x.report_id
+        where b.user_id = ${user.id} and x.author = 'pilot' and x.created_at > now() - interval '1 day'`;
+      if (n >= MESSAGES_PER_DAY) return reply(429, { code: "too_many" });
+      // Private: the pilot's messages never go to the public GitHub issue.
+      const [row] = await sql`
+        insert into fleet.bug_report_replies (report_id, body, author) values (${id}, ${message}, 'pilot')
+        returning id::int as id, body, author, created_at as "createdAt", seen_at as "seenAt"`;
+      await sql`update fleet.bug_reports set updated_at = now() where id = ${id}`;
+      return reply(200, { reply: row });
+    }
+
+    // rate
+    if (own.status !== "done") return reply(409, { code: "not_done" });
+    if (typeof body.satisfied !== "boolean") return reply(400, { code: "bad_request" });
+    const rating = body.satisfied ? "satisfied" : "unsatisfied";
+    const comment = text(body.comment, 1000) || null;
+    await sql`
+      update fleet.bug_reports set rating = ${rating}, rating_comment = ${comment}, rated_at = now()
+      where id = ${id}`;
+    return reply(200, { rating });
   }
 
   // ================================================================ admin
@@ -303,7 +340,13 @@ Deno.serve(async (req) => {
       const status = text(body.status, 16);
       if (!Number.isInteger(id) || !STATUSES.includes(status)) return reply(400, { code: "bad_request" });
       const [r] = await sql`
-        update fleet.bug_reports set status = ${status}, updated_at = now()
+        update fleet.bug_reports set status = ${status}, updated_at = now(),
+          -- Done: SimFleet tells the pilot and asks whether he was satisfied.
+          -- Reopened: that answer no longer applies.
+          done_at = case when ${status} = 'done' then coalesce(done_at, now()) else null end,
+          rating = case when ${status} = 'done' then rating else null end,
+          rating_comment = case when ${status} = 'done' then rating_comment else null end,
+          rated_at = case when ${status} = 'done' then rated_at else null end
         where id = ${id} returning issue_number`;
       if (!r) return reply(404, { code: "not_found" });
       let synced = false;

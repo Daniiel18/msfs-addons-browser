@@ -5,6 +5,7 @@ import {
   Bell,
   BellRing,
   CheckCheck,
+  CheckCircle2,
   Download,
   ExternalLink,
   Map as MapIcon,
@@ -21,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useCommunityStore } from "../stores/useCommunityStore";
-import { unseenReplies, useReportStore } from "../stores/useReportStore";
+import { reportsToRate, unseenReplies, useReportStore } from "../stores/useReportStore";
 import { useAppStore } from "../stores/useAppStore";
 import { useDownloadsStore } from "../stores/useDownloadsStore";
 import {
@@ -164,6 +165,8 @@ export function NotificationsBell() {
   // (#23) Answers from the developer to the pilot's reports.
   const myReports = useReportStore((s) => s.mine);
   const replies = unseenReplies(myReports);
+  // (05/12) Resolved reports waiting for «satisfied or not».
+  const toRate = reportsToRate(myReports);
 
   // (v6.2.20) Newly installed scenery with "FPS Optimization" available.
   const fpsStart = useFpsNoticesStore((s) => s.start);
@@ -278,7 +281,7 @@ export function NotificationsBell() {
   const updatesCount = (showAppUpdate ? 1 : 0) + (showGsx ? 1 : 0) + (showAirac ? 1 : 0) + addonItems.length;
   const fleetCount = maintAlerts.length + duelNotices.length;
   const suggestCount = fpsNotices.length + gsxPendingOffers.length;
-  const totalCount = pendingCount + updatesCount + fleetCount + suggestCount + replies.length;
+  const totalCount = pendingCount + updatesCount + fleetCount + suggestCount + replies.length + toRate.length;
 
   // On startup, if there are notices, a balloon next to the bell (before, the
   // panel opened for 4 s and covered whatever was underneath). Pre-flight does not count: it is
@@ -640,8 +643,21 @@ export function NotificationsBell() {
               )}
 
               {/* (#23) Answers to the pilot's problem reports. */}
-              {replies.length > 0 && (
-                <Group title={t("notifications.group.reports")} count={replies.length}>
+              {replies.length + toRate.length > 0 && (
+                <Group title={t("notifications.group.reports")} count={replies.length + toRate.length}>
+                  {toRate.map((report) => (
+                    <NoticeCard
+                      key={`done-${report.id}`}
+                      tone="emerald"
+                      icon={<CheckCircle2 className="h-4 w-4" />}
+                      title={t("notifications.report_done", { code: report.code })}
+                      lines={[report.title, t("notifications.report_done_hint")]}
+                      onOpen={() => {
+                        close();
+                        void useReportStore.getState().openMine();
+                      }}
+                    />
+                  ))}
                   {replies.map(({ report, reply }) => (
                     <NoticeCard
                       key={reply.id}

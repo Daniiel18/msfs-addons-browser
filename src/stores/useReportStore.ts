@@ -74,11 +74,21 @@ interface ReportState {
   openMine: () => Promise<void>;
   /** Marks every unread answer as read (on the server too). */
   markAllSeen: () => Promise<void>;
+  /** (05/12) The pilot writes in a report; throws the refusal code. */
+  sendMessage: (id: number, body: string) => Promise<void>;
+  /** (05/12) The pilot rates a resolved report; throws the refusal code. */
+  rate: (id: number, satisfied: boolean, comment: string | null) => Promise<void>;
 }
 
-/** Answers the pilot has not read yet. */
+/** The developer's answers the pilot has not read yet. */
 export const unseenReplies = (mine: MyReport[] | null) =>
-  (mine ?? []).flatMap((r) => r.replies.filter((x) => !x.seenAt).map((x) => ({ report: r, reply: x })));
+  (mine ?? []).flatMap((r) =>
+    r.replies.filter((x) => x.author !== "pilot" && !x.seenAt).map((x) => ({ report: r, reply: x })),
+  );
+
+/** Resolved reports still waiting for the pilot's verdict. */
+export const reportsToRate = (mine: MyReport[] | null) =>
+  (mine ?? []).filter((r) => r.status === "done" && !r.rating && !r.isTest);
 
 export const useReportStore = create<ReportState>((set, get) => ({
   open: false,
@@ -130,5 +140,24 @@ export const useReportStore = create<ReportState>((set, get) => ({
     } catch {
       /* the next load shows them as unread again */
     }
+  },
+  sendMessage: async (id, body) => {
+    const reply = await api.bugReportMessage(id, body);
+    set((s) => ({
+      mine: (s.mine ?? []).map((r) =>
+        r.id === id ? { ...r, replies: [...r.replies, reply], updatedAt: reply.createdAt } : r,
+      ),
+    }));
+  },
+  rate: async (id, satisfied, comment) => {
+    await api.bugReportRate(id, satisfied, comment);
+    const now = new Date().toISOString();
+    set((s) => ({
+      mine: (s.mine ?? []).map((r) =>
+        r.id === id
+          ? { ...r, rating: satisfied ? "satisfied" : "unsatisfied", ratingComment: comment, ratedAt: now }
+          : r,
+      ),
+    }));
   },
 }));

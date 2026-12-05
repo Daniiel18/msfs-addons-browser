@@ -1021,6 +1021,8 @@ export interface ReportInput {
 export interface ReportReply {
   id: number;
   body: string;
+  /** Who wrote it: the developer or the pilot himself. */
+  author: "dev" | "pilot";
   createdAt: string;
   seenAt: string | null;
 }
@@ -1037,6 +1039,12 @@ export interface MyReport {
   updatedAt: string | null;
   isTest: boolean;
   replies: ReportReply[];
+  /** When the developer marked it done. */
+  doneAt: string | null;
+  /** The pilot's verdict once done (null = not given yet). */
+  rating: "satisfied" | "unsatisfied" | null;
+  ratingComment: string | null;
+  ratedAt: string | null;
 }
 
 export type ReportOutcome =

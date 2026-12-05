@@ -267,6 +267,8 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("report.sentLater.title", "Reporte enviado", "Report sent"),
     ("report.reply.title", "Respuesta a tu reporte", "Answer to your report"),
     ("report.reply.body", "El desarrollador respondió a {codes}. Ábrelo en Reportar un problema › Mis reportes.", "The developer answered {codes}. Open it in Report a problem › My reports."),
+    ("report.done.title", "Reporte resuelto", "Report resolved"),
+    ("report.done.body", "El desarrollador marcó {codes} como resuelto. ¿Quedaste satisfecho? Cuéntalo en Reportar un problema › Mis reportes.", "The developer marked {codes} as resolved. Were you satisfied? Let us know in Report a problem › My reports."),
     ("report.sentLater.body", "Se enviaron los reportes que estaban pendientes: {codes}.", "The reports that were waiting have been sent: {codes}."),
     ("sim.hang.title", "El simulador no responde", "The simulator is not responding"),
     ("sim.hang.body", "MSFS lleva más de un minuto sin enviar datos durante el vuelo y Windows lo marca como «No responde». Si se cierra, el vuelo quedará como incompleto; si vuelves a abrirlo en la misma posición, continuará.", "MSFS has sent no data for over a minute during the flight and Windows marks it as not responding. If it closes, the flight will be left incomplete; reopen it at the same position and it will carry on."),

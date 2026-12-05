@@ -33,3 +33,39 @@ export function playPreflightChime(): void {
     /* silence if the browser blocks audio */
   }
 }
+
+/**
+ * (05/12) A soft three-note chime for news about the pilot's reports: the
+ * developer answered or marked one resolved. Distinct from the pre-flight
+ * chime so the two are not confused.
+ */
+export function playNoticeChime(): void {
+  try {
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const now = ctx.currentTime;
+    const tone = (freq: number, start: number, dur: number, peak: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, now + start);
+      gain.gain.exponentialRampToValueAtTime(peak, now + start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + start);
+      osc.stop(now + start + dur + 0.02);
+    };
+    tone(784, 0, 0.22, 0.18); // G5
+    tone(988, 0.11, 0.24, 0.16); // B5
+    tone(1319, 0.22, 0.5, 0.14); // E6
+    setTimeout(() => ctx.close().catch(() => {}), 1000);
+  } catch {
+    /* silence if the webview blocks audio */
+  }
+}

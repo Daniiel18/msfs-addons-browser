@@ -1,6 +1,6 @@
 //! (04/12) In-app problem reports (#23): thin commands over `bug_report`.
 
-use crate::bug_report::{self, Collected, MyReport, Outcome, ReportInput};
+use crate::bug_report::{self, Collected, MyReport, Outcome, ReportInput, ReportReply};
 use crate::simconnect_watcher::SharedState;
 use crate::AppState;
 use tauri::Manager;
@@ -41,6 +41,23 @@ pub async fn bug_report_mine(state: tauri::State<'_, AppState>) -> Result<Vec<My
 #[tauri::command]
 pub async fn bug_report_seen(reply_ids: Vec<i64>, state: tauri::State<'_, AppState>) -> Result<(), String> {
     bug_report::mark_seen(&state.data_dir, &reply_ids).await
+}
+
+/// The pilot writes to the developer in one of his reports.
+#[tauri::command]
+pub async fn bug_report_message(id: i64, body: String, state: tauri::State<'_, AppState>) -> Result<ReportReply, String> {
+    bug_report::send_message(&state.data_dir, id, &body).await
+}
+
+/// The pilot says whether he was satisfied with a resolved report.
+#[tauri::command]
+pub async fn bug_report_rate(
+    id: i64,
+    satisfied: bool,
+    comment: Option<String>,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), String> {
+    bug_report::rate(&state.data_dir, id, satisfied, comment.as_deref()).await
 }
 
 /// PNG data URL of SimFleet's main window as it looks right now.

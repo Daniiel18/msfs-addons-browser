@@ -34,9 +34,11 @@ const LOG_BYTES: usize = 500_000;
 const PENDING_DIR: &str = "bug_reports";
 const RETRY_FIRST: Duration = Duration::from_secs(180);
 const RETRY_EVERY: Duration = Duration::from_secs(1800);
-/// New answers from the developer: first look, then every so often.
+/// New answers from the developer (or a report marked done): first look,
+/// then every few minutes while the pilot has reports, rarely when he has none.
 const REPLIES_FIRST: Duration = Duration::from_secs(60);
-const REPLIES_EVERY: Duration = Duration::from_secs(1800);
+const REPLIES_EVERY: Duration = Duration::from_secs(180);
+const REPLIES_IDLE: Duration = Duration::from_secs(1800);
 
 static EMAIL_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}").unwrap());
 static JWT_RE: Lazy<Regex> =
@@ -410,6 +412,9 @@ pub async fn retry_pending(data_dir: &Path) -> Vec<String> {
 pub struct ReportReply {
     pub id: i64,
     pub body: String,
+    /// "dev" (the developer) | "pilot" (the pilot himself)
+    #[serde(default = "dev_author")]
+    pub author: String,
     pub created_at: String,
     pub seen_at: Option<String>,
 }
@@ -431,6 +436,58 @@ pub struct MyReport {
     pub is_test: bool,
     #[serde(default)]
     pub replies: Vec<ReportReply>,
+    /// When it was marked done.
+    #[serde(default)]
+    pub done_at: Option<String>,
+    /// The pilot's verdict once done: "satisfied" | "unsatisfied".
+    #[serde(default)]
+    pub rating: Option<String>,
+    #[serde(default)]
+    pub rating_comment: Option<String>,
+    #[serde(default)]
+    pub rated_at: Option<String>,
+}
+
+fn dev_author() -> String {
+    "dev".into()
+}
+
+impl ReportReply {
+    fn from_dev(&self) -> bool {
+        self.author != "pilot"
+    }
+}
+
+/// Error text of a refused call: the function's `code`, else the HTTP status.
+async fn refusal(resp: reqwest::Response) -> String {
+    let status = resp.status().as_u16();
+    let v: Value = resp.json().await.unwrap_or(Value::Null);
+    v.get("code").and_then(Value::as_str).map(String::from).unwrap_or_else(|| status.to_string())
+}
+
+/// The pilot writes to the developer in one of his reports.
+/// Errors: "no_session" | "offline" | "missing_text" | "too_many" | "not_found" | status.
+pub async fn send_message(data_dir: &Path, id: i64, body: &str) -> Result<ReportReply, String> {
+    let body = body.trim();
+    if body.is_empty() {
+        return Err("missing_text".into());
+    }
+    let resp = call(data_dir, &json!({ "action": "message", "id": id, "body": body })).await.map_err(String::from)?;
+    if !resp.status().is_success() {
+        return Err(refusal(resp).await);
+    }
+    let v: Value = resp.json().await.map_err(|_| "offline".to_string())?;
+    serde_json::from_value(v.get("reply").cloned().unwrap_or(Value::Null)).map_err(|e| e.to_string())
+}
+
+/// The pilot says whether he was satisfied with a done report.
+/// Errors: "no_session" | "offline" | "not_done" | "not_found" | status.
+pub async fn rate(data_dir: &Path, id: i64, satisfied: bool, comment: Option<&str>) -> Result<(), String> {
+    let comment = comment.map(str::trim).filter(|c| !c.is_empty());
+    let resp = call(data_dir, &json!({ "action": "rate", "id": id, "satisfied": satisfied, "comment": comment }))
+        .await
+        .map_err(String::from)?;
+    if resp.status().is_success() { Ok(()) } else { Err(refusal(resp).await) }
 }
 
 /// The pilot's reports (newest first). Errors: "no_session" | "offline" | code.
@@ -468,7 +525,7 @@ fn take_new_replies(data_dir: &Path, reports: &[MyReport]) -> Vec<(String, i64)>
     let mut new = Vec::new();
     for r in reports {
         for x in &r.replies {
-            if x.seen_at.is_none() && seen.insert(x.id) {
+            if x.from_dev() && x.seen_at.is_none() && seen.insert(x.id) {
                 new.push((r.code.clone(), x.id));
             }
         }
@@ -479,39 +536,90 @@ fn take_new_replies(data_dir: &Path, reports: &[MyReport]) -> Vec<(String, i64)>
     new
 }
 
-/// Looks for new answers and shows a notice for them.
-async fn check_replies(app: &tauri::AppHandle, data_dir: &Path) {
-    let Ok(reports) = mine(data_dir).await else { return };
-    let new = take_new_replies(data_dir, &reports);
-    if new.is_empty() {
-        return;
+/// Reports already announced as done, as "<id>@<done_at>" (a report reopened
+/// and closed again is announced again).
+const DONE_NOTIFIED_FILE: &str = "bug_report_done_notified.json";
+
+/// Reports marked done and not announced yet; remembers them. The first time
+/// (no file yet) it only remembers: reports closed before this version are
+/// not announced all at once.
+fn take_newly_done(data_dir: &Path, reports: &[MyReport]) -> Vec<String> {
+    let path = data_dir.join(DONE_NOTIFIED_FILE);
+    let first = !path.exists();
+    let mut seen: std::collections::HashSet<String> =
+        std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut new = Vec::new();
+    for r in reports.iter().filter(|r| r.status == "done" && r.rating.is_none()) {
+        let key = format!("{}@{}", r.id, r.done_at.as_deref().unwrap_or(""));
+        if seen.insert(key) && !first {
+            new.push(r.code.clone());
+        }
     }
-    let mut codes: Vec<String> = new.into_iter().map(|(c, _)| c).collect();
-    codes.dedup();
-    tracing::info!(target: "bug_report", "new answers to reports: {}", codes.join(", "));
+    if first || !new.is_empty() {
+        let _ = std::fs::write(&path, serde_json::to_vec(&seen).unwrap_or_default());
+    }
+    new
+}
+
+/// Looks for new answers and reports marked done, and announces them.
+/// Returns how many reports the pilot has (`None` when it could not look).
+async fn check_replies(app: &tauri::AppHandle, data_dir: &Path) -> Option<usize> {
+    let reports = mine(data_dir).await.ok()?;
+    let mut answered: Vec<String> = take_new_replies(data_dir, &reports).into_iter().map(|(c, _)| c).collect();
+    answered.dedup();
+    let resolved = take_newly_done(data_dir, &reports);
+    if answered.is_empty() && resolved.is_empty() {
+        return Some(reports.len());
+    }
+    tracing::info!(target: "bug_report", "reports answered: [{}], done: [{}]", answered.join(", "), resolved.join(", "));
     use tauri::Emitter;
-    let _ = app.emit("report://replies", ());
-    crate::desktop_notice::show(
-        app,
-        crate::tr!("report.reply.title"),
-        Some(crate::tr!("report.reply.body", codes = codes.join(", "))),
-        Some("info".into()),
-        false,
-    );
+    // The interface plays a chime and refreshes the list.
+    let _ = app.emit("report://replies", json!({ "replies": answered.len(), "resolved": resolved.len() }));
+    if !resolved.is_empty() {
+        crate::desktop_notice::show(
+            app,
+            crate::tr!("report.done.title"),
+            Some(crate::tr!("report.done.body", codes = resolved.join(", "))),
+            Some("success".into()),
+            false,
+        );
+    }
+    if !answered.is_empty() {
+        crate::desktop_notice::show(
+            app,
+            crate::tr!("report.reply.title"),
+            Some(crate::tr!("report.reply.body", codes = answered.join(", "))),
+            Some("info".into()),
+            false,
+        );
+    }
+    Some(reports.len())
 }
 
 /// Background retry of kept reports and check for new answers.
 pub fn spawn(app: tauri::AppHandle, data_dir: PathBuf) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(REPLIES_FIRST).await;
-        check_replies(&app, &data_dir).await;
-        tokio::time::sleep(RETRY_FIRST.saturating_sub(REPLIES_FIRST)).await;
+        let mut has_reports = check_replies(&app, &data_dir).await.is_none_or(|n| n > 0);
         let mut last_replies = std::time::Instant::now();
+        let started = std::time::Instant::now();
+        let mut last_retry: Option<std::time::Instant> = None;
         loop {
-            if last_replies.elapsed() >= REPLIES_EVERY {
+            tokio::time::sleep(REPLIES_EVERY).await;
+            let every = if has_reports { REPLIES_EVERY } else { REPLIES_IDLE };
+            if last_replies.elapsed() >= every {
                 last_replies = std::time::Instant::now();
-                check_replies(&app, &data_dir).await;
+                // Unknown (offline, signed out) counts as "has reports".
+                has_reports = check_replies(&app, &data_dir).await.is_none_or(|n| n > 0);
             }
+            let retry_due = match last_retry {
+                None => started.elapsed() + REPLIES_FIRST >= RETRY_FIRST,
+                Some(t) => t.elapsed() >= RETRY_EVERY,
+            };
+            if !retry_due {
+                continue;
+            }
+            last_retry = Some(std::time::Instant::now());
             if pending_count(&data_dir) > 0 {
                 let sent = retry_pending(&data_dir).await;
                 if !sent.is_empty() {
@@ -525,7 +633,6 @@ pub fn spawn(app: tauri::AppHandle, data_dir: PathBuf) {
                     );
                 }
             }
-            tokio::time::sleep(RETRY_EVERY).await;
         }
     });
 }
@@ -546,6 +653,64 @@ mod tests {
         assert!(!out.contains("1234567890abcdef"), "{out}");
         assert!(!out.contains("eyJhbGci"), "{out}");
         assert!(out.contains("userid=<id>") && out.contains("<email>") && out.contains("<jwt>"), "{out}");
+    }
+
+    fn report(id: i64, status: &str, done_at: Option<&str>, replies: Vec<(i64, &str, bool)>) -> MyReport {
+        MyReport {
+            id,
+            code: format!("SF-{id}"),
+            kind: "bug".into(),
+            title: "t".into(),
+            status: status.into(),
+            issue_url: None,
+            created_at: "2026-12-05T10:00:00Z".into(),
+            updated_at: None,
+            is_test: false,
+            replies: replies
+                .into_iter()
+                .map(|(rid, author, seen)| ReportReply {
+                    id: rid,
+                    body: "b".into(),
+                    author: author.into(),
+                    created_at: "2026-12-05T10:00:00Z".into(),
+                    seen_at: seen.then(|| "2026-12-05T11:00:00Z".into()),
+                })
+                .collect(),
+            done_at: done_at.map(String::from),
+            rating: None,
+            rating_comment: None,
+            rated_at: None,
+        }
+    }
+
+    #[test]
+    fn only_the_developers_unread_answers_are_announced_once() {
+        let dir = std::env::temp_dir().join(format!("sf-bugreport-replies-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let reports = vec![report(1, "open", None, vec![(10, "dev", false), (11, "pilot", false), (12, "dev", true)])];
+        assert_eq!(take_new_replies(&dir, &reports), vec![("SF-1".to_string(), 10)]);
+        assert!(take_new_replies(&dir, &reports).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn done_reports_are_announced_once_and_again_after_reopening() {
+        let dir = std::env::temp_dir().join(format!("sf-bugreport-done-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // First look: reports already done before are only remembered.
+        assert!(take_newly_done(&dir, &[report(1, "done", Some("a"), vec![])]).is_empty());
+        let now = [report(1, "done", Some("a"), vec![]), report(2, "done", Some("b"), vec![]), report(3, "open", None, vec![])];
+        assert_eq!(take_newly_done(&dir, &now), vec!["SF-2".to_string()]);
+        assert!(take_newly_done(&dir, &now).is_empty());
+        // Reopened and closed again: a new done_at.
+        assert_eq!(take_newly_done(&dir, &[report(1, "done", Some("c"), vec![])]), vec!["SF-1".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn replies_without_author_are_the_developers() {
+        let r: ReportReply = serde_json::from_value(json!({ "id": 1, "body": "x", "createdAt": "z", "seenAt": null })).unwrap();
+        assert!(r.from_dev());
     }
 
     #[test]

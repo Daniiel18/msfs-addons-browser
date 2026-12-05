@@ -541,6 +541,8 @@ pub fn run() {
             commands::bug_report::bug_report_pending,
             commands::bug_report::bug_report_mine,
             commands::bug_report::bug_report_seen,
+            commands::bug_report::bug_report_message,
+            commands::bug_report::bug_report_rate,
             commands::bug_report::capture_main_window,
             commands::autosave::autosave_config,
             commands::autosave::autosave_set_config,

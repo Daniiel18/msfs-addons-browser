@@ -128,6 +128,7 @@ import type {
   ReportOutcome,
   AutosaveFolders,
   MyReport,
+  ReportReply,
   AirlinePolicy,
   AircraftMaint,
   MaintRecord,
@@ -817,6 +818,10 @@ interface Api {
   /** (#23) The pilot's reports with the developer's answers. */
   bugReportMine: () => Promise<MyReport[]>;
   bugReportSeen: (replyIds: number[]) => Promise<void>;
+  /** (05/12) The pilot writes to the developer in one of his reports. */
+  bugReportMessage: (id: number, body: string) => Promise<ReportReply>;
+  /** (05/12) The pilot rates a resolved report. */
+  bugReportRate: (id: number, satisfied: boolean, comment: string | null) => Promise<void>;
   /** (#23) PNG data URL of SimFleet's window as it looks now. */
   captureMainWindow: () => Promise<string | null>;
   /** (v8.3 · Stage 6.1) Where an aircraft is (last landing or transfer). */
@@ -1300,6 +1305,8 @@ const realApi: Api = {
   bugReportPending: () => invoke<number>("bug_report_pending"),
   bugReportMine: () => invoke<MyReport[]>("bug_report_mine"),
   bugReportSeen: (replyIds) => invoke<void>("bug_report_seen", { replyIds }),
+  bugReportMessage: (id, body) => invoke<ReportReply>("bug_report_message", { id, body }),
+  bugReportRate: (id, satisfied, comment) => invoke<void>("bug_report_rate", { id, satisfied, comment }),
   captureMainWindow: () => invoke<string | null>("capture_main_window"),
   aircraftLocation: (registration) =>
     invoke<AircraftLocation>("aircraft_location", { registration }),
@@ -3029,14 +3036,23 @@ const demoApi: Api = {
           {
             id: 1,
             body: "Gracias, ya lo reproduje. Sale en la próxima versión.",
+            author: "dev",
             createdAt: new Date().toISOString(),
             seenAt: null,
           },
         ],
+        doneAt: null,
+        rating: null,
+        ratingComment: null,
+        ratedAt: null,
       },
     ] satisfies MyReport[];
   },
   async bugReportSeen() {},
+  async bugReportMessage(_id, body) {
+    return { id: Date.now(), body, author: "pilot", createdAt: new Date().toISOString(), seenAt: null };
+  },
+  async bugReportRate() {},
   async captureMainWindow() {
     return null;
   },
