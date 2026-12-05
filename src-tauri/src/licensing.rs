@@ -437,7 +437,7 @@ fn pkce_pair() -> (String, String) {
 
 /// Waits for the browser to come back with `?code=` (or an error) on the
 /// loopback port, answering with a short page.
-async fn wait_for_code(listener: tokio::net::TcpListener) -> Result<String> {
+async fn wait_for_code(listener: tokio::net::TcpListener, callback_path: &str) -> Result<String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     loop {
         let (mut sock, _) = listener.accept().await?;
@@ -445,7 +445,7 @@ async fn wait_for_code(listener: tokio::net::TcpListener) -> Result<String> {
         let n = sock.read(&mut buf).await.unwrap_or(0);
         let req = String::from_utf8_lossy(&buf[..n]).to_string();
         let path = req.split_whitespace().nth(1).unwrap_or("").to_string();
-        if !path.starts_with(CALLBACK_PATH) {
+        if !path.starts_with(callback_path) || path.starts_with("/favicon") {
             let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n").await;
             continue;
         }
@@ -478,7 +478,140 @@ async fn wait_for_code(listener: tokio::net::TcpListener) -> Result<String> {
     }
 }
 
+/// SimFleet's own Google client (the Drive one, embedded at build time).
+/// With it, Google's account chooser names SimFleet (the client's brand)
+/// instead of the Supabase project's address, and the same sign-in connects
+/// Drive.
+fn google_login_client() -> Option<(&'static str, &'static str)> {
+    crate::cloud_sync::embedded_client()
+}
+
+/// `SIMFLEET_LOGIN_VIA_SUPABASE=1` keeps the old browser flow (Supabase's
+/// own Google page), e.g. while Supabase does not accept the client yet.
+fn login_via_supabase() -> bool {
+    std::env::var_os("SIMFLEET_LOGIN_VIA_SUPABASE").is_some()
+}
+
 async fn sign_in(app: &tauri::AppHandle, data: &Path) -> Result<LicenseStatus> {
+    let tokens = match google_login_client() {
+        Some((id, secret)) if !login_via_supabase() => {
+            let (tokens, drive) = sign_in_google(app, id, secret).await?;
+            if let Some(grant) = drive {
+                connect_drive(app, &grant).await;
+            }
+            tokens
+        }
+        _ => sign_in_supabase(app).await?,
+    };
+    let mut s = load(data);
+    s.refresh_token = Some(tokens.refresh_token.clone());
+    remember_session(&mut *SESSION.lock().await, &tokens);
+    let st = finish(data, &mut s, &tokens.access_token, "activate").await;
+    apply(&st);
+    Ok(st)
+}
+
+/// What the Google sign-in left for Drive (when the pilot granted it).
+struct DriveGrant {
+    refresh_token: String,
+    email: String,
+}
+
+/// Scopes of the sign-in: who the pilot is, plus SimFleet's own folder in
+/// his Drive (`drive.appdata`, the sync).
+const GOOGLE_SCOPES: &str = "openid email profile https://www.googleapis.com/auth/drive.appdata";
+
+/// The claims of a Google ID token (already checked by Supabase).
+fn id_token_claims(id_token: &str) -> serde_json::Value {
+    id_token
+        .split('.')
+        .nth(1)
+        .and_then(|p| B64URL.decode(p.trim_end_matches('=')).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or(serde_json::Value::Null)
+}
+
+async fn connect_drive(app: &tauri::AppHandle, grant: &DriveGrant) {
+    use tauri::Manager;
+    let Some(state) = app.try_state::<crate::AppState>() else { return };
+    if let Err(e) = crate::cloud_sync::adopt_login_grant(app, &state.db, &grant.refresh_token, &grant.email).await {
+        tracing::warn!(target: "license", "Drive not connected after sign-in: {e:#}");
+    }
+}
+
+/// Google's own sign-in page with SimFleet's client (PKCE, loopback), then
+/// the Google ID token is exchanged for a Supabase session. Supabase must
+/// list the client among the Google provider's authorized client IDs. When
+/// the pilot also grants Drive, the refresh token connects the sync.
+async fn sign_in_google(
+    app: &tauri::AppHandle,
+    client_id: &str,
+    client_secret: &str,
+) -> Result<(TokenResponse, Option<DriveGrant>)> {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", CALLBACK_PORT))
+        .await
+        .with_context(|| format!("port {CALLBACK_PORT} is busy"))?;
+    let (verifier, challenge) = pkce_pair();
+    let redirect = format!("http://127.0.0.1:{CALLBACK_PORT}/");
+    let url = format!(
+        concat!(
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code",
+            "&scope={}&code_challenge={}&code_challenge_method=S256",
+            "&access_type=offline&prompt=select_account%20consent"
+        ),
+        urlencoding::encode(client_id),
+        urlencoding::encode(&redirect),
+        urlencoding::encode(GOOGLE_SCOPES),
+        challenge
+    );
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url(&url, None::<&str>).map_err(|e| anyhow!("{e}"))?;
+    let code = tokio::time::timeout(Duration::from_secs(300), wait_for_code(listener, "/"))
+        .await
+        .map_err(|_| anyhow!("sign-in timed out"))??;
+
+    #[derive(Deserialize)]
+    struct GoogleTokens {
+        id_token: String,
+        access_token: Option<String>,
+        refresh_token: Option<String>,
+        #[serde(default)]
+        scope: String,
+    }
+    let resp = http()
+        .post("https://oauth2.googleapis.com/token")
+        .form(&[
+            ("code", code.as_str()),
+            ("client_id", client_id),
+            ("client_secret", client_secret),
+            ("redirect_uri", redirect.as_str()),
+            ("grant_type", "authorization_code"),
+            ("code_verifier", verifier.as_str()),
+        ])
+        .send()
+        .await?;
+    let status = resp.status();
+    if !status.is_success() {
+        let text = resp.text().await.unwrap_or_default();
+        anyhow::bail!("google token: HTTP {status}: {}", text.chars().take(200).collect::<String>());
+    }
+    let g: GoogleTokens = resp.json().await?;
+    let claims = id_token_claims(&g.id_token);
+    let drive = match (g.refresh_token, claims.get("email").and_then(|v| v.as_str())) {
+        (Some(rt), Some(email)) if g.scope.contains("drive.appdata") => {
+            Some(DriveGrant { refresh_token: rt, email: email.to_string() })
+        }
+        _ => None,
+    };
+    let mut body = serde_json::json!({ "provider": "google", "id_token": g.id_token });
+    if let Some(at) = g.access_token {
+        body["access_token"] = serde_json::Value::String(at);
+    }
+    Ok((token(body, "id_token").await?, drive))
+}
+
+/// The original flow: Supabase's authorize page sends the pilot to Google.
+async fn sign_in_supabase(app: &tauri::AppHandle) -> Result<TokenResponse> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", CALLBACK_PORT))
         .await
         .with_context(|| format!("port {CALLBACK_PORT} is busy"))?;
@@ -491,20 +624,10 @@ async fn sign_in(app: &tauri::AppHandle, data: &Path) -> Result<LicenseStatus> {
     );
     use tauri_plugin_opener::OpenerExt;
     app.opener().open_url(&url, None::<&str>).map_err(|e| anyhow!("{e}"))?;
-    let code = tokio::time::timeout(Duration::from_secs(300), wait_for_code(listener))
+    let code = tokio::time::timeout(Duration::from_secs(300), wait_for_code(listener, CALLBACK_PATH))
         .await
         .map_err(|_| anyhow!("sign-in timed out"))??;
-    let tokens = token(
-        serde_json::json!({ "auth_code": code, "code_verifier": verifier }),
-        "pkce",
-    )
-    .await?;
-    let mut s = load(data);
-    s.refresh_token = Some(tokens.refresh_token.clone());
-    remember_session(&mut *SESSION.lock().await, &tokens);
-    let st = finish(data, &mut s, &tokens.access_token, "activate").await;
-    apply(&st);
-    Ok(st)
+    token(serde_json::json!({ "auth_code": code, "code_verifier": verifier }), "pkce").await
 }
 
 // ------------------------------------------------------------------ commands

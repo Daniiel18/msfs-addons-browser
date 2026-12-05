@@ -92,6 +92,7 @@ macro_rules! tr {
 #[rustfmt::skip]
 static ENTRIES: &[(&str, &str, &str)] = &[
     ("pilot.guest", "Piloto", "Pilot"),
+    ("pilot.captain", "Capitán {name}", "Captain {name}"),
     // (16/11) Arreglo de AMD Adrenalin (`adrenalin/`).
     ("adr.step.review", "Revisión", "Check"),
     ("adr.step.mic", "Micrófono de Adrenalin", "Adrenalin microphone"),
@@ -264,6 +265,8 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("adr.skip.msfs", "MSFS o GSX están abiertos: no se toca nada; se revisa en cuanto se cierren.", "MSFS or GSX is open: nothing is touched; it is checked as soon as they close."),
     ("adr.simOpenReadOnly", "MSFS o GSX están abiertos: solo se comprueba, sin tocar nada (si Adrenalin se reiniciara ahora tomaría el Couatl de GSX por el simulador).", "MSFS or GSX is open: only checked, nothing is touched (if Adrenalin restarted now it would take GSX's Couatl for the sim)."),
     ("report.sentLater.title", "Reporte enviado", "Report sent"),
+    ("report.reply.title", "Respuesta a tu reporte", "Answer to your report"),
+    ("report.reply.body", "El desarrollador respondió a {codes}. Ábrelo en Reportar un problema › Mis reportes.", "The developer answered {codes}. Open it in Report a problem › My reports."),
     ("report.sentLater.body", "Se enviaron los reportes que estaban pendientes: {codes}.", "The reports that were waiting have been sent: {codes}."),
     ("sim.hang.title", "El simulador no responde", "The simulator is not responding"),
     ("sim.hang.body", "MSFS lleva más de un minuto sin enviar datos durante el vuelo y Windows lo marca como «No responde». Si se cierra, el vuelo quedará como incompleto; si vuelves a abrirlo en la misma posición, continuará.", "MSFS has sent no data for over a minute during the flight and Windows marks it as not responding. If it closes, the flight will be left incomplete; reopen it at the same position and it will carry on."),
@@ -306,7 +309,6 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("cloudSync.drive5xx", "Google Drive {code} (error del servidor de Google — no es tu configuración). Reintenta en unos minutos. Detalle: {body}", "Google Drive {code} (Google server error — not your configuration). Retry in a few minutes. Detail: {body}"),
     ("cloudSync.driveAboutOk", "GET /drive/v3/about respondió OK — la Drive API está activada y la scope es correcta.", "GET /drive/v3/about responded OK — the Drive API is enabled and the scope is correct."),
     ("cloudSync.emailFetchFailed", "No se pudo obtener el email del usuario para validar la whitelist.", "Could not obtain the user's email to validate the whitelist."),
-    ("cloudSync.emailNotAuthorized", "El email '{email}' no está autorizado para sincronizar. Contacta al desarrollador para añadirlo a la whitelist.", "The email '{email}' is not authorized to sync. Contact the developer to add it to the whitelist."),
     ("cloudSync.fileCorruptOrIncompatible", "Archivo corrupto o de una versión incompatible", "Corrupt file or from an incompatible version"),
     ("cloudSync.folderBackupMissing", "No existe {path} — no hay backup en esta carpeta", "{path} does not exist — there is no backup in this folder"),
     ("cloudSync.folderCreateFailed", "No se pudo crear/abrir {path}", "Could not create/open {path}"),

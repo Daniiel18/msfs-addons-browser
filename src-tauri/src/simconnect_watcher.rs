@@ -2217,6 +2217,9 @@ mod windows_simconnect {
         // the most reliable replay/slew signal according to the SimConnect docs.
         let mut in_replay_mode: bool = false;
         let mut replay_stable_ticks_normal: u32 = 0;
+        // (#22) Own flight autosave: decides when to call FlightSave.
+        let mut autosave_ticker = crate::flight_autosave::Ticker::default();
+        let mut autosave_unavailable_logged = false;
         let mut prev_absolute_time_s: Option<f64> = None;
         // State of the landing OSD:
         //  · osd_emitted  — already emitted for this touch (avoids per-tick spam).
@@ -2359,6 +2362,8 @@ mod windows_simconnect {
         loop {
             // (02/11) Pending orders of the own Cockpit.
             send_cockpit_commands(lib, handle, &mut cockpit_events);
+            // (#22) A save the pilot asked to load.
+            apply_pending_load(lib, handle, app, pool, &current_flight_id, &mut phase);
             let mut p_data: *mut sc::SIMCONNECT_RECV = ptr::null_mut();
             let mut cb_data: u32 = 0;
             let hr = unsafe {
@@ -3082,8 +3087,14 @@ mod windows_simconnect {
                         // (#11) A flight cut short by the sim ending only
                         // resumes where it was left (an autosave reload);
                         // anywhere else it is a new session.
-                        let interrupted_far =
-                            restore_interrupted && dist > super::INTERRUPTED_RESUME_NM;
+                        // (#22) Loading one of this flight's saves is the pilot
+                        // continuing it, however far or late.
+                        let reloaded = crate::flight_autosave::reloading_flight(std::time::Instant::now())
+                            == Some(rid);
+                        let interrupted_far = !reloaded
+                            && restore_interrupted
+                            && dist > super::INTERRUPTED_RESUME_NM;
+                        let stale_by_time = stale_by_time && !reloaded;
                         if restore_interrupted {
                             let pool_c = pool.clone();
                             let _ = std::thread::spawn(move || {
@@ -3152,6 +3163,14 @@ mod windows_simconnect {
                     }
 
                     let prev_phase = phase;
+                    // (#22) What the autosave needs from this tick.
+                    let autosave_pos = (
+                        data.latitude_deg,
+                        data.longitude_deg,
+                        data.altitude_ft,
+                        data.alt_above_ground_ft,
+                        data.on_ground >= 0.5,
+                    );
                     handle_aircraft_data(
                         data,
                         pool,
@@ -3184,6 +3203,19 @@ mod windows_simconnect {
                         &mut osd_touch_fpm,
                         &mut osd_bounced,
                         &mut airborne_confirmed,
+                    );
+                    autosave_tick(
+                        lib,
+                        handle,
+                        app,
+                        pool,
+                        state,
+                        &current_flight_id,
+                        &mut autosave_ticker,
+                        &mut autosave_unavailable_logged,
+                        autosave_pos,
+                        paused_since.is_some(),
+                        in_replay_mode,
                     );
                     // (v4.1.1 FIX) Gate detection uses the GSX INI
                     // on disk (`gsx_parking::find_nearest_parking`), which
@@ -3690,6 +3722,147 @@ mod windows_simconnect {
         }
     }
 
+    /// (#22) Asks the sim to save the flight when the autosave is due.
+    /// Runs on the watcher thread, which owns the SimConnect handle; the
+    /// file work continues in `flight_autosave::after_save`.
+    #[allow(clippy::too_many_arguments)]
+    /// (#22) Sends a queued load to the sim. A load of a SimFleet flight
+    /// continues that flight: it becomes the current one again (an
+    /// interrupted flight is resumed) and the jump is not a takeoff, a
+    /// landing or a new flight (see `flight_autosave::reloading`).
+    fn apply_pending_load(
+        lib: &sc::SimConnectLib,
+        handle: sc::HANDLE,
+        app: &AppHandle,
+        pool: &SqlitePool,
+        current_flight_id: &std::sync::Arc<std::sync::Mutex<Option<i64>>>,
+        phase: &mut FlightPhase,
+    ) {
+        use crate::flight_autosave as fa;
+        let Some(req) = fa::take_pending_load() else { return };
+        let done = |ok: bool, reason: &str| {
+            let _ = app.emit(
+                fa::EVENT_LOADED,
+                serde_json::json!({ "ok": ok, "reason": reason, "flightId": req.flight_id }),
+            );
+        };
+        let Some(load) = lib.FlightLoad else {
+            tracing::warn!(target: "autosave", "this SimConnect.dll has no SimConnect_FlightLoad");
+            return done(false, "unsupported");
+        };
+        let current = current_flight_id.lock().ok().and_then(|g| *g);
+        if let (Some(want), Some(cur)) = (req.flight_id, current) {
+            if want != cur {
+                tracing::warn!(target: "autosave", "load of flight {want} refused: flight {cur} is in progress");
+                return done(false, "other_flight");
+            }
+        }
+        let c_path = sc::cstr(&req.path.to_string_lossy());
+        let hr = unsafe { load(handle, c_path.as_ptr()) };
+        note_sent(lib, handle, "FlightLoad");
+        if !sc::succeeded(hr) {
+            tracing::warn!(target: "autosave", "FlightLoad failed (0x{:08x}) for {}", hr as u32, req.path.display());
+            return done(false, "sim_refused");
+        }
+        fa::begin_reload(req.flight_id, std::time::Instant::now());
+        tracing::info!(target: "autosave", "loading {} (flight {:?})", req.path.display(), req.flight_id);
+        if let (Some(fid), None) = (req.flight_id, current) {
+            // The flight is open but not current (the sim was restarted):
+            // it becomes current again, already flown.
+            if let Ok(mut g) = current_flight_id.lock() {
+                *g = Some(fid);
+            }
+            *phase = FlightPhase::Airborne;
+            let pool_c = pool.clone();
+            let _ = std::thread::spawn(move || {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .ok()
+                    .map(|rt| rt.block_on(crate::flight_log::clear_interrupted(&pool_c)))
+            })
+            .join();
+            let _ = app.emit("flightlog://changed", ());
+            let _ = app.emit("flightlog://incomplete", ());
+        }
+        done(true, "loading");
+    }
+
+    fn autosave_tick(
+        lib: &sc::SimConnectLib,
+        handle: sc::HANDLE,
+        app: &AppHandle,
+        pool: &SqlitePool,
+        state: &SharedState,
+        current_flight_id: &std::sync::Arc<std::sync::Mutex<Option<i64>>>,
+        ticker: &mut crate::flight_autosave::Ticker,
+        unavailable_logged: &mut bool,
+        (lat, lon, alt_ft, agl_ft, on_ground): (f64, f64, f64, f64, bool),
+        paused: bool,
+        replay: bool,
+    ) {
+        use crate::flight_autosave as fa;
+        let flight_id = current_flight_id.lock().ok().and_then(|g| *g);
+        let sample = fa::Sample { flight_id, on_ground, agl_ft, paused, replay };
+        let now = std::time::Instant::now();
+        if !ticker.due(&sample, &fa::config(), now) {
+            return;
+        }
+        let Some(fid) = flight_id else { return };
+        ticker.sent(now);
+        let Some(save) = lib.FlightSave else {
+            if !*unavailable_logged {
+                *unavailable_logged = true;
+                tracing::warn!(target: "autosave", "this SimConnect.dll has no SimConnect_FlightSave: autosave unavailable");
+            }
+            return;
+        };
+        let Some(data_dir) = fa::data_dir(app) else { return };
+        let path = match fa::new_save_path(&data_dir, fid) {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::warn!(target: "autosave", "cannot create the saves folder: {e}");
+                return;
+            }
+        };
+        let (title, phase) = state
+            .try_lock()
+            .map(|g| {
+                let s = &g.status;
+                let route = match (&s.origin_icao, &s.destination_icao) {
+                    (Some(o), Some(d)) => format!("{o}-{d}"),
+                    (Some(o), None) => o.clone(),
+                    _ => format!("#{fid}"),
+                };
+                (format!("SimFleet {route}"), s.phase_label.clone())
+            })
+            .unwrap_or_else(|_| (format!("SimFleet #{fid}"), None));
+        let c_path = sc::cstr(&path.to_string_lossy());
+        let c_title = sc::cstr(&title);
+        let c_desc = sc::cstr("SimFleet autosave");
+        let hr = unsafe { save(handle, c_path.as_ptr(), c_title.as_ptr(), c_desc.as_ptr(), 0) };
+        note_sent(lib, handle, "FlightSave");
+        if !sc::succeeded(hr) {
+            tracing::warn!(target: "autosave", "FlightSave failed (0x{:08x}) for flight {fid}", hr as u32);
+            return;
+        }
+        tracing::info!(target: "autosave", "flight {fid}: save requested at {:.0} ft AGL -> {}", agl_ft, path.display());
+        fa::after_save(
+            app.clone(),
+            pool.clone(),
+            fid,
+            path,
+            fa::SaveContext {
+                lat: Some(lat),
+                lon: Some(lon),
+                alt_ft: Some(alt_ft.round() as i64),
+                agl_ft: Some(agl_ft.round() as i64),
+                phase,
+                manual: false,
+            },
+        );
+    }
+
     fn handle_aircraft_data(
         data: AircraftData,
         pool: &SqlitePool,
@@ -3830,7 +4003,10 @@ mod windows_simconnect {
         //     a FALSE landing. By keeping the soft signals active
         //     on the ground while we are already in replay, the replay stays
         //     detected during and after the landing.
-        let hard_signal = rate_abnormal || time_regressed;
+        // (#22) A save being loaded: the aircraft jumps and the sim rebuilds
+        // the flight. Treated like a replay until it settles.
+        let reloading = crate::flight_autosave::reloading(std::time::Instant::now());
+        let hard_signal = rate_abnormal || time_regressed || reloading;
         let soft_signal = any_freeze || slew_active;
         let is_replay_enter = hard_signal || (airborne && soft_signal);
         let is_replay_stay = hard_signal || soft_signal;
@@ -3844,7 +4020,9 @@ mod windows_simconnect {
         // label freeze/slew as the cause if we are ALREADY in replay
         // (consistent with the hysteresis above).
         let soft_counts = airborne || *in_replay_mode;
-        let cause = if any_freeze && soft_counts {
+        let cause = if reloading {
+            "reload"
+        } else if any_freeze && soft_counts {
             "external_replay"
         } else if slew_active && soft_counts {
             "slew"

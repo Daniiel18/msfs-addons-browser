@@ -16,10 +16,12 @@ import {
   Swords,
   Wrench,
   Gauge,
+  MessageSquareReply,
   Package,
   X,
 } from "lucide-react";
 import { useCommunityStore } from "../stores/useCommunityStore";
+import { unseenReplies, useReportStore } from "../stores/useReportStore";
 import { useAppStore } from "../stores/useAppStore";
 import { useDownloadsStore } from "../stores/useDownloadsStore";
 import {
@@ -34,6 +36,7 @@ import {
   airacStaleAddons,
 } from "../stores/useAiracUpdateStore";
 import { useLiveVsStore } from "../stores/useLiveVsStore";
+import { useCrewActivityStore } from "../stores/useCrewActivityStore";
 import { useFlightsimUpdateStore, useInstalledFlightsimUpdates } from "../stores/useFlightsimUpdateStore";
 import { useFstoEmbedStore } from "./FlightsimEmbed";
 import { updateOnMap, usePendingUpdatesModal } from "./PendingUpdatesModal";
@@ -103,10 +106,16 @@ export function NotificationsBell() {
   useEffect(() => {
     if (downloadsOpen) setOpen(false);
   }, [downloadsOpen]);
+  // (04/12) The friends panel too.
+  const friendsOpen = useCrewActivityStore((s) => s.panelOpen);
+  useEffect(() => {
+    if (friendsOpen) setOpen(false);
+  }, [friendsOpen]);
   useEffect(() => {
     if (!open) return;
     setPeek(false);
     useDownloadsStore.getState().setPanelOpen(false);
+    useCrewActivityStore.getState().setPanelOpen(false);
   }, [open]);
   useEscapeLayer(() => setOpen(false), open);
 
@@ -151,6 +160,10 @@ export function NotificationsBell() {
     const at = maintDismissed[`${a.registration.toUpperCase()}|${a.component}`];
     return at == null || a.wearPct >= at + 5;
   });
+
+  // (#23) Answers from the developer to the pilot's reports.
+  const myReports = useReportStore((s) => s.mine);
+  const replies = unseenReplies(myReports);
 
   // (v6.2.20) Newly installed scenery with "FPS Optimization" available.
   const fpsStart = useFpsNoticesStore((s) => s.start);
@@ -265,7 +278,7 @@ export function NotificationsBell() {
   const updatesCount = (showAppUpdate ? 1 : 0) + (showGsx ? 1 : 0) + (showAirac ? 1 : 0) + addonItems.length;
   const fleetCount = maintAlerts.length + duelNotices.length;
   const suggestCount = fpsNotices.length + gsxPendingOffers.length;
-  const totalCount = pendingCount + updatesCount + fleetCount + suggestCount;
+  const totalCount = pendingCount + updatesCount + fleetCount + suggestCount + replies.length;
 
   // On startup, if there are notices, a balloon next to the bell (before, the
   // panel opened for 4 s and covered whatever was underneath). Pre-flight does not count: it is
@@ -621,6 +634,25 @@ export function NotificationsBell() {
                         close();
                       }}
                       onDismiss={() => dismissDuelNotice(d.channel)}
+                    />
+                  ))}
+                </Group>
+              )}
+
+              {/* (#23) Answers to the pilot's problem reports. */}
+              {replies.length > 0 && (
+                <Group title={t("notifications.group.reports")} count={replies.length}>
+                  {replies.map(({ report, reply }) => (
+                    <NoticeCard
+                      key={reply.id}
+                      tone="indigo"
+                      icon={<MessageSquareReply className="h-4 w-4" />}
+                      title={t("notifications.report_reply", { code: report.code })}
+                      lines={[report.title, reply.body]}
+                      onOpen={() => {
+                        close();
+                        void useReportStore.getState().openMine();
+                      }}
                     />
                   ))}
                 </Group>

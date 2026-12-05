@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, ChevronDown, Trophy } from "lucide-react";
+import { Camera, ChevronDown, PencilLine, Trophy, Users } from "lucide-react";
 import type { PilotProfile } from "../lib/types";
-import { api } from "../lib/tauri";
+import { usePilotStore } from "../stores/usePilotStore";
+import { useCrewStore } from "../stores/useCrewStore";
+import { useCrewActivityStore } from "../stores/useCrewActivityStore";
 import { t } from "../lib/i18n";
 import {
   loadAvatar,
@@ -17,10 +19,10 @@ import { AchievementsModal } from "./AchievementsModal";
  * persists locally + in the cloud (only the photo, via Supabase — see avatarStore).
  */
 export function PilotBadge() {
-  const [profile, setProfile] = useState<PilotProfile | null>(null);
+  const profile = usePilotStore((s) => s.profile);
 
   useEffect(() => {
-    api.pilotProfile().then(setProfile).catch(() => {});
+    void usePilotStore.getState().load();
   }, []);
 
   if (!profile) return null;
@@ -32,6 +34,8 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
   // (v7) Achievements panel opened from the profile.
   const [achOpen, setAchOpen] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(null);
+  // (04/12) Friend requests waiting for an answer.
+  const incoming = useCrewStore((s) => s.crew?.friends.filter((f) => f.status === "incoming").length ?? 0);
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -75,9 +79,9 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
     <div className="relative" ref={menuRef}>
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex h-8 items-center gap-2 rounded-lg border border-sf-border bg-sf-surface pl-0.5 pr-2 hover:border-brand-500/40"
+        className="relative flex h-8 items-center gap-2 rounded-lg border border-sf-border bg-sf-surface pl-0.5 pr-2 hover:border-brand-500/40"
       >
-        <Avatar avatar={avatar} identity={profile.identity} size={26} />
+        <Avatar avatar={avatar} name={profile.pilotName} size={26} />
         <div className="hidden text-left sm:block">
           <div className="text-xs font-semibold leading-tight text-sf-text">
             {profile.name}
@@ -87,13 +91,14 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
           </div>
         </div>
         <ChevronDown className="h-3.5 w-3.5 text-sf-muted" />
+        {incoming > 0 && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-brand-400 ring-2 ring-sf-bg" />}
       </button>
 
       {open && (
         <div className="absolute right-0 z-50 mt-2 w-64 rounded-2xl border border-sf-border bg-sf-bg p-4 shadow-2xl ring-1 ring-sf-border">
           <div className="flex flex-col items-center">
             <div className="relative">
-              <Avatar avatar={avatar} identity={profile.identity} size={64} />
+              <Avatar avatar={avatar} name={profile.pilotName} size={64} />
               <button
                 onClick={() => fileRef.current?.click()}
                 title={t("hangar.profile.change_photo")}
@@ -112,12 +117,25 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
             <div className="mt-2 text-sm font-semibold text-sf-text">
               {profile.name}
             </div>
-            <button
-              onClick={() => fileRef.current?.click()}
-              className="text-[11px] text-brand-300 hover:text-brand-200"
-            >
-              {t("hangar.profile.change_photo")}
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => fileRef.current?.click()}
+                className="text-[11px] text-brand-300 hover:text-brand-200"
+              >
+                {t("hangar.profile.change_photo")}
+              </button>
+              {/* (04/12) The pilot's own name. */}
+              <button
+                onClick={() => {
+                  setOpen(false);
+                  usePilotStore.getState().openEdit();
+                }}
+                className="inline-flex items-center gap-1 text-[11px] text-brand-300 hover:text-brand-200"
+              >
+                <PencilLine className="h-3 w-3" />
+                {t("pilot.name.change")}
+              </button>
+            </div>
           </div>
 
           {/* Level + XP */}
@@ -177,6 +195,21 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
             <Trophy className="h-4 w-4" />
             {t("ach.open")}
           </button>
+
+          {/* (04/12) Friends: their activity and requests (header panel). */}
+          <button
+            onClick={() => {
+              setOpen(false);
+              useCrewActivityStore.getState().setPanelOpen(true);
+            }}
+            className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-sf-border bg-sf-surface px-3 py-2 text-xs font-semibold text-sf-text transition-colors hover:border-brand-500/40"
+          >
+            <Users className="h-4 w-4" />
+            {t("crew.open")}
+            {incoming > 0 && (
+              <span className="rounded-full bg-brand-500 px-1.5 text-[10px] font-bold text-white">{incoming}</span>
+            )}
+          </button>
         </div>
       )}
 
@@ -187,11 +220,12 @@ function PilotMenu({ profile }: { profile: PilotProfile }) {
 
 export function Avatar({
   avatar,
-  identity,
+  name,
   size,
 }: {
   avatar: string | null;
-  identity: string;
+  /** The pilot's own name: its first letter when there is no photo. */
+  name: string | null;
   size: number;
 }) {
   if (avatar) {
@@ -204,7 +238,7 @@ export function Avatar({
       />
     );
   }
-  const initials = identity === "daniel" ? "D" : identity === "hector" ? "H" : "P";
+  const initials = (name?.trim().charAt(0) || "P").toLocaleUpperCase();
   return (
     <span
       style={{ width: size, height: size, fontSize: size * 0.4 }}

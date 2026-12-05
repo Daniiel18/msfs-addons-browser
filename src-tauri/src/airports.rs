@@ -55,6 +55,9 @@ pub struct AirportBrief {
     pub name: String,
     pub municipality: Option<String>,
     pub iso_country: Option<String>,
+    /// (04/12) For distances (friends' flight progress).
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
 }
 
 /// Looks up several airports by ICAO in a single query. Returns only
@@ -73,7 +76,7 @@ pub async fn lookup_airports(
     }
     let placeholders = cleaned.iter().map(|_| "?").collect::<Vec<_>>().join(",");
     let sql = format!(
-        "SELECT icao, name, municipality, iso_country FROM airports WHERE icao IN ({placeholders})"
+        "SELECT icao, name, municipality, iso_country, latitude, longitude FROM airports WHERE icao IN ({placeholders})"
     );
     let mut q = sqlx::query_as::<_, AirportBrief>(&sql);
     for ic in &cleaned {

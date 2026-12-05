@@ -393,6 +393,19 @@ pub type FnTransmitClientEvent = unsafe extern "system" fn(
 pub const SIMCONNECT_GROUP_PRIORITY_HIGHEST: DWORD = 1;
 pub const SIMCONNECT_EVENT_FLAG_GROUPID_IS_PRIORITY: DWORD = 0x10;
 
+/// (#22) `SimConnect_FlightSave`: writes the current flight to a `.FLT`
+/// (plus the aircraft's own panel state files). `Flags` is reserved.
+pub type FnFlightSave = unsafe extern "system" fn(
+    hSimConnect: HANDLE,
+    szFileName: *const c_char,
+    szTitle: *const c_char,
+    szDescription: *const c_char,
+    Flags: DWORD,
+) -> HRESULT;
+
+/// (#22) `SimConnect_FlightLoad`: loads a `.FLT` into the running sim.
+pub type FnFlightLoad = unsafe extern "system" fn(hSimConnect: HANDLE, szFileName: *const c_char) -> HRESULT;
+
 pub type FnGetLastSentPacketID =
     unsafe extern "system" fn(hSimConnect: HANDLE, pdwSendID: *mut DWORD) -> HRESULT;
 
@@ -422,6 +435,9 @@ pub struct SimConnectLib {
     /// (02/11) Stage 5b — move switches (own Cockpit).
     pub MapClientEventToSimEvent: Option<FnMapClientEventToSimEvent>,
     pub TransmitClientEvent: Option<FnTransmitClientEvent>,
+    /// (#22) Own flight autosave and resume.
+    pub FlightSave: Option<FnFlightSave>,
+    pub FlightLoad: Option<FnFlightLoad>,
 }
 
 #[cfg(target_os = "windows")]
@@ -606,6 +622,10 @@ impl SimConnectLib {
             .get::<FnTransmitClientEvent>(b"SimConnect_TransmitClientEvent\0")
             .ok()
             .map(|s| *s);
+        let flight_save: Option<FnFlightSave> =
+            lib.get::<FnFlightSave>(b"SimConnect_FlightSave ").ok().map(|s| *s);
+        let flight_load: Option<FnFlightLoad> =
+            lib.get::<FnFlightLoad>(b"SimConnect_FlightLoad ").ok().map(|s| *s);
 
         Ok(Self {
             _lib: lib,
@@ -625,6 +645,8 @@ impl SimConnectLib {
             GetLastSentPacketID: get_last_sent,
             MapClientEventToSimEvent: map_event,
             TransmitClientEvent: transmit,
+            FlightSave: flight_save,
+            FlightLoad: flight_load,
         })
     }
 }

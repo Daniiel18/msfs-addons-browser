@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { InterruptedFlightBar } from "./FlightSaves";
 import { AnimatePresence, motion } from "framer-motion";
 import { t, intlLocale } from "../lib/i18n";
 import { countryName } from "../lib/countryName";
@@ -489,6 +490,7 @@ export function FlightBookView() {
   const liveNow = !!inFlight || (!!status?.simconnectConnected && status.currentLat != null);
   const liveFrom = status?.originIcao ?? status?.currentAirportIcao ?? inFlight?.originIcao ?? null;
   const liveTo = status?.destinationIcao ?? inFlight?.destinationIcao ?? null;
+  const interrupted = liveNow ? undefined : entries.find((e) => e.endedAt === null && e.source === "simconnect");
 
   return (
     <section className="flex h-full flex-col gap-3 overflow-hidden">
@@ -572,6 +574,11 @@ export function FlightBookView() {
           )}
           <span className="ml-auto text-xs font-medium text-brand-300">{t("fb.live_bar.open")} →</span>
         </button>
+      )}
+
+      {/* (#22) An interrupted flight with autosaves: resume it. */}
+      {!liveNow && interrupted && (
+        <InterruptedFlightBar flightId={interrupted.id} origin={interrupted.originIcao} dest={interrupted.destinationIcao} />
       )}
 
       {showShare && selectedFlight && (

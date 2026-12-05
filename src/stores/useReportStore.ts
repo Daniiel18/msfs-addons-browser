@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { api } from "../lib/tauri";
 import { useAppStore } from "./useAppStore";
-import type { ReportKind } from "../lib/types";
+import type { MyReport, ReportKind } from "../lib/types";
 
 /** An image the pilot added (file or Ctrl+V), already shrunk to JPEG. */
 export interface ReportShot {
@@ -62,7 +62,23 @@ interface ReportState {
   patch: (p: Partial<ReportDraft>) => void;
   /** Forgets the draft (after sending, or when the pilot discards it). */
   clearDraft: () => void;
+  /** Which side of the dialog is showing. */
+  tab: "new" | "mine";
+  setTab: (tab: "new" | "mine") => void;
+  /** The pilot's reports with the developer's answers (null = not loaded). */
+  mine: MyReport[] | null;
+  /** Why the list could not be loaded ("no_session", "offline", …). */
+  mineError: string | null;
+  loadMine: () => Promise<void>;
+  /** Opens the dialog on «My reports». */
+  openMine: () => Promise<void>;
+  /** Marks every unread answer as read (on the server too). */
+  markAllSeen: () => Promise<void>;
 }
+
+/** Answers the pilot has not read yet. */
+export const unseenReplies = (mine: MyReport[] | null) =>
+  (mine ?? []).flatMap((r) => r.replies.filter((x) => !x.seenAt).map((x) => ({ report: r, reply: x })));
 
 export const useReportStore = create<ReportState>((set, get) => ({
   open: false,
@@ -80,7 +96,39 @@ export const useReportStore = create<ReportState>((set, get) => ({
     }
     set({ open: true, snapshot, area });
   },
-  close: () => set({ open: false, snapshot: null }),
+  close: () => set({ open: false, snapshot: null, tab: "new" }),
   patch: (p) => set((s) => ({ draft: { ...s.draft, ...p } })),
   clearDraft: () => set({ draft: EMPTY }),
+  tab: "new",
+  setTab: (tab) => set({ tab }),
+  mine: null,
+  mineError: null,
+  loadMine: async () => {
+    try {
+      set({ mine: await api.bugReportMine(), mineError: null });
+    } catch (e) {
+      set({ mineError: String(e) });
+    }
+  },
+  openMine: async () => {
+    set({ tab: "mine" });
+    await get().openReport();
+    set({ tab: "mine" });
+  },
+  markAllSeen: async () => {
+    const ids = unseenReplies(get().mine).map((x) => x.reply.id);
+    if (!ids.length) return;
+    const now = new Date().toISOString();
+    set((s) => ({
+      mine: (s.mine ?? []).map((r) => ({
+        ...r,
+        replies: r.replies.map((x) => (ids.includes(x.id) && !x.seenAt ? { ...x, seenAt: now } : x)),
+      })),
+    }));
+    try {
+      await api.bugReportSeen(ids);
+    } catch {
+      /* the next load shows them as unread again */
+    }
+  },
 }));

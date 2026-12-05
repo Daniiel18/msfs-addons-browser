@@ -10,6 +10,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity,
+  Users,
   AlertCircle,
   Archive,
   Bell,
@@ -46,11 +47,17 @@ import {
   Upload,
   X,
   Wrench,
+  Joystick,
+  LifeBuoy,
+  Plug,
+  Save,
 } from "lucide-react";
 import type { CloudConfig, ExportFormat } from "../lib/types";
 import { isTestEnv } from "../lib/testEnv";
 import { useSettingsStore } from "../stores/useSettingsStore";
 import { useAppStore } from "../stores/useAppStore";
+import { usePilotStore } from "../stores/usePilotStore";
+import { CrewSettings } from "./CrewSettings";
 import { useSimBriefStore } from "../stores/useSimBriefStore";
 import { useGsxLocalStore } from "../stores/useGsxLocalStore";
 import { useCommunityStore } from "../stores/useCommunityStore";
@@ -60,6 +67,7 @@ import { sceneriesFor } from "../lib/dispatch";
 import { gsxStatusFor } from "../lib/gsxStatus";
 import { t, intlLocale } from "../lib/i18n";
 import { RecordingSettings } from "./RecordingSettings";
+import { AutosaveSettings } from "./AutosaveSettings";
 import { MxWearRateSetting } from "./MxWearRateSetting";
 import { MxFailuresSetting } from "./MxFailuresSetting";
 import { OpenSkySetting } from "./OpenSkySetting";
@@ -87,8 +95,10 @@ type FeedbackTone = "success" | "error" | "info";
 const SECTION_META: Array<{ key: string; labelKey: string }> = [
   { key: "general", labelKey: "settings.section.general" },
   { key: "flights", labelKey: "settings.section.flights" },
+  { key: "autosave", labelKey: "settings.section.autosave" },
   { key: "maintenance", labelKey: "settings.section.maintenance" },
   { key: "real_flights", labelKey: "settings.section.real_flights" },
+  { key: "crew", labelKey: "settings.section.crew" },
   { key: "map_display", labelKey: "settings.section.map_display" },
   { key: "discord", labelKey: "settings.section.discord" },
   { key: "folders", labelKey: "settings.section.folders" },
@@ -107,41 +117,31 @@ const SECTION_META: Array<{ key: string; labelKey: string }> = [
   { key: "diagnostics", labelKey: "settings.section.diagnostics" },
 ];
 
-/** (v6.2.19) REDESIGN: 4 clear groups instead of 14 flat entries. Each
- *  group shows its sections STACKED (scroll), and under its name lists what
- *  it contains, so the user locates any option at a glance. The search box
- *  on top filters sections by name in any group. */
+/** (04/12) Settings by what belongs together: nine short groups instead of
+ *  four long ones. Each group shows its sections stacked; its header has a
+ *  chip per section to jump to it. The search box filters option by option
+ *  across every group. */
 const SETTINGS_GROUPS: Array<{
   id: string;
   labelKey: string;
   icon: React.ReactNode;
   sections: string[];
 }> = [
-  {
-    id: "general",
-    labelKey: "settings.group.general",
-    icon: <Power className="h-4 w-4" />,
-    sections: ["general", "tour", "about", "diagnostics"],
-  },
+  { id: "general", labelKey: "settings.group.general", icon: <Power className="h-4 w-4" />, sections: ["general"] },
   {
     id: "flight",
     labelKey: "settings.group.flight",
     icon: <Plane className="h-4 w-4" />,
     // (v7.4.2) "skybound" hidden while the source is down.
-    sections: ["flights", "maintenance", "real_flights", "map_display", "discord", "gsx", "optimizer", "adrenalin", "sim_content"],
+    sections: ["flights", "autosave", "map_display", "real_flights", "crew"],
   },
-  {
-    id: "data",
-    labelKey: "settings.group.data",
-    icon: <Cloud className="h-4 w-4" />,
-    sections: ["cloud", "msfs_logbook", "import", "export"],
-  },
-  {
-    id: "storage",
-    labelKey: "settings.group.storage",
-    icon: <HardDrive className="h-4 w-4" />,
-    sections: ["folders", "backup", "storage"],
-  },
+  { id: "maintenance", labelKey: "settings.group.maintenance", icon: <Wrench className="h-4 w-4" />, sections: ["maintenance"] },
+  { id: "simulator", labelKey: "settings.group.simulator", icon: <Joystick className="h-4 w-4" />, sections: ["gsx", "sim_content"] },
+  { id: "performance", labelKey: "settings.group.performance", icon: <Gauge className="h-4 w-4" />, sections: ["optimizer", "adrenalin"] },
+  { id: "integrations", labelKey: "settings.group.integrations", icon: <Plug className="h-4 w-4" />, sections: ["discord", "cloud"] },
+  { id: "data", labelKey: "settings.group.data", icon: <Database className="h-4 w-4" />, sections: ["msfs_logbook", "import", "export", "backup"] },
+  { id: "storage", labelKey: "settings.group.storage", icon: <HardDrive className="h-4 w-4" />, sections: ["folders", "storage"] },
+  { id: "help", labelKey: "settings.group.help", icon: <LifeBuoy className="h-4 w-4" />, sections: ["about", "diagnostics", "tour"] },
 ];
 
 function sectionTitle(key: string): string {
@@ -157,6 +157,18 @@ function takePendingSettingsGroup(): string | null {
   pendingSettingsGroup = null;
   return g;
 }
+/** (04/12) Scrolls Settings' own panel to a section. `scrollIntoView` also
+ *  scrolled the whole window, leaving an empty strip under the app. */
+export function scrollToSettingsSection(key: string) {
+  const el = document.getElementById(`settings-sec-${key}`);
+  if (!el) return;
+  let box = el.parentElement;
+  while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+  if (!box) return;
+  const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 16;
+  box.scrollTo({ top, behavior: "smooth" });
+}
+
 /** Asks Settings to show a group (mounted or not). */
 export function requestSettingsGroup(id: string) {
   pendingSettingsGroup = id;
@@ -224,7 +236,12 @@ export function SettingsModal({
   // sections whose name matches, from ANY group, are shown.
   // (Settings 19/10) If the tour requested a group before the screen was mounted,
   // we start in it right away.
-  const [group, setGroup] = useState<string>(() => takePendingSettingsGroup() ?? "general");
+  // Read without clearing: React may run this twice (development); the
+  // request is cleared once mounted.
+  const [group, setGroup] = useState<string>(() => pendingSettingsGroup ?? "general");
+  useEffect(() => {
+    takePendingSettingsGroup();
+  }, []);
   const [navQuery, setNavQuery] = useState("");
   // (Redesign F6) The tour requests the group containing the section it is going to
   // point at (Folders → storage, Drive → data).
@@ -240,6 +257,11 @@ export function SettingsModal({
     return () => window.removeEventListener("simfleet:settings-group", onGroup);
   }, []);
   const contentRef = useRef<HTMLDivElement | null>(null);
+  const activeGroup = SETTINGS_GROUPS.find((g) => g.id === group) ?? null;
+  // A new group starts at its top.
+  useEffect(() => {
+    contentRef.current?.scrollTo({ top: 0 });
+  }, [group]);
   const visibleSections = useMemo(() => {
     const q = navQuery.trim().toLowerCase();
     if (q) {
@@ -471,25 +493,26 @@ export function SettingsModal({
                         key={g.id}
                         type="button"
                         onClick={() => setGroup(g.id)}
-                        className={`relative w-full rounded-lg px-3 py-2 text-left transition-colors ${
-                          active
-                            ? "bg-brand-500/15"
-                            : "hover:bg-sf-raised/70"
+                        aria-current={active ? "page" : undefined}
+                        className={`relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
+                          active ? "bg-brand-500/15" : "hover:bg-sf-raised/70"
                         }`}
                       >
                         {active && (
                           <span aria-hidden className="absolute -left-3 bottom-2 top-2 w-[3px] rounded-r-full bg-brand-500" />
                         )}
                         <span
-                          className={`flex items-center gap-2 text-[13px] font-semibold ${
-                            active ? "text-brand-200" : "text-sf-text"
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${
+                            active ? "bg-brand-500/20 text-brand-200" : "bg-sf-raised text-sf-muted"
                           }`}
                         >
                           {g.icon}
-                          {t(g.labelKey)}
                         </span>
-                        <span className="mt-1 block text-[11px] leading-snug text-sf-muted">
-                          {g.sections.map(sectionTitle).join(" · ")}
+                        <span className="min-w-0">
+                          <span className={`block text-[13px] font-medium ${active ? "text-brand-100" : "text-sf-text"}`}>
+                            {t(g.labelKey)}
+                          </span>
+                          <span className="block truncate text-[11px] text-sf-muted">{t(`${g.labelKey}.desc`)}</span>
                         </span>
                       </button>
                     );
@@ -526,7 +549,36 @@ export function SettingsModal({
                 );
               })()}
 
+              {!navQuery.trim() && activeGroup && (
+                <header className="flex flex-wrap items-end justify-between gap-3 border-b border-sf-border pb-3">
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-500/15 text-brand-300">
+                      {activeGroup.icon}
+                    </span>
+                    <div>
+                      <h2 className="text-base font-semibold text-sf-text">{t(activeGroup.labelKey)}</h2>
+                      <p className="text-xs text-sf-muted">{t(`${activeGroup.labelKey}.desc`)}</p>
+                    </div>
+                  </div>
+                  {activeGroup.sections.length > 1 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeGroup.sections.map((k) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => scrollToSettingsSection(k)}
+                          className="rounded-full border border-sf-border bg-sf-surface px-2.5 py-1 text-[11px] text-sf-text/90 hover:border-brand-500/40 hover:text-sf-text"
+                        >
+                          {sectionTitle(k)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </header>
+              )}
+
               <Section navKey="general" title={t("settings.section.general")} icon={<Power className="h-3.5 w-3.5" />} tourId="settings-general">
+                <PilotNameRow />
                 <ThemeRow
                   current={settings.theme}
                   onChange={(t) => void api.setAppSetting("pref_theme", t).then(() => useSettingsStore.getState().bootstrap())}
@@ -765,6 +817,11 @@ export function SettingsModal({
                 </div>
               </Section>
 
+              {/* (#22) Own flight autosave. */}
+              <Section navKey="autosave" title={t("settings.section.autosave")} icon={<Save className="h-3.5 w-3.5" />}>
+                <AutosaveSettings />
+              </Section>
+
               {/* (19/10) Stage 3B — SimFleet's Tech Log. */}
               <Section navKey="maintenance" title={t("settings.section.maintenance")} icon={<Wrench className="h-3.5 w-3.5" />}>
                 <MxWearRateSetting />
@@ -774,6 +831,11 @@ export function SettingsModal({
               {/* (v8.3 · Stage 6.2a) Real OpenSky flights (your account). */}
               <Section navKey="real_flights" title={t("settings.section.real_flights")} icon={<Radar className="h-3.5 w-3.5" />}>
                 <OpenSkySetting />
+              </Section>
+
+              {/* (04/12) Crew VS friends. */}
+              <Section navKey="crew" title={t("settings.section.crew")} icon={<Users className="h-3.5 w-3.5" />}>
+                <CrewSettings />
               </Section>
 
               <Section navKey="map_display" title={t("settings.section.map_display")} icon={<Bell className="h-3.5 w-3.5" />}>
@@ -1183,6 +1245,33 @@ function RollbackButton() {
   );
 }
 
+/** (04/12) What SimFleet calls the pilot; edited in the shared name dialog. */
+function PilotNameRow() {
+  const profile = usePilotStore((s) => s.profile);
+  useEffect(() => {
+    void usePilotStore.getState().load();
+  }, []);
+  return (
+    <div className="flex items-start justify-between gap-3 rounded-md border border-sf-border bg-sf-surface px-3 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="text-xs text-sf-text">{t("settings.pilot_name.title")}</div>
+        <p className="mt-0.5 text-[11px] text-sf-muted">{t("settings.pilot_name.desc")}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <span className="max-w-[14rem] truncate text-xs font-medium text-sf-text">
+          {profile?.pilotName ? profile.name : t("settings.pilot_name.unset")}
+        </span>
+        <button
+          onClick={() => usePilotStore.getState().openEdit()}
+          className="rounded-md border border-sf-border bg-sf-bg/50 px-2.5 py-1 text-[11px] text-sf-text hover:border-brand-500/40"
+        >
+          {t("pilot.name.change")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function ThemeRow({
   current,
   onChange,
@@ -1461,7 +1550,7 @@ function Section({
   // sub-sections (units, etc.) don't have one and are rendered inside.
   if (navKey && visible && !visible.has(navKey)) return null;
   return (
-    <div data-tour-id={tourId}>
+    <div data-tour-id={tourId} id={navKey ? `settings-sec-${navKey}` : undefined} className="scroll-mt-4">
       <h3 className="mb-2 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-sf-muted">
         {icon}
         {title}

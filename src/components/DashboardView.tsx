@@ -27,7 +27,6 @@ import type {
   AddonHealth,
   DashboardStats,
   FlightLogEntry,
-  PilotProfile,
 } from "../lib/types";
 import { api } from "../lib/tauri";
 import { useAppStore } from "../stores/useAppStore";
@@ -46,6 +45,7 @@ import {
 import { useNewSceneryStore } from "../stores/useNewSceneryStore";
 import { useToastStore } from "../stores/useToastStore";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
+import { usePilotStore } from "../stores/usePilotStore";
 import { isFinishedFlight } from "../lib/finishedFlight";
 import { useSimBriefStore } from "../stores/useSimBriefStore";
 import { useSettingsStore } from "../stores/useSettingsStore";
@@ -128,7 +128,7 @@ export function DashboardView() {
   // via usePreflightStore.
   const [showCleanup, setShowCleanup] = useState(false);
   const [showWrapped, setShowWrapped] = useState(false);
-  const [pilot, setPilot] = useState<PilotProfile | null>(null);
+  const pilot = usePilotStore((s) => s.profile);
   const simVersion = useSettingsStore((s) => s.settings.simVersion);
   const logEntries = useFlightLogStore((s) => s.entries);
   const freshScenery = useNewSceneryStore((s) => s.fresh);
@@ -153,7 +153,7 @@ export function DashboardView() {
   // (v6.2.30 / R7) Annual Wrapped — pilot profile to personalize
   // the card + SVG card ready to share.
   useEffect(() => {
-    api.pilotProfile().then(setPilot).catch(() => {});
+    void usePilotStore.getState().load();
   }, []);
   // (v6.2.33) The Wrapped is for the YEAR THAT HAS ENDED (the calendar one that passed),
   // not the current year — the user does not want it "always present".

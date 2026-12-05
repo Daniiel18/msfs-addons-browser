@@ -2276,10 +2276,13 @@ fn xp_to_advance(level: i64) -> i64 {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PilotProfile {
-    /// "daniel" | "hector".
+    /// Crew identity: "daniel" | "hector" (the original two), the account id
+    /// of any other pilot, or "guest" before the licence server answered.
     pub identity: String,
-    /// Visible name ("Capitán Daniel" / "Capitán Héctor").
+    /// Visible name ("Capitán <pilot name>").
     pub name: String,
+    /// (04/12) The pilot's own name, without the rank (None: not chosen yet).
+    pub pilot_name: Option<String>,
     pub email: Option<String>,
     pub total_xp: i64,
     pub level: i64,
@@ -2322,10 +2325,18 @@ pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
     if let Some(id) = seen.filter(|id| remembered.as_deref() != Some(*id)) {
         let _ = crate::settings_kv::set(pool, "crew_identity", id).await;
     }
-    let (identity, name) = match seen.or(remembered.as_deref()) {
-        Some("daniel") => ("daniel", "Capitán Daniel".to_string()),
-        Some("hector") => ("hector", "Capitán Héctor".to_string()),
-        _ => ("guest", crate::tr!("pilot.guest")),
+    // (04/12) Every signed-in pilot has a crew identity (the licence server
+    // gives it with his crew, `crew.rs`); the original two keep theirs.
+    let identity = seen
+        .map(str::to_string)
+        .or(remembered.filter(|s| !s.trim().is_empty()))
+        .unwrap_or_else(|| "guest".to_string());
+    // (04/12) Every pilot is called by the name he chose; before choosing
+    // one, plainly "Pilot".
+    let pilot_name = crate::pilot_name::local(pool).await;
+    let name = match &pilot_name {
+        Some(n) => crate::tr!("pilot.captain", name = n),
+        None => crate::tr!("pilot.guest"),
     };
 
     // Accumulated points from completed flights with a score.
@@ -2345,8 +2356,9 @@ pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
         let need = xp_to_advance(level);
         if remaining < need || level > 9999 {
             return Ok(PilotProfile {
-                identity: identity.to_string(),
+                identity: identity.clone(),
                 name: name.clone(),
+                pilot_name: pilot_name.clone(),
                 email: email.map(str::to_string),
                 total_xp,
                 level,

@@ -11,8 +11,11 @@
 //!   (`supabase/functions/report-issue`).
 //! · A report that cannot be sent (offline, server down) is kept in
 //!   `<data>/bug_reports` and retried in the background.
-//! · The test environment keeps reports locally unless
-//!   `SIMFLEET_FLEET_REPORT_REAL` is set.
+//! · The test environment sends them too, marked as tests: they reach the
+//!   admin website but never GitHub.
+//! · The owner answers from the admin website; SimFleet fetches the pilot's
+//!   reports with their answers ("My reports") and shows a notice when a new
+//!   answer arrives.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -31,6 +34,9 @@ const LOG_BYTES: usize = 500_000;
 const PENDING_DIR: &str = "bug_reports";
 const RETRY_FIRST: Duration = Duration::from_secs(180);
 const RETRY_EVERY: Duration = Duration::from_secs(1800);
+/// New answers from the developer: first look, then every so often.
+const REPLIES_FIRST: Duration = Duration::from_secs(60);
+const REPLIES_EVERY: Duration = Duration::from_secs(1800);
 
 static EMAIL_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}").unwrap());
 static JWT_RE: Lazy<Regex> =
@@ -234,10 +240,11 @@ pub struct ReportInput {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase", tag = "status")]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "status")]
 pub enum Outcome {
-    /// On the server; `issue_url` once GitHub took it.
-    Sent { code: String, issue_url: Option<String> },
+    /// On the server; `issue_url` once GitHub took it. `test`: sent from the
+    /// test environment (never published on GitHub).
+    Sent { code: String, issue_url: Option<String>, test: bool },
     /// Kept here, retried later ("offline", "no_session", "test_env").
     Queued { reason: String },
 }
@@ -258,6 +265,7 @@ fn payload(input: &ReportInput, c: &Collected) -> Value {
         "context": c.context,
         "logs": if input.include_logs { Some(&c.logs) } else { None },
         "files": input.files,
+        "test": crate::test_env::is_active(),
     })
 }
 
@@ -269,25 +277,31 @@ enum Post {
     Refused(String),
 }
 
-async fn post(data_dir: &Path, body: &Value) -> Post {
+/// Calls `report-issue` with the pilot's licence session.
+async fn call(data_dir: &Path, body: &Value) -> Result<reqwest::Response, &'static str> {
     let Some(token) = crate::licensing::session_access_token(data_dir).await else {
-        return Post::Retry("no_session".into());
+        return Err("no_session");
     };
     let (url, key) = crate::licensing::supabase_project();
-    let resp = reqwest::Client::new()
+    reqwest::Client::new()
         .post(format!("{url}/functions/v1/report-issue"))
         .header("apikey", key)
         .bearer_auth(token)
         .timeout(Duration::from_secs(90))
         .json(body)
         .send()
-        .await;
-    let resp = match resp {
+        .await
+        .map_err(|e| {
+            tracing::warn!(target: "bug_report", "report-issue unreachable: {e}");
+            "offline"
+        })
+}
+
+async fn post(data_dir: &Path, body: &Value) -> Post {
+    let resp = match call(data_dir, body).await {
+        Err("no_session") => return Post::Retry("no_session".into()),
         Ok(r) => r,
-        Err(e) => {
-            tracing::warn!(target: "bug_report", "report not sent: {e}");
-            return Post::Retry("offline".into());
-        }
+        Err(_) => return Post::Retry("offline".into()),
     };
     let status = resp.status();
     let v: Value = resp.json().await.unwrap_or(Value::Null);
@@ -315,10 +329,6 @@ fn keep(data_dir: &Path, body: &Value) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn sending_allowed() -> bool {
-    !crate::test_env::is_active() || crate::test_env::fleet_report_real()
-}
-
 /// Sends a report now; kept for later when it cannot go.
 pub async fn send(
     pool: &SqlitePool,
@@ -342,14 +352,10 @@ pub async fn send(
     input.actual = input.actual.as_deref().map(|s| redact(s.trim())).filter(|s| !s.is_empty());
     let collected = collect(pool, data_dir, watcher, &input.area).await;
     let body = payload(&input, &collected);
-    if !sending_allowed() {
-        keep(data_dir, &body).map_err(|e| e.to_string())?;
-        return Ok(Outcome::Queued { reason: "test_env".into() });
-    }
     match post(data_dir, &body).await {
         Post::Sent { code, issue_url } => {
             tracing::info!(target: "bug_report", "report {code} sent");
-            Ok(Outcome::Sent { code, issue_url })
+            Ok(Outcome::Sent { code, issue_url, test: crate::test_env::is_active() })
         }
         Post::Retry(reason) => {
             keep(data_dir, &body).map_err(|e| e.to_string())?;
@@ -369,17 +375,19 @@ pub fn pending_count(data_dir: &Path) -> usize {
 /// Sends the kept reports; returns the codes that went.
 pub async fn retry_pending(data_dir: &Path) -> Vec<String> {
     let mut sent = Vec::new();
-    if !sending_allowed() {
-        return sent;
-    }
     let Ok(rd) = std::fs::read_dir(pending_dir(data_dir)) else { return sent };
     let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
     files.sort();
     for f in files {
-        let Ok(body) = std::fs::read(&f).map_err(|_| ()).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|_| ())) else {
+        let Ok(mut body) = std::fs::read(&f).map_err(|_| ()).and_then(|b| serde_json::from_slice::<Value>(&b).map_err(|_| ())) else {
             let _ = std::fs::remove_file(&f);
             continue;
         };
+        // A report kept in the test environment stays a test (never GitHub),
+        // also when it was written before the flag existed.
+        if crate::test_env::is_active() {
+            body["test"] = Value::Bool(true);
+        }
         match post(data_dir, &body).await {
             Post::Sent { code, .. } => {
                 let _ = std::fs::remove_file(&f);
@@ -395,14 +403,115 @@ pub async fn retry_pending(data_dir: &Path) -> Vec<String> {
     sent
 }
 
-/// Background retry of kept reports.
-pub fn spawn(app: tauri::AppHandle, data_dir: PathBuf) {
-    if !sending_allowed() {
+// ---------------------------------------------------------------- my reports
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportReply {
+    pub id: i64,
+    pub body: String,
+    pub created_at: String,
+    pub seen_at: Option<String>,
+}
+
+/// One of the pilot's reports, with the developer's answers.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MyReport {
+    pub id: i64,
+    pub code: String,
+    pub kind: String,
+    pub title: String,
+    /// "open" | "in_progress" | "done"
+    pub status: String,
+    pub issue_url: Option<String>,
+    pub created_at: String,
+    pub updated_at: Option<String>,
+    #[serde(default)]
+    pub is_test: bool,
+    #[serde(default)]
+    pub replies: Vec<ReportReply>,
+}
+
+/// The pilot's reports (newest first). Errors: "no_session" | "offline" | code.
+pub async fn mine(data_dir: &Path) -> Result<Vec<MyReport>, String> {
+    let resp = call(data_dir, &json!({ "action": "mine" })).await.map_err(String::from)?;
+    if !resp.status().is_success() {
+        return Err(resp.status().as_u16().to_string());
+    }
+    let v: Value = resp.json().await.map_err(|_| "offline".to_string())?;
+    serde_json::from_value(v.get("reports").cloned().unwrap_or(Value::Array(vec![]))).map_err(|e| e.to_string())
+}
+
+/// Marks answers as read on the server.
+pub async fn mark_seen(data_dir: &Path, reply_ids: &[i64]) -> Result<(), String> {
+    if reply_ids.is_empty() {
+        return Ok(());
+    }
+    let resp = call(data_dir, &json!({ "action": "seen", "replyIds": reply_ids })).await.map_err(String::from)?;
+    if resp.status().is_success() { Ok(()) } else { Err(resp.status().as_u16().to_string()) }
+}
+
+/// Answers already announced with a notice (so each one is announced once).
+const NOTIFIED_FILE: &str = "bug_report_replies_notified.json";
+
+fn notified(data_dir: &Path) -> std::collections::HashSet<i64> {
+    std::fs::read(data_dir.join(NOTIFIED_FILE))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+/// Unread answers not announced yet; remembers them as announced.
+fn take_new_replies(data_dir: &Path, reports: &[MyReport]) -> Vec<(String, i64)> {
+    let mut seen = notified(data_dir);
+    let mut new = Vec::new();
+    for r in reports {
+        for x in &r.replies {
+            if x.seen_at.is_none() && seen.insert(x.id) {
+                new.push((r.code.clone(), x.id));
+            }
+        }
+    }
+    if !new.is_empty() {
+        let _ = std::fs::write(data_dir.join(NOTIFIED_FILE), serde_json::to_vec(&seen).unwrap_or_default());
+    }
+    new
+}
+
+/// Looks for new answers and shows a notice for them.
+async fn check_replies(app: &tauri::AppHandle, data_dir: &Path) {
+    let Ok(reports) = mine(data_dir).await else { return };
+    let new = take_new_replies(data_dir, &reports);
+    if new.is_empty() {
         return;
     }
+    let mut codes: Vec<String> = new.into_iter().map(|(c, _)| c).collect();
+    codes.dedup();
+    tracing::info!(target: "bug_report", "new answers to reports: {}", codes.join(", "));
+    use tauri::Emitter;
+    let _ = app.emit("report://replies", ());
+    crate::desktop_notice::show(
+        app,
+        crate::tr!("report.reply.title"),
+        Some(crate::tr!("report.reply.body", codes = codes.join(", "))),
+        Some("info".into()),
+        false,
+    );
+}
+
+/// Background retry of kept reports and check for new answers.
+pub fn spawn(app: tauri::AppHandle, data_dir: PathBuf) {
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(RETRY_FIRST).await;
+        tokio::time::sleep(REPLIES_FIRST).await;
+        check_replies(&app, &data_dir).await;
+        tokio::time::sleep(RETRY_FIRST.saturating_sub(REPLIES_FIRST)).await;
+        let mut last_replies = std::time::Instant::now();
         loop {
+            if last_replies.elapsed() >= REPLIES_EVERY {
+                last_replies = std::time::Instant::now();
+                check_replies(&app, &data_dir).await;
+            }
             if pending_count(&data_dir) > 0 {
                 let sent = retry_pending(&data_dir).await;
                 if !sent.is_empty() {

@@ -74,7 +74,9 @@ export function ReplayBanner() {
                 ? "REPLAY"
                 : state.isSlew
                   ? "SLEW"
-                  : state.cause === "time_regress"
+                  : state.cause === "reload"
+                    ? t("flight.replay.reload")
+                    : state.cause === "time_regress"
                     ? "TIME"
                     : `${state.simRate.toFixed(2)}×`}
             </span>

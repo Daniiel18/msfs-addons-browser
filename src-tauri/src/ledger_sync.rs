@@ -104,6 +104,7 @@ fn synced_setting(key: &str) -> bool {
             | "mx_cabin_wear_rate"
             | "simbrief_excluded_ofps"
             | "simbrief_pilot_id"
+            | "pilot_name"
             | "rec_enabled"
             | "rec_fps"
             | "rec_max_clips"

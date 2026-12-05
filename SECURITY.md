@@ -62,9 +62,11 @@ SimFleet is designed to run locally on your machine:
   personal data) and its network name, and the app version, time and IP
   address of each activation and check. Your session is kept encrypted on your
   PC with Windows' DPAPI. Signing out frees your PC's licence slot.
-- **Cloud sync is opt-in.** Flight-log and preference sync signs in with your
-  Google account and writes only to the app's private `appDataFolder` in your
-  Drive. Nothing is synced until you connect it.
+- **Cloud sync.** The same Google sign-in lets SimFleet keep your flight log
+  and preferences in sync between your PCs. It writes only to the app's
+  private `appDataFolder` in your Drive and cannot see any other file. You
+  can disconnect it in Settings. See [PRIVACY.md](PRIVACY.md) for everything
+  SimFleet stores and sends.
 - **Problem reports are sent only when you send them.** "Report a problem"
   shows everything before it goes. The title, description, app version,
   simulator and Windows version become a public GitHub issue. The logs, the

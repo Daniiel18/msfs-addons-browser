@@ -10,6 +10,7 @@ import { segmentTrackCoords, smoothCatmullRom } from "../lib/smooth";
 import { cleanAtcType } from "../lib/aircraft";
 import { useEscapeLayer } from "../lib/escapeLayers";
 import { useUnits } from "../lib/units";
+import { FlightSavesList, useFlightSaves } from "./FlightSaves";
 
 /**
  * (v4.23.0) INCOMPLETE FLIGHT modal — appears on opening the app when
@@ -81,6 +82,7 @@ export function IncompleteFlightModal() {
       total={queue.length}
       busy={busy}
       onResolve={resolve}
+      onLater={() => setQueue((q) => q.slice(1))}
     />
   );
 }
@@ -90,12 +92,17 @@ function IncompleteFlightCard({
   total,
   busy,
   onResolve,
+  onLater,
 }: {
   entry: FlightLogEntry;
   total: number;
   busy: boolean;
   onResolve: (keep: boolean) => void;
+  /** (#22) Interrupted flights: decide later (resumed from a save, or after opening the sim). */
+  onLater: () => void;
 }) {
+  const interrupted = !entry.endedAt;
+  const { saves } = useFlightSaves(interrupted ? entry.id : null);
   const u = useUnits();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -159,6 +166,7 @@ function IncompleteFlightCard({
         .then((pts: FlightTrackPoint[]) => {
           const lines = segmentTrackCoords(
             pts.map((p) => ({ lon: p.lon, lat: p.lat, ts: p.ts })),
+            "unwrap",
           )
             .filter((s) => s.length >= 2)
             .map((s) => smoothCatmullRom(s, 8));
@@ -243,7 +251,7 @@ function IncompleteFlightCard({
           <p className="text-xs leading-relaxed text-sf-muted">
             {t("fb.incomplete.body")}
           </p>
-          {!entry.endedAt && (
+          {interrupted && saves.length === 0 && (
             <p className="text-xs leading-relaxed text-amber-200/90">
               {t("fb.incomplete.resume_hint")}
             </p>
@@ -292,8 +300,26 @@ function IncompleteFlightCard({
             </div>
           </div>
 
+          {/* (#22) Resume from one of its autosaves. */}
+          {interrupted && saves.length > 0 && (
+            <div className="border-t border-sf-border pt-3">
+              <div className="text-xs font-semibold text-sf-text">{t("autosave.resume.title")}</div>
+              <p className="mb-2.5 mt-0.5 text-[11px] leading-relaxed text-sf-muted">{t("autosave.resume.body")}</p>
+              <FlightSavesList flightId={entry.id} onResumed={onLater} />
+            </div>
+          )}
+
           {/* Actions */}
           <div className="flex items-center justify-end gap-2 pt-1">
+            {interrupted && (
+              <button
+                onClick={onLater}
+                disabled={busy}
+                className="mr-auto rounded-md px-2 py-1.5 text-xs text-sf-muted hover:bg-sf-raised hover:text-sf-text disabled:opacity-50"
+              >
+                {t("fb.incomplete.later")}
+              </button>
+            )}
             <button
               onClick={() => onResolve(false)}
               disabled={busy}

@@ -3,14 +3,11 @@ import { motion } from "framer-motion";
 import {
   Bug,
   Check,
-  ChevronDown,
   ExternalLink,
   FileText,
-  Globe,
   ImagePlus,
   Lightbulb,
   Loader2,
-  Lock,
   MessageSquare,
   Send,
   Trash2,
@@ -20,7 +17,8 @@ import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
 import { cn } from "../lib/cn";
 import { useEscapeLayer } from "../lib/escapeLayers";
-import { draftHasContent, useReportStore, type ReportShot } from "../stores/useReportStore";
+import { ReportMyReports } from "./ReportMyReports";
+import { draftHasContent, unseenReplies, useReportStore, type ReportShot } from "../stores/useReportStore";
 import type { ReportCollected, ReportKind, ReportOutcome } from "../lib/types";
 
 /** Screens a report can be about (the sidebar's) plus "other". */
@@ -75,7 +73,7 @@ const areaLabel = (a: string) => (a === "other" ? t("report.area.other") : t(`na
  * (#23) «Report a problem»: bug, feature request or feedback, from any screen.
  * What the pilot writes (plus version, sim and Windows) becomes a public
  * GitHub issue; the log, the context and the screenshots go privately to the
- * developer. Everything collected can be reviewed before sending. What is
+ * developer. What is
  * written is kept (in memory) when the dialog closes without sending.
  */
 export function ReportProblemModal() {
@@ -85,12 +83,12 @@ export function ReportProblemModal() {
 }
 
 function ReportDialog() {
-  const { snapshot, area: currentArea, close, draft, patch, clearDraft } = useReportStore();
+  const { snapshot, area: currentArea, close, draft, patch, clearDraft, tab, setTab, mine } = useReportStore();
+  const unread = unseenReplies(mine).length;
   const { kind, title, description, steps, expected, actual, includeSnapshot, includeLogs, shots } = draft;
   const area =
     draft.area ?? ((AREAS as readonly string[]).includes(currentArea) ? currentArea : "other");
   const [collected, setCollected] = useState<ReportCollected | null>(null);
-  const [showDetails, setShowDetails] = useState(false);
   const [sending, setSending] = useState(false);
   const [outcome, setOutcome] = useState<ReportOutcome | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -194,6 +192,7 @@ function ReportDialog() {
       // Sent or queued for a later retry: either way it is no longer a draft.
       clearDraft();
       setOutcome(result);
+      if (result.status === "sent") void useReportStore.getState().loadMine();
     } catch (e) {
       const code = String(e);
       const key = `report.error.${code}`;
@@ -248,8 +247,32 @@ function ReportDialog() {
               {!outcome && <p className="mt-0.5 text-xs text-sf-muted">{t("report.subtitle")}</p>}
             </div>
           </div>
+          {!outcome && (
+            <div role="tablist" aria-label={t("report.title")} className="flex rounded-lg border border-sf-border bg-sf-bg p-0.5">
+              {(["new", "mine"] as const).map((k) => (
+                <button
+                  key={k}
+                  role="tab"
+                  aria-selected={tab === k}
+                  disabled={sending}
+                  onClick={() => setTab(k)}
+                  className={cn(
+                    "relative rounded-md px-3 py-1 text-xs transition-colors",
+                    tab === k ? "bg-sf-raised text-sf-text" : "text-sf-muted hover:text-sf-text",
+                  )}
+                >
+                  {t(`report.tab.${k}`)}
+                  {k === "mine" && unread > 0 && (
+                    <span className="ml-1.5 rounded-full bg-brand-500 px-1.5 text-[10px] font-semibold text-slate-950">
+                      {unread}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex items-center gap-2">
-            {!outcome && hasDraft && (
+            {!outcome && tab === "new" && hasDraft && (
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
                 <Check className="h-3 w-3" />
                 {t("report.draft.saved")}
@@ -268,6 +291,8 @@ function ReportDialog() {
 
         {outcome ? (
           <ReportDone outcome={outcome} onClose={close} />
+        ) : tab === "mine" ? (
+          <ReportMyReports />
         ) : (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -491,65 +516,9 @@ function ReportDialog() {
                     </button>
                   </section>
 
-                  <section>
-                    <SideTitle>{t("report.where.title")}</SideTitle>
-                    <ul className="mt-2 space-y-2.5 text-[11px] leading-snug">
-                      <li className="flex gap-2">
-                        <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-300" />
-                        <span>
-                          <span className="block font-medium text-sf-text">{t("report.where.public")}</span>
-                          <span className="text-sf-muted">{t("report.where.public.what")}</span>
-                        </span>
-                      </li>
-                      <li className="flex gap-2">
-                        <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" />
-                        <span>
-                          <span className="block font-medium text-sf-text">{t("report.where.private")}</span>
-                          <span className="text-sf-muted">{t("report.where.private.what")}</span>
-                        </span>
-                      </li>
-                    </ul>
-                    <p className="mt-2.5 rounded-md bg-sf-raised/40 px-2.5 py-2 text-[11px] leading-snug text-sf-muted">
-                      {t("report.where.scrub")}
-                    </p>
-                    <button
-                      onClick={() => setShowDetails((v) => !v)}
-                      aria-expanded={showDetails}
-                      className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-brand-300 hover:text-brand-200"
-                    >
-                      {t("report.details")}
-                      <ChevronDown className={cn("h-3.5 w-3.5 transition", showDetails && "rotate-180")} />
-                    </button>
-                  </section>
                 </aside>
               </div>
 
-              {showDetails && (
-                <div className="space-y-3 border-t border-sf-border bg-sf-surface/20 px-6 py-4">
-                  {!collected ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-sf-muted" />
-                  ) : (
-                    <>
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <Block
-                          title={t("report.details.public")}
-                          text={JSON.stringify(collected.publicContext, null, 2)}
-                        />
-                        <Block
-                          title={t("report.details.private")}
-                          text={JSON.stringify(collected.context, null, 2)}
-                        />
-                      </div>
-                      {includeLogs && (
-                        <Block
-                          title={t("report.details.logs", { n: collected.logLines })}
-                          text={collected.logs.split("\n").slice(-200).join("\n")}
-                        />
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
             </div>
 
             {error && (
@@ -623,7 +592,11 @@ function ReportDone({ outcome, onClose }: { outcome: ReportOutcome; onClose: () 
         <>
           <p className="text-sm font-semibold text-sf-text">{t("report.done.sent", { code: outcome.code })}</p>
           <p className="text-xs text-sf-muted">
-            {outcome.issueUrl ? t("report.done.issue") : t("report.done.no_issue")}
+            {outcome.test
+              ? t("report.done.test")
+              : outcome.issueUrl
+                ? t("report.done.issue")
+                : t("report.done.no_issue")}
           </p>
           {outcome.issueUrl && (
             <button
@@ -686,13 +659,3 @@ function SideTitle({ children }: { children: React.ReactNode }) {
   return <div className="text-[11px] font-semibold uppercase tracking-wide text-sf-muted">{children}</div>;
 }
 
-function Block({ title, text }: { title: string; text: string }) {
-  return (
-    <div className="min-w-0">
-      <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-sf-muted">{title}</div>
-      <pre className="max-h-56 overflow-auto rounded-lg border border-sf-border bg-slate-950/60 p-2.5 font-mono text-[10px] leading-snug text-sf-muted">
-        {text}
-      </pre>
-    </div>
-  );
-}

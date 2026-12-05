@@ -91,7 +91,12 @@ import type {
   HangarInsight,
   HangarInsightFilter,
   PilotProfile,
+  PilotNameState,
+  CrewState,
+  CrewActivity,
   RecordingConfig,
+  AutosaveConfig,
+  FlightSave,
   EngineStatus,
   LandingClip,
   PmdgLivery,
@@ -121,6 +126,8 @@ import type {
   ReportCollected,
   ReportInput,
   ReportOutcome,
+  AutosaveFolders,
+  MyReport,
   AirlinePolicy,
   AircraftMaint,
   MaintRecord,
@@ -807,6 +814,9 @@ interface Api {
   bugReportSend: (input: ReportInput) => Promise<ReportOutcome>;
   /** (#23) Reports kept to retry. */
   bugReportPending: () => Promise<number>;
+  /** (#23) The pilot's reports with the developer's answers. */
+  bugReportMine: () => Promise<MyReport[]>;
+  bugReportSeen: (replyIds: number[]) => Promise<void>;
   /** (#23) PNG data URL of SimFleet's window as it looks now. */
   captureMainWindow: () => Promise<string | null>;
   /** (v8.3 · Stage 6.1) Where an aircraft is (last landing or transfer). */
@@ -839,8 +849,22 @@ interface Api {
   aircraftMaintenanceHistory: (registration: string) => Promise<MaintRecord[]>;
   /** (v6 #2a) Pilot profile + level/XP. */
   pilotProfile: () => Promise<PilotProfile>;
+  pilotNameState: () => Promise<PilotNameState>;
+  pilotNameSet: (name: string) => Promise<PilotProfile>;
+  crewGet: () => Promise<CrewState>;
+  crewAdd: (code: string) => Promise<CrewState>;
+  crewRespond: (identity: string, accept: boolean) => Promise<CrewState>;
+  crewRemove: (identity: string) => Promise<CrewState>;
+  /** (04/12) Friends' activity: live status and latest flight of each friend. */
+  crewActivity: () => Promise<CrewActivity[]>;
   /** (v6 #2b) Best Landings recording config. */
   recordingConfig: () => Promise<RecordingConfig>;
+  autosaveConfig: () => Promise<AutosaveConfig>;
+  autosaveSetConfig: (config: AutosaveConfig) => Promise<AutosaveConfig>;
+  flightSaves: (flightId: number) => Promise<FlightSave[]>;
+  autosaveFolders: () => Promise<AutosaveFolders>;
+  /** Loads a .FLT in the sim (`flightId`: that SimFleet flight continues). */
+  autosaveLoad: (path: string, flightId: number | null) => Promise<void>;
   /** (v6 #2b) State of the recording engine (built-in, no downloads). */
   recordingEngineStatus: () => Promise<EngineStatus>;
   /** (v6 #2b) Emits a test OSD event (without flying). */
@@ -1274,6 +1298,8 @@ const realApi: Api = {
   bugReportCollect: (area) => invoke<ReportCollected>("bug_report_collect", { area }),
   bugReportSend: (input) => invoke<ReportOutcome>("bug_report_send", { input }),
   bugReportPending: () => invoke<number>("bug_report_pending"),
+  bugReportMine: () => invoke<MyReport[]>("bug_report_mine"),
+  bugReportSeen: (replyIds) => invoke<void>("bug_report_seen", { replyIds }),
   captureMainWindow: () => invoke<string | null>("capture_main_window"),
   aircraftLocation: (registration) =>
     invoke<AircraftLocation>("aircraft_location", { registration }),
@@ -1296,7 +1322,19 @@ const realApi: Api = {
   aircraftMaintenanceHistory: (registration) =>
     invoke<MaintRecord[]>("aircraft_maintenance_history", { registration }),
   pilotProfile: () => invoke<PilotProfile>("pilot_profile"),
+  pilotNameState: () => invoke<PilotNameState>("pilot_name_state"),
+  pilotNameSet: (name: string) => invoke<PilotProfile>("pilot_name_set", { name }),
+  crewGet: () => invoke<CrewState>("crew_get"),
+  crewAdd: (code: string) => invoke<CrewState>("crew_add", { code }),
+  crewRespond: (identity: string, accept: boolean) => invoke<CrewState>("crew_respond", { identity, accept }),
+  crewRemove: (identity: string) => invoke<CrewState>("crew_remove", { identity }),
+  crewActivity: () => invoke<CrewActivity[]>("crew_activity"),
   recordingConfig: () => invoke<RecordingConfig>("recording_config"),
+  autosaveConfig: () => invoke<AutosaveConfig>("autosave_config"),
+  autosaveSetConfig: (config) => invoke<AutosaveConfig>("autosave_set_config", { config }),
+  flightSaves: (flightId) => invoke<FlightSave[]>("flight_saves", { flightId }),
+  autosaveFolders: () => invoke<AutosaveFolders>("autosave_folders"),
+  autosaveLoad: (path, flightId) => invoke<void>("autosave_load", { path, flightId }),
   recordingEngineStatus: () =>
     invoke<EngineStatus>("recording_engine_status"),
   osdTest: () => invoke<void>("osd_test"),
@@ -1529,6 +1567,17 @@ function demoEmit(job: DownloadJob) {
   demoJobs.set(job.id, job);
   demoListeners.forEach((cb) => cb(job));
 }
+
+let demoPilotName = "Daniel";
+let demoCrew: CrewState = {
+  identity: "daniel",
+  code: "ABCD2345",
+  friends: [
+    { identity: "hector", name: "Héctor", status: "accepted", since: "2026-12-04T19:05:38Z" },
+    { identity: "demo-1", name: "Ana", status: "incoming", since: "2026-12-04T20:00:00Z" },
+  ],
+};
+let demoAutosave: AutosaveConfig = { enabled: true, intervalMin: 10, minAglFt: 1000 };
 
 const demoApi: Api = {
   async listSources() {
@@ -2964,6 +3013,30 @@ const demoApi: Api = {
   async bugReportPending() {
     return 0;
   },
+  async bugReportMine() {
+    return [
+      {
+        id: 1,
+        code: "SF-R-0001",
+        kind: "bug",
+        title: "El mapa no carga al abrir FlightBook",
+        status: "in_progress",
+        issueUrl: null,
+        createdAt: new Date(Date.now() - 86400000).toISOString(),
+        updatedAt: new Date().toISOString(),
+        isTest: false,
+        replies: [
+          {
+            id: 1,
+            body: "Gracias, ya lo reproduje. Sale en la próxima versión.",
+            createdAt: new Date().toISOString(),
+            seenAt: null,
+          },
+        ],
+      },
+    ] satisfies MyReport[];
+  },
+  async bugReportSeen() {},
   async captureMainWindow() {
     return null;
   },
@@ -3127,7 +3200,8 @@ const demoApi: Api = {
   async pilotProfile() {
     return {
       identity: "daniel",
-      name: "Capitán Daniel",
+      name: `Capitán ${demoPilotName}`,
+      pilotName: demoPilotName,
       email: "pilot@simfleet.app",
       totalXp: 4820,
       level: 12,
@@ -3136,6 +3210,80 @@ const demoApi: Api = {
       flightsScored: 45,
       totalPoints: 1607,
     };
+  },
+  async crewGet() {
+    return { ...demoCrew, friends: [...demoCrew.friends] };
+  },
+  async crewAdd(code: string) {
+    if (code.trim().toUpperCase() === "ABCD2345") throw "self";
+    demoCrew.friends.push({ identity: `demo-${code}`, name: "Demo Pilot", status: "outgoing", since: new Date().toISOString() });
+    return demoApi.crewGet();
+  },
+  async crewRespond(identity: string, accept: boolean) {
+    demoCrew.friends = demoCrew.friends
+      .filter((f) => accept || f.identity !== identity)
+      .map((f) => (f.identity === identity ? { ...f, status: "accepted" as const } : f));
+    return demoApi.crewGet();
+  },
+  async crewRemove(identity: string) {
+    demoCrew.friends = demoCrew.friends.filter((f) => f.identity !== identity);
+    return demoApi.crewGet();
+  },
+  async crewActivity() {
+    const now = Date.now();
+    return demoCrew.friends
+      .filter((f) => f.status === "accepted")
+      .map((f, i) => ({
+        identity: f.identity,
+        name: f.name,
+        seenAt: new Date(now - (i === 0 ? 20_000 : 3_600_000)).toISOString(),
+        online: i === 0,
+        live:
+          i === 0
+            ? {
+                lat: 10.2, lon: -71.9, altFt: 36000, gsKt: 452, heading: 330, onGround: false,
+                phase: "Cruise", aircraft: "FenixA320", registration: "N284AV", airline: "Avianca",
+                callsign: "AVA357", flightNumber: "357", originIcao: "SKBO", destinationIcao: "KMIA",
+                startedAt: new Date(now - 5_400_000).toISOString(), distanceNm: 420,
+                track: [[4.7, -74.1], [6.5, -73.5], [8.4, -72.7], [10.2, -71.9]] as [number, number][],
+              }
+            : null,
+        lastFlight: {
+          startedAt: "2026-11-15T18:37:13Z", endedAt: "2026-11-15T19:33:32Z", originIcao: "SKSP",
+          destinationIcao: "MPTO", aircraft: "FenixA320", registration: "N284AV", airline: null,
+          flightNumber: null, flightTimeS: 3379, distanceNm: 251.7, landingFpm: -334, scoreGrade: "B",
+        },
+      }));
+  },
+  async pilotNameState() {
+    return { name: demoPilotName, suggestion: "Demo Pilot", needsName: false };
+  },
+  async pilotNameSet(name: string) {
+    demoPilotName = name.trim() || "Demo Pilot";
+    return demoApi.pilotProfile();
+  },
+  async autosaveConfig() {
+    return { ...demoAutosave };
+  },
+  async autosaveSetConfig(config: AutosaveConfig) {
+    demoAutosave = {
+      enabled: config.enabled,
+      intervalMin: Math.min(120, Math.max(1, Math.round(config.intervalMin))),
+      minAglFt: Math.min(40000, Math.max(0, Math.round(config.minAglFt))),
+    };
+    return { ...demoAutosave };
+  },
+  async flightSaves() {
+    return [];
+  },
+  async autosaveFolders() {
+    return {
+      saves: "C:\Users\demo\AppData\Local\SimFleet\data\flight_saves",
+      pmdg: [{ name: "pmdg-aircraft-77w", path: "C:\demo\pmdg-aircraft-77w\work\PanelState" }],
+    };
+  },
+  async autosaveLoad() {
+    throw "not_connected";
   },
   async recordingConfig() {
     return {

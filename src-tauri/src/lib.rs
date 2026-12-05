@@ -28,6 +28,7 @@ pub mod diagnostics;
 pub mod discord_rpc;
 pub mod drop_install;
 pub mod download;
+pub mod flight_autosave;
 pub mod flight_log;
 pub mod folder_link;
 pub mod i18n;
@@ -61,7 +62,9 @@ pub mod optimizer;
 pub mod package_ops;
 pub mod sim_content;
 pub mod parser;
+pub mod crew;
 pub mod perf_config;
+pub mod pilot_name;
 pub mod planespotters;
 pub mod runways;
 // (8.4.x) Water, lavatories and catering charged by the Tech Log and GSX: refunds.
@@ -522,6 +525,13 @@ pub fn run() {
             commands::flight_log::hangar_analytics,
             commands::flight_log::hangar_insight,
             commands::flight_log::pilot_profile,
+            commands::flight_log::pilot_name_state,
+            commands::flight_log::pilot_name_set,
+            commands::flight_log::crew_get,
+            commands::flight_log::crew_add,
+            commands::flight_log::crew_respond,
+            commands::flight_log::crew_remove,
+            commands::flight_log::crew_activity,
             commands::flight_log::list_achievements,
             commands::economy::airline_economy,
             commands::economy::flight_gsx_baggage,
@@ -529,7 +539,14 @@ pub fn run() {
             commands::bug_report::bug_report_collect,
             commands::bug_report::bug_report_send,
             commands::bug_report::bug_report_pending,
+            commands::bug_report::bug_report_mine,
+            commands::bug_report::bug_report_seen,
             commands::bug_report::capture_main_window,
+            commands::autosave::autosave_config,
+            commands::autosave::autosave_set_config,
+            commands::autosave::flight_saves,
+            commands::autosave::autosave_folders,
+            commands::autosave::autosave_load,
             commands::economy::airline_balance_history,
             commands::economy::airline_policy,
             commands::economy::set_airline_policy,
@@ -1070,6 +1087,9 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
 
     // (04/12) In-app problem reports kept offline are retried (#23).
     bug_report::spawn(app.clone(), app_data_dir.clone());
+
+    // (04/12) Own flight autosave (#22): settings, and saves of ended flights removed.
+    flight_autosave::spawn(db.clone());
 
     // (29/11) Live report: presence and, while flying, the live position and
     // traced route for the admin website.

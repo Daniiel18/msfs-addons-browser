@@ -1,21 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { api, isTauri } from "../lib/tauri";
+import { isTauri } from "../lib/tauri";
 import { useSettingsStore } from "../stores/useSettingsStore";
 import { useSimBriefStore } from "../stores/useSimBriefStore";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
 import {
   useLiveVsStore,
   vsCallsignOwner,
+  vsChannelKey,
   syncVsMetrics,
   type VsOfp,
 } from "../stores/useLiveVsStore";
+import { acceptedFriends, isLegacyCrew, useCrewStore } from "../stores/useCrewStore";
+import { t } from "../lib/i18n";
 import {
   DEFAULT_VS_SUPABASE_URL,
   DEFAULT_VS_SUPABASE_KEY,
   normalizeSupabaseUrl,
 } from "../lib/liveVsConfig";
 import { useCrewLiveStore } from "../stores/useCrewLiveStore";
+import { usePilotStore } from "../stores/usePilotStore";
 
 /**
  * (v6 #3) Headless component that orchestrates Live VS: it sets up the Supabase channel with
@@ -33,33 +37,62 @@ export function LiveVsManager() {
   const broadcastLanding = useLiveVsStore((s) => s.broadcastLanding);
   const setSelfAircraft = useLiveVsStore((s) => s.setSelfAircraft);
 
-  const [identity, setIdentity] = useState<{ identity: string; name: string } | null>(
-    null,
+  const profile = usePilotStore((s) => s.profile);
+  const identity = useMemo(
+    () => (profile ? { identity: profile.identity, name: profile.name } : null),
+    [profile?.identity, profile?.name], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const entries = useFlightLogStore((s) => s.entries);
 
-  // Pilot identity (daniel/hector) once.
+  // Pilot identity once; the crew (friends) now and every 5 minutes, so a
+  // friend accepted on the other side shows up without restarting.
   useEffect(() => {
-    api
-      .pilotProfile()
-      .then((p) => setIdentity({ identity: p.identity, name: p.name }))
-      .catch(() => {});
+    void usePilotStore.getState().load();
+    if (!isTauri) return;
+    void useCrewStore.getState().load().then(() => usePilotStore.getState().load());
+    const timer = setInterval(() => void useCrewStore.getState().load(), 5 * 60_000);
+    return () => clearInterval(timer);
   }, []);
+  const crewState = useCrewStore((s) => s.crew);
+  const friends = useMemo(
+    () =>
+      acceptedFriends(crewState).map((f) => ({
+        identity: f.identity,
+        name: f.name ? t("pilot.captain", { name: f.name }) : f.identity,
+      })),
+    [crewState],
+  );
+  const friendsSig = friends.map((f) => `${f.identity}:${f.name}`).join("|");
 
   // Credentials: those in Settings rule; if empty, we use the
   // default embedded ones. The URL is normalized (strips /rest/v1).
   const u = normalizeSupabaseUrl((url ?? "").trim() || DEFAULT_VS_SUPABASE_URL);
   const k = (key ?? "").trim() || DEFAULT_VS_SUPABASE_KEY;
 
-  // (v6.2.13) SHARED SimBrief account: the list brings both pilots'
-  // OFPs. We pick the one that belongs to ME by the callsign rule (Héctor =
-  // "357", the rest = Daniel) instead of the most recent — so I never claim
-  // the other's flight and the numbers do not get crossed in the database. If I
-  // do not yet know my identity, I do not start (so as not to upload a wrong OFP).
-  // Only the two crew members join Crew VS and the live presence: a guest
-  // (any other installation) never broadcasts its position.
-  const crew = identity?.identity === "daniel" || identity?.identity === "hector";
-  const ofp = crew && identity != null ? flights.find((f) => vsCallsignOwner(f.callsign) === identity.identity) : undefined;
+  // (04/12) Crew VS and the live presence run only with accepted friends;
+  // a pilot without any (or not signed in) never broadcasts his position.
+  const legacy = isLegacyCrew(identity?.identity);
+  const crew = !!identity && identity.identity !== "guest" && friends.length > 0;
+  // (v6.2.13) The original two share one SimBrief account: each picks HIS OFP
+  // by the callsign rule (Héctor = "357"). Everyone else: his latest OFP.
+  const ofp = !crew || !identity
+    ? undefined
+    : legacy
+      ? flights.find((f) => vsCallsignOwner(f.callsign) === identity.identity)
+      : flights[0];
+
+  // (04/12) The duel runs live on the pair's own channel: the friend flying
+  // the same route (seen on his presence). The original two keep the old
+  // shared route channel, which their older apps still use.
+  const rivalId = useCrewLiveStore((s) => {
+    if (!ofp) return "";
+    const mate = Object.values(s.mates).find(
+      (m) =>
+        m.flight?.origin?.toUpperCase() === ofp.originIcao?.toUpperCase() &&
+        m.flight?.dest?.toUpperCase() === ofp.destinationIcao?.toUpperCase(),
+    );
+    return mate?.pilot.identity ?? "";
+  });
 
   // Start / stop the channel when credentials, identity or OFP change.
   useEffect(() => {
@@ -86,7 +119,14 @@ export function LiveVsManager() {
       callsign: ofp.callsign,
       flightNumber: ofp.flightNumber,
     };
-    start(u, k, { identity: identity.identity, name: identity.name, ofp: vsOfp });
+    const route = vsChannelKey(date, vsOfp.origin, vsOfp.dest);
+    const topic =
+      legacy && (!rivalId || isLegacyCrew(rivalId))
+        ? route
+        : rivalId
+          ? `${route}~${[identity.identity, rivalId].sort().join("~")}`
+          : null;
+    start(u, k, { identity: identity.identity, name: identity.name, ofp: vsOfp }, topic);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     u,
@@ -95,6 +135,8 @@ export function LiveVsManager() {
     ofp?.ofpId,
     ofp?.originIcao,
     ofp?.destinationIcao,
+    rivalId,
+    legacy,
   ]);
 
   // (8.4.x) Presence always on with the other pilot («In flight»
@@ -104,8 +146,9 @@ export function LiveVsManager() {
       useCrewLiveStore.getState().stop();
       return;
     }
-    useCrewLiveStore.getState().start(u, k, { identity: identity.identity, name: identity.name });
-  }, [u, k, crew, identity?.identity, identity?.name]);
+    useCrewLiveStore.getState().start(u, k, { identity: identity.identity, name: identity.name }, friends, legacy);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [u, k, crew, identity?.identity, identity?.name, friendsSig, legacy]);
   useEffect(() => () => useCrewLiveStore.getState().stop(), []);
 
   // Emit the live position every 1.5s (the store no-ops if there is no channel).

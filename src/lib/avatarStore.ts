@@ -90,8 +90,9 @@ function getClient(): SupabaseClient | null {
   }
 }
 
-/** Only the two crew members share their avatar through the cloud; a guest's stays on this PC. */
-const isCrew = (identity: string) => identity === "daniel" || identity === "hector";
+/** (04/12) Every signed-in pilot shares his avatar with his friends (the server
+ *  lets only them read it); a guest's stays on this PC. */
+const isCrew = (identity: string) => !!identity && identity !== "guest";
 
 /**
  * Loads the avatar: returns the local value RIGHT AWAY (no flicker) and, in parallel,

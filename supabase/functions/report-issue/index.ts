@@ -2,22 +2,28 @@
 //
 // POST /functions/v1/report-issue   Authorization: Bearer <user access token>
 //
-// body (from SimFleet, action "submit" or omitted):
-//   { kind: "bug" | "feature" | "feedback", area, title, description,
-//     steps?, expected?, actual?, appVersion, publicContext: {…},
-//     context: {…}, logs?: string,
-//     files?: [{ name, mime, data /* base64 */ }] }
-//   → { code, issueUrl | null }
+// From SimFleet (the pilot's licence session):
+//   { action: "submit", kind: "bug" | "feature" | "feedback", area, title,
+//     description, steps?, expected?, actual?, appVersion, publicContext: {…},
+//     context: {…}, logs?: string, files?: [{ name, mime, data /* base64 */ }],
+//     test?: boolean }                         → { code, issueUrl | null }
+//   { action: "mine" }                         → { reports: [...] } (own, with answers)
+//   { action: "seen", replyIds: number[] }     → { ok }
 //
-// body (from the admin website): { action: "retry" }
-//   → opens the GitHub issues still missing; answers only fleet.admins.
+// From the admin website (fleet.admins only):
+//   { action: "retry" }                        → opens the GitHub issues still missing
+//   { action: "reply", id, body }              → answer the pilot (and comment on GitHub)
+//   { action: "status", id, status }           → open | in_progress | done (closes/reopens the issue)
+//   { action: "create", kind, area?, title, description, steps?, expected?,
+//     actual?, reporter?, appVersion?, publish? } → a report logged by hand
 //
 // The report (logs, context, screenshots) is stored privately in
 // fleet.bug_reports. The public GitHub issue carries only what the pilot wrote
-// plus version, sim, Windows and screen — never logs, names or e-mails. The
-// GitHub token is the GITHUB_TOKEN secret (fine-grained, Issues read/write on
-// the public repository only). Without it the report is kept and the issue is
-// opened later with "retry".
+// plus version, sim, Windows and screen — never logs, names or e-mails. Reports
+// from SimFleet's test environment (`test: true`) are kept but never published.
+// The GitHub token is the GITHUB_TOKEN secret (fine-grained, Issues read/write
+// on the public repository only). Without it the report is kept and the issue
+// is opened later with "retry".
 
 import postgres from "npm:postgres@3.4.5";
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
@@ -29,6 +35,8 @@ const MAX_FILE_BYTES = 2_000_000;
 const MAX_LOGS = 600_000;
 const MAX_CONTEXT = 200_000;
 const MIMES = ["image/png", "image/jpeg", "image/webp"];
+const KINDS = ["bug", "feature", "feedback"];
+const STATUSES = ["open", "in_progress", "done"];
 
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 2, prepare: false });
 const admin = createClient(
@@ -37,14 +45,16 @@ const admin = createClient(
   { auth: { persistSession: false } },
 );
 
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, content-type, apikey, x-client-info",
+  "access-control-allow-methods": "POST, OPTIONS",
+};
+
 function reply(status: number, body: Record<string, unknown>) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: {
-      "content-type": "application/json",
-      "access-control-allow-origin": "*",
-      "access-control-allow-headers": "authorization, content-type, apikey, x-client-info",
-    },
+    headers: { "content-type": "application/json", ...CORS },
   });
 }
 
@@ -69,12 +79,13 @@ type Row = {
   actual: string | null;
   app_version: string | null;
   context: Record<string, unknown>;
+  source: string;
   files: number;
 };
 
 const KIND_LABEL: Record<string, string> = { bug: "bug", feature: "enhancement", feedback: "question" };
 
-/** Markdown quote-safe block: the pilot's text as written, in a section. */
+/** Markdown section with the pilot's text as written. */
 function section(title: string, body: string | null | undefined): string {
   const t = (body ?? "").trim();
   return t ? `### ${title}\n\n${t}\n\n` : "";
@@ -96,43 +107,51 @@ function issueBody(r: Row): string {
     ["Build", pub.build],
     ["Simulator", pub.sim],
     ["Windows version", pub.windows],
-    ["Screenshots", r.files > 0 ? `${r.files} (private)` : "none"],
+    ["Screenshots", r.files > 0 ? `${r.files} (private)` : r.source === "manual" ? null : "none"],
   ];
   out += "### Details\n\n| | |\n|---|---|\n";
   for (const [k, v] of rows) if (v) out += `| ${k} | ${String(v).replace(/\|/g, "/").replace(/\n/g, " ")} |\n`;
-  out += "\n_Sent from SimFleet. Logs, context and screenshots are attached privately to report "
-    + `\`${r.code}\` for the developer._\n`;
+  out += r.source === "manual"
+    ? `\n_Logged by the developer as report \`${r.code}\`._\n`
+    : "\n_Sent from SimFleet. Logs, context and screenshots are attached privately to report "
+      + `\`${r.code}\` for the developer._\n`;
   return out;
 }
 
-/** Opens the GitHub issue of a stored report; records the outcome. */
-async function openIssue(id: number): Promise<string | null> {
-  const [r] = await sql<Row[]>`
-    select b.id, b.code, b.kind, b.area, b.title, b.description, b.steps, b.expected, b.actual,
-           b.app_version, b.context,
-           (select count(*)::int from fleet.bug_report_files f where f.report_id = b.id) as files
-    from fleet.bug_reports b where b.id = ${id} and b.issue_number is null`;
-  if (!r) return null;
+async function github(path: string, method: string, body: unknown): Promise<Response | null> {
   const token = Deno.env.get("GITHUB_TOKEN");
-  if (!token) {
-    await sql`update fleet.bug_reports set issue_error = 'no_token' where id = ${id}`;
-    return null;
-  }
-  const prefix = r.kind === "bug" ? "[Bug]" : r.kind === "feature" ? "[Feature]" : "[Feedback]";
-  const res = await fetch(`https://api.github.com/repos/${REPO}/issues`, {
-    method: "POST",
+  if (!token) return null;
+  return await fetch(`https://api.github.com/repos/${REPO}${path}`, {
+    method,
     headers: {
       authorization: `Bearer ${token}`,
       accept: "application/vnd.github+json",
       "x-github-api-version": "2022-11-28",
       "user-agent": "simfleet-report-issue",
     },
-    body: JSON.stringify({
-      title: `${prefix} ${r.title}`.slice(0, 200),
-      body: issueBody(r),
-      labels: [KIND_LABEL[r.kind] ?? "bug"],
-    }),
+    body: JSON.stringify(body),
   });
+}
+
+/** Opens the GitHub issue of a stored report; records the outcome. */
+async function openIssue(id: number): Promise<string | null> {
+  const [r] = await sql<Row[]>`
+    select b.id, b.code, b.kind, b.area, b.title, b.description, b.steps, b.expected, b.actual,
+           b.app_version, b.context, b.source,
+           (select count(*)::int from fleet.bug_report_files f where f.report_id = b.id) as files
+    from fleet.bug_reports b
+    where b.id = ${id} and b.issue_number is null and not b.is_test`;
+  if (!r) return null;
+  const prefix = r.kind === "bug" ? "[Bug]" : r.kind === "feature" ? "[Feature]" : "[Feedback]";
+  const res = await github("/issues", "POST", {
+    title: `${prefix} ${r.title}`.slice(0, 200),
+    body: issueBody(r),
+    labels: [KIND_LABEL[r.kind] ?? "bug"],
+  });
+  if (!res) {
+    await sql`update fleet.bug_reports set issue_error = 'no_token' where id = ${id}`;
+    return null;
+  }
   if (!res.ok) {
     const detail = `${res.status} ${(await res.text()).slice(0, 300)}`;
     await sql`update fleet.bug_reports set issue_error = ${detail} where id = ${id}`;
@@ -156,8 +175,52 @@ function decodeBase64(s: string): Uint8Array | null {
   }
 }
 
+/** Inserts a report with a fresh unique code. */
+async function insertReport(fields: {
+  userId: string | null;
+  source: "app" | "manual";
+  reporter: string | null;
+  isTest: boolean;
+  kind: string;
+  area: string | null;
+  title: string;
+  description: string;
+  steps: string | null;
+  expected: string | null;
+  actual: string | null;
+  appVersion: string | null;
+  context: Record<string, unknown>;
+  logs: string | null;
+}): Promise<{ id: number; code: string }> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const code = newCode();
+    try {
+      const [row] = await sql`
+        insert into fleet.bug_reports (code, user_id, source, reporter, is_test, kind, area, title,
+                                       description, steps, expected, actual, app_version, context, logs)
+        values (${code}, ${fields.userId}, ${fields.source}, ${fields.reporter}, ${fields.isTest},
+                ${fields.kind}, ${fields.area}, ${fields.title}, ${fields.description}, ${fields.steps},
+                ${fields.expected}, ${fields.actual}, ${fields.appVersion}, ${sql.json(fields.context)},
+                ${fields.logs})
+        returning id`;
+      return { id: Number(row.id), code };
+    } catch (e) {
+      if (!String(e).includes("bug_reports_code_key")) throw e;
+    }
+  }
+  throw new Error("no_code");
+}
+
+async function isAdmin(email: string | undefined): Promise<boolean> {
+  const e = (email ?? "").toLowerCase();
+  if (!e) return false;
+  const [row] = await sql`select 1 from fleet.admins where lower(email) = ${e}`;
+  return !!row;
+}
+
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return reply(204, {});
+  // A 204 must not carry a body: the browser's preflight would fail.
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return reply(405, { code: "method" });
 
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -171,20 +234,118 @@ Deno.serve(async (req) => {
   } catch {
     return reply(400, { code: "bad_request" });
   }
+  const action = typeof body.action === "string" ? body.action : "submit";
 
-  // ---------------------------------------------------------------- admin: retry
-  if (body.action === "retry") {
-    const email = (user.email ?? "").toLowerCase();
-    const [isAdmin] = await sql`select 1 from fleet.admins where lower(email) = ${email}`;
-    if (!email || !isAdmin) return reply(403, { code: "not_admin" });
-    const pending = await sql<{ id: number }[]>`
-      select id from fleet.bug_reports where issue_number is null order by created_at limit 20`;
-    let opened = 0;
-    for (const p of pending) if (await openIssue(p.id)) opened++;
-    return reply(200, { pending: pending.length, opened });
+  // ================================================================ pilot
+  if (action === "mine") {
+    const reports = await sql`
+      select b.id::int as id, b.code, b.kind, b.title, b.status, b.issue_url as "issueUrl",
+             b.created_at as "createdAt", b.updated_at as "updatedAt", b.is_test as "isTest",
+             coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'body', x.body,
+                                                          'createdAt', x.created_at, 'seenAt', x.seen_at)
+                                        order by x.created_at)
+                       from fleet.bug_report_replies x where x.report_id = b.id), '[]'::jsonb) as replies
+      from fleet.bug_reports b
+      where b.user_id = ${user.id}
+      order by b.created_at desc
+      limit 50`;
+    return reply(200, { reports });
   }
 
-  // ---------------------------------------------------------------- SimFleet: submit
+  if (action === "seen") {
+    const ids = (Array.isArray(body.replyIds) ? body.replyIds : [])
+      .map((v) => Number(v))
+      .filter((v) => Number.isInteger(v))
+      .slice(0, 200);
+    if (ids.length) {
+      await sql`
+        update fleet.bug_report_replies x set seen_at = now()
+        from fleet.bug_reports b
+        where x.report_id = b.id and b.user_id = ${user.id} and x.seen_at is null
+          and x.id = any(${sql.array(ids)}::bigint[])`;
+    }
+    return reply(200, { ok: true });
+  }
+
+  // ================================================================ admin
+  if (["retry", "reply", "status", "create"].includes(action)) {
+    if (!(await isAdmin(user.email))) return reply(403, { code: "not_admin" });
+
+    if (action === "retry") {
+      const pending = await sql<{ id: number }[]>`
+        select id from fleet.bug_reports
+        where issue_number is null and not is_test order by created_at limit 20`;
+      let opened = 0;
+      for (const p of pending) if (await openIssue(p.id)) opened++;
+      return reply(200, { pending: pending.length, opened });
+    }
+
+    const id = Number(body.id);
+
+    if (action === "reply") {
+      const message = text(body.body, 8000);
+      if (!Number.isInteger(id) || !message) return reply(400, { code: "bad_request" });
+      const [r] = await sql`select issue_number from fleet.bug_reports where id = ${id}`;
+      if (!r) return reply(404, { code: "not_found" });
+      const [row] = await sql`
+        insert into fleet.bug_report_replies (report_id, body) values (${id}, ${message})
+        returning id::int as id, body, created_at as "createdAt", seen_at as "seenAt"`;
+      await sql`update fleet.bug_reports set updated_at = now() where id = ${id}`;
+      let commented = false;
+      if (r.issue_number) {
+        const res = await github(`/issues/${r.issue_number}/comments`, "POST", { body: message });
+        commented = !!res?.ok;
+      }
+      return reply(200, { reply: row, commented });
+    }
+
+    if (action === "status") {
+      const status = text(body.status, 16);
+      if (!Number.isInteger(id) || !STATUSES.includes(status)) return reply(400, { code: "bad_request" });
+      const [r] = await sql`
+        update fleet.bug_reports set status = ${status}, updated_at = now()
+        where id = ${id} returning issue_number`;
+      if (!r) return reply(404, { code: "not_found" });
+      let synced = false;
+      if (r.issue_number) {
+        const res = await github(`/issues/${r.issue_number}`, "PATCH", {
+          state: status === "done" ? "closed" : "open",
+          ...(status === "done" ? { state_reason: "completed" } : {}),
+        });
+        synced = !!res?.ok;
+      }
+      return reply(200, { status, synced });
+    }
+
+    // create
+    const kind = text(body.kind, 16);
+    const title = text(body.title, 140);
+    const description = text(body.description, 8000);
+    if (!KINDS.includes(kind)) return reply(400, { code: "bad_kind" });
+    if (!title || !description) return reply(400, { code: "missing_text" });
+    const { id: newId, code } = await insertReport({
+      userId: null,
+      source: "manual",
+      reporter: text(body.reporter, 200) || null,
+      isTest: false,
+      kind,
+      area: text(body.area, 64) || null,
+      title,
+      description,
+      steps: text(body.steps, 4000) || null,
+      expected: text(body.expected, 2000) || null,
+      actual: text(body.actual, 2000) || null,
+      appVersion: text(body.appVersion, 32) || null,
+      context: { public: {}, private: {} },
+      logs: null,
+    });
+    const issueUrl = body.publish === true ? await openIssue(newId) : null;
+    return reply(200, { id: newId, code, issueUrl });
+  }
+
+  if (action !== "submit") return reply(400, { code: "bad_action" });
+
+  // ================================================================ SimFleet: submit
   const [license] = await sql`select status, expires_at from licensing.licenses where user_id = ${user.id}`;
   const expired = license?.expires_at && new Date(license.expires_at).getTime() <= Date.now();
   if (!license || license.status !== "active" || expired) return reply(403, { code: "license_required" });
@@ -194,7 +355,7 @@ Deno.serve(async (req) => {
   if (n >= PER_DAY) return reply(429, { code: "too_many" });
 
   const kind = text(body.kind, 16);
-  if (!["bug", "feature", "feedback"].includes(kind)) return reply(400, { code: "bad_kind" });
+  if (!KINDS.includes(kind)) return reply(400, { code: "bad_kind" });
   const title = text(body.title, 140);
   const description = text(body.description, 8000);
   if (!title || !description) return reply(400, { code: "missing_text" });
@@ -202,7 +363,7 @@ Deno.serve(async (req) => {
   const context = {
     public: typeof body.publicContext === "object" && body.publicContext ? body.publicContext : {},
     private: typeof body.context === "object" && body.context ? body.context : {},
-  };
+  } as Record<string, unknown>;
   if (JSON.stringify(context).length > MAX_CONTEXT) return reply(413, { code: "too_large" });
   const logs = text(body.logs, MAX_LOGS) || null;
 
@@ -215,36 +376,41 @@ Deno.serve(async (req) => {
     files.push({ name: text(f?.name, 120) || "screenshot", mime, data });
   }
 
-  let id = 0;
-  let code = "";
-  for (let attempt = 0; attempt < 3 && !id; attempt++) {
-    code = newCode();
-    try {
-      const [row] = await sql`
-        insert into fleet.bug_reports (code, user_id, kind, area, title, description, steps, expected,
-                                       actual, app_version, context, logs)
-        values (${code}, ${user.id}, ${kind}, ${text(body.area, 64) || null}, ${title}, ${description},
-                ${text(body.steps, 4000) || null}, ${text(body.expected, 2000) || null},
-                ${text(body.actual, 2000) || null}, ${text(body.appVersion, 32) || null},
-                ${sql.json(context)}, ${logs})
-        returning id`;
-      id = row.id;
-    } catch (e) {
-      if (!String(e).includes("bug_reports_code_key")) throw e;
-    }
+  const isTest = body.test === true;
+  let created: { id: number; code: string };
+  try {
+    created = await insertReport({
+      userId: user.id,
+      source: "app",
+      reporter: null,
+      isTest,
+      kind,
+      area: text(body.area, 64) || null,
+      title,
+      description,
+      steps: text(body.steps, 4000) || null,
+      expected: text(body.expected, 2000) || null,
+      actual: text(body.actual, 2000) || null,
+      appVersion: text(body.appVersion, 32) || null,
+      context,
+      logs,
+    });
+  } catch {
+    return reply(500, { code: "no_code" });
   }
-  if (!id) return reply(500, { code: "no_code" });
   let position = 0;
   for (const f of files) {
     await sql`insert into fleet.bug_report_files (report_id, position, name, mime, data)
-              values (${id}, ${position++}, ${f.name}, ${f.mime}, ${f.data})`;
+              values (${created.id}, ${position++}, ${f.name}, ${f.mime}, ${f.data})`;
   }
 
   let issueUrl: string | null = null;
-  try {
-    issueUrl = await openIssue(id);
-  } catch (e) {
-    await sql`update fleet.bug_reports set issue_error = ${String(e).slice(0, 300)} where id = ${id}`;
+  if (!isTest) {
+    try {
+      issueUrl = await openIssue(created.id);
+    } catch (e) {
+      await sql`update fleet.bug_reports set issue_error = ${String(e).slice(0, 300)} where id = ${created.id}`;
+    }
   }
-  return reply(200, { code, issueUrl });
+  return reply(200, { code: created.code, issueUrl, test: isTest });
 });

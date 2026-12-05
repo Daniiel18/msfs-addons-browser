@@ -26,6 +26,7 @@ import type { RouteFix } from "../lib/types";
 import {
   smoothCatmullRom,
   segmentTrackCoords,
+  lerpLon,
 } from "../lib/smooth";
 import { api } from "../lib/tauri";
 import type { FlightTrackPoint } from "../lib/types";
@@ -391,15 +392,16 @@ export function RoutesMapView({
     if (!map || !mapReady) return;
     const src = map.getSource("rt-rival-track") as GeoJSONSource | undefined;
     if (!src) return;
-    const coords = rivalTrackPoints.map(
-      (p) => [p.lon, p.lat] as [number, number],
-    );
+    // Cut at jumps and on the 180° meridian, like the own track.
+    const lines = segmentTrackCoords(
+      rivalTrackPoints.map((p) => ({ lon: p.lon, lat: p.lat })),
+    ).filter((s) => s.length >= 2);
     src.setData(
-      coords.length >= 2
+      lines.length > 0
         ? {
             type: "Feature",
             properties: {},
-            geometry: { type: "LineString", coordinates: coords },
+            geometry: { type: "MultiLineString", coordinates: lines },
           }
         : { type: "FeatureCollection", features: [] },
     );
@@ -840,7 +842,9 @@ export function RoutesMapView({
           paint: {
             "fill-color": "#0e0e10",
             "fill-opacity": band.opacity,
-            "fill-antialias": true,
+            // No outline: the night polygon closes along the 180° meridian and
+            // its antialiased edge showed as a thin line on the globe.
+            "fill-antialias": false,
           },
         });
       }
@@ -1827,18 +1831,19 @@ export function RoutesMapView({
       const span = replayTsMs[idx + 1] - replayTsMs[idx];
       const frac =
         span > 0 ? Math.max(0, Math.min(1, (target - replayTsMs[idx]) / span)) : 0;
-      const lon = a.lon + (b.lon - a.lon) * frac;
+      const lon = lerpLon(a.lon, b.lon, frac);
       const lat = a.lat + (b.lat - a.lat) * frac;
       const heading = segBearing(a.lat, a.lon, b.lat, b.lon);
-      const coords: [number, number][] = trackPoints
-        .slice(0, idx + 1)
-        .map((p) => [p.lon, p.lat]);
-      coords.push([lon, lat]);
+      // Cut like the track (also on the 180° meridian).
+      const trail = segmentTrackCoords([
+        ...trackPoints.slice(0, idx + 1).map((p) => ({ lon: p.lon, lat: p.lat, ts: p.ts })),
+        { lon, lat },
+      ]).filter((s) => s.length >= 2);
       const src = map.getSource("rt-replay") as GeoJSONSource | undefined;
       src?.setData({
         type: "Feature",
         properties: {},
-        geometry: { type: "LineString", coordinates: coords },
+        geometry: { type: "MultiLineString", coordinates: trail },
       });
       if (!replayMarkerRef.current) {
         const el = document.createElement("div");
