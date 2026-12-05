@@ -145,11 +145,29 @@ async fn resolve_credentials(
     Ok((cid, secret))
 }
 
-/// (v3.1.0) Verifies that the email is authorized to sync. The list of
-/// accounts lives hashed (SHA-256) in `crate::owner_ids` because the repo
-/// is public — comparing hashes is equivalent to comparing the emails.
-fn is_whitelisted(email: &str) -> bool {
-    crate::owner_ids::is_sync_authorized(email)
+/// (04/12) SimFleet's embedded Google client (`secrets.local.toml`). The
+/// licence sign-in uses it too, so one Google sign-in also connects Drive
+/// (a refresh token only works with the client that issued it).
+pub(crate) fn embedded_client() -> Option<(&'static str, &'static str)> {
+    match (HARDCODED_CLIENT_ID, HARDCODED_CLIENT_SECRET) {
+        (Some(id), Some(secret)) if !id.is_empty() && !secret.is_empty() => Some((id, secret)),
+        _ => None,
+    }
+}
+
+/// (04/12) The licence sign-in also granted Drive: the sync is connected
+/// with that Google account, no second sign-in. Every pilot syncs with his
+/// own Drive (its app folder), so there is no list of allowed accounts.
+pub async fn adopt_login_grant(app: &tauri::AppHandle, pool: &SqlitePool, refresh_token: &str, email: &str) -> anyhow::Result<()> {
+    crate::settings_kv::set(pool, KEY_REFRESH_TOKEN, refresh_token).await?;
+    crate::settings_kv::set(pool, KEY_USER_EMAIL, email).await?;
+    delete_setting(pool, KEY_SESSION_EXPIRED).await?;
+    tracing::info!(target: "cloud", "Drive connected with the licence sign-in");
+    let _ = app.emit(
+        "cloud://oauth-completed",
+        OauthCompletedEvent { ok: true, user_email: Some(email.to_string()), error: None },
+    );
+    Ok(())
 }
 
 /// (v2.0.1) Folder sync — a simple alternative to OAuth. Points to a
@@ -399,19 +417,9 @@ async fn handle_callback(
 
     let email = fetch_user_email(&http, &tokens.access_token).await.ok();
 
-    // (v3.1.0) Whitelist check — only approved emails can
-    // complete the OAuth. If the email is not on the list, we discard the
-    // refresh_token and return a clear error to the user.
-    if let Some(ref e) = email {
-        if !is_whitelisted(e) {
-            tracing::warn!(
-                target: "cloud",
-                "OAuth completed but email '{}' is not in WHITELIST_EMAILS — rejecting",
-                e
-            );
-            return Err(anyhow!("{}", crate::tr!("cloudSync.emailNotAuthorized", email = e)));
-        }
-    } else {
+    // (04/12) Any account may sync (each with his own Drive); the email is
+    // still needed to show who is connected.
+    if email.is_none() {
         return Err(anyhow!("{}", crate::tr!("cloudSync.emailFetchFailed")));
     }
 
@@ -1105,8 +1113,8 @@ fn upsert_snapshot_flight<'q>(
              paused_seconds,
              flight_number, callsign, airline_icao, status,
              score_total, score_max, score_grade,
-             metar_origin, metar_dest)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+             metar_origin, metar_dest, max_sim_rate)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
            ON CONFLICT(id) DO UPDATE SET
              started_at = excluded.started_at,
              ended_at = excluded.ended_at,
@@ -1143,7 +1151,8 @@ fn upsert_snapshot_flight<'q>(
              score_max = excluded.score_max,
              score_grade = excluded.score_grade,
              metar_origin = COALESCE(excluded.metar_origin, flight_log.metar_origin),
-             metar_dest = COALESCE(excluded.metar_dest, flight_log.metar_dest)"#,
+             metar_dest = COALESCE(excluded.metar_dest, flight_log.metar_dest),
+             max_sim_rate = COALESCE(excluded.max_sim_rate, flight_log.max_sim_rate)"#,
     )
     .bind(id)
     .bind(started_at)
@@ -1182,6 +1191,7 @@ fn upsert_snapshot_flight<'q>(
     .bind(json_str(row, "scoreGrade"))
     .bind(json_str(row, "metarOrigin"))
     .bind(json_str(row, "metarDest"))
+    .bind(json_f64(row, "maxSimRate"))
 }
 
 async fn restore_snapshot(pool: &SqlitePool, snap: &Snapshot) -> anyhow::Result<RestoreReport> {
@@ -2630,8 +2640,8 @@ fn insert_cloud_flight<'q>(
                  paused_seconds, source, external_id,
                  flight_number, callsign, airline_icao, status,
                  score_total, score_max, score_grade,
-                 metar_origin, metar_dest)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"#,
+                 metar_origin, metar_dest, max_sim_rate)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"#,
     )
     .bind(started_at)
     .bind(ended_at)
@@ -2671,6 +2681,7 @@ fn insert_cloud_flight<'q>(
     .bind(json_str(row, "scoreGrade"))
     .bind(json_str(row, "metarOrigin"))
     .bind(json_str(row, "metarDest"))
+    .bind(json_f64(row, "maxSimRate"))
 }
 
 /// (v7.4.2) Keys of the `uq_flight_log_va_dedup_completed` index for the

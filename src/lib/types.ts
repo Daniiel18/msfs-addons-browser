@@ -260,6 +260,39 @@ export interface HangarAnalytics {
 /** (v6.2.17) Best Landings recording config (engine: windows-capture,
  *  WGC + hardware encoder). `clipSeconds`/`unlimited` were removed in
  *  v6.2.18: the clip covers the whole final approach, with no trimming. */
+/** (#22) Own flight autosave settings. */
+export interface AutosaveConfig {
+  enabled: boolean;
+  intervalMin: number;
+  minAglFt: number;
+}
+
+/** (#22) One autosave of a flight. */
+/** (#22) Folders the autosave settings open. */
+export interface AutosaveFolders {
+  /** Where saves go now (inside the sim's folder unless the pilot chose one). */
+  saves: string;
+  /** The default folder, inside the sim's own user folder. */
+  defaultSaves: string;
+  /** The pilot chose `saves` himself. */
+  custom: boolean;
+  /** PMDG PanelState folders, one per installed PMDG aircraft. */
+  pmdg: { name: string; path: string }[];
+}
+
+export interface FlightSave {
+  id: number;
+  flightId: number;
+  path: string;
+  createdAt: string;
+  trigger: "auto" | "manual";
+  lat: number | null;
+  lon: number | null;
+  altFt: number | null;
+  aglFt: number | null;
+  phase: string | null;
+}
+
 export interface RecordingConfig {
   enabled: boolean;
   /** 0 = Top · 1 = Bottom (OSD) */
@@ -303,7 +336,10 @@ export interface LandingClip {
 export interface PilotProfile {
   /** "daniel" | "hector" (the crew) | "guest" (any other installation: no crew features). */
   identity: string;
+  /** Visible name: "Capitán <pilotName>" (or "Piloto" before choosing one). */
   name: string;
+  /** (04/12) The pilot's own name, without the rank; null until chosen. */
+  pilotName: string | null;
   email: string | null;
   totalXp: number;
   level: number;
@@ -311,6 +347,80 @@ export interface PilotProfile {
   xpForNext: number;
   flightsScored: number;
   totalPoints: number;
+}
+
+/** (04/12) A friend of the pilot's crew (Crew VS). */
+export interface CrewFriend {
+  identity: string;
+  name: string | null;
+  /** "accepted" | "incoming" (asks to be friends) | "outgoing" (waiting for him). */
+  status: "accepted" | "incoming" | "outgoing";
+  since: string | null;
+}
+
+/** (04/12) The pilot's crew: his identity, friend code and friends. */
+export interface CrewState {
+  identity: string;
+  code: string;
+  friends: CrewFriend[];
+}
+
+/** (04/12) A friend flying right now (server live status). */
+export interface CrewLiveFlight {
+  lat: number | null;
+  lon: number | null;
+  altFt: number | null;
+  gsKt: number | null;
+  heading: number | null;
+  onGround: boolean | null;
+  phase: string | null;
+  aircraft: string | null;
+  registration: string | null;
+  airline: string | null;
+  callsign: string | null;
+  flightNumber: string | null;
+  originIcao: string | null;
+  destinationIcao: string | null;
+  startedAt: string | null;
+  /** Great-circle distance from the origin to the aircraft. */
+  distanceNm: number | null;
+  /** Simplified track, `[lat, lon]` pairs. */
+  track: [number, number][] | null;
+}
+
+/** (04/12) A friend's latest finished flight. */
+export interface CrewLastFlight {
+  startedAt: string | null;
+  endedAt: string | null;
+  originIcao: string | null;
+  destinationIcao: string | null;
+  aircraft: string | null;
+  registration: string | null;
+  airline: string | null;
+  flightNumber: string | null;
+  flightTimeS: number | null;
+  distanceNm: number | null;
+  landingFpm: number | null;
+  scoreGrade: string | null;
+}
+
+/** (04/12) One friend in the friends' activity panel (`crew_activity`). */
+export interface CrewActivity {
+  identity: string;
+  name: string | null;
+  seenAt: string | null;
+  online: boolean;
+  live: CrewLiveFlight | null;
+  lastFlight: CrewLastFlight | null;
+}
+
+/** (04/12) Where the pilot name stands (`pilot_name_state`). */
+export interface PilotNameState {
+  name: string | null;
+  /** Suggested when asking: the Google name (or the e-mail's user part). */
+  suggestion: string;
+  /** Ask now: signed in and no name on this PC or the server. */
+  needsName: boolean;
 }
 
 /** Persisted flight of the SimBrief history. The app accumulates
@@ -343,6 +453,8 @@ export interface AirportBrief {
   name: string;
   municipality: string | null;
   isoCountry: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 /** (24/10) Money spent at an airport by service group. */
@@ -645,6 +757,9 @@ export interface FlightLogEntry {
    *  VAS imports / flights without an OFP. */
   metarOrigin?: string | null;
   metarDest?: string | null;
+  /** (#32) Highest simulation rate when flown with time acceleration
+   *  (4 = 4x); `null` = real time. */
+  maxSimRate?: number | null;
 }
 
 /** (v3.6.0 Phase H — Epic E) Scoring report for a flight. */
@@ -787,11 +902,30 @@ export interface FerryQuote {
 }
 
 /** (v8.3 · Stage 6.2a) State of the real OpenSky flights. */
+/** (05/12) #7 — GSX service states as its manual lists them: 1 can be
+ *  called, 2 not available, 3 bypassed, 4 requested, 5 being performed,
+ *  6 completed (0: unknown). */
+export interface GsxServices {
+  boarding: number;
+  deboarding: number;
+  catering: number;
+  refueling: number;
+  /** Pushback. */
+  departure: number;
+  deice: number;
+  boardingCargoPct: number;
+  deboardingCargoPct: number;
+  paxBoarded: number;
+  paxDeboarded: number;
+}
+
 export interface OpenSkyStatus {
   /** The build carries OpenSky keys (encrypted) and they can be used. */
   configured: boolean;
   /** (v8.3) Keys exist but the activation code is missing (or invalid). */
   needsCode: boolean;
+  /** (05/12) Real flights switched on (default on). */
+  enabled: boolean;
   running: boolean;
   lastFetchAt: string | null;
   lastError: string | null;
@@ -885,6 +1019,77 @@ export interface Reservation {
 }
 
 /** (v6.1) Point of the balance curve over time (detail chart). */
+/** (#23) What an in-app problem report carries, for the pilot to review. */
+export interface ReportCollected {
+  /** Public too (GitHub issue): build, sim, Windows. */
+  publicContext: Record<string, unknown>;
+  /** Private: screen, navigation, flight, sim, recent errors. */
+  context: Record<string, unknown>;
+  logs: string;
+  logLines: number;
+}
+
+export type ReportKind = "bug" | "feature" | "feedback";
+
+export interface ReportInput {
+  kind: ReportKind;
+  area: string;
+  title: string;
+  description: string;
+  steps?: string | null;
+  expected?: string | null;
+  actual?: string | null;
+  includeLogs: boolean;
+  /** Images, base64 without the data-URL prefix. */
+  files: { name: string; mime: string; data: string }[];
+}
+
+/** (#23) An answer from the developer to one of the pilot's reports. */
+export interface ReportReply {
+  id: number;
+  body: string;
+  /** Who wrote it: the developer or the pilot himself. */
+  author: "dev" | "pilot";
+  createdAt: string;
+  seenAt: string | null;
+}
+
+/** (#23) One of the pilot's reports, as the server keeps it. */
+export interface MyReport {
+  id: number;
+  code: string;
+  kind: string;
+  title: string;
+  status: "open" | "in_progress" | "done";
+  issueUrl: string | null;
+  createdAt: string;
+  updatedAt: string | null;
+  isTest: boolean;
+  replies: ReportReply[];
+  /** When the developer marked it done. */
+  doneAt: string | null;
+  /** The pilot's verdict once done (null = not given yet). */
+  rating: "satisfied" | "unsatisfied" | null;
+  ratingComment: string | null;
+  ratedAt: string | null;
+}
+
+export type ReportOutcome =
+  | { status: "sent"; code: string; issueUrl: string | null; test: boolean }
+  | { status: "queued"; reason: string };
+
+/** (#10) One hold loaded by GSX, from the flight's handling receipt. */
+export interface GsxHold {
+  /** "front", "rear" or the receipt's own name in lowercase. */
+  hold: string;
+  count: number;
+  unit: "bags" | "ulds";
+  volumeM3: number | null;
+  weightKg: number | null;
+  /** GSX estimated the weight. */
+  estimated: boolean;
+}
+
 export interface BalancePoint {
   /** ISO-8601 timestamp of the event. */
   t: string;
@@ -1529,6 +1734,9 @@ export interface AiracUpdateInfo {
   installedRevision: number | null;
   /** (28/11) Navdata of each add-on, from Navigraph Hub's log. */
   addons: AiracAddon[];
+  /** (05/12) #12 — newer revision of the installed cycle, from Navigraph's
+   *  public release notes for this sim. */
+  revisionUpdate: { cycle: string; revision: number; date: string } | null;
 }
 
 /** (28/11) The navdata Navigraph Hub last installed for one add-on format. */

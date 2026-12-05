@@ -105,7 +105,7 @@ pub fn eula() -> Option<Eula> {
 
 /// `WASM\…` / `Packages` folders where PMDG keeps its `work`. In the
 /// test environment only a fake one (`SIMFLEET_PMDG_WORK_ROOT`): never the real ones.
-fn work_roots() -> Vec<PathBuf> {
+pub(crate) fn work_roots() -> Vec<PathBuf> {
     if crate::test_env::is_active() {
         return std::env::var_os("SIMFLEET_PMDG_WORK_ROOT").map(PathBuf::from).into_iter().collect();
     }

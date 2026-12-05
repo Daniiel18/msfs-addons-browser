@@ -84,9 +84,16 @@ const MAX_TS_GAP_SECONDS = 120;
  * separately (they overlap visually = a clean route) and isolated
  * outliers end up in 1-point segments that are not rendered.
  */
-export function segmentTrackCoords(points: LngLatTs[]): LngLat[][] {
+export function segmentTrackCoords(
+  points: LngLatTs[],
+  /** How a crossing of the 180° meridian is drawn: `split` (globe) ends the
+   *  stretch on the meridian and starts another on the other side; `unwrap`
+   *  (flat maps) keeps one line whose longitudes go past ±180. */
+  antimeridian: "split" | "unwrap" = "split",
+): LngLat[][] {
   const segments: LngLat[][] = [];
   let cur: LngLat[] = [];
+  let offset = 0;
   let prev: { lon: number; lat: number; epoch: number | null } | null = null;
   const flush = () => {
     if (cur.length) {
@@ -112,13 +119,47 @@ export function segmentTrackCoords(points: LngLatTs[]): LngLat[][] {
         (epoch - prev.epoch) / 1000 > MAX_TS_GAP_SECONDS;
       if (geoJump || tsGap) {
         flush(); // cut: the next block starts a new trace.
+      } else if (dlon > 180 && antimeridian === "unwrap") {
+        offset += prev.lon > 0 ? 360 : -360;
+      } else if (dlon > 180) {
+        // (04/12) Crossing the 180° meridian (e.g. Japan → Canada): the
+        // stretch ends exactly on it and the next one starts on the other
+        // side. Joined as plain numbers (+179.9 → -179.9) the line went the
+        // long way round the planet.
+        const edge = prev.lon > 0 ? 180 : -180;
+        const lat = antimeridianLat(prev, p);
+        cur.push([edge, lat]);
+        flush();
+        cur.push([-edge, lat]);
       }
     }
-    cur.push([p.lon, p.lat]);
+    cur.push([p.lon + offset, p.lat]);
     prev = { lon: p.lon, lat: p.lat, epoch: epochOk ? epoch : null };
   }
   flush();
   return segments;
+}
+
+/** Latitude where the straight stretch a→b crosses the 180° meridian. */
+function antimeridianLat(a: { lon: number; lat: number }, b: { lon: number; lat: number }): number {
+  // b's longitude on a's side of the meridian (continuous numbers).
+  const bLon = a.lon > 0 ? b.lon + 360 : b.lon - 360;
+  const edge = a.lon > 0 ? 180 : -180;
+  const span = bLon - a.lon;
+  const t = span === 0 ? 0 : (edge - a.lon) / span;
+  return a.lat + (b.lat - a.lat) * Math.max(0, Math.min(1, t));
+}
+
+/** (04/12) Longitude a fraction `f` of the way from `a` to `b` by the
+ *  short side (across the 180° meridian when that is shorter), in -180..180. */
+export function lerpLon(a: number, b: number, f: number): number {
+  let d = b - a;
+  if (d > 180) d -= 360;
+  else if (d < -180) d += 360;
+  let lon = a + d * f;
+  if (lon > 180) lon -= 360;
+  else if (lon < -180) lon += 360;
+  return lon;
 }
 
 /**

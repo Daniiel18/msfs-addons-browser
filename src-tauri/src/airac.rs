@@ -44,6 +44,90 @@ pub struct AiracUpdateInfo {
     pub installed_revision: Option<u32>,
     /// (28/11) Navdata of each add-on, from Navigraph Hub's log.
     pub addons: Vec<AiracAddon>,
+    /// (05/12) #12 — Navigraph published a newer revision of the installed
+    /// cycle (read from its public release notes for this sim).
+    pub revision_update: Option<PublishedRevision>,
+}
+
+/// (05/12) #12 — The newest revision Navigraph lists for a sim.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PublishedRevision {
+    pub cycle: String,
+    pub revision: u32,
+    /// Release date as Navigraph writes it (YYYY-MM-DD).
+    pub date: String,
+}
+
+/// Navigraph's public "Release notes - AIRAC Cycle" topics on its forum, one
+/// per sim. Their first post is edited for every new revision ("AIRAC 2612
+/// Revision 3 (2026-11-30): …", then a history). No sign-in, no Navigraph Hub
+/// token: just the forum's public JSON.
+const RELEASE_NOTES_2024: &str = "https://forum.navigraph.com/t/18116.json";
+const RELEASE_NOTES_2020: &str = "https://forum.navigraph.com/t/1755.json";
+/// Looked up at most every 6 h (an hour after a failure).
+const NOTES_EVERY: std::time::Duration = std::time::Duration::from_secs(6 * 3600);
+const NOTES_RETRY: std::time::Duration = std::time::Duration::from_secs(3600);
+
+type NotesCache = std::sync::Mutex<Option<(std::time::Instant, bool, Option<PublishedRevision>)>>;
+static NOTES: NotesCache = std::sync::Mutex::new(None);
+
+/// The newest (non-skipped) revision in a release-notes text: the highest
+/// cycle by date, then the highest revision. `None` if the format changed.
+fn newest_revision(text: &str) -> Option<PublishedRevision> {
+    let re = regex::Regex::new(r"AIRAC\s+(\d{4})\s+Revision\s+(\d+)\s*\((\d{4}-\d{2}-\d{2})\)\s*:?\s*([A-Za-z]*)").ok()?;
+    re.captures_iter(text)
+        .filter(|c| !c[4].eq_ignore_ascii_case("skipped"))
+        .filter_map(|c| {
+            let eff = cycle_effective_date(&c[1])?;
+            Some((eff, PublishedRevision { cycle: c[1].to_string(), revision: c[2].parse().ok()?, date: c[3].to_string() }))
+        })
+        .max_by(|a, b| (a.0, a.1.revision).cmp(&(b.0, b.1.revision)))
+        .map(|(_, r)| r)
+}
+
+/// Newest revision Navigraph lists for the sim in use (cached; `None` when
+/// the forum is unreachable or its text no longer matches).
+async fn published_revision(http: &reqwest::Client) -> Option<PublishedRevision> {
+    let is_2024 = crate::sim::is_2024();
+    if let Ok(g) = NOTES.lock() {
+        if let Some((at, sim, rev)) = g.as_ref() {
+            let wait = if rev.is_some() { NOTES_EVERY } else { NOTES_RETRY };
+            if *sim == is_2024 && at.elapsed() < wait {
+                return rev.clone();
+            }
+        }
+    }
+    let url = if is_2024 { RELEASE_NOTES_2024 } else { RELEASE_NOTES_2020 };
+    let rev = async {
+        let v: serde_json::Value = http
+            .get(url)
+            .timeout(std::time::Duration::from_secs(15))
+            .send()
+            .await
+            .ok()?
+            .error_for_status()
+            .ok()?
+            .json()
+            .await
+            .ok()?;
+        let cooked = v.pointer("/post_stream/posts/0/cooked")?.as_str()?;
+        newest_revision(cooked)
+    }
+    .await;
+    if rev.is_none() {
+        tracing::debug!(target: "airac", "Navigraph release notes not read ({url})");
+    }
+    if let Ok(mut g) = NOTES.lock() {
+        *g = Some((std::time::Instant::now(), is_2024, rev.clone()));
+    }
+    rev
+}
+
+/// A published revision newer than the installed one, for the same cycle.
+fn revision_update(installed: &str, installed_rev: Option<u32>, published: Option<PublishedRevision>) -> Option<PublishedRevision> {
+    let p = published?;
+    (p.cycle == installed.trim() && installed_rev.is_some_and(|r| p.revision > r)).then_some(p)
 }
 
 /// (28/11) The navdata Navigraph Hub last installed for one format
@@ -338,6 +422,12 @@ pub async fn airac_check_update(
         None => (read_installed(&state.db, &latest_now, today).await, "manual"),
     };
     let (latest_cycle, eff, has_update, next_cycle, next_eff) = evaluate(today, &installed);
+    // A new cycle already says it all; only the installed cycle's revisions matter here.
+    let revision_update = if has_update || installed_source != "navigraph" {
+        None
+    } else {
+        revision_update(&installed, installed_revision, published_revision(&state.http).await)
+    };
     Ok(AiracUpdateInfo {
         installed_cycle: installed,
         latest_cycle,
@@ -348,6 +438,7 @@ pub async fn airac_check_update(
         next_effective_date: next_eff.format("%Y-%m-%d").to_string(),
         installed_revision,
         addons,
+        revision_update,
     })
 }
 
@@ -395,6 +486,22 @@ pub fn airac_updater_path() -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn navigraph_release_notes_give_the_newest_revision() {
+        let notes = "<p>AIRAC 2612 Revision 3 (2026-11-30): adjustment of the glideslope elevations.</p>            <p>History:</p><p>AIRAC 2612 Revision 2 (2026-11-29): skipped<br>            AIRAC 2611 Revision 3 (2026-11-01): Glideslope tweaked</p>";
+        let r = super::newest_revision(notes).unwrap();
+        assert_eq!((r.cycle.as_str(), r.revision, r.date.as_str()), ("2612", 3, "2026-11-30"));
+        // A skipped revision is never offered; an unknown format gives nothing.
+        let only_skipped = "AIRAC 2612 Revision 4 (2026-12-01): skipped AIRAC 2612 Revision 3 (2026-11-30): fix";
+        assert_eq!(super::newest_revision(only_skipped).unwrap().revision, 3);
+        assert_eq!(super::newest_revision("<p>Nothing here</p>"), None);
+        // Only a newer revision of the installed cycle counts.
+        assert!(super::revision_update("2612", Some(1), Some(r.clone())).is_some());
+        assert!(super::revision_update("2612", Some(3), Some(r.clone())).is_none());
+        assert!(super::revision_update("2611", Some(1), Some(r.clone())).is_none());
+        assert!(super::revision_update("2612", None, Some(r)).is_none());
+    }
+
     use super::*;
 
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {

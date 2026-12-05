@@ -50,6 +50,7 @@ import type {
   SavedExternal,
   GsxInstallReport,
   GsxProfile,
+  GsxServices,
   TechLogAircraft,
   TechLogPart,
   ContentChange,
@@ -91,7 +92,12 @@ import type {
   HangarInsight,
   HangarInsightFilter,
   PilotProfile,
+  PilotNameState,
+  CrewState,
+  CrewActivity,
   RecordingConfig,
+  AutosaveConfig,
+  FlightSave,
   EngineStatus,
   LandingClip,
   PmdgLivery,
@@ -117,6 +123,13 @@ import type {
   AirlineTag,
   AirlineLedger,
   BalancePoint,
+  GsxHold,
+  ReportCollected,
+  ReportInput,
+  ReportOutcome,
+  AutosaveFolders,
+  MyReport,
+  ReportReply,
   AirlinePolicy,
   AircraftMaint,
   MaintRecord,
@@ -260,6 +273,7 @@ interface Api {
    *  empty). The backend caches ~24h in SQLite, so calling it for
    *  each search result is cheap after the first sweep. */
   gsxLookup: (icao: string) => Promise<GsxProfile[]>;
+  gsxServicesNow: () => Promise<GsxServices | null>;
   /** (v1.1.4) Lists the ICAOs that have at least one GSX profile
    *  installed in `%APPDATA%\Virtuali\GSX\MSFS`. The frontend uses this
    *  to show a check on each scenery card. */
@@ -361,6 +375,8 @@ interface Api {
   launchSkipWait: () => Promise<void>;
   /** «Test»: opens only that step. */
   launchTestStep: (step: LaunchStep) => Promise<"opened" | "already">;
+  /** (05/12) The sequence that opened the sim for this flight, if any. */
+  launchSequenceForFlight: (flightId: number) => Promise<number | null>;
   launchScriptsPending: (steps: LaunchStep[]) => Promise<LaunchScriptPermission[]>;
   launchScriptsApprove: (hashes: string[]) => Promise<void>;
   /** (19/10) Gates and parking spots of an airport's installed GSX profile
@@ -793,6 +809,25 @@ interface Api {
   airlineEconomy: () => Promise<AirlineLedger[]>;
   /** (v6.1) Time series of an airline's balance (detail chart). */
   airlineBalanceHistory: (key: string) => Promise<BalancePoint[]>;
+  /** (#10) Baggage GSX loaded for a flight (empty without a receipt). */
+  flightGsxBaggage: (flightId: number) => Promise<GsxHold[]>;
+  /** (#8) The economy of the last recompute, without recomputing (instant). */
+  airlineEconomyStored: () => Promise<AirlineLedger[]>;
+  /** (#23) What a problem report about `area` would carry. */
+  bugReportCollect: (area: string) => Promise<ReportCollected>;
+  /** (#23) Sends a problem report (or keeps it to retry later). */
+  bugReportSend: (input: ReportInput) => Promise<ReportOutcome>;
+  /** (#23) Reports kept to retry. */
+  bugReportPending: () => Promise<number>;
+  /** (#23) The pilot's reports with the developer's answers. */
+  bugReportMine: () => Promise<MyReport[]>;
+  bugReportSeen: (replyIds: number[]) => Promise<void>;
+  /** (05/12) The pilot writes to the developer in one of his reports. */
+  bugReportMessage: (id: number, body: string) => Promise<ReportReply>;
+  /** (05/12) The pilot rates a resolved report. */
+  bugReportRate: (id: number, satisfied: boolean, comment: string | null) => Promise<void>;
+  /** (#23) PNG data URL of SimFleet's window as it looks now. */
+  captureMainWindow: () => Promise<string | null>;
   /** (v8.3 · Stage 6.1) Where an aircraft is (last landing or transfer). */
   aircraftLocation: (registration: string) => Promise<AircraftLocation>;
   /** (v8.3) Cost and duration of a transfer between two airports. */
@@ -811,6 +846,7 @@ interface Api {
   openskySyncNow: () => Promise<OpenSkySyncReport>;
   /** (v8.3) Tests and saves the activation code for the OpenSky keys. */
   openskySetActivation: (code: string) => Promise<OpenSkyStatus>;
+  openskySetEnabled: (on: boolean) => Promise<OpenSkyStatus>;
   /** (v8.3 · Stage 6.2b) Real fleet of an airline (by ICAO). */
   airlineFleet: (airlineIcao: string) => Promise<AirlineFleet>;
   /** (v6.1) An airline's management policy (maintenance + services). */
@@ -823,8 +859,28 @@ interface Api {
   aircraftMaintenanceHistory: (registration: string) => Promise<MaintRecord[]>;
   /** (v6 #2a) Pilot profile + level/XP. */
   pilotProfile: () => Promise<PilotProfile>;
+  pilotNameState: () => Promise<PilotNameState>;
+  pilotNameSet: (name: string) => Promise<PilotProfile>;
+  crewGet: () => Promise<CrewState>;
+  crewAdd: (code: string) => Promise<CrewState>;
+  crewRespond: (identity: string, accept: boolean) => Promise<CrewState>;
+  crewRemove: (identity: string) => Promise<CrewState>;
+  /** (04/12) Friends' activity: live status and latest flight of each friend. */
+  crewActivity: () => Promise<CrewActivity[]>;
   /** (v6 #2b) Best Landings recording config. */
   recordingConfig: () => Promise<RecordingConfig>;
+  autosaveConfig: () => Promise<AutosaveConfig>;
+  autosaveSetConfig: (config: AutosaveConfig) => Promise<AutosaveConfig>;
+  flightSaves: (flightId: number) => Promise<FlightSave[]>;
+  autosaveFolders: () => Promise<AutosaveFolders>;
+  /** (05/12) Saves folder chosen by the pilot (null: back to the default). */
+  autosaveSetDir: (path: string | null) => Promise<AutosaveFolders>;
+  /** (05/12) Opens a folder in Windows Explorer. */
+  autosaveOpenDir: (path: string) => Promise<void>;
+  /** (05/12) «Save now» for the current flight; the result is `autosave://saved`. */
+  autosaveSaveNow: () => Promise<void>;
+  /** Loads a .FLT in the sim (`flightId`: that SimFleet flight continues). */
+  autosaveLoad: (path: string, flightId: number | null) => Promise<void>;
   /** (v6 #2b) State of the recording engine (built-in, no downloads). */
   recordingEngineStatus: () => Promise<EngineStatus>;
   /** (v6 #2b) Emits a test OSD event (without flying). */
@@ -915,6 +971,7 @@ const realApi: Api = {
   forgetInstall: (id) => invoke<void>("forget_install", { id }),
 
   gsxLookup: (icao) => invoke<GsxProfile[]>("gsx_lookup", { icao }),
+  gsxServicesNow: () => invoke<GsxServices | null>("gsx_services_now"),
   gsxListInstalledIcaos: () => invoke<string[]>("gsx_list_installed_icaos"),
   gsxLocalProfiles: () => invoke<GsxLocalProfile[]>("gsx_local_profiles"),
   simAirports: () => invoke<SimAirport[]>("sim_airports"),
@@ -991,6 +1048,7 @@ const realApi: Api = {
   launchCancel: () => invoke<void>("launch_cancel"),
   launchSkipWait: () => invoke<void>("launch_skip_wait"),
   launchTestStep: (step) => invoke<"opened" | "already">("launch_test_step", { step }),
+  launchSequenceForFlight: (flightId) => invoke<number | null>("launch_sequence_for_flight", { flightId }),
   launchScriptsPending: (steps) => invoke<LaunchScriptPermission[]>("launch_scripts_pending", { steps }),
   launchScriptsApprove: (hashes) => invoke<void>("launch_scripts_approve", { hashes }),
   gsxAirportParkings: (icao) =>
@@ -1253,6 +1311,16 @@ const realApi: Api = {
   airlineEconomy: () => invoke<AirlineLedger[]>("airline_economy"),
   airlineBalanceHistory: (key) =>
     invoke<BalancePoint[]>("airline_balance_history", { key }),
+  flightGsxBaggage: (flightId) => invoke<GsxHold[]>("flight_gsx_baggage", { flightId }),
+  airlineEconomyStored: () => invoke<AirlineLedger[]>("airline_economy_stored"),
+  bugReportCollect: (area) => invoke<ReportCollected>("bug_report_collect", { area }),
+  bugReportSend: (input) => invoke<ReportOutcome>("bug_report_send", { input }),
+  bugReportPending: () => invoke<number>("bug_report_pending"),
+  bugReportMine: () => invoke<MyReport[]>("bug_report_mine"),
+  bugReportSeen: (replyIds) => invoke<void>("bug_report_seen", { replyIds }),
+  bugReportMessage: (id, body) => invoke<ReportReply>("bug_report_message", { id, body }),
+  bugReportRate: (id, satisfied, comment) => invoke<void>("bug_report_rate", { id, satisfied, comment }),
+  captureMainWindow: () => invoke<string | null>("capture_main_window"),
   aircraftLocation: (registration) =>
     invoke<AircraftLocation>("aircraft_location", { registration }),
   ferryQuote: (fromIcao, toIcao, model) =>
@@ -1265,6 +1333,7 @@ const realApi: Api = {
   openskyStatus: () => invoke<OpenSkyStatus>("opensky_status"),
   openskySyncNow: () => invoke<OpenSkySyncReport>("opensky_sync_now"),
   openskySetActivation: (code) => invoke<OpenSkyStatus>("opensky_set_activation", { code }),
+  openskySetEnabled: (on) => invoke<OpenSkyStatus>("opensky_set_enabled", { on }),
   airlineFleet: (airlineIcao) => invoke<AirlineFleet>("airline_fleet", { airlineIcao }),
   airlinePolicy: (key) => invoke<AirlinePolicy>("airline_policy", { key }),
   setAirlinePolicy: (key, policy) =>
@@ -1274,7 +1343,22 @@ const realApi: Api = {
   aircraftMaintenanceHistory: (registration) =>
     invoke<MaintRecord[]>("aircraft_maintenance_history", { registration }),
   pilotProfile: () => invoke<PilotProfile>("pilot_profile"),
+  pilotNameState: () => invoke<PilotNameState>("pilot_name_state"),
+  pilotNameSet: (name: string) => invoke<PilotProfile>("pilot_name_set", { name }),
+  crewGet: () => invoke<CrewState>("crew_get"),
+  crewAdd: (code: string) => invoke<CrewState>("crew_add", { code }),
+  crewRespond: (identity: string, accept: boolean) => invoke<CrewState>("crew_respond", { identity, accept }),
+  crewRemove: (identity: string) => invoke<CrewState>("crew_remove", { identity }),
+  crewActivity: () => invoke<CrewActivity[]>("crew_activity"),
   recordingConfig: () => invoke<RecordingConfig>("recording_config"),
+  autosaveConfig: () => invoke<AutosaveConfig>("autosave_config"),
+  autosaveSetConfig: (config) => invoke<AutosaveConfig>("autosave_set_config", { config }),
+  flightSaves: (flightId) => invoke<FlightSave[]>("flight_saves", { flightId }),
+  autosaveFolders: () => invoke<AutosaveFolders>("autosave_folders"),
+  autosaveSetDir: (path) => invoke<AutosaveFolders>("autosave_set_dir", { path }),
+  autosaveOpenDir: (path) => invoke<void>("autosave_open_dir", { path }),
+  autosaveSaveNow: () => invoke<void>("autosave_save_now"),
+  autosaveLoad: (path, flightId) => invoke<void>("autosave_load", { path, flightId }),
   recordingEngineStatus: () =>
     invoke<EngineStatus>("recording_engine_status"),
   osdTest: () => invoke<void>("osd_test"),
@@ -1508,6 +1592,17 @@ function demoEmit(job: DownloadJob) {
   demoListeners.forEach((cb) => cb(job));
 }
 
+let demoPilotName = "Daniel";
+let demoCrew: CrewState = {
+  identity: "daniel",
+  code: "ABCD2345",
+  friends: [
+    { identity: "hector", name: "Héctor", status: "accepted", since: "2026-12-04T19:05:38Z" },
+    { identity: "demo-1", name: "Ana", status: "incoming", since: "2026-12-04T20:00:00Z" },
+  ],
+};
+let demoAutosave: AutosaveConfig = { enabled: true, intervalMin: 10, minAglFt: 1000 };
+
 const demoApi: Api = {
   async listSources() {
     await sleep(100);
@@ -1679,6 +1774,9 @@ const demoApi: Api = {
     // no-op in the demo
   },
 
+  async gsxServicesNow() {
+    return null;
+  },
   async gsxLookup(icao) {
     // In demo mode we simulate that only LFPG and KJFK have a GSX profile;
     // that is enough to validate both branches (badge yes / badge no)
@@ -2011,6 +2109,9 @@ const demoApi: Api = {
     return [];
   },
   async launchScriptsApprove() {},
+  async launchSequenceForFlight() {
+    return null;
+  },
   async launchTestStep() {
     return "opened";
   },
@@ -2891,6 +2992,7 @@ const demoApi: Api = {
     return {
       configured: false,
       needsCode: false,
+      enabled: true,
       running: false,
       lastFetchAt: null,
       lastError: null,
@@ -2914,6 +3016,9 @@ const demoApi: Api = {
   async openskySetActivation() {
     throw new Error("demo");
   },
+  async openskySetEnabled() {
+    throw new Error("demo");
+  },
   async airlineFleet(airlineIcao) {
     return {
       airlineIcao,
@@ -2924,6 +3029,62 @@ const demoApi: Api = {
       unknown: 0,
       dbReady: false,
     };
+  },
+  async flightGsxBaggage() {
+    return [];
+  },
+  async bugReportCollect(area) {
+    return {
+      publicContext: { build: "demo", sim: "MSFS 2024", windows: "Windows 11" },
+      context: { area, screen: area, navigation: [], flight: null, recentErrors: [] },
+      logs: "[INFO] demo log line",
+      logLines: 1,
+    };
+  },
+  async bugReportSend() {
+    return { status: "queued", reason: "test_env" } as const;
+  },
+  async bugReportPending() {
+    return 0;
+  },
+  async bugReportMine() {
+    return [
+      {
+        id: 1,
+        code: "SF-R-0001",
+        kind: "bug",
+        title: "El mapa no carga al abrir FlightBook",
+        status: "in_progress",
+        issueUrl: null,
+        createdAt: new Date(Date.now() - 86400000).toISOString(),
+        updatedAt: new Date().toISOString(),
+        isTest: false,
+        replies: [
+          {
+            id: 1,
+            body: "Gracias, ya lo reproduje. Sale en la próxima versión.",
+            author: "dev",
+            createdAt: new Date().toISOString(),
+            seenAt: null,
+          },
+        ],
+        doneAt: null,
+        rating: null,
+        ratingComment: null,
+        ratedAt: null,
+      },
+    ] satisfies MyReport[];
+  },
+  async bugReportSeen() {},
+  async bugReportMessage(_id, body) {
+    return { id: Date.now(), body, author: "pilot", createdAt: new Date().toISOString(), seenAt: null };
+  },
+  async bugReportRate() {},
+  async captureMainWindow() {
+    return null;
+  },
+  async airlineEconomyStored() {
+    return this.airlineEconomy();
   },
   async airlineBalanceHistory(key) {
     const all = await this.airlineEconomy();
@@ -3071,6 +3232,7 @@ const demoApi: Api = {
       nextEffectiveDate: "2026-10-29",
       installedRevision: 1,
       addons: [],
+      revisionUpdate: null,
     };
   },
   async airacSetInstalledCycle() {
@@ -3082,7 +3244,8 @@ const demoApi: Api = {
   async pilotProfile() {
     return {
       identity: "daniel",
-      name: "Capitán Daniel",
+      name: `Capitán ${demoPilotName}`,
+      pilotName: demoPilotName,
       email: "pilot@simfleet.app",
       totalXp: 4820,
       level: 12,
@@ -3091,6 +3254,87 @@ const demoApi: Api = {
       flightsScored: 45,
       totalPoints: 1607,
     };
+  },
+  async crewGet() {
+    return { ...demoCrew, friends: [...demoCrew.friends] };
+  },
+  async crewAdd(code: string) {
+    if (code.trim().toUpperCase() === "ABCD2345") throw "self";
+    demoCrew.friends.push({ identity: `demo-${code}`, name: "Demo Pilot", status: "outgoing", since: new Date().toISOString() });
+    return demoApi.crewGet();
+  },
+  async crewRespond(identity: string, accept: boolean) {
+    demoCrew.friends = demoCrew.friends
+      .filter((f) => accept || f.identity !== identity)
+      .map((f) => (f.identity === identity ? { ...f, status: "accepted" as const } : f));
+    return demoApi.crewGet();
+  },
+  async crewRemove(identity: string) {
+    demoCrew.friends = demoCrew.friends.filter((f) => f.identity !== identity);
+    return demoApi.crewGet();
+  },
+  async crewActivity() {
+    const now = Date.now();
+    return demoCrew.friends
+      .filter((f) => f.status === "accepted")
+      .map((f, i) => ({
+        identity: f.identity,
+        name: f.name,
+        seenAt: new Date(now - (i === 0 ? 20_000 : 3_600_000)).toISOString(),
+        online: i === 0,
+        live:
+          i === 0
+            ? {
+                lat: 10.2, lon: -71.9, altFt: 36000, gsKt: 452, heading: 330, onGround: false,
+                phase: "Cruise", aircraft: "FenixA320", registration: "N284AV", airline: "Avianca",
+                callsign: "AVA357", flightNumber: "357", originIcao: "SKBO", destinationIcao: "KMIA",
+                startedAt: new Date(now - 5_400_000).toISOString(), distanceNm: 420,
+                track: [[4.7, -74.1], [6.5, -73.5], [8.4, -72.7], [10.2, -71.9]] as [number, number][],
+              }
+            : null,
+        lastFlight: {
+          startedAt: "2026-11-15T18:37:13Z", endedAt: "2026-11-15T19:33:32Z", originIcao: "SKSP",
+          destinationIcao: "MPTO", aircraft: "FenixA320", registration: "N284AV", airline: null,
+          flightNumber: null, flightTimeS: 3379, distanceNm: 251.7, landingFpm: -334, scoreGrade: "B",
+        },
+      }));
+  },
+  async pilotNameState() {
+    return { name: demoPilotName, suggestion: "Demo Pilot", needsName: false };
+  },
+  async pilotNameSet(name: string) {
+    demoPilotName = name.trim() || "Demo Pilot";
+    return demoApi.pilotProfile();
+  },
+  async autosaveConfig() {
+    return { ...demoAutosave };
+  },
+  async autosaveSetConfig(config: AutosaveConfig) {
+    demoAutosave = {
+      enabled: config.enabled,
+      intervalMin: Math.min(120, Math.max(1, Math.round(config.intervalMin))),
+      minAglFt: Math.min(40000, Math.max(0, Math.round(config.minAglFt))),
+    };
+    return { ...demoAutosave };
+  },
+  async flightSaves() {
+    return [];
+  },
+  async autosaveFolders() {
+    return {
+      saves: "C:\\Users\\demo\\AppData\\Roaming\\Microsoft Flight Simulator 2024\\SimFleet Autosaves",
+      defaultSaves: "C:\\Users\\demo\\AppData\\Roaming\\Microsoft Flight Simulator 2024\\SimFleet Autosaves",
+      custom: false,
+      pmdg: [{ name: "pmdg-aircraft-77w", path: "C:\\demo\\pmdg-aircraft-77w\\work\\PanelState" }],
+    };
+  },
+  async autosaveSetDir() {
+    return this.autosaveFolders();
+  },
+  async autosaveOpenDir() {},
+  async autosaveSaveNow() {},
+  async autosaveLoad() {
+    throw "not_connected";
   },
   async recordingConfig() {
     return {

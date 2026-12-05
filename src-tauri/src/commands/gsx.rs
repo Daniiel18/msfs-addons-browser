@@ -796,3 +796,10 @@ mod local_profile_tests {
         assert_eq!(profile_creator("[general]\ncreator =\n[gate 1]\n"), None);
     }
 }
+
+/// (05/12) #7 — GSX service states right now (`None` while GSX is not
+/// running); later changes arrive as `gsx://services` events.
+#[tauri::command]
+pub fn gsx_services_now() -> Option<crate::sim_lvars::GsxServices> {
+    crate::sim_lvars::gsx_now()
+}

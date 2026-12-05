@@ -165,4 +165,8 @@ Frontend:
    "What's new" notes (`FEATURES` and `WHATS_NEW_VERSION` in
    `src/components/WhatsNewModal.tsx`); otherwise leave them as they are.
 3. Build with `scripts/build-release.ps1` (needs `secrets.local.toml`).
-4. Tagging, pushing and publishing need the owner's explicit OK.
+4. `scripts/publish-release.ps1` creates the draft in both public
+   repositories: 9.2+ update from `Daniiel18/SimFleet`, 8.x–9.1 from
+   `Daniiel18/msfs-addons-browser` (made public on 5 December 2026 for that).
+   Publish both, or the older copies stay behind.
+5. Tagging, pushing and publishing need the owner's explicit OK.

@@ -56,6 +56,41 @@ fn num(r: &sqlx::sqlite::SqliteRow, col: &str) -> Option<f64> {
         .or_else(|| r.try_get::<Option<i64>, _>(col).ok().flatten().map(|v| v as f64))
 }
 
+/// The most points of a flown route the report carries per flight: enough to
+/// draw the route on the admin map, small enough to keep the payload light.
+const MAX_TRACK: usize = 120;
+
+/// A finished flight's flown route, downsampled to `[[lat, lon], …]`, rounded
+/// to ~11 m. Empty when the flight has fewer than two points (imported/VA
+/// flights, or ones recorded before tracking existed).
+async fn track(pool: &SqlitePool, flight_id: i64) -> Vec<[f64; 2]> {
+    let round = |v: f64| (v * 1e5).round() / 1e5;
+    let rows = sqlx::query("SELECT lat, lon FROM flight_log_track WHERE flight_id = ?1 ORDER BY ts ASC, id ASC")
+        .bind(flight_id)
+        .fetch_all(pool)
+        .await
+        .unwrap_or_default();
+    // Drop loading/menu positions and menu/reload excursions (e.g. the MSFS
+    // 2024 menu airport KBFI mid-flight) so the route isn't stretched across
+    // the globe — same rule as list_track_for_flight.
+    let ll: Vec<(f64, f64)> = rows.iter().map(|r| (r.get::<f64, _>("lat"), r.get::<f64, _>("lon"))).collect();
+    let keep = crate::flight_log::track_keep_mask(&ll);
+    let pts: Vec<[f64; 2]> = ll.iter().zip(&keep).filter(|(_, k)| **k).map(|((la, lo), _)| [*la, *lo]).collect();
+    if pts.len() < 2 {
+        return Vec::new();
+    }
+    let step = (pts.len() / MAX_TRACK).max(1);
+    let mut out: Vec<[f64; 2]> = pts.iter().step_by(step).map(|p| [round(p[0]), round(p[1])]).collect();
+    // Always keep the last point so the trace reaches the destination.
+    if let Some(last) = pts.last() {
+        let p = [round(last[0]), round(last[1])];
+        if out.last() != Some(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
 async fn flights(pool: &SqlitePool) -> anyhow::Result<Vec<Value>> {
     let rows = sqlx::query(&format!(
         "SELECT id, started_at, ended_at, origin_icao, destination_icao, aircraft_title,
@@ -65,31 +100,32 @@ async fn flights(pool: &SqlitePool) -> anyhow::Result<Vec<Value>> {
     ))
     .fetch_all(pool)
     .await?;
-    Ok(rows
-        .iter()
-        .map(|r| {
-            json!({
-                "localId": r.get::<i64, _>("id"),
-                "startedAt": r.get::<Option<String>, _>("started_at"),
-                "endedAt": r.get::<Option<String>, _>("ended_at"),
-                "originIcao": r.get::<Option<String>, _>("origin_icao"),
-                "destinationIcao": r.get::<Option<String>, _>("destination_icao"),
-                "aircraft": r.get::<Option<String>, _>("aircraft_title"),
-                "registration": r.get::<Option<String>, _>("aircraft_registration"),
-                "airline": r.get::<Option<String>, _>("aircraft_airline"),
-                "flightNumber": r.get::<Option<String>, _>("flight_number"),
-                "flightTimeS": num(r, "flight_time_s").map(|v| v.round() as i64),
-                "distanceNm": num(r, "distance_nm").map(|d| (d * 10.0).round() / 10.0),
-                "maxAltitudeFt": num(r, "max_altitude_ft").map(|a| a.round() as i64),
-                "landingFpm": num(r, "landing_fpm").map(|f| f.round() as i64),
-                "scoreGrade": r.get::<Option<String>, _>("score_grade"),
-                "scoreTotal": num(r, "score_total").map(|v| v.round() as i64),
-                "scoreMax": num(r, "score_max").map(|v| v.round() as i64),
-                "passengers": num(r, "passengers").map(|v| v.round() as i64),
-                "fuelUsedKg": num(r, "fuel_used_kg").map(|f| f.round()),
-            })
-        })
-        .collect())
+    let mut out = Vec::with_capacity(rows.len());
+    for r in &rows {
+        let id = r.get::<i64, _>("id");
+        out.push(json!({
+            "localId": id,
+            "startedAt": r.get::<Option<String>, _>("started_at"),
+            "endedAt": r.get::<Option<String>, _>("ended_at"),
+            "originIcao": r.get::<Option<String>, _>("origin_icao"),
+            "destinationIcao": r.get::<Option<String>, _>("destination_icao"),
+            "aircraft": r.get::<Option<String>, _>("aircraft_title"),
+            "registration": r.get::<Option<String>, _>("aircraft_registration"),
+            "airline": r.get::<Option<String>, _>("aircraft_airline"),
+            "flightNumber": r.get::<Option<String>, _>("flight_number"),
+            "flightTimeS": num(r, "flight_time_s").map(|v| v.round() as i64),
+            "distanceNm": num(r, "distance_nm").map(|d| (d * 10.0).round() / 10.0),
+            "maxAltitudeFt": num(r, "max_altitude_ft").map(|a| a.round() as i64),
+            "landingFpm": num(r, "landing_fpm").map(|f| f.round() as i64),
+            "scoreGrade": r.get::<Option<String>, _>("score_grade"),
+            "scoreTotal": num(r, "score_total").map(|v| v.round() as i64),
+            "scoreMax": num(r, "score_max").map(|v| v.round() as i64),
+            "passengers": num(r, "passengers").map(|v| v.round() as i64),
+            "fuelUsedKg": num(r, "fuel_used_kg").map(|f| f.round()),
+            "track": track(pool, id).await,
+        }));
+    }
+    Ok(out)
 }
 
 /// Totals over the finished flights.
@@ -300,9 +336,18 @@ mod tests {
         .execute(&pool)
         .await
         .unwrap();
+        // (0, 0) and (0, 90) are MSFS loading positions; (47.5, -122.3) is the
+        // MSFS 2024 menu airport KBFI reached by a mid-flight teleport. All
+        // three must be dropped, not drawn as lines across the globe.
+        for (i, (lat, lon)) in [(51.1, -114.0), (0.0, 0.0), (47.5, -122.3), (51.5, -113.8), (0.0, 90.0), (53.5, -113.5)].iter().enumerate() {
+            sqlx::query("INSERT INTO flight_log_track (flight_id, lat, lon, ts) VALUES (1, ?1, ?2, ?3)")
+                .bind(lat).bind(lon).bind(format!("2026-11-28T10:3{i}:00Z")).execute(&pool).await.unwrap();
+        }
         let r = build(&pool).await.unwrap();
         assert_eq!(r["flights"].as_array().unwrap().len(), 1, "the open flight is left out");
         assert_eq!(r["flights"][0]["originIcao"], "CYYC");
+        assert_eq!(r["flights"][0]["track"].as_array().unwrap().len(), 3, "loading/menu positions are dropped from the route");
+        assert_eq!(r["flights"][0]["track"][0][0], 51.1);
         assert_eq!(r["stats"]["flights"], 1);
         assert_eq!(r["appVersion"], env!("CARGO_PKG_VERSION"));
         assert!(r["addons"].is_array());

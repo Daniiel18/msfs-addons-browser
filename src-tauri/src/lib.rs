@@ -5,6 +5,7 @@ pub mod adrenalin;
 pub mod airac;
 pub mod aircraft_maintenance;
 pub mod airline_economy;
+pub mod bug_report;
 pub mod fleet_report;
 pub mod error_capture;
 pub mod live_report;
@@ -27,6 +28,7 @@ pub mod diagnostics;
 pub mod discord_rpc;
 pub mod drop_install;
 pub mod download;
+pub mod flight_autosave;
 pub mod flight_log;
 pub mod folder_link;
 pub mod i18n;
@@ -60,7 +62,9 @@ pub mod optimizer;
 pub mod package_ops;
 pub mod sim_content;
 pub mod parser;
+pub mod crew;
 pub mod perf_config;
+pub mod pilot_name;
 pub mod planespotters;
 pub mod runways;
 // (8.4.x) Water, lavatories and catering charged by the Tech Log and GSX: refunds.
@@ -362,6 +366,7 @@ pub fn run() {
             commands::install::install_archive,
             commands::install::forget_install,
             commands::gsx::gsx_lookup,
+            commands::gsx::gsx_services_now,
             commands::gsx::gsx_list_installed_icaos,
             commands::gsx::gsx_local_profiles,
             commands::gsx::gsx_airport_parkings,
@@ -401,6 +406,7 @@ pub fn run() {
             commands::launch::launch_cancel,
             commands::launch::launch_skip_wait,
             commands::launch::launch_test_step,
+            commands::launch::launch_sequence_for_flight,
             commands::dispatch::dispatch_state,
             commands::dispatch::dispatch_set_mode,
             commands::dispatch::dispatch_set_keep,
@@ -521,8 +527,33 @@ pub fn run() {
             commands::flight_log::hangar_analytics,
             commands::flight_log::hangar_insight,
             commands::flight_log::pilot_profile,
+            commands::flight_log::pilot_name_state,
+            commands::flight_log::pilot_name_set,
+            commands::flight_log::crew_get,
+            commands::flight_log::crew_add,
+            commands::flight_log::crew_respond,
+            commands::flight_log::crew_remove,
+            commands::flight_log::crew_activity,
             commands::flight_log::list_achievements,
             commands::economy::airline_economy,
+            commands::economy::flight_gsx_baggage,
+            commands::economy::airline_economy_stored,
+            commands::bug_report::bug_report_collect,
+            commands::bug_report::bug_report_send,
+            commands::bug_report::bug_report_pending,
+            commands::bug_report::bug_report_mine,
+            commands::bug_report::bug_report_seen,
+            commands::bug_report::bug_report_message,
+            commands::bug_report::bug_report_rate,
+            commands::bug_report::capture_main_window,
+            commands::autosave::autosave_config,
+            commands::autosave::autosave_set_config,
+            commands::autosave::flight_saves,
+            commands::autosave::autosave_folders,
+            commands::autosave::autosave_set_dir,
+            commands::autosave::autosave_open_dir,
+            commands::autosave::autosave_save_now,
+            commands::autosave::autosave_load,
             commands::economy::airline_balance_history,
             commands::economy::airline_policy,
             commands::economy::set_airline_policy,
@@ -538,6 +569,7 @@ pub fn run() {
             commands::opensky::opensky_status,
             commands::opensky::opensky_sync_now,
             commands::opensky::opensky_set_activation,
+            commands::opensky::opensky_set_enabled,
             commands::opensky::airline_fleet,
             commands::recording::recording_config,
             commands::recording::recording_engine_status,
@@ -1000,7 +1032,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
                 if let Err(e) = gsx_service_sync::sync(&gsx_pool).await {
                     tracing::warn!(target: "mx", "GSX → Tech Log sync: {e:#}");
                 }
-                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                gsx_service_sync::wait_next().await;
             }
         });
     }
@@ -1060,6 +1092,12 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     // (29/11) Fleet report for the owner's admin website: version, flight
     // totals, finished flights, add-ons and recent errors.
     fleet_report::spawn(db.clone(), app_data_dir.clone());
+
+    // (04/12) In-app problem reports kept offline are retried (#23).
+    bug_report::spawn(app.clone(), app_data_dir.clone());
+
+    // (04/12) Own flight autosave (#22): settings, and saves of ended flights removed.
+    flight_autosave::spawn(db.clone());
 
     // (29/11) Live report: presence and, while flying, the live position and
     // traced route for the admin website.

@@ -2076,6 +2076,10 @@ async fn load_auto_totals(pool: &SqlitePool) -> Result<HashMap<String, AutoTotal
 /// rebuilds `flight_pnl` and `airline_economy`, so each call
 /// reflects exactly the current flights: "consumes the current data".
 pub async fn recompute(pool: &SqlitePool) -> Result<()> {
+    // (#8) One pass at a time: Finances, the dashboard and the events that
+    // reload it may ask together, and two passes rewrite the same tables.
+    static PASS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _pass = PASS.lock().await;
     // (v6.2.19) Auto-maintenance BEFORE reading costs: components at
     // 100% get serviced on their own (as in real life) and their cost enters this
     // same pass. It makes the economy self-sustaining without manual intervention.
@@ -2488,7 +2492,12 @@ pub async fn user_registrations(
 /// Recalculates and returns the ledger per airline sorted by net result.
 pub async fn list_economy(pool: &SqlitePool) -> Result<Vec<AirlineLedger>> {
     recompute(pool).await?;
+    stored_ledgers(pool).await
+}
 
+/// (#8) The ledgers of the last recompute, as stored: instant, for showing
+/// Finances while a fresh recompute runs.
+pub async fn stored_ledgers(pool: &SqlitePool) -> Result<Vec<AirlineLedger>> {
     let rows = sqlx::query(
         r#"SELECT airline_key, airline_icao, airline_name, is_lowcost, is_cargo,
                   start_valuation, revenue, costs, flights, passengers,
@@ -3255,5 +3264,130 @@ mod gsx_receipt_tests {
         assert_eq!(parse_total_html(html), Some(1080.0));
         let local = "<td>Subtotal</td><td>C$21.00 ~$ 14.80</td><td>Total</td><td>C$22.05 ~$ 15.54</td>";
         assert_eq!(parse_total_html(local), Some(15.54));
+    }
+}
+
+// ─────────────────────────── Baggage loaded by GSX (#10) ───────────────────────────
+
+/// One hold of a GSX handling receipt ("Front hold loaded: 51 bags, …").
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GsxHold {
+    /// "front", "rear" or the receipt's own name in lowercase.
+    pub hold: String,
+    pub count: u32,
+    /// "bags" or "ulds".
+    pub unit: String,
+    pub volume_m3: Option<f64>,
+    pub weight_kg: Option<f64>,
+    /// GSX estimated the weight ("est. 912 kg").
+    pub estimated: bool,
+}
+
+static HOLD_COUNT_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^\s*([\d,]+)\s+(bags?|ulds?)\b").unwrap());
+static HOLD_M3_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)([\d,]+(?:\.\d+)?)\s*m3\b").unwrap());
+static HOLD_KG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)(est\.\s*)?([\d,]+(?:\.\d+)?)\s*kg\b").unwrap());
+
+fn num(s: &str) -> Option<f64> {
+    s.replace(',', "").parse().ok()
+}
+
+/// The holds LOADED on a handling receipt (`serviceInfoRows`). Unloaded
+/// holds belong to the arriving flight's deboarding and are left out.
+fn loaded_holds(json: &str) -> Vec<GsxHold> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return Vec::new() };
+    let Some(rows) = v.get("serviceInfoRows").and_then(|r| r.as_array()) else { return Vec::new() };
+    rows.iter()
+        .filter_map(|row| {
+            let label = row.get(0)?.as_str()?.trim().to_ascii_lowercase();
+            let name = label.strip_suffix(" hold loaded")?;
+            let value = row.get(1)?.as_str()?;
+            let c = HOLD_COUNT_RE.captures(value)?;
+            let kg = HOLD_KG_RE.captures(value);
+            Some(GsxHold {
+                hold: name.to_string(),
+                count: num(&c[1])? as u32,
+                unit: if c[2].to_ascii_lowercase().starts_with("bag") { "bags" } else { "ulds" }.into(),
+                volume_m3: HOLD_M3_RE.captures(value).and_then(|m| num(&m[1])),
+                weight_kg: kg.as_ref().and_then(|m| num(&m[2])),
+                estimated: kg.is_some_and(|m| m.get(1).is_some()),
+            })
+        })
+        .collect()
+}
+
+/// The baggage GSX loaded for `flight_id`, from the handling receipt matched
+/// to it the same way Finances matches its boarding (registration, departure
+/// airport, time). Empty without a receipt.
+pub async fn gsx_baggage(pool: &SqlitePool, flight_id: i64) -> Result<Vec<GsxHold>> {
+    let Some(base) = receipts_dir() else { return Ok(Vec::new()) };
+    let dir = base.join("Handling");
+    let flights = flight_log::list_entries(pool).await?;
+    let Some(me) = flights.iter().find(|f| f.id == flight_id) else { return Ok(Vec::new()) };
+    let Some(my_reg) = me.aircraft_registration.as_deref().map(normalize_reg) else { return Ok(Vec::new()) };
+    let Ok(rd) = std::fs::read_dir(&dir) else { return Ok(Vec::new()) };
+    let mut lines = Vec::new();
+    let mut holds = Vec::new();
+    for e in rd.flatten() {
+        let p = e.path();
+        if p.extension().and_then(|x| x.to_str()) != Some("json") {
+            continue;
+        }
+        let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else { continue };
+        let Some(caps) = FILE_RE.captures(stem) else { continue };
+        let reg = normalize_reg(caps.get(3).unwrap().as_str());
+        if reg != my_reg {
+            continue;
+        }
+        let Ok(json) = std::fs::read_to_string(&p) else { continue };
+        let loaded = loaded_holds(&json);
+        if loaded.is_empty() {
+            continue;
+        }
+        let Some(at) = e.metadata().and_then(|m| m.modified()).ok().map(DateTime::<Utc>::from) else { continue };
+        lines.push(GsxLine {
+            receipt_id: stem.to_string(),
+            line: 0,
+            kind: GsxKind::Handling,
+            service: "Baggage".into(),
+            side: Side::Dep,
+            airport: caps.get(2).unwrap().as_str().to_ascii_uppercase(),
+            reg,
+            at,
+            usd: 0.0,
+            uplift_kg: None,
+        });
+        holds.push(loaded);
+    }
+    let assigned = assign_lines(&lines, &flights);
+    // The receipt written closest to the departure wins (a reloaded turnaround).
+    Ok(lines
+        .iter()
+        .zip(assigned)
+        .zip(holds)
+        .filter(|((_, a), _)| *a == Some(flight_id))
+        .max_by_key(|((l, _), _)| l.at)
+        .map(|(_, h)| h)
+        .unwrap_or_default())
+}
+
+#[cfg(test)]
+mod baggage_tests {
+    use super::*;
+
+    #[test]
+    fn loaded_holds_are_read_and_unloaded_ones_left_out() {
+        let json = r#"{"serviceInfoRows": [
+            ["Front hold loaded", "51 bags, 6.1 m3 (215 ft3), est. 1,272 kg (2,804 lb)"],
+            ["Rear hold loaded", "4 ULDs (2 RKN, 1 ALF, 1 ALP), 23.8 m3 (840 ft3), 3,901 kg (8,600 lb)"],
+            ["Front hold unloaded", "7 ULDs (4 RKN), 32.0 m3 (1,130 ft3), 4,681 kg (10,320 lb)"],
+            ["LOCATION", "CYYC - Calgary Intl"]
+        ]}"#;
+        let h = loaded_holds(json);
+        assert_eq!(h.len(), 2);
+        assert_eq!(h[0], GsxHold { hold: "front".into(), count: 51, unit: "bags".into(), volume_m3: Some(6.1), weight_kg: Some(1272.0), estimated: true });
+        assert_eq!(h[1], GsxHold { hold: "rear".into(), count: 4, unit: "ulds".into(), volume_m3: Some(23.8), weight_kg: Some(3901.0), estimated: false });
+        assert!(loaded_holds(r#"{"serviceInfoRows": [["SERVICE DATE", "3-Dec-2026"]]}"#).is_empty());
+        assert!(loaded_holds("not json").is_empty());
     }
 }

@@ -5,7 +5,9 @@ import {
   CircleCheck,
   CircleSlash,
   Clock,
+  ChevronUp,
   Loader2,
+  Minus,
   MinusCircle,
   Rocket,
   X,
@@ -19,6 +21,8 @@ import { useLaunchStore } from "../stores/useLaunchStore";
 
 /** When finished, the card goes away by itself after 15 s. */
 const AUTO_HIDE_MS = 15_000;
+/** (05/12) The pilot's choice: the card minimized to a small pill. */
+const MINI_KEY = "launch.card.minimized";
 
 /**
  * (02/11) Stage 6 — card of the running sequence (bottom center, away
@@ -29,6 +33,11 @@ export function LaunchProgressCard() {
   // Only redraws the countdown; the time is read when painting.
   const [, setTick] = useState(0);
   const [hover, setHover] = useState(false);
+  const [mini, setMiniState] = useState(() => localStorage.getItem(MINI_KEY) === "1");
+  const setMini = (v: boolean) => {
+    setMiniState(v);
+    localStorage.setItem(MINI_KEY, v ? "1" : "0");
+  };
 
   const counting = run?.state === "running" && run.steps.some((s) => s.status === "waiting" && s.waitUntilMs);
   useEffect(() => {
@@ -49,6 +58,50 @@ export function LaunchProgressCard() {
   const total = run.steps.length;
   const done = run.steps.filter((s) => !["pending", "waiting", "opening"].includes(s.status)).length;
   const failed = run.steps.filter((s) => s.status === "failed").length;
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+  if (mini) {
+    // (05/12) Minimized: a small pill, bottom center, that leaves the screen free.
+    return (
+      <div
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+        className="fixed bottom-4 left-1/2 z-[66] flex -translate-x-1/2 items-center overflow-hidden rounded-full border border-sf-border bg-sf-bg shadow-2xl ring-1 ring-sf-border"
+      >
+        <button
+          type="button"
+          onClick={() => setMini(false)}
+          title={t("launch.run.expand")}
+          className="relative flex items-center gap-2 py-1.5 pl-3 pr-2.5 text-xs hover:bg-sf-raised"
+        >
+          {run.state === "running" ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-400" />
+          ) : (
+            <Rocket className="h-3.5 w-3.5 text-brand-400" />
+          )}
+          <span className="max-w-[180px] truncate font-semibold text-sf-text">{run.name}</span>
+          <span className="tabular-nums text-sf-muted">
+            {done}/{total}
+          </span>
+          <ChevronUp className="h-3.5 w-3.5 text-sf-muted" />
+          <span
+            className={cn("absolute bottom-0 left-0 h-0.5", failed > 0 ? "bg-amber-400" : "bg-emerald-400")}
+            style={{ width: `${pct}%` }}
+          />
+        </button>
+        {run.state !== "running" && (
+          <button
+            type="button"
+            onClick={() => useLaunchStore.getState().dismissRun()}
+            aria-label={t("launch.run.dismiss")}
+            className="border-l border-sf-border px-2 py-1.5 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -77,6 +130,15 @@ export function LaunchProgressCard() {
             {run.state === "running" ? t("launch.run.progress", { done: String(done), total: String(total) }) : run.name}
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => setMini(true)}
+          aria-label={t("launch.run.minimize")}
+          title={t("launch.run.minimize")}
+          className="rounded-md p-1.5 text-sf-muted hover:bg-sf-raised hover:text-sf-text"
+        >
+          <Minus className="h-4 w-4" />
+        </button>
         {run.state === "running" ? (
           <button
             type="button"
@@ -99,7 +161,7 @@ export function LaunchProgressCard() {
       <div className="mx-4 h-1 overflow-hidden rounded-full bg-sf-raised">
         <div
           className={cn("h-full rounded-full transition-all", failed > 0 ? "bg-amber-400" : "bg-emerald-400")}
-          style={{ width: `${total > 0 ? Math.round((done / total) * 100) : 0}%` }}
+          style={{ width: `${pct}%` }}
         />
       </div>
       <ul className="max-h-56 space-y-1 overflow-y-auto px-4 py-2.5">
@@ -117,6 +179,56 @@ export function LaunchProgressCard() {
           {t("launch.run.closing", { names: run.closing.join(", ") })}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * (05/12) The running sequence's steps inside a dialog (the card sits
+ * under dialogs' backdrops): the interrupted-flight notice shows them where
+ * the pilot pressed «Open with …».
+ */
+export function LaunchRunSteps() {
+  const run = useLaunchStore((s) => s.run);
+  const [, setTick] = useState(0);
+  const counting = run?.state === "running" && run.steps.some((s) => s.status === "waiting" && s.waitUntilMs);
+  useEffect(() => {
+    if (!counting) return;
+    const id = window.setInterval(() => setTick((n) => n + 1), 500);
+    return () => window.clearInterval(id);
+  }, [counting]);
+  if (!run) return null;
+  const total = run.steps.length;
+  const done = run.steps.filter((s) => !["pending", "waiting", "opening"].includes(s.status)).length;
+  const failed = run.steps.some((s) => s.status === "failed");
+  return (
+    <div className="rounded-lg bg-sf-surface/70 px-3 py-2 ring-1 ring-sf-border">
+      <div className="mb-1.5 flex items-center gap-2">
+        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-sf-text">{run.name}</span>
+        <span className="text-[11px] tabular-nums text-sf-muted">
+          {run.state === "running" ? t("launch.run.progress", { done: String(done), total: String(total) }) : t("launch.run.done")}
+        </span>
+        {run.state === "running" && (
+          <button
+            type="button"
+            onClick={() => void useLaunchStore.getState().cancel()}
+            className="rounded-md border border-sf-border px-2 py-0.5 text-[11px] font-medium text-sf-text hover:bg-sf-raised"
+          >
+            {t("launch.run.cancel")}
+          </button>
+        )}
+      </div>
+      <div className="mb-2 h-1 overflow-hidden rounded-full bg-sf-raised">
+        <div
+          className={cn("h-full rounded-full transition-all", failed ? "bg-amber-400" : "bg-emerald-400")}
+          style={{ width: `${total > 0 ? Math.round((done / total) * 100) : 0}%` }}
+        />
+      </div>
+      <ul className="max-h-40 space-y-1 overflow-y-auto">
+        {run.steps.map((s) => (
+          <StepLine key={s.id} step={s} />
+        ))}
+      </ul>
     </div>
   );
 }

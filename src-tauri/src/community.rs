@@ -198,6 +198,18 @@ pub fn active_user_cfg() -> Option<PathBuf> {
         .map(|(path, _)| path)
 }
 
+/// (05/12) The sim's `UserCfg.opt` even before SimFleet knows which sim is
+/// used (the sim closed at startup): the active one, else any, 2024 first.
+pub fn any_user_cfg() -> Option<PathBuf> {
+    active_user_cfg().or_else(|| {
+        let all = find_all_user_cfgs();
+        all.iter()
+            .find(|(_, v)| matches!(v, MsfsVariant::MsStore2024 | MsfsVariant::Steam2024))
+            .or(all.first())
+            .map(|(p, _)| p.clone())
+    })
+}
+
 /// Lists all the paths to the `UserCfg.opt` of every MSFS variant
 /// present on the system, in order of preference.
 fn find_all_user_cfgs() -> Vec<(PathBuf, MsfsVariant)> {

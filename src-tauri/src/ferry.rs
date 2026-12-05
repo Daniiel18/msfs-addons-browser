@@ -608,7 +608,7 @@ pub async fn location(pool: &SqlitePool, registration: &str) -> Result<AircraftL
 /// has keys and the aircraft is in the aircraft database.
 pub async fn location_live(pool: &SqlitePool, http: &reqwest::Client, registration: &str) -> Result<AircraftLocation> {
     let mut loc = location(pool, registration).await?;
-    if let (true, Some(hex)) = (crate::opensky::is_configured(), loc.icao24.as_deref()) {
+    if let (true, Some(hex)) = (crate::opensky::is_active(), loc.icao24.as_deref()) {
         match crate::opensky::live_state(http, hex).await {
             Ok(st) => {
                 loc.live = Some(LiveInfo {

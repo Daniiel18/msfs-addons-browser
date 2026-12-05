@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { t } from "../lib/i18n";
 import { cn } from "../lib/cn";
-import { api } from "../lib/tauri";
+import { api, isTauri } from "../lib/tauri";
 import { useUnits } from "../lib/units";
 import { usePreflight } from "../lib/usePreflight";
 import { useLatestOfp } from "../lib/useLatestOfp";
@@ -30,10 +30,17 @@ import { useFlightLogStore } from "../stores/useFlightLogStore";
 import { useSimBriefStore } from "../stores/useSimBriefStore";
 import { useCommunityStore } from "../stores/useCommunityStore";
 import { useGsxLocalStore } from "../stores/useGsxLocalStore";
+import { GsxServicesStrip } from "./GsxServicesStrip";
 import { usePreflightStore } from "../stores/usePreflightStore";
 import { useAppStore } from "../stores/useAppStore";
 import { useToastStore } from "../stores/useToastStore";
-import { friendFlying, useCrewLiveStore } from "../stores/useCrewLiveStore";
+import { friendFlying } from "../stores/useCrewLiveStore";
+import {
+  FOCUS_FRESH_MS,
+  useCrewActivityPolling,
+  useCrewActivityStore,
+  useFlyingFriends,
+} from "../stores/useCrewActivityStore";
 import { useLiveVsStore } from "../stores/useLiveVsStore";
 import { clipForFlight, useLandingClipsStore } from "../stores/useLandingClipsStore";
 import { DARK_STYLE } from "./MapView";
@@ -41,6 +48,7 @@ import { effectiveRoute, phaseDisplay } from "./FlyingNowBadge";
 import { airportPhotoUrl } from "./AirportCard";
 import { cleanAircraftLabel, useAircraftPhoto } from "./FlightBookView";
 import { ClipPlayerModal } from "./ClipPlayerModal";
+import { AutosaveBadge } from "./FlightSaves";
 import { LaunchButton } from "./LaunchButton";
 import { DispatchSelector, liveryNote } from "./DispatchSelector";
 import { useDispatchPlan, useDispatchStore } from "../stores/useDispatchStore";
@@ -82,6 +90,27 @@ interface MapAirport {
   lat: number;
 }
 
+/** A friend (or the duel's rival) flying now, as the cards show him. */
+interface Mate {
+  identity: string;
+  name: string;
+  pos: { lat: number; lon: number; heading: number; alt: number; gs: number };
+  phase: string | null;
+  origin: string | null;
+  dest: string | null;
+  aircraft: string | null;
+  track: { lat: number; lon: number }[];
+}
+
+interface MapFriend {
+  identity: string;
+  lon: number;
+  lat: number;
+  heading: number;
+  name: string;
+  track: Pt[];
+}
+
 interface MapProps {
   origin: MapAirport | null;
   dest: MapAirport | null;
@@ -89,11 +118,12 @@ interface MapProps {
   own: { lon: number; lat: number; heading: number } | null;
   /** Own trace, cut at jumps (each piece drawn on its own). */
   ownTrack: Pt[][];
-  friend: { lon: number; lat: number; heading: number; name: string } | null;
-  friendTrack: Pt[];
+  /** (04/12) Every friend flying now, each with his trace. */
+  friends: MapFriend[];
   follow: boolean;
   fitSignal: number;
-  focusFriend: number;
+  /** Centre on this friend (a new `seq` each time it is asked). */
+  focusFriend: { identity: string; seq: number; at: number } | null;
   /** Height covered by the card below (to frame above it). */
   bottomPad: number;
   onUserMove: () => void;
@@ -116,7 +146,8 @@ function InFlightMap(p: MapProps) {
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
   const ownMarker = useRef<maplibregl.Marker | null>(null);
-  const friendMarker = useRef<maplibregl.Marker | null>(null);
+  const friendMarkers = useRef(new Map<string, maplibregl.Marker>());
+  const focusedSeq = useRef(0);
   const fittedFor = useRef("");
   /** The user moved the map: it does not re-frame on its own. */
   const userMoved = useRef(false);
@@ -234,9 +265,9 @@ function InFlightMap(p: MapProps) {
     });
     friendSrc.setData({
       type: "FeatureCollection",
-      features: p.friendTrack.length >= 2 ? [line(unwrap(p.friendTrack))] : [],
+      features: p.friends.filter((f) => f.track.length >= 2).map((f) => line(unwrap(f.track))),
     });
-  }, [ready, p.ownTrack, p.friendTrack]);
+  }, [ready, p.ownTrack, p.friends]);
 
   // Aircraft.
   useEffect(() => {
@@ -263,8 +294,27 @@ function InFlightMap(p: MapProps) {
       ref.current.setRotation(pos.heading);
     };
     sync(ownMarker, p.own, OWN_COLOR, t("inflight.map.you"));
-    sync(friendMarker, p.friend, FRIEND_COLOR, p.friend?.name ?? "");
-  }, [ready, p.own, p.friend]);
+    const markers = friendMarkers.current;
+    const ids = new Set(p.friends.map((f) => f.identity));
+    for (const [id, m] of markers) {
+      if (!ids.has(id)) {
+        m.remove();
+        markers.delete(id);
+      }
+    }
+    for (const f of p.friends) {
+      const ref = { current: markers.get(f.identity) ?? null } as MutableRefObject<maplibregl.Marker | null>;
+      sync(ref, f, FRIEND_COLOR, f.name);
+      if (ref.current) markers.set(f.identity, ref.current);
+    }
+  }, [ready, p.own, p.friends]);
+  useEffect(() => {
+    const markers = friendMarkers.current;
+    return () => {
+      for (const m of markers.values()) m.remove();
+      markers.clear();
+    };
+  }, []);
 
   // Framing: the whole route (and the aircraft) above the card.
   const fit = () => {
@@ -272,7 +322,7 @@ function InFlightMap(p: MapProps) {
     if (!map) return;
     const pts: Pt[] = [...planCoords];
     if (p.own) pts.push([p.own.lon, p.own.lat]);
-    if (pts.length === 0 && p.friend) pts.push([p.friend.lon, p.friend.lat]);
+    if (pts.length === 0) for (const f of p.friends) pts.push([f.lon, f.lat]);
     if (pts.length === 0) return;
     const b = new maplibregl.LngLatBounds(pts[0], pts[0]);
     for (const q of pts) b.extend(q);
@@ -315,15 +365,19 @@ function InFlightMap(p: MapProps) {
   }, [ready, p.follow, p.own, p.bottomPad]);
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !ready || p.focusFriend === 0 || !p.friend) return;
+    const want = p.focusFriend;
+    if (!map || !ready || !want || focusedSeq.current === want.seq || Date.now() - want.at > FOCUS_FRESH_MS) return;
+    const f = p.friends.find((x) => x.identity === want.identity);
+    if (!f) return;
+    focusedSeq.current = want.seq;
     map.easeTo({
-      center: [p.friend.lon, p.friend.lat],
+      center: [f.lon, f.lat],
       zoom: Math.max(map.getZoom(), 6),
       padding: { top: 0, left: 0, right: 0, bottom: p.bottomPad },
       duration: 700,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.focusFriend]);
+  }, [p.focusFriend, p.friends, ready]);
 
   return <div ref={ref} className="absolute inset-0" />;
 }
@@ -573,16 +627,12 @@ export function InFlightView() {
     if (own && liveEntry && last && Math.abs(last.lon - own.lon) < 0.06 && Math.abs(last.lat - own.lat) < 0.06) {
       pts.push({ lon: own.lon, lat: own.lat, ts: new Date().toISOString() });
     }
-    return segmentTrackCoords(pts) as Pt[][];
+    return segmentTrackCoords(pts, "unwrap") as Pt[][];
   }, [track, own, liveEntry]);
 
-  // ── The other pilot (presence always on; otherwise, the duel's) ──
-  const friend = useCrewLiveStore((s) => s.friend);
-  const friendFlight = useCrewLiveStore((s) => s.friendFlight);
-  const friendPos = useCrewLiveStore((s) => s.friendPos);
-  const friendPosAt = useCrewLiveStore((s) => s.friendPosAt);
-  const friendPhase = useCrewLiveStore((s) => s.friendPhase);
-  const friendTrackRaw = useCrewLiveStore((s) => s.friendTrack);
+  // ── Friends flying now (presence, the server's live status, or the duel) ──
+  useCrewActivityPolling(30_000, isTauri);
+  const flyingFriends = useFlyingFriends();
   const rival = useLiveVsStore((s) => s.rival);
   const rivalPos = useLiveVsStore((s) => s.rivalPos);
   const rivalPosAt = useLiveVsStore((s) => s.rivalPosAt);
@@ -593,59 +643,66 @@ export function InFlightView() {
     const id = window.setInterval(() => setNow(Date.now()), 5000);
     return () => window.clearInterval(id);
   }, []);
-  const viaPresence = !!friend && !!friendPos && friendFlying(friendPosAt, now);
-  const viaDuel = !viaPresence && !!rival && !!rivalPos && friendFlying(rivalPosAt, now);
-  const mate = viaPresence
-    ? {
-        name: friend!.name,
-        pos: friendPos!,
-        phase: friendPhase,
-        origin: friendFlight?.origin ?? null,
-        dest: friendFlight?.dest ?? null,
-        aircraft: friendFlight?.aircraft ?? null,
-        track: friendTrackRaw,
-      }
-    : viaDuel
-      ? {
-          name: rival!.name,
-          pos: rivalPos!,
-          phase: rivalPhase,
-          origin: rival!.ofp.origin,
-          dest: rival!.ofp.dest,
-          aircraft: rival!.ofp.aircraft,
-          track: rivalTrack,
-        }
-      : null;
-  const mateTrackSrc = mate?.track;
-  const mateTrack: Pt[] = useMemo(() => (mateTrackSrc ? mateTrackSrc.map((q) => [q.lon, q.lat] as Pt) : []), [mateTrackSrc]);
-  const mateLon = mate?.pos.lon;
-  const mateLat = mate?.pos.lat;
-  const mateHdg = mate?.pos.heading ?? 0;
-  const mateName = mate?.name ?? "";
-  const mateMarker = useMemo(
-    () => (mateLon != null && mateLat != null ? { lon: mateLon, lat: mateLat, heading: mateHdg, name: mateName } : null),
-    [mateLon, mateLat, mateHdg, mateName],
+  const mates: Mate[] = useMemo(() => {
+    const list: Mate[] = flyingFriends.map((f) => ({
+      identity: f.identity,
+      name: f.name ? t("pilot.captain", { name: f.name }) : f.identity,
+      pos: { lat: f.lat, lon: f.lon, heading: f.heading, alt: f.altFt ?? 0, gs: f.gsKt ?? 0 },
+      phase: f.phase,
+      origin: f.origin,
+      dest: f.dest,
+      aircraft: f.aircraft ? cleanAircraftLabel(f.aircraft) || f.aircraft : null,
+      track: f.track,
+    }));
+    // The duel's rival, when he is not among them (older app, no presence).
+    if (rival && rivalPos && friendFlying(rivalPosAt, now) && !list.some((m) => m.identity === rival.identity)) {
+      list.push({
+        identity: rival.identity,
+        name: rival.name,
+        pos: rivalPos,
+        phase: rivalPhase,
+        origin: rival.ofp.origin,
+        dest: rival.ofp.dest,
+        aircraft: rival.ofp.aircraft,
+        track: rivalTrack,
+      });
+    }
+    return list;
+  }, [flyingFriends, rival, rivalPos, rivalPosAt, rivalPhase, rivalTrack, now]);
+  const mapFriends: MapFriend[] = useMemo(
+    () =>
+      mates.map((m) => ({
+        identity: m.identity,
+        lon: m.pos.lon,
+        lat: m.pos.lat,
+        heading: m.pos.heading,
+        name: m.name,
+        track: m.track.map((q) => [q.lon, q.lat] as Pt),
+      })),
+    [mates],
   );
+  const focusFriend = useCrewActivityStore((s) => s.focus);
+  const centerOn = (identity: string) => {
+    setFollow(false);
+    useCrewActivityStore.getState().requestFocus(identity);
+  };
 
-  // ── Mate's card: expand, airport names, distance ──
-  const [mateExpanded, setMateExpanded] = useState(false);
-  const [mateAirports, setMateAirports] = useState<Record<string, AirportBrief>>({});
+  // ── Mates' cards: expand, airport names, distance ──
+  const [mateExpanded, setMateExpanded] = useState<string | null>(null);
+  const mateAirports = useCrewActivityStore((s) => s.airports);
+  const wantAirports = useCrewActivityStore((s) => s.wantAirports);
+  const mateIcaos = mates.flatMap((m) => [m.origin, m.dest]).join(",");
   useEffect(() => {
-    const want = [mate?.origin, mate?.dest].filter((x): x is string => !!x && !mateAirports[x]);
-    if (want.length === 0) return;
-    void api.lookupAirports(want)
-      .then((list) => setMateAirports((prev) => ({ ...prev, ...Object.fromEntries(list.map((a) => [a.icao, a])) })))
-      .catch(() => {});
-  }, [mate?.origin, mate?.dest, mateAirports]);
-  const mateDistance = useMemo(() => {
-    if (!own || !mate) return null;
-    return Math.round(gcNm([own.lon, own.lat], [mate.pos.lon, mate.pos.lat]));
-  }, [own, mate]);
+    wantAirports(mateIcaos.split(","));
+  }, [mateIcaos, wantAirports]);
+  // The panel's «Watch live»: open that friend's card.
+  useEffect(() => {
+    if (focusFriend && Date.now() - focusFriend.at < FOCUS_FRESH_MS) setMateExpanded(focusFriend.identity);
+  }, [focusFriend]);
 
   // ── Map: follow / fit ──
   const [follow, setFollow] = useState(false);
   const [fitSignal, setFitSignal] = useState(0);
-  const [focusFriend, setFocusFriend] = useState(0);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [cardH, setCardH] = useState(260);
   useEffect(() => {
@@ -755,7 +812,11 @@ export function InFlightView() {
               </span>
             )}
           </h1>
-          <p className="text-sm text-sf-muted">{subtitle}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm text-sf-muted">{subtitle}</p>
+            {/* (#22) The current flight's autosaves. */}
+            {liveEntry && !landedLive && <AutosaveBadge flightId={liveEntry.id} />}
+          </div>
         </div>
       </header>
 
@@ -766,8 +827,7 @@ export function InFlightView() {
           fixes={fixes}
           own={own}
           ownTrack={ownTrack}
-          friend={mateMarker}
-          friendTrack={mateTrack}
+          friends={mapFriends}
           follow={follow}
           fitSignal={fitSignal}
           focusFriend={focusFriend}
@@ -775,82 +835,82 @@ export function InFlightView() {
           onUserMove={() => setFollow(false)}
         />
 
-        {/* The other pilot, if flying. */}
-        {mate && (
-          <div className="absolute left-3 top-3 max-w-[22rem] rounded-xl border border-fuchsia-500/30 bg-sf-surface/90 shadow-lg backdrop-blur">
-            <button
-              type="button"
-              onClick={() => setMateExpanded((v) => !v)}
-              onDoubleClick={() => {
-                setFollow(false);
-                setFocusFriend((n) => n + 1);
-              }}
-              title={mateExpanded ? undefined : t("inflight.mate.expand")}
-              className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:border-fuchsia-400/60"
-            >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-fuchsia-500/20 text-fuchsia-200 ring-1 ring-fuchsia-500/40">
-                <Plane className="h-4 w-4" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5">
-                  <span className="truncate text-xs font-semibold text-sf-text">
-                    {mate.name}
-                  </span>
-                  {mate.phase && (
-                    <span className="shrink-0 rounded bg-fuchsia-500/15 px-1.5 py-0.5 text-[10px] font-medium text-fuchsia-300">
-                      {phaseDisplay(mate.phase).short}
+        {/* (04/12) Friends flying now: one card each. */}
+        {mates.length > 0 && (
+          <div className="absolute left-3 top-3 flex max-h-[calc(100%-1.5rem)] max-w-[22rem] flex-col gap-2 overflow-y-auto">
+            {mates.map((mate) => {
+              const expanded = mateExpanded === mate.identity;
+              const dist = own ? Math.round(gcNm([own.lon, own.lat], [mate.pos.lon, mate.pos.lat])) : null;
+              const oName = mate.origin ? mateAirports[mate.origin.toUpperCase()] : undefined;
+              const dName = mate.dest ? mateAirports[mate.dest.toUpperCase()] : undefined;
+              return (
+                <div
+                  key={mate.identity}
+                  className="shrink-0 rounded-xl border border-fuchsia-500/30 bg-sf-surface/90 shadow-lg backdrop-blur"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setMateExpanded(expanded ? null : mate.identity)}
+                    onDoubleClick={() => centerOn(mate.identity)}
+                    title={expanded ? undefined : t("inflight.mate.expand")}
+                    aria-expanded={expanded}
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:border-fuchsia-400/60"
+                  >
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-fuchsia-500/20 text-fuchsia-200 ring-1 ring-fuchsia-500/40">
+                      <Plane className="h-4 w-4" />
                     </span>
-                  )}
-                </span>
-                <span className="mt-0.5 flex items-center gap-1.5 font-mono text-xs text-sf-text">
-                  <span className="font-semibold">{mate.origin ?? "····"}</span>
-                  <span className="text-fuchsia-400">→</span>
-                  <span className="font-semibold">{mate.dest ?? "····"}</span>
-                  {mate.aircraft && (
-                    <span className="text-sf-muted">· {mate.aircraft}</span>
-                  )}
-                </span>
-              </span>
-              <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-sf-muted transition-transform", mateExpanded && "rotate-180")} />
-            </button>
-            {mateExpanded && (
-              <div className="border-t border-fuchsia-500/20 px-3 pb-2.5 pt-2">
-                {(mate.origin || mate.dest) && (
-                  <div className="mb-2 flex items-start gap-2">
-                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fuchsia-400" />
-                    <div className="min-w-0 text-[11px]">
-                      {mate.origin && (
-                        <div className="truncate text-sf-text">
-                          {mateAirports[mate.origin]?.municipality || mateAirports[mate.origin]?.name || mate.origin}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-semibold text-sf-text">{mate.name}</span>
+                        {mate.phase && (
+                          <span className="shrink-0 rounded bg-fuchsia-500/15 px-1.5 py-0.5 text-[10px] font-medium text-fuchsia-300">
+                            {phaseDisplay(mate.phase).short}
+                          </span>
+                        )}
+                      </span>
+                      <span className="mt-0.5 flex items-center gap-1.5 font-mono text-xs text-sf-text">
+                        <span className="font-semibold">{mate.origin ?? "····"}</span>
+                        <span className="text-fuchsia-400">→</span>
+                        <span className="font-semibold">{mate.dest ?? "····"}</span>
+                        {mate.aircraft && <span className="truncate text-sf-muted">· {mate.aircraft}</span>}
+                      </span>
+                    </span>
+                    <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-sf-muted transition-transform", expanded && "rotate-180")} />
+                  </button>
+                  {expanded && (
+                    <div className="border-t border-fuchsia-500/20 px-3 pb-2.5 pt-2">
+                      {(mate.origin || mate.dest) && (
+                        <div className="mb-2 flex items-start gap-2">
+                          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fuchsia-400" />
+                          <div className="min-w-0 text-[11px]">
+                            {mate.origin && (
+                              <div className="truncate text-sf-text">{oName?.municipality || oName?.name || mate.origin}</div>
+                            )}
+                            {mate.dest && (
+                              <div className="truncate text-sf-muted">→ {dName?.municipality || dName?.name || mate.dest}</div>
+                            )}
+                          </div>
                         </div>
                       )}
-                      {mate.dest && (
-                        <div className="truncate text-sf-muted">
-                          → {mateAirports[mate.dest]?.municipality || mateAirports[mate.dest]?.name || mate.dest}
-                        </div>
-                      )}
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+                        <span className="text-sf-muted">{t("inflight.mate.alt")} <span className="font-mono text-sf-text">{u.fmt.altitude(mate.pos.alt)}</span></span>
+                        <span className="text-sf-muted">{t("inflight.mate.gs")} <span className="font-mono text-sf-text">{u.fmt.speed(mate.pos.gs)}</span></span>
+                        {dist != null && (
+                          <span className="text-sf-muted">{t("inflight.mate.dist")} <span className="font-mono text-sf-text">{u.fmt.distance(dist)}</span></span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => centerOn(mate.identity)}
+                        className="mt-2 w-full rounded-lg bg-fuchsia-500/15 px-2.5 py-1.5 text-center text-[11px] font-medium text-fuchsia-300 hover:bg-fuchsia-500/25"
+                      >
+                        {t("inflight.mate.center")}
+                      </button>
                     </div>
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
-                  <span className="text-sf-muted">{t("inflight.mate.alt")} <span className="font-mono text-sf-text">{u.fmt.altitude(mate.pos.alt)}</span></span>
-                  <span className="text-sf-muted">{t("inflight.mate.gs")} <span className="font-mono text-sf-text">{u.fmt.speed(mate.pos.gs)}</span></span>
-                  {mateDistance != null && (
-                    <span className="text-sf-muted">{t("inflight.mate.dist")} <span className="font-mono text-sf-text">{mateDistance} NM</span></span>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFollow(false);
-                    setFocusFriend((n) => n + 1);
-                  }}
-                  className="mt-2 w-full rounded-lg bg-fuchsia-500/15 px-2.5 py-1.5 text-center text-[11px] font-medium text-fuchsia-300 hover:bg-fuchsia-500/25"
-                >
-                  {t("inflight.mate.center")}
-                </button>
-              </div>
-            )}
+              );
+            })}
           </div>
         )}
 
@@ -1137,6 +1197,8 @@ export function InFlightView() {
               </Column>
             </div>
           )}
+          {/* (05/12) #7 — GSX services, live, while GSX is running. */}
+          <GsxServicesStrip />
         </div>
       </div>
       {playing && clip && resultEntry && (

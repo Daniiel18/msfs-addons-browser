@@ -367,6 +367,69 @@ fn detect_sim_running() -> bool {
     false
 }
 
+/// (#11) Seconds without SimConnect data during a flight before the sim's
+/// window is checked for "Not responding".
+const SIM_HANG_NOTICE_S: u64 = 90;
+
+/// (#11) How far (nm) from the last point an interrupted flight may come back
+/// and still be resumed; farther away it is a new session and the flight
+/// stays incomplete.
+const INTERRUPTED_RESUME_NM: f64 = 60.0;
+
+/// (#11) `true` when Windows marks a visible window of the sim as not
+/// responding (`IsHungAppWindow`: no message processed for 5 s).
+#[cfg(target_os = "windows")]
+fn sim_window_hung() -> bool {
+    use sysinfo::{ProcessRefreshKind, RefreshKind, System};
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowThreadProcessId, IsHungAppWindow, IsWindowVisible,
+    };
+    let mut sys =
+        System::new_with_specifics(RefreshKind::new().with_processes(ProcessRefreshKind::new()));
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, false);
+    let pids: Vec<u32> = sys
+        .processes()
+        .iter()
+        .filter(|(_, p)| {
+            let name = p.name().to_string_lossy();
+            MSFS_PROCESS_NAMES.iter().any(|t| name.eq_ignore_ascii_case(t))
+        })
+        .map(|(pid, _)| pid.as_u32())
+        .collect();
+    if pids.is_empty() {
+        return false;
+    }
+    struct Ctx {
+        pids: Vec<u32>,
+        hung: bool,
+    }
+    unsafe extern "system" fn each(hwnd: HWND, lp: LPARAM) -> BOOL {
+        // SAFETY: `lp` points to the live `Ctx` of `sim_window_hung` during EnumWindows.
+        let ctx = unsafe { &mut *(lp.0 as *mut Ctx) };
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid as *mut u32)) };
+        if ctx.pids.contains(&pid)
+            && unsafe { IsWindowVisible(hwnd) }.as_bool()
+            && unsafe { IsHungAppWindow(hwnd) }.as_bool()
+        {
+            ctx.hung = true;
+            return BOOL(0);
+        }
+        BOOL(1)
+    }
+    let mut ctx = Ctx { pids, hung: false };
+    // SAFETY: synchronous callback; `ctx` lives until EnumWindows returns.
+    let _ = unsafe { EnumWindows(Some(each), LPARAM(&mut ctx as *mut Ctx as isize)) };
+    ctx.hung
+}
+
+#[cfg(not(target_os = "windows"))]
+fn sim_window_hung() -> bool {
+    false
+}
+
 // ============================================================================
 // SimConnect FFI loop (Windows only)
 // ============================================================================
@@ -420,7 +483,15 @@ mod windows_simconnect {
         SEND_LABELS
             .lock()
             .ok()
-            .and_then(|m| m.get(&send_id).cloned())
+            .map(|m| match m.get(&send_id) {
+                Some(label) => label.clone(),
+                // Untracked: name the closest tracked send before it, so
+                // the culprit can still be found from the log.
+                None => match m.iter().filter(|(id, _)| **id < send_id).max_by_key(|(id, _)| **id) {
+                    Some((id, label)) => format!("? (after #{id} {label})"),
+                    None => "?".to_string(),
+                },
+            })
             .unwrap_or_else(|| "?".to_string())
     }
 
@@ -917,13 +988,13 @@ mod windows_simconnect {
     /// A TAXI_PARKING entry parsed from the buffer of
     /// SIMCONNECT_RECV_FACILITY_DATA. Expected buffer layout
     /// (order of AddToFacilityDefinition — v3.4.5):
-    ///   [u32 TYPE enum] [u32 NAME enum] [u32 NUMBER] [u32 SUFFIX]
-    ///   [f64 BIAS_X] [f64 BIAS_Y]
-    /// Total 4×4 + 8×2 = 32 bytes.
+    ///   [i32 TYPE enum] [i32 NAME enum] [u32 NUMBER] [i32 SUFFIX]
+    ///   [f32 BIAS_X] [f32 BIAS_Z]
+    /// Total 4×6 = 24 bytes (types from the SDK's TAXI_PARKING table).
     ///
-    /// `BIAS_X` (east) and `BIAS_Y` (north) are offsets in METERS
-    /// from the airport center — to convert them to degrees:
-    ///   d_lat = bias_y / 111_320
+    /// `BIAS_X` (east) and `BIAS_Z` (north) are offsets in METERS
+    /// from the airport reference — to convert them to degrees:
+    ///   d_lat = bias_z / 111_320
     ///   d_lon = bias_x / (111_320 * cos(airport_lat_rad))
     #[derive(Debug, Clone)]
     struct ParkingSpot {
@@ -942,8 +1013,8 @@ mod windows_simconnect {
         /// SimConnect rejected it with DATA_ERROR — TAXI_PARKING does not
         /// have those fields in the MSFS 2020 SDK.
         bias_x: f64,
-        /// BIAS_Y — north offset in meters from the airport center.
-        bias_y: f64,
+        /// BIAS_Z — north offset in meters from the airport reference.
+        bias_z: f64,
     }
 
     impl ParkingSpot {
@@ -957,10 +1028,10 @@ mod windows_simconnect {
         ///   · cardinal PARKING         →  "NE Parking 12"
         ///   · RAMP/DOCK_GA             →  "Ramp 4" / "Dock 2"
         fn display_name(&self) -> String {
-            // Letter of the NAME enum (13..=38 = A..Z) if applicable.
+            // Letter of the NAME enum (12..=37 = GATE_A..GATE_Z, SDK table).
             let letter_from_name: Option<char> = match self.name_id {
-                n if (13..=38).contains(&n) => {
-                    Some((b'A' + (n - 13) as u8) as char)
+                n if (12..=37).contains(&n) => {
+                    Some((b'A' + (n - 12) as u8) as char)
                 }
                 _ => None,
             };
@@ -982,17 +1053,17 @@ mod windows_simconnect {
 
             // 2) Prefix from the NAME enum (cardinals + generics).
             let name_prefix = match self.name_id {
-                2 => "Parking",
-                3 => "N Parking",
-                4 => "NE Parking",
-                5 => "E Parking",
-                6 => "SE Parking",
-                7 => "S Parking",
-                8 => "SW Parking",
-                9 => "W Parking",
-                10 => "NW Parking",
-                11 => "Gate",
-                12 => "Dock",
+                1 => "Parking",
+                2 => "N Parking",
+                3 => "NE Parking",
+                4 => "E Parking",
+                5 => "SE Parking",
+                6 => "S Parking",
+                7 => "SW Parking",
+                8 => "W Parking",
+                9 => "NW Parking",
+                10 => "Gate",
+                11 => "Dock",
                 _ => "",
             };
 
@@ -1001,13 +1072,13 @@ mod windows_simconnect {
                 name_prefix.to_string()
             } else {
                 match self.type_id {
-                    2..=5 => "Ramp".to_string(),     // RAMP_GA*
-                    6 => "Cargo".to_string(),         // RAMP_CARGO
-                    7 | 8 => "Military".to_string(),  // RAMP_MIL_*
-                    9..=11 => "Gate".to_string(),     // GATE_SMALL/MED/HEAVY
-                    12 => "Dock".to_string(),         // DOCK_GA
-                    13 => "Fuel".to_string(),
-                    14 => "Vehicles".to_string(),
+                    1..=4 | 14 => "Ramp".to_string(), // RAMP_GA* (14 = RAMP_GA_EXTRA)
+                    5 => "Cargo".to_string(),          // RAMP_CARGO
+                    6 | 7 => "Military".to_string(),   // RAMP_MIL_*
+                    8..=10 | 15 => "Gate".to_string(), // GATE_SMALL/MED/HEAVY (15 = GATE_EXTRA)
+                    11 => "Dock".to_string(),          // DOCK_GA
+                    12 => "Fuel".to_string(),
+                    13 => "Vehicles".to_string(),
                     _ => "Stand".to_string(),
                 }
             };
@@ -1017,6 +1088,26 @@ mod windows_simconnect {
             } else {
                 format!("{} {}{}", prefix, self.number, suffix_char)
             }
+        }
+    }
+
+    #[cfg(test)]
+    mod parking_name_tests {
+        use super::ParkingSpot;
+
+        fn spot(type_id: u32, name_id: u32, number: u32, suffix: u32) -> ParkingSpot {
+            ParkingSpot { type_id, name_id, number, suffix, bias_x: 0.0, bias_z: 0.0 }
+        }
+
+        /// NAME/TYPE values from the SDK's TAXI_PARKING table (NONE = 0).
+        #[test]
+        fn names_follow_the_sdk_numbering() {
+            assert_eq!(spot(9, 12, 34, 0).display_name(), "A34"); // GATE_A
+            assert_eq!(spot(10, 37, 7, 2).display_name(), "Z7B"); // GATE_Z, suffix B
+            assert_eq!(spot(8, 10, 5, 0).display_name(), "Gate 5"); // GATE
+            assert_eq!(spot(1, 3, 12, 0).display_name(), "NE Parking 12");
+            assert_eq!(spot(5, 0, 4, 0).display_name(), "Cargo 4"); // RAMP_CARGO, no name
+            assert_eq!(spot(2, 0, 3, 0).display_name(), "Ramp 3"); // RAMP_GA_SMALL
         }
     }
 
@@ -1756,6 +1847,7 @@ mod windows_simconnect {
                 event_pause_name.as_ptr(),
             )
         };
+        note_sent(lib, handle, "SubscribeToSystemEvent 'Pause'");
         if !sc::succeeded(hr) {
             // Non-fatal: if the subscription fails we continue without pause
             // detection (pauses will count toward block time as before).
@@ -1769,6 +1861,7 @@ mod windows_simconnect {
         }
         let event_sim_name = sc::cstr("Sim");
         let hr = unsafe { (lib.SubscribeToSystemEvent)(handle, EVENT_ID_SIM, event_sim_name.as_ptr()) };
+        note_sent(lib, handle, "SubscribeToSystemEvent 'Sim'");
         if !sc::succeeded(hr) {
             tracing::warn!(target: "simconnect", "SubscribeToSystemEvent('Sim') failed (0x{hr:08x})");
         }
@@ -1820,8 +1913,13 @@ mod windows_simconnect {
         // MSFS itself (where GSX also takes them from). The layout must
         // match the RECV_FACILITY_DATA parser EXACTLY:
         //   AIRPORT      → [f64 LATITUDE][f64 LONGITUDE]
-        //   TAXI_PARKING → [u32 TYPE][u32 NAME][u32 NUMBER][u32 SUFFIX]
-        //                  [f64 BIAS_X][f64 BIAS_Y]
+        //   TAXI_PARKING → [i32 TYPE][i32 NAME][u32 NUMBER][i32 SUFFIX]
+        //                  [f32 BIAS_X][f32 BIAS_Z]
+        // (05/12) #31 — checked against the SDK's TAXI_PARKING table: the
+        // north offset is BIAS_Z (there is no BIAS_Y, which made MSFS 2024
+        // answer DATA_ERROR and drop the whole definition), both offsets are
+        // FLOAT32, and NAME/TYPE start at NONE = 0 (GATE_A..GATE_Z = 12..37).
+        // The older notes above (BIAS_Y, FLOAT64, 13..=38) are superseded.
         let mut facility_def_ok = false;
         if let Some(add_fac) = lib.AddToFacilityDefinition {
             let fields = &[
@@ -1834,7 +1932,9 @@ mod windows_simconnect {
                 "NUMBER",
                 "SUFFIX",
                 "BIAS_X",
-                "BIAS_Y",
+                // (05/12) BIAS_Z is the north offset: there is no BIAS_Y
+                // (SDK table; MSFS 2024 rejected it with DATA_ERROR #31).
+                "BIAS_Z",
                 "CLOSE TAXI_PARKING",
                 "CLOSE AIRPORT",
             ];
@@ -1844,6 +1944,7 @@ mod windows_simconnect {
                 let hr = unsafe {
                     add_fac(handle, DEFINE_ID_AIRPORT_PARKING, cname.as_ptr())
                 };
+                note_sent(lib, handle, &format!("AddToFacilityDefinition '{fname}'"));
                 if !sc::succeeded(hr) {
                     tracing::warn!(
                         target: "simconnect",
@@ -1999,14 +2100,30 @@ mod windows_simconnect {
                         ),
                         _ => {}
                     }
-                    crate::flight_log::latest_open_flight(pool).await.ok()?
+                    let open = crate::flight_log::latest_open_flight(pool).await.ok()?;
+                    let interrupted = crate::flight_log::interrupted_flight(pool).await;
+                    Some((open, interrupted))
                 })
             });
             handle.join().ok().flatten()
         });
+        // (#11) Was the restored flight cut short by the sim process ending?
+        // Then it only resumes if the aircraft comes back near its last point.
+        let (restore_result, restore_interrupted) = match restore_result {
+            Some((open, interrupted)) => {
+                let was = open.as_ref().is_some_and(|o| interrupted == Some(o.id));
+                (open, was)
+            }
+            None => (None, false),
+        };
+        // (#11) The sim stopped answering mid-flight: said once per hang.
+        let mut hang_noticed = false;
+        let mut last_hang_check_at = std::time::Instant::now();
         let mut max_alt_ft: i64 = 0;
         let mut max_gs_kt: i64 = 0;
         let mut max_tas_kt: i64 = 0;
+        // (#32) Highest simulation rate of the open flight (1.0 = real time).
+        let mut max_sim_rate: f64 = 1.0;
         let mut ticks_since_persist: u32 = 0;
         // (v1.1.4) Throttle of the frontend emit — the watcher samples
         // at 4Hz but the UI only needs one emit/second.
@@ -2067,6 +2184,9 @@ mod windows_simconnect {
         // `L:FSDT_GSX_MENU_SUBTITLE_*` L-vars read through SimConnect
         // (`sim_lvars`, once a second); the gate detection below uses it.
         let mut latest_gsx_subtitle: Option<String> = None;
+        // (05/12) #7 — GSX service states (requested, being performed,
+        // completed…), sent to the interface whenever they change.
+        let mut latest_gsx_services: Option<crate::sim_lvars::GsxServices> = None;
         // (v3.0.0) Throttle of the preflight gate detection — we re-fire
         // every time the aircraft changes airport on the ground. If
         // it sits at the same gate we only request it ONCE.
@@ -2140,6 +2260,9 @@ mod windows_simconnect {
         // the most reliable replay/slew signal according to the SimConnect docs.
         let mut in_replay_mode: bool = false;
         let mut replay_stable_ticks_normal: u32 = 0;
+        // (#22) Own flight autosave: decides when to call FlightSave.
+        let mut autosave_ticker = crate::flight_autosave::Ticker::default();
+        let mut autosave_unavailable_logged = false;
         let mut prev_absolute_time_s: Option<f64> = None;
         // State of the landing OSD:
         //  · osd_emitted  — already emitted for this touch (avoids per-tick spam).
@@ -2282,6 +2405,8 @@ mod windows_simconnect {
         loop {
             // (02/11) Pending orders of the own Cockpit.
             send_cockpit_commands(lib, handle, &mut cockpit_events);
+            // (#22) A save the pilot asked to load.
+            apply_pending_load(lib, handle, app, pool, &current_flight_id, &mut phase);
             let mut p_data: *mut sc::SIMCONNECT_RECV = ptr::null_mut();
             let mut cb_data: u32 = 0;
             let hr = unsafe {
@@ -2302,11 +2427,37 @@ mod windows_simconnect {
                             "MSFS not responding (no dispatch in {}s + process gone) — assuming crash; closing connection",
                             last_dispatch_at.elapsed().as_secs()
                         );
-                        // If a flight was left open, we don't close it
-                        // automatically — the restore on the next
-                        // startup will decide. But we clear the visible state
-                        // so the UI stops showing the aircraft "in flight".
+                        // (#11) A flight left open is not closed here: reopening
+                        // the sim at the same place resumes it. It is marked
+                        // as interrupted so the incomplete flights notice
+                        // offers it right away instead of after 24 h.
+                        mark_open_flight_interrupted(pool, app, &current_flight_id, "the sim ended mid-flight");
                         return Ok(());
+                    }
+                    // (#11) Process alive but silent: if Windows marks its
+                    // window as not responding for a while during a flight,
+                    // the pilot hears it in minutes (it once took 80).
+                    if !hang_noticed
+                        && last_dispatch_at.elapsed() >= Duration::from_secs(super::SIM_HANG_NOTICE_S)
+                        && last_hang_check_at.elapsed() >= Duration::from_secs(15)
+                    {
+                        last_hang_check_at = std::time::Instant::now();
+                        let flying = current_flight_id.lock().ok().and_then(|g| *g).is_some();
+                        if flying && super::sim_window_hung() {
+                            hang_noticed = true;
+                            tracing::warn!(
+                                target: "simconnect",
+                                "MSFS window not responding and no data for {}s during a flight",
+                                last_dispatch_at.elapsed().as_secs()
+                            );
+                            crate::desktop_notice::show(
+                                app,
+                                crate::tr!("sim.hang.title"),
+                                Some(crate::tr!("sim.hang.body")),
+                                Some("error".into()),
+                                false,
+                            );
+                        }
                     }
                 }
                 std::thread::sleep(Duration::from_millis(80));
@@ -2318,11 +2469,18 @@ mod windows_simconnect {
             }
 
             // We received something valid → reset the heartbeat.
+            if hang_noticed {
+                hang_noticed = false;
+                tracing::info!(target: "simconnect", "MSFS is answering again");
+            }
             last_dispatch_at = std::time::Instant::now();
             let dw_id = unsafe { (*p_data).dwID };
             match dw_id {
                 SIMCONNECT_RECV_ID_QUIT => {
                     tracing::info!(target: "simconnect", "MSFS sent QUIT — closing cycle");
+                    // (05/12) Closing the sim mid-flight is an interruption
+                    // too (before, only a crash was): offer to resume.
+                    mark_open_flight_interrupted(pool, app, &current_flight_id, "the sim closed mid-flight");
                     return Ok(());
                 }
                 SIMCONNECT_RECV_ID_EXCEPTION => {
@@ -2669,6 +2827,18 @@ mod windows_simconnect {
                             reading.max_tire_wear_pct = None;
                         }
                         latest_gsx_subtitle = reading.gsx_subtitle;
+                        if reading.gsx != latest_gsx_services {
+                            let before = latest_gsx_services.map(|g| g.states()).unwrap_or_default();
+                            let after = reading.gsx.map(|g| g.states()).unwrap_or_default();
+                            // A service just completed: its receipt is written now, so
+                            // the Tech Log does not wait for the once-a-minute check.
+                            if before.iter().zip(after).any(|(b, a)| a == crate::sim_lvars::GSX_COMPLETED && *b != a) {
+                                crate::gsx_service_sync::check_soon();
+                            }
+                            latest_gsx_services = reading.gsx;
+                            crate::sim_lvars::set_gsx_now(reading.gsx);
+                            let _ = app.emit("gsx://services", &reading.gsx);
+                        }
                         let fid = current_flight_id.lock().ok().and_then(|g| *g);
                         if fid != lvar_flight {
                             lvar_flight = fid;
@@ -2773,7 +2943,11 @@ mod windows_simconnect {
                         }
                         let meta = unsafe { *data_ptr };
                         let title = read_cstr(&meta.title);
-                        let atc_type = read_cstr(&meta.atc_type);
+                        let atc_type_raw = read_cstr(&meta.atc_type);
+                        // (05/12) MSFS 2024 sends some types as a
+                        // localization key ("ATCCOM.ATC_NAME BOEING.0.text"):
+                        // the flight keeps the readable name.
+                        let atc_type = atc_type_raw.as_deref().map(crate::livery_meta::readable_atc_type);
                         // (v4.23.0) SMART extraction: livery creators
                         // fill ATC AIRLINE with the dev ("Fly By
                         // Wire") and ATC ID with garbage ("'"), but the TITLE carries
@@ -2783,13 +2957,13 @@ mod windows_simconnect {
                         let raw_airline = read_cstr(&meta.atc_airline);
                         let raw_reg = read_cstr(&meta.atc_id);
                         // (19/10) Tech Log: profile (family/variant/engine).
-                        crate::mx::recorder::set_aircraft(title.clone(), atc_type.clone());
+                        crate::mx::recorder::set_aircraft(title.clone(), atc_type_raw.clone());
                         // (21/10) FlyByWire? Its parking brake goes through its own variable.
                         {
                             let t = format!(
                                 "{} {}",
                                 title.as_deref().unwrap_or(""),
-                                atc_type.as_deref().unwrap_or("")
+                                atc_type_raw.as_deref().unwrap_or("")
                             )
                             .to_uppercase();
                             let fbw = ["FBW", "A32NX", "A380X", "FLYBYWIRE"].iter().any(|k| t.contains(k));
@@ -2833,7 +3007,7 @@ mod windows_simconnect {
                             None => true,
                             Some(prev) => {
                                 read_cstr(&prev.title) != title
-                                    || read_cstr(&prev.atc_type) != atc_type
+                                    || read_cstr(&prev.atc_type) != atc_type_raw
                                     || read_cstr(&prev.atc_airline) != raw_airline
                                     || read_cstr(&prev.atc_id) != raw_reg
                             }
@@ -2913,7 +3087,17 @@ mod windows_simconnect {
                     // as 'partial' and the state is reset to start
                     // clean. Before, that flight was falsely "completed" on
                     // detecting engines-off at the new spawn (reported bug).
-                    if let Some((rid, rlat, rlon, rts)) = restore_check.take() {
+                    // (#11) Not on the loading position: the aircraft is
+                    // not in its place yet.
+                    let restore_check_now = if crate::flight_log::is_limbo(
+                        data.latitude_deg,
+                        data.longitude_deg,
+                    ) {
+                        None
+                    } else {
+                        restore_check.take()
+                    };
+                    if let Some((rid, rlat, rlon, rts)) = restore_check_now {
                         let dist = crate::flight_log::haversine_nm(
                             rlat, rlon, data.latitude_deg, data.longitude_deg,
                         );
@@ -2947,10 +3131,33 @@ mod windows_simconnect {
                         // continuity. Now we RESUME the same flight and the
                         // gap is left without track (the render segments it, it does not
                         // interpolate it). `dist` is kept only for the log.
-                        if stale_by_time {
+                        // (#11) A flight cut short by the sim ending only
+                        // resumes where it was left (an autosave reload);
+                        // anywhere else it is a new session.
+                        // (#22) Loading one of this flight's saves is the pilot
+                        // continuing it, however far or late.
+                        let reloaded = crate::flight_autosave::reloading_flight(std::time::Instant::now())
+                            == Some(rid);
+                        let interrupted_far = !reloaded
+                            && restore_interrupted
+                            && dist > super::INTERRUPTED_RESUME_NM;
+                        let stale_by_time = stale_by_time && !reloaded;
+                        if restore_interrupted {
+                            let pool_c = pool.clone();
+                            let _ = std::thread::spawn(move || {
+                                tokio::runtime::Builder::new_current_thread()
+                                    .enable_all()
+                                    .build()
+                                    .ok()
+                                    .map(|rt| rt.block_on(crate::flight_log::clear_interrupted(&pool_c)))
+                            })
+                            .join();
+                            let _ = app.emit("flightlog://incomplete", ());
+                        }
+                        if stale_by_time || interrupted_far {
                             tracing::warn!(
                                 target: "simconnect",
-                                "restore ORPHANED: flight {} at {:.1} nm from the last point, >6h without data — closing as 'partial'",
+                                "restore ORPHANED: flight {} at {:.1} nm from the last point (>6h without data or interrupted far away) — closing as 'partial'",
                                 rid, dist
                             );
                             if let Ok(mut g) = current_flight_id.lock() {
@@ -2964,6 +3171,7 @@ mod windows_simconnect {
                             max_alt_ft = 0;
                             max_gs_kt = 0;
                             max_tas_kt = 0;
+                            max_sim_rate = 1.0;
                             engines_seen_running = false;
                             let pool_c = pool.clone();
                             let app_c = app.clone();
@@ -3003,6 +3211,14 @@ mod windows_simconnect {
                     }
 
                     let prev_phase = phase;
+                    // (#22) What the autosave needs from this tick.
+                    let autosave_pos = (
+                        data.latitude_deg,
+                        data.longitude_deg,
+                        data.altitude_ft,
+                        data.alt_above_ground_ft,
+                        data.on_ground >= 0.5,
+                    );
                     handle_aircraft_data(
                         data,
                         pool,
@@ -3013,6 +3229,7 @@ mod windows_simconnect {
                         &mut max_alt_ft,
                         &mut max_gs_kt,
                         &mut max_tas_kt,
+                        &mut max_sim_rate,
                         &mut recent_vs,
                         &mut ticks_since_persist,
                         &mut ticks_since_emit,
@@ -3035,6 +3252,19 @@ mod windows_simconnect {
                         &mut osd_touch_fpm,
                         &mut osd_bounced,
                         &mut airborne_confirmed,
+                    );
+                    autosave_tick(
+                        lib,
+                        handle,
+                        app,
+                        pool,
+                        state,
+                        &current_flight_id,
+                        &mut autosave_ticker,
+                        &mut autosave_unavailable_logged,
+                        autosave_pos,
+                        paused_since.is_some(),
+                        in_replay_mode,
                     );
                     // (v4.1.1 FIX) Gate detection uses the GSX INI
                     // on disk (`gsx_parking::find_nearest_parking`), which
@@ -3418,8 +3648,8 @@ mod windows_simconnect {
                         }
                     } else if ntype == sc::SIMCONNECT_FACILITY_DATA_TAXI_PARKING {
                         // Layout TAXI_PARKING en nuestra def (v3.4.5):
-                        //   [u32 TYPE] [u32 NAME] [u32 NUMBER] [u32 SUFFIX]
-                        //   [f64 BIAS_X] [f64 BIAS_Y]
+                        //   [i32 TYPE] [i32 NAME] [u32 NUMBER] [i32 SUFFIX]
+                        //   [f32 BIAS_X] [f32 BIAS_Z]  (SDK types)
                         // unaligned reads — the bytes are packed(4).
                         let type_id = unsafe {
                             std::ptr::read_unaligned(base as *const u32)
@@ -3434,11 +3664,11 @@ mod windows_simconnect {
                             std::ptr::read_unaligned(base.add(12) as *const u32)
                         };
                         let bias_x = unsafe {
-                            std::ptr::read_unaligned(base.add(16) as *const f64)
-                        };
-                        let bias_y = unsafe {
-                            std::ptr::read_unaligned(base.add(24) as *const f64)
-                        };
+                            std::ptr::read_unaligned(base.add(16) as *const f32)
+                        } as f64;
+                        let bias_z = unsafe {
+                            std::ptr::read_unaligned(base.add(20) as *const f32)
+                        } as f64;
                         if let Some(p) = pending_gates.get_mut(&req_id) {
                             p.parkings.push(ParkingSpot {
                                 type_id,
@@ -3446,7 +3676,7 @@ mod windows_simconnect {
                                 number,
                                 suffix,
                                 bias_x,
-                                bias_y,
+                                bias_z,
                             });
                         }
                     }
@@ -3541,6 +3771,230 @@ mod windows_simconnect {
         }
     }
 
+    /// (#22) Asks the sim to save the flight when the autosave is due.
+    /// Runs on the watcher thread, which owns the SimConnect handle; the
+    /// file work continues in `flight_autosave::after_save`.
+    #[allow(clippy::too_many_arguments)]
+    /// (#22) Sends a queued load to the sim. A load of a SimFleet flight
+    /// continues that flight: it becomes the current one again (an
+    /// interrupted flight is resumed) and the jump is not a takeoff, a
+    /// landing or a new flight (see `flight_autosave::reloading`).
+    fn apply_pending_load(
+        lib: &sc::SimConnectLib,
+        handle: sc::HANDLE,
+        app: &AppHandle,
+        pool: &SqlitePool,
+        current_flight_id: &std::sync::Arc<std::sync::Mutex<Option<i64>>>,
+        phase: &mut FlightPhase,
+    ) {
+        use crate::flight_autosave as fa;
+        let Some(req) = fa::take_pending_load() else { return };
+        let done = |ok: bool, reason: &str| {
+            let _ = app.emit(
+                fa::EVENT_LOADED,
+                serde_json::json!({ "ok": ok, "reason": reason, "flightId": req.flight_id }),
+            );
+        };
+        let Some(load) = lib.FlightLoad else {
+            tracing::warn!(target: "autosave", "this SimConnect.dll has no SimConnect_FlightLoad");
+            return done(false, "unsupported");
+        };
+        let current = current_flight_id.lock().ok().and_then(|g| *g);
+        if let (Some(want), Some(cur)) = (req.flight_id, current) {
+            if want != cur {
+                tracing::warn!(target: "autosave", "load of flight {want} refused: flight {cur} is in progress");
+                return done(false, "other_flight");
+            }
+        }
+        let c_path = sc::cstr(&req.path.to_string_lossy());
+        let hr = unsafe { load(handle, c_path.as_ptr()) };
+        note_sent(lib, handle, "FlightLoad");
+        if !sc::succeeded(hr) {
+            tracing::warn!(target: "autosave", "FlightLoad failed (0x{:08x}) for {}", hr as u32, req.path.display());
+            return done(false, "sim_refused");
+        }
+        fa::begin_reload(req.flight_id, std::time::Instant::now());
+        tracing::info!(target: "autosave", "loading {} (flight {:?})", req.path.display(), req.flight_id);
+        if let (Some(fid), None) = (req.flight_id, current) {
+            // The flight is open but not current (the sim was restarted):
+            // it becomes current again, already flown.
+            if let Ok(mut g) = current_flight_id.lock() {
+                *g = Some(fid);
+            }
+            *phase = FlightPhase::Airborne;
+            let pool_c = pool.clone();
+            let _ = std::thread::spawn(move || {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .ok()
+                    .map(|rt| rt.block_on(crate::flight_log::clear_interrupted(&pool_c)))
+            })
+            .join();
+            let _ = app.emit("flightlog://changed", ());
+            let _ = app.emit("flightlog://incomplete", ());
+        } else if req.flight_id.is_some() {
+            // (05/12) Resuming the current flight (the sim was left at its
+            // menu): the resume notice is answered.
+            clear_interrupted_blocking(pool);
+            let _ = app.emit("flightlog://incomplete", ());
+        }
+        done(true, "loading");
+    }
+
+    /// (05/12) Marks the open flight as interrupted (the sim closed or went
+    /// back to its menu mid-flight) and tells the interface, which then
+    /// offers to resume it from a save, keep it or delete it.
+    fn mark_open_flight_interrupted(
+        pool: &SqlitePool,
+        app: &AppHandle,
+        current_flight_id: &std::sync::Arc<std::sync::Mutex<Option<i64>>>,
+        why: &str,
+    ) {
+        let Some(fid) = current_flight_id.lock().ok().and_then(|g| *g) else { return };
+        let pool_c = pool.clone();
+        let marked = std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .ok()
+                .map(|rt| rt.block_on(crate::flight_log::mark_interrupted(&pool_c, fid)))
+        })
+        .join();
+        if let Ok(Some(Ok(()))) = marked {
+            tracing::info!(target: "simconnect", "flight {fid} interrupted: {why}");
+            let _ = app.emit("flightlog://incomplete", ());
+        }
+    }
+
+    /// How long the aircraft must sit at a loading position, outside a
+    /// reload, before an open flight counts as interrupted.
+    const LIMBO_INTERRUPTS_AFTER: Duration = Duration::from_secs(15);
+    /// (first loading-position sample, already reported)
+    static LIMBO: std::sync::Mutex<Option<(std::time::Instant, bool)>> = std::sync::Mutex::new(None);
+
+    /// One sample at a loading position: true once, when it has lasted
+    /// [`LIMBO_INTERRUPTS_AFTER`] (a reload in progress never counts).
+    fn limbo_tick(now: std::time::Instant, reloading: bool) -> bool {
+        let Ok(mut g) = LIMBO.lock() else { return false };
+        if reloading {
+            *g = None;
+            return false;
+        }
+        let (since, reported) = g.get_or_insert((now, false));
+        if !*reported && now.duration_since(*since) >= LIMBO_INTERRUPTS_AFTER {
+            *reported = true;
+            return true;
+        }
+        false
+    }
+
+    fn limbo_clear() {
+        if let Ok(mut g) = LIMBO.lock() {
+            *g = None;
+        }
+    }
+
+    fn clear_interrupted_blocking(pool: &SqlitePool) {
+        let pool_c = pool.clone();
+        let _ = std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .ok()
+                .map(|rt| rt.block_on(crate::flight_log::clear_interrupted(&pool_c)))
+        })
+        .join();
+    }
+
+    fn autosave_tick(
+        lib: &sc::SimConnectLib,
+        handle: sc::HANDLE,
+        app: &AppHandle,
+        pool: &SqlitePool,
+        state: &SharedState,
+        current_flight_id: &std::sync::Arc<std::sync::Mutex<Option<i64>>>,
+        ticker: &mut crate::flight_autosave::Ticker,
+        unavailable_logged: &mut bool,
+        (lat, lon, alt_ft, agl_ft, on_ground): (f64, f64, f64, f64, bool),
+        paused: bool,
+        replay: bool,
+    ) {
+        use crate::flight_autosave as fa;
+        let flight_id = current_flight_id.lock().ok().and_then(|g| *g);
+        let sample = fa::Sample { flight_id, on_ground, agl_ft, paused, replay };
+        let now = std::time::Instant::now();
+        // (05/12) «Save now»: any height, only refused with no flight open
+        // or while a replay or a reload freezes the flight.
+        let manual = fa::take_manual_save();
+        if manual && (flight_id.is_none() || replay) {
+            let reason = if flight_id.is_none() { "no_flight" } else { "replay" };
+            tracing::info!(target: "autosave", "manual save refused: {reason}");
+            let _ = app.emit(
+                fa::EVENT_SAVED,
+                serde_json::json!({ "flightId": flight_id, "ok": false, "manual": true, "reason": reason }),
+            );
+            return;
+        }
+        if !manual && !ticker.due(&sample, &fa::config(), now) {
+            return;
+        }
+        let Some(fid) = flight_id else { return };
+        ticker.sent(now);
+        let Some(save) = lib.FlightSave else {
+            if !*unavailable_logged {
+                *unavailable_logged = true;
+                tracing::warn!(target: "autosave", "this SimConnect.dll has no SimConnect_FlightSave: autosave unavailable");
+            }
+            return;
+        };
+        let Some(data_dir) = fa::data_dir(app) else { return };
+        let path = match fa::new_save_path(&data_dir, fid) {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::warn!(target: "autosave", "cannot create the saves folder: {e}");
+                return;
+            }
+        };
+        let (title, phase) = state
+            .try_lock()
+            .map(|g| {
+                let s = &g.status;
+                let route = match (&s.origin_icao, &s.destination_icao) {
+                    (Some(o), Some(d)) => format!("{o}-{d}"),
+                    (Some(o), None) => o.clone(),
+                    _ => format!("#{fid}"),
+                };
+                (format!("SimFleet {route}"), s.phase_label.clone())
+            })
+            .unwrap_or_else(|_| (format!("SimFleet #{fid}"), None));
+        let c_path = sc::cstr(&path.to_string_lossy());
+        let c_title = sc::cstr(&title);
+        let c_desc = sc::cstr("SimFleet autosave");
+        // Flags 1, as MSFS_Autosave sends it.
+        let hr = unsafe { save(handle, c_path.as_ptr(), c_title.as_ptr(), c_desc.as_ptr(), 1) };
+        note_sent(lib, handle, "FlightSave");
+        if !sc::succeeded(hr) {
+            tracing::warn!(target: "autosave", "FlightSave failed (0x{:08x}) for flight {fid}", hr as u32);
+            return;
+        }
+        tracing::info!(target: "autosave", "flight {fid}: save requested at {:.0} ft AGL -> {}", agl_ft, path.display());
+        fa::after_save(
+            app.clone(),
+            pool.clone(),
+            fid,
+            path,
+            fa::SaveContext {
+                lat: Some(lat),
+                lon: Some(lon),
+                alt_ft: Some(alt_ft.round() as i64),
+                agl_ft: Some(agl_ft.round() as i64),
+                phase,
+                manual,
+            },
+        );
+    }
+
     fn handle_aircraft_data(
         data: AircraftData,
         pool: &SqlitePool,
@@ -3551,6 +4005,7 @@ mod windows_simconnect {
         max_alt_ft: &mut i64,
         max_gs_kt: &mut i64,
         max_tas_kt: &mut i64,
+        max_sim_rate: &mut f64,
         recent_vs: &mut std::collections::VecDeque<f64>,
         ticks_since_persist: &mut u32,
         ticks_since_emit: &mut u32,
@@ -3602,7 +4057,12 @@ mod windows_simconnect {
             _ => false,
         };
         *prev_absolute_time_s = if abs_time.is_finite() { Some(abs_time) } else { None };
-        let rate_abnormal = sim_rate.is_finite() && (sim_rate < 0.95 || sim_rate > 1.05);
+        // (#32) Time acceleration (rate > 1) is a real flight flown faster:
+        // it is recorded normally and the flight is marked as accelerated.
+        // Only a slowed or reversed rate (replay scrubbing) is a replay
+        // signal; a fast rate only keeps an ongoing replay (fast-forward).
+        let rate_slow = sim_rate.is_finite() && sim_rate < 0.95;
+        let rate_fast = sim_rate.is_finite() && sim_rate > 1.05;
         // (v4.0.0 P7.7 iter 2) External replay detection.
         let lat_lon_frozen = data.is_lat_lon_freeze >= 0.5;
         let altitude_frozen = data.is_altitude_freeze >= 0.5;
@@ -3681,10 +4141,19 @@ mod windows_simconnect {
         //     a FALSE landing. By keeping the soft signals active
         //     on the ground while we are already in replay, the replay stays
         //     detected during and after the landing.
-        let hard_signal = rate_abnormal || time_regressed;
+        // (#22) A save being loaded: the aircraft jumps and the sim rebuilds
+        // the flight. Treated like a replay until it settles.
+        crate::flight_autosave::note_reload_position(
+            data.latitude_deg,
+            data.longitude_deg,
+            any_freeze,
+            std::time::Instant::now(),
+        );
+        let reloading = crate::flight_autosave::reloading(std::time::Instant::now());
+        let hard_signal = rate_slow || time_regressed || reloading;
         let soft_signal = any_freeze || slew_active;
         let is_replay_enter = hard_signal || (airborne && soft_signal);
-        let is_replay_stay = hard_signal || soft_signal;
+        let is_replay_stay = hard_signal || soft_signal || rate_fast;
         let is_replay_now = if *in_replay_mode {
             is_replay_stay
         } else {
@@ -3695,13 +4164,15 @@ mod windows_simconnect {
         // label freeze/slew as the cause if we are ALREADY in replay
         // (consistent with the hysteresis above).
         let soft_counts = airborne || *in_replay_mode;
-        let cause = if any_freeze && soft_counts {
+        let cause = if reloading {
+            "reload"
+        } else if any_freeze && soft_counts {
             "external_replay"
         } else if slew_active && soft_counts {
             "slew"
         } else if time_regressed {
             "time_regress"
-        } else if rate_abnormal {
+        } else if rate_slow || (rate_fast && *in_replay_mode) {
             "sim_rate"
         } else {
             "normal"
@@ -3756,7 +4227,11 @@ mod windows_simconnect {
             // touchdowns, engine shutdowns that closed the open flight).
             // 15s gives margin for the aircraft to "settle" or for
             // the user to start/finish manually.
-            if *replay_stable_ticks_normal >= 60 {
+            // (05/12) After a resumed save the reload window already
+            // covered the settling: 2 s are enough.
+            let calm_ticks =
+                if crate::flight_autosave::reload_recently_ended(std::time::Instant::now()) { 8 } else { 60 };
+            if *replay_stable_ticks_normal >= calm_ticks {
                 tracing::info!(
                     target: "simconnect",
                     "REPLAY/SLEW disabled — normal operation sustained for {}s, resuming state machine",
@@ -3797,6 +4272,19 @@ mod windows_simconnect {
         if *in_replay_mode {
             return;
         }
+
+        // (05/12) The aircraft at a loading position: MSFS is loading a
+        // flight or is back at its menu. Nothing flies there (a real test
+        // went Airborne → pushback at 0,90 on exiting to the menu), so the
+        // state machine skips it. A flight left open there for a while is
+        // offered to resume.
+        if crate::flight_log::is_limbo(data.latitude_deg, data.longitude_deg) {
+            if limbo_tick(std::time::Instant::now(), crate::flight_autosave::reloading(std::time::Instant::now())) {
+                mark_open_flight_interrupted(pool, app, current_flight_id, "the sim went back to its menu mid-flight");
+            }
+            return;
+        }
+        limbo_clear();
 
         // (19/10) Stage 3A — own Tech Log: every real sample (not replay)
         // feeds the open flight's maintenance recorder.
@@ -3913,6 +4401,21 @@ mod windows_simconnect {
                         let _ = crate::flight_log::touch_max_altitude(&pool_c, id, alt_c).await;
                     });
                 }
+            }
+        }
+
+        // (#32) The highest time acceleration of the open flight, outside
+        // replays (a replay's fast-forward is not the flight's).
+        if rate_fast && !*in_replay_mode && sim_rate > *max_sim_rate {
+            if let Some(id) = current_flight_id.lock().ok().and_then(|g| *g) {
+                tracing::info!(target: "simconnect", "Flight {id} accelerated: sim rate {:.1}x", sim_rate);
+                *max_sim_rate = sim_rate;
+                let pool_c = pool.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = crate::flight_log::note_sim_rate(&pool_c, id, sim_rate).await {
+                        tracing::warn!(target: "simconnect", "sim rate of flight {id}: {e:#}");
+                    }
+                });
             }
         }
 
@@ -4602,6 +5105,7 @@ mod windows_simconnect {
                         *max_alt_ft = 0;
                         *max_gs_kt = 0;
                         *max_tas_kt = 0;
+                        *max_sim_rate = 1.0;
                         recent_vs.clear();
                         *captured_landing_fpm = None;
                         *engines_seen_running = false;
@@ -5735,7 +6239,7 @@ mod windows_simconnect {
 
         let mut best: Option<(f64, &ParkingSpot)> = None;
         for p in &pending.parkings {
-            let p_lat = airport_lat + (p.bias_y / m_per_deg_lat);
+            let p_lat = airport_lat + (p.bias_z / m_per_deg_lat);
             let p_lon = airport_lon + (p.bias_x / m_per_deg_lon);
             let dlat = p_lat - pending.player_lat;
             let dlon = p_lon - pending.player_lon;
@@ -5901,12 +6405,16 @@ mod windows_simconnect {
                     }
                 } else if parking_brake_set {
                     "engine_running".to_string()
-                } else {
+                } else if flight_just_ended {
                     // Engines on, brake released, but we're not in a formal
-                    // BlockOut — rare case (current_flight_id
-                    // already None after a recent IN). Probably "deboarding"
-                    // or moving but without a detected OUT.
+                    // BlockOut: right after an IN this is the arrival.
                     "deboarding".to_string()
+                } else {
+                    // (05/12) Before the OUT (engines started, brake
+                    // released at the gate) it is the departure, not an
+                    // arrival: a real flight showed «deboarding» before its
+                    // pushback.
+                    "engine_running".to_string()
                 }
             }
             FlightPhase::BlockOut => {
@@ -6125,6 +6633,21 @@ mod windows_simconnect {
     // without changing the external call site.
     #[allow(dead_code)]
     fn _force_imports(_a: &TokioMutex<()>, _b: *mut c_void) {}
+
+    #[cfg(test)]
+    mod phase_label_tests {
+        use super::*;
+
+        #[test]
+        fn engines_on_at_the_gate_is_not_an_arrival() {
+            // Engines running, brake released, no OUT yet: the departure.
+            let before = derive_phase_label(FlightPhase::OnGround, true, 0.0, 200.0, 0.0, false, true, false, false, false);
+            assert_eq!(before, "engine_running");
+            // The same right after an IN: the arrival.
+            let after = derive_phase_label(FlightPhase::OnGround, true, 0.0, 200.0, 0.0, false, true, false, false, true);
+            assert_eq!(after, "deboarding");
+        }
+    }
 
     #[cfg(test)]
     mod connect_tests {

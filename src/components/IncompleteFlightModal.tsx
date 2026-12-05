@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { AlertTriangle, Check, Loader2, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, Loader2, RotateCcw, Trash2 } from "lucide-react";
 import type { FlightLogEntry, FlightTrackPoint } from "../lib/types";
 import { api } from "../lib/tauri";
 import { t } from "../lib/i18n";
@@ -10,6 +10,7 @@ import { segmentTrackCoords, smoothCatmullRom } from "../lib/smooth";
 import { cleanAtcType } from "../lib/aircraft";
 import { useEscapeLayer } from "../lib/escapeLayers";
 import { useUnits } from "../lib/units";
+import { FlightSavesList, useFlightSaves } from "./FlightSaves";
 
 /**
  * (v4.23.0) INCOMPLETE FLIGHT modal — appears on opening the app when
@@ -81,6 +82,7 @@ export function IncompleteFlightModal() {
       total={queue.length}
       busy={busy}
       onResolve={resolve}
+      onLater={() => setQueue((q) => q.slice(1))}
     />
   );
 }
@@ -90,12 +92,19 @@ function IncompleteFlightCard({
   total,
   busy,
   onResolve,
+  onLater,
 }: {
   entry: FlightLogEntry;
   total: number;
   busy: boolean;
   onResolve: (keep: boolean) => void;
+  /** (#22) Interrupted flights: decide later (resumed from a save, or after opening the sim). */
+  onLater: () => void;
 }) {
+  const interrupted = !entry.endedAt;
+  const { saves } = useFlightSaves(interrupted ? entry.id : null);
+  // (05/12) Interrupted with saves: resuming is the main answer.
+  const canResume = interrupted && saves.length > 0;
   const u = useUnits();
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -127,13 +136,39 @@ function IncompleteFlightCard({
       zoom: 3,
       attributionControl: false,
       interactive: false,
+      renderWorldCopies: false,
     });
+    // The modal often opens while the window is still hidden or minimized
+    // (SimFleet starts with the sim): the first framing is then computed
+    // on a tiny canvas and the map ends up zoomed out with the world
+    // repeated. Re-frame whenever the container gets its real size.
+    let bounds: maplibregl.LngLatBoundsLike | null = null;
+    const frame = () => {
+      if (!bounds) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w < 100 || h < 80) return;
+      map.fitBounds(bounds, { padding: 30, duration: 0, maxZoom: 9 });
+    };
+    let raf = 0;
+    const ro =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            cancelAnimationFrame(raf);
+            raf = requestAnimationFrame(() => {
+              map.resize();
+              frame();
+            });
+          });
+    ro?.observe(container);
     map.on("load", () => {
       api
         .getFlightTrack(entry.id)
         .then((pts: FlightTrackPoint[]) => {
           const lines = segmentTrackCoords(
             pts.map((p) => ({ lon: p.lon, lat: p.lat, ts: p.ts })),
+            "unwrap",
           )
             .filter((s) => s.length >= 2)
             .map((s) => smoothCatmullRom(s, 8));
@@ -156,17 +191,17 @@ function IncompleteFlightCard({
           const all = lines.flat();
           const lons = all.map((c) => c[0]);
           const lats = all.map((c) => c[1]);
-          map.fitBounds(
-            [
-              [Math.min(...lons), Math.min(...lats)],
-              [Math.max(...lons), Math.max(...lats)],
-            ],
-            { padding: 30, duration: 0, maxZoom: 9 },
-          );
+          bounds = [
+            [Math.min(...lons), Math.min(...lats)],
+            [Math.max(...lons), Math.max(...lats)],
+          ];
+          frame();
         })
         .catch(() => {});
     });
     return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
       map.remove();
     };
   }, [entry.id, entry.originLat, entry.originLon]);
@@ -193,14 +228,20 @@ function IncompleteFlightCard({
       <motion.div
         initial={{ opacity: 0, y: 10, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-amber-500/30 bg-sf-bg shadow-2xl ring-1 ring-amber-500/20"
+        className={`max-h-[calc(100vh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border bg-sf-bg shadow-2xl ring-1 ${
+          canResume ? "border-emerald-500/30 ring-emerald-500/20" : "border-amber-500/30 ring-amber-500/20"
+        }`}
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-sf-border px-4 py-3">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-amber-300" />
+            {canResume ? (
+              <RotateCcw className="h-4 w-4 text-emerald-300" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 text-amber-300" />
+            )}
             <h2 className="text-sm font-semibold text-sf-text">
-              {t("fb.incomplete.title")}
+              {t(canResume ? "fb.incomplete.title_resume" : "fb.incomplete.title")}
             </h2>
           </div>
           {total > 1 && (
@@ -211,13 +252,22 @@ function IncompleteFlightCard({
         </div>
 
         {/* Mini routemap with the track flown */}
-        <div ref={mapContainerRef} className="h-48 w-full bg-sf-surface" />
+        {/* The map's own div keeps a fixed class: MapLibre adds classes to it
+            that a React className change would wipe. */}
+        <div className={`${canResume ? "h-32" : "h-48"} w-full bg-sf-surface`}>
+          <div ref={mapContainerRef} className="h-full w-full" />
+        </div>
 
         {/* Detalle */}
         <div className="space-y-3 p-4">
           <p className="text-xs leading-relaxed text-sf-muted">
-            {t("fb.incomplete.body")}
+            {t(canResume ? "fb.incomplete.body_resume" : "fb.incomplete.body")}
           </p>
+          {interrupted && saves.length === 0 && (
+            <p className="text-xs leading-relaxed text-amber-200/90">
+              {t("fb.incomplete.resume_hint")}
+            </p>
+          )}
           <div className="flex items-baseline gap-3 font-mono">
             <span className="text-lg font-bold text-sf-text">
               {entry.originIcao ?? "?"}
@@ -232,6 +282,8 @@ function IncompleteFlightCard({
               </span>
             )}
           </div>
+          {/* (#22) Resume from one of its autosaves: first, it is the main answer. */}
+          {canResume && <FlightSavesList flightId={entry.id} onResumed={onLater} />}
           <div className="grid grid-cols-3 gap-1.5 text-center">
             <div className="rounded-lg bg-sf-surface/70 px-2 py-1.5">
               <div className="text-[11px] uppercase tracking-wide text-sf-muted">
@@ -264,6 +316,15 @@ function IncompleteFlightCard({
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-2 pt-1">
+            {interrupted && (
+              <button
+                onClick={onLater}
+                disabled={busy}
+                className="mr-auto rounded-md px-2 py-1.5 text-xs text-sf-muted hover:bg-sf-raised hover:text-sf-text disabled:opacity-50"
+              >
+                {t("fb.incomplete.later")}
+              </button>
+            )}
             <button
               onClick={() => onResolve(false)}
               disabled={busy}
@@ -275,7 +336,11 @@ function IncompleteFlightCard({
             <button
               onClick={() => onResolve(true)}
               disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-emerald-950 hover:bg-emerald-400 disabled:opacity-50"
+              className={
+                canResume
+                  ? "inline-flex items-center gap-1.5 rounded-md border border-sf-border bg-sf-raised px-3 py-1.5 text-xs font-medium text-sf-text hover:bg-sf-surface disabled:opacity-50"
+                  : "inline-flex items-center gap-1.5 rounded-md bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-emerald-950 hover:bg-emerald-400 disabled:opacity-50"
+              }
             >
               {busy ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -548,9 +548,8 @@ fn launch_update_orchestrator(
     ))
 }
 
-/// Version the user can go back to if v9 has problems.
-const ROLLBACK_TAG: &str = "v8.4.1";
-
+/// (04/12) The version to go back to: the newest published release older
+/// than the installed one (none → the button says so).
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RollbackInfo {
@@ -563,15 +562,15 @@ pub struct RollbackInfo {
 pub async fn check_rollback(
     state: tauri::State<'_, AppState>,
 ) -> Result<RollbackInfo, String> {
-    let (release_url, _asset) =
-        updater::fetch_release_by_tag(&state.http, ROLLBACK_TAG)
-            .await
-            .map_err(|e| e.to_string())?
-            .unwrap_or_default();
-    Ok(RollbackInfo {
-        available: !release_url.is_empty(),
-        version: ROLLBACK_TAG.to_string(),
-        release_url,
+    let found = updater::fetch_previous_release(&state.http, env!("CARGO_PKG_VERSION"))
+        .await
+        .map_err(|e| {
+            tracing::warn!(target: "updater", "rollback check failed: {e:#}");
+            crate::tr!("updater.rollbackFetchFailed")
+        })?;
+    Ok(match found {
+        Some((tag, release_url, _)) => RollbackInfo { available: true, version: tag, release_url },
+        None => RollbackInfo { available: false, version: String::new(), release_url: String::new() },
     })
 }
 
@@ -580,16 +579,15 @@ pub async fn rollback_to_previous(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
-    let (_release_url, asset_url) =
-        updater::fetch_release_by_tag(&state.http, ROLLBACK_TAG)
+    let (tag, _release_url, asset_url) =
+        updater::fetch_previous_release(&state.http, env!("CARGO_PKG_VERSION"))
             .await
             .map_err(|e| {
                 tracing::error!(target: "updater", "rollback fetch failed: {e:#}");
                 crate::tr!("updater.rollbackFetchFailed")
             })?
             .ok_or_else(|| crate::tr!("updater.rollbackNotFound"))?;
-    let asset_url = asset_url.ok_or_else(|| crate::tr!("updater.rollbackNoAsset"))?;
-    tracing::info!(target: "updater", "rollback → {ROLLBACK_TAG}: {asset_url}");
+    tracing::info!(target: "updater", "rollback → {tag}: {asset_url}");
     install_update(asset_url, Some(true), app, state).await
 }
 

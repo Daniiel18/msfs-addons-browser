@@ -92,6 +92,7 @@ macro_rules! tr {
 #[rustfmt::skip]
 static ENTRIES: &[(&str, &str, &str)] = &[
     ("pilot.guest", "Piloto", "Pilot"),
+    ("pilot.captain", "Capitán {name}", "Captain {name}"),
     // (16/11) Arreglo de AMD Adrenalin (`adrenalin/`).
     ("adr.step.review", "Revisión", "Check"),
     ("adr.step.mic", "Micrófono de Adrenalin", "Adrenalin microphone"),
@@ -263,6 +264,14 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("adr.gpu.code.other", "código {n}", "code {n}"),
     ("adr.skip.msfs", "MSFS o GSX están abiertos: no se toca nada; se revisa en cuanto se cierren.", "MSFS or GSX is open: nothing is touched; it is checked as soon as they close."),
     ("adr.simOpenReadOnly", "MSFS o GSX están abiertos: solo se comprueba, sin tocar nada (si Adrenalin se reiniciara ahora tomaría el Couatl de GSX por el simulador).", "MSFS or GSX is open: only checked, nothing is touched (if Adrenalin restarted now it would take GSX's Couatl for the sim)."),
+    ("report.sentLater.title", "Reporte enviado", "Report sent"),
+    ("report.reply.title", "Respuesta a tu reporte", "Answer to your report"),
+    ("report.reply.body", "El desarrollador respondió a {codes}. Ábrelo en Reportar un problema › Mis reportes.", "The developer answered {codes}. Open it in Report a problem › My reports."),
+    ("report.done.title", "Reporte resuelto", "Report resolved"),
+    ("report.done.body", "El desarrollador marcó {codes} como resuelto. ¿Quedaste satisfecho? Cuéntalo en Reportar un problema › Mis reportes.", "The developer marked {codes} as resolved. Were you satisfied? Let us know in Report a problem › My reports."),
+    ("report.sentLater.body", "Se enviaron los reportes que estaban pendientes: {codes}.", "The reports that were waiting have been sent: {codes}."),
+    ("sim.hang.title", "El simulador no responde", "The simulator is not responding"),
+    ("sim.hang.body", "MSFS lleva más de un minuto sin enviar datos durante el vuelo y Windows lo marca como «No responde». Si se cierra, el vuelo quedará como incompleto; si vuelves a abrirlo en la misma posición, continuará.", "MSFS has sent no data for over a minute during the flight and Windows marks it as not responding. If it closes, the flight will be left incomplete; reopen it at the same position and it will carry on."),
     ("adr.simOpenNotice.title", "Adrenalin ha dejado de reconocer MSFS", "Adrenalin no longer recognises MSFS"),
     ("adr.simOpenNotice.body", "Lo confundió con GSX (Couatl), así que tus ajustes gráficos de MSFS no se aplican en esta sesión. SimFleet lo corrige al cerrar el simulador; para recuperarlos, reinícialo.", "It took GSX (Couatl) for it, so your MSFS graphics settings are not applied this session. SimFleet fixes it when the sim closes; restart the sim to get them back."),
     ("adr.simOpenWillFix", "Se corregirá solo en cuanto cierres el simulador, y también antes de lanzarlo desde SimFleet.", "It is fixed on its own as soon as you close the sim, and also before SimFleet launches it."),
@@ -302,7 +311,6 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("cloudSync.drive5xx", "Google Drive {code} (error del servidor de Google — no es tu configuración). Reintenta en unos minutos. Detalle: {body}", "Google Drive {code} (Google server error — not your configuration). Retry in a few minutes. Detail: {body}"),
     ("cloudSync.driveAboutOk", "GET /drive/v3/about respondió OK — la Drive API está activada y la scope es correcta.", "GET /drive/v3/about responded OK — the Drive API is enabled and the scope is correct."),
     ("cloudSync.emailFetchFailed", "No se pudo obtener el email del usuario para validar la whitelist.", "Could not obtain the user's email to validate the whitelist."),
-    ("cloudSync.emailNotAuthorized", "El email '{email}' no está autorizado para sincronizar. Contacta al desarrollador para añadirlo a la whitelist.", "The email '{email}' is not authorized to sync. Contact the developer to add it to the whitelist."),
     ("cloudSync.fileCorruptOrIncompatible", "Archivo corrupto o de una versión incompatible", "Corrupt file or from an incompatible version"),
     ("cloudSync.folderBackupMissing", "No existe {path} — no hay backup en esta carpeta", "{path} does not exist — there is no backup in this folder"),
     ("cloudSync.folderCreateFailed", "No se pudo crear/abrir {path}", "Could not create/open {path}"),
@@ -445,6 +453,7 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("ferry.err.reservationNotFound", "Esa reserva ya no está activa.", "That reservation is no longer active."),
     ("opensky.err.busy", "Ya hay una descarga de OpenSky en curso.", "An OpenSky download is already running."),
     ("opensky.err.notConfigured", "Esta build no trae claves de OpenSky.", "This build has no OpenSky credentials."),
+    ("opensky.err.disabled", "Los vuelos reales de OpenSky están desactivados en Ajustes.", "OpenSky real flights are switched off in Settings."),
     ("opensky.err.badCode", "Código de activación incorrecto.", "Wrong activation code."),
     ("gsx.copyError", "Error copiando {path}: {e}", "Error copying {path}: {e}"),
     ("gsx.fileNoName", "archivo sin nombre", "file without a name"),
@@ -593,7 +602,6 @@ static ENTRIES: &[(&str, &str, &str)] = &[
     ("updater.urlNotGithub", "La URL de actualización no es de GitHub; cancelado por seguridad.", "The update URL is not from GitHub; cancelled for security."),
     ("updater.rollbackFetchFailed", "No se pudo consultar la versión anterior en GitHub.", "Could not fetch the previous version from GitHub."),
     ("updater.rollbackNotFound", "No se encontró la versión anterior en GitHub.", "Previous version not found on GitHub."),
-    ("updater.rollbackNoAsset", "La versión anterior no tiene instalador disponible.", "The previous version has no installer available."),
     // Messages that used to be written in Spanish only.
     ("airac.invalidCycle", "Ciclo AIRAC inválido: {cycle}", "Invalid AIRAC cycle: {cycle}"),
     ("dl.direct.connection", "conexión: {e}", "connection: {e}"),

@@ -5,6 +5,7 @@ import {
   Bell,
   BellRing,
   CheckCheck,
+  CheckCircle2,
   Download,
   ExternalLink,
   Map as MapIcon,
@@ -16,10 +17,12 @@ import {
   Swords,
   Wrench,
   Gauge,
+  MessageSquareReply,
   Package,
   X,
 } from "lucide-react";
 import { useCommunityStore } from "../stores/useCommunityStore";
+import { reportsToRate, unseenReplies, useReportStore } from "../stores/useReportStore";
 import { useAppStore } from "../stores/useAppStore";
 import { useDownloadsStore } from "../stores/useDownloadsStore";
 import {
@@ -31,9 +34,11 @@ import {
   airacUpdateVisible,
   airacAddonList,
   airacCycleLabel,
+  airacNoticeTitleKey,
   airacStaleAddons,
 } from "../stores/useAiracUpdateStore";
 import { useLiveVsStore } from "../stores/useLiveVsStore";
+import { useCrewActivityStore } from "../stores/useCrewActivityStore";
 import { useFlightsimUpdateStore, useInstalledFlightsimUpdates } from "../stores/useFlightsimUpdateStore";
 import { useFstoEmbedStore } from "./FlightsimEmbed";
 import { updateOnMap, usePendingUpdatesModal } from "./PendingUpdatesModal";
@@ -103,10 +108,16 @@ export function NotificationsBell() {
   useEffect(() => {
     if (downloadsOpen) setOpen(false);
   }, [downloadsOpen]);
+  // (04/12) The friends panel too.
+  const friendsOpen = useCrewActivityStore((s) => s.panelOpen);
+  useEffect(() => {
+    if (friendsOpen) setOpen(false);
+  }, [friendsOpen]);
   useEffect(() => {
     if (!open) return;
     setPeek(false);
     useDownloadsStore.getState().setPanelOpen(false);
+    useCrewActivityStore.getState().setPanelOpen(false);
   }, [open]);
   useEscapeLayer(() => setOpen(false), open);
 
@@ -151,6 +162,12 @@ export function NotificationsBell() {
     const at = maintDismissed[`${a.registration.toUpperCase()}|${a.component}`];
     return at == null || a.wearPct >= at + 5;
   });
+
+  // (#23) Answers from the developer to the pilot's reports.
+  const myReports = useReportStore((s) => s.mine);
+  const replies = unseenReplies(myReports);
+  // (05/12) Resolved reports waiting for «satisfied or not».
+  const toRate = reportsToRate(myReports);
 
   // (v6.2.20) Newly installed scenery with "FPS Optimization" available.
   const fpsStart = useFpsNoticesStore((s) => s.start);
@@ -265,7 +282,7 @@ export function NotificationsBell() {
   const updatesCount = (showAppUpdate ? 1 : 0) + (showGsx ? 1 : 0) + (showAirac ? 1 : 0) + addonItems.length;
   const fleetCount = maintAlerts.length + duelNotices.length;
   const suggestCount = fpsNotices.length + gsxPendingOffers.length;
-  const totalCount = pendingCount + updatesCount + fleetCount + suggestCount;
+  const totalCount = pendingCount + updatesCount + fleetCount + suggestCount + replies.length + toRate.length;
 
   // On startup, if there are notices, a balloon next to the bell (before, the
   // panel opened for 4 s and covered whatever was underneath). Pre-flight does not count: it is
@@ -466,7 +483,7 @@ export function NotificationsBell() {
                     <NoticeCard
                       tone="indigo"
                       icon={<Navigation className="h-4 w-4" />}
-                      title={t(airacInfo.hasUpdate ? "notifications.airac_update" : "notifications.airac_addons_stale")}
+                      title={t(airacNoticeTitleKey(airacInfo))}
                       chip={
                         airacInfo.hasUpdate ? (
                           <VersionChip
@@ -474,10 +491,19 @@ export function NotificationsBell() {
                             from={`${t("notifications.airac_cycle")} ${airacCycleLabel(airacInfo)}`}
                             to={String(airacInfo.latestCycle)}
                           />
+                        ) : airacInfo.revisionUpdate ? (
+                          <VersionChip
+                            plain
+                            from={`${t("notifications.airac_cycle")} ${airacCycleLabel(airacInfo)}`}
+                            to={`rev.${airacInfo.revisionUpdate.revision}`}
+                          />
                         ) : undefined
                       }
                       lines={[
                         ...(airacInfo.hasUpdate && airacInfo.effectiveDate ? [airacInfo.effectiveDate] : []),
+                        ...(!airacInfo.hasUpdate && airacInfo.revisionUpdate
+                          ? [t("notifications.airac_revision_date", { date: airacInfo.revisionUpdate.date })]
+                          : []),
                         ...(airacStaleAddons(airacInfo).length > 0
                           ? [t("notifications.airac_addons_list", { list: airacAddonList(airacStaleAddons(airacInfo)), cycle: airacInfo.latestCycle })]
                           : []),
@@ -621,6 +647,38 @@ export function NotificationsBell() {
                         close();
                       }}
                       onDismiss={() => dismissDuelNotice(d.channel)}
+                    />
+                  ))}
+                </Group>
+              )}
+
+              {/* (#23) Answers to the pilot's problem reports. */}
+              {replies.length + toRate.length > 0 && (
+                <Group title={t("notifications.group.reports")} count={replies.length + toRate.length}>
+                  {toRate.map((report) => (
+                    <NoticeCard
+                      key={`done-${report.id}`}
+                      tone="emerald"
+                      icon={<CheckCircle2 className="h-4 w-4" />}
+                      title={t("notifications.report_done", { code: report.code })}
+                      lines={[report.title, t("notifications.report_done_hint")]}
+                      onOpen={() => {
+                        close();
+                        void useReportStore.getState().openMine();
+                      }}
+                    />
+                  ))}
+                  {replies.map(({ report, reply }) => (
+                    <NoticeCard
+                      key={reply.id}
+                      tone="indigo"
+                      icon={<MessageSquareReply className="h-4 w-4" />}
+                      title={t("notifications.report_reply", { code: report.code })}
+                      lines={[report.title, reply.body]}
+                      onOpen={() => {
+                        close();
+                        void useReportStore.getState().openMine();
+                      }}
                     />
                   ))}
                 </Group>

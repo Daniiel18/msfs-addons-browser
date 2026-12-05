@@ -1521,6 +1521,41 @@ pub fn skip_wait() {
     SKIP_WAIT.store(true, Ordering::SeqCst);
 }
 
+/// (05/12) The last sequence that opened the sim, and when (unix seconds):
+/// an interrupted flight reopens the sim the way it was flown.
+const KEY_LAST_RUN: &str = "launch_last_run";
+/// A sequence counts for a flight started up to this long after it ran.
+const LAST_RUN_COVERS_S: i64 = 6 * 3600;
+
+async fn note_launched(pool: &SqlitePool, sequence_id: i64) {
+    let v = format!("{sequence_id}|{}", chrono::Utc::now().timestamp());
+    if let Err(e) = crate::settings_kv::set(pool, KEY_LAST_RUN, &v).await {
+        tracing::warn!(target: "launch", "cannot note the launched sequence: {e}");
+    }
+}
+
+/// The sequence that opened the sim for a flight started at `started_at`
+/// (RFC 3339): the last one run, if it ran at most [`LAST_RUN_COVERS_S`]
+/// before the flight began (or after, reopening it) and still exists.
+pub async fn sequence_for_flight(pool: &SqlitePool, started_at: &str) -> Option<i64> {
+    let raw = crate::settings_kv::get(pool, KEY_LAST_RUN).await?;
+    let (id, at) = parse_last_run(&raw)?;
+    let started = chrono::DateTime::parse_from_rfc3339(started_at).ok()?.timestamp();
+    if !last_run_covers(at, started) {
+        return None;
+    }
+    get(pool, id).await.ok().map(|s| s.id)
+}
+
+fn parse_last_run(raw: &str) -> Option<(i64, i64)> {
+    let (id, at) = raw.trim().split_once('|')?;
+    Some((id.parse().ok()?, at.parse().ok()?))
+}
+
+fn last_run_covers(run_at: i64, flight_started: i64) -> bool {
+    run_at >= flight_started - LAST_RUN_COVERS_S
+}
+
 /// Starts a sequence (or «Test all»).
 pub async fn run(
     app: AppHandle,
@@ -1598,6 +1633,9 @@ pub async fn run(
     *current().lock().unwrap_or_else(|e| e.into_inner()) = Some(run.clone());
     let _ = app.emit("launch://progress", &run);
     tracing::info!(target: "launch", "sequence «{}» ({} steps){}", seq.name, seq.steps.len(), if test_all { " — try everything" } else { "" });
+    if !test_all && seq.steps.iter().any(|s| s.kind == "sim") {
+        note_launched(pool, sequence_id).await;
+    }
     tauri::async_runtime::spawn(drive(app, pool.clone(), seq, run_id, test_all, changes, adrenalin));
     Ok(run)
 }
@@ -1860,6 +1898,18 @@ async fn drive(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn last_run_belongs_to_flights_started_soon_after() {
+        assert_eq!(parse_last_run("12|1700000000"), Some((12, 1_700_000_000)));
+        assert_eq!(parse_last_run(""), None);
+        assert_eq!(parse_last_run("x|1"), None);
+        let started = 1_700_000_000;
+        assert!(last_run_covers(started - 3600, started), "opened an hour before");
+        assert!(last_run_covers(started + 7200, started), "reopened during the flight");
+        assert!(!last_run_covers(started - 7 * 3600, started), "a launch from another session");
+    }
+
     use super::*;
 
     fn app_step(target: &str) -> LaunchStep {

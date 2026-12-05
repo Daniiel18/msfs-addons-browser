@@ -752,34 +752,37 @@ pub async fn exclude_ofp(pool: &SqlitePool, ofp_id: &str) -> anyhow::Result<()> 
     Ok(())
 }
 
-/// Email of the connected Google Drive account (if any).
-async fn get_cloud_email(pool: &SqlitePool) -> Option<String> {
-    let row: Option<(String,)> =
-        sqlx::query_as("SELECT value FROM settings WHERE key = 'google_user_email'")
-            .fetch_optional(pool)
-            .await
-            .ok()
-            .flatten();
-    row.map(|(v,)| v).filter(|s| !s.trim().is_empty())
-}
-
-/// Determines the ownership filter from the connected Drive's email.
+/// Determines the ownership filter. The 357 rule only exists for the two
+/// accounts that share one SimBrief account (the owner and his friend);
+/// every other pilot has his own SimBrief, so all his OFPs are his.
 pub async fn ownership_filter(pool: &SqlitePool) -> OwnershipFilter {
-    let email = get_cloud_email(pool).await;
-    let is_owner = email
-        .as_deref()
-        .map(|e| crate::owner_ids::is_owner(e))
-        .unwrap_or(false);
-    let rule = if is_owner {
-        // I'm Jose → the friend (Hector) uses 357 → exclude it.
-        OwnershipRule::Exclude(vec![FRIEND_FLIGHT_NUMBER.to_string()])
-    } else {
-        // Different or missing email → I'm Hector → keep only 357.
-        OwnershipRule::KeepOnly(vec![FRIEND_FLIGHT_NUMBER.to_string()])
-    };
+    let mut emails = Vec::new();
+    for key in ["license_email", "google_user_email"] {
+        if let Some(e) = crate::settings_kv::get(pool, key).await.filter(|s| !s.trim().is_empty()) {
+            emails.push(e);
+        }
+    }
+    let remembered = crate::settings_kv::get(pool, "crew_identity").await;
+    let rule = shared_account_rule(&emails, remembered.as_deref());
     OwnershipFilter {
         rule,
         excluded: load_excluded_ofps(pool).await.into_iter().collect(),
+    }
+}
+
+/// The 357 rule for the shared SimBrief account, by who this install is.
+fn shared_account_rule(emails: &[String], remembered_crew: Option<&str>) -> OwnershipRule {
+    let owner = emails.iter().any(|e| crate::owner_ids::is_owner(e));
+    let friend = !owner
+        && (emails.iter().any(|e| crate::owner_ids::is_sync_authorized(e)) || remembered_crew == Some("hector"));
+    if owner {
+        // The owner: the friend's flights (357) are not his.
+        OwnershipRule::Exclude(vec![FRIEND_FLIGHT_NUMBER.to_string()])
+    } else if friend {
+        // The friend: only his 357 flights.
+        OwnershipRule::KeepOnly(vec![FRIEND_FLIGHT_NUMBER.to_string()])
+    } else {
+        OwnershipRule::Exclude(Vec::new())
     }
 }
 
@@ -1420,6 +1423,15 @@ mod tests {
         let f = filter(OwnershipRule::Exclude(vec!["357".into()]), &["b"]);
         assert!(!ofp_is_mine(&ofp_for("b", "1234", "CYYZ"), &f));
         assert!(!ofp_eligible(&ofp_for("b", "1234", "CYYZ"), &f, Some("CYYZ")));
+    }
+
+    #[test]
+    fn other_pilots_keep_every_ofp() {
+        let rule = shared_account_rule(&["someone@example.com".into()], None);
+        let f = filter(rule, &[]);
+        assert!(ofp_is_mine(&ofp_for("a", "357", "KORD"), &f));
+        assert!(ofp_is_mine(&ofp_for("b", "1234", "CYYZ"), &f));
+        assert!(matches!(shared_account_rule(&[], Some("hector")), OwnershipRule::KeepOnly(_)));
     }
 
     #[test]

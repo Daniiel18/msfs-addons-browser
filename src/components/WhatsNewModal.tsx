@@ -3,8 +3,11 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Plane,
-  Wrench,
-  KeyRound,
+  Users,
+  Save,
+  MessageSquare,
+  Navigation,
+  FastForward,
   type LucideIcon,
 } from "lucide-react";
 import { getActiveLocale } from "../lib/i18n";
@@ -21,7 +24,7 @@ import { useEscapeLayer } from "../lib/escapeLayers";
  * `WHATS_NEW_VERSION` to its version. Without new notes, leave both as they
  * are and nothing shows.
  */
-const WHATS_NEW_VERSION = "10.3.0";
+const WHATS_NEW_VERSION = "11.0.0";
 const SEEN_KEY = "simfleet.whatsnew.seen.v5";
 const PER_PAGE_SECONDS = 3;
 
@@ -29,14 +32,34 @@ type Feat = { Icon: LucideIcon; es: [string, string]; en: [string, string] };
 
 const FEATURES: Feat[] = [
   {
-    Icon: Wrench,
-    es: ["Adrenalin y GSX juntos", "Con GSX abierto, SimFleet ya no reinicia AMD Adrenalin por error: lo revisa al cerrar el simulador y antes de lanzarlo, así MSFS no pierde su perfil gráfico."],
-    en: ["Adrenalin with GSX open", "With GSX open, SimFleet no longer restarts AMD Adrenalin by mistake: it checks it when the sim closes and before launching, so MSFS keeps its graphics profile."],
+    Icon: Users,
+    es: ["Amigos y Crew VS", "Cada piloto tiene un código de amigo. Con tus amigos ves quién está volando ahora, su último vuelo y sus duelos de Crew VS, todos a la vez en «En vuelo»."],
+    en: ["Friends and Crew VS", "Every pilot has a friend code. With your friends you see who is flying right now, their latest flight and your Crew VS duels, all at once on «In flight»."],
   },
   {
-    Icon: KeyRound,
-    es: ["Licencia al día", "SimFleet comprueba tu licencia cada minuto, y si queda bloqueada puedes solicitar una licencia desde la propia pantalla de bloqueo."],
-    en: ["Licence up to date", "SimFleet checks your licence every minute, and if it is blocked you can request a licence from the lock screen itself."],
+    Icon: Save,
+    es: ["Autoguardado del vuelo", "SimFleet guarda tu vuelo en el aire cada pocos minutos. Si el simulador se cierra, el aviso del vuelo interrumpido te deja reanudarlo desde el último guardado."],
+    en: ["Flight autosave", "SimFleet saves your flight in the air every few minutes. If the sim closes, the interrupted-flight notice lets you resume it from the latest save."],
+  },
+  {
+    Icon: MessageSquare,
+    es: ["Reportar un problema", "Desde el menú lateral envía un fallo o una idea con captura y registros. En «Mis reportes» sigues su estado y conversas con el desarrollador."],
+    en: ["Report a problem", "From the sidebar, send a bug or an idea with a screenshot and logs. «My reports» shows its state and lets you talk with the developer."],
+  },
+  {
+    Icon: Plane,
+    es: ["GSX en vivo", "«En vuelo» muestra cada servicio de GSX (catering, combustible, embarque, pushback…) solicitado, en curso o completado, con los pasajeros a bordo."],
+    en: ["GSX live", "«In flight» shows each GSX service (catering, fuel, boarding, pushback…) as requested, in progress or completed, with the passengers on board."],
+  },
+  {
+    Icon: Navigation,
+    es: ["Revisiones AIRAC", "La campana te avisa cuando Navigraph publica una nueva revisión del ciclo que tienes instalado, no solo un ciclo nuevo."],
+    en: ["AIRAC revisions", "The bell tells you when Navigraph publishes a new revision of the cycle you have installed, not only a new cycle."],
+  },
+  {
+    Icon: FastForward,
+    es: ["Vuelos acelerados", "Un vuelo con aceleración del tiempo se registra normalmente y el FlightBook lo marca con la aceleración usada (×4)."],
+    en: ["Accelerated flights", "A flight flown with time acceleration is recorded normally and the FlightBook marks it with the rate used (×4)."],
   },
 ];
 

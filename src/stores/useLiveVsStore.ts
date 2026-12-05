@@ -107,7 +107,8 @@ interface LiveVsState {
    *  pending to be seen — shown by the bell. */
   duelNotices: VsDuelNotice[];
 
-  start: (url: string, key: string, self: VsPilot) => void;
+  /** `topic`: the live channel (null: results only, no live duel yet). */
+  start: (url: string, key: string, self: VsPilot, topic: string | null) => void;
   broadcastPos: (pos: VsPos, phase?: string | null) => void;
   broadcastLanding: (result: VsLanding) => void;
   /** (v6.2.2) Sets the own real aircraft (broadcast by the next broadcastPos). */
@@ -121,6 +122,8 @@ interface LiveVsState {
 let client: SupabaseClient | null = null;
 let channel: RealtimeChannel | null = null;
 let currentChannelName = "";
+/** (04/12) Live topic of the duel (the pair's channel); "" without one. */
+let currentTopic = "";
 
 function channelName(ofp: VsOfp): string {
   // (v7.4.2) In the test environment, its own channel (`simfleet-test-vs-…`).
@@ -591,10 +594,17 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
   currentChannel: "",
   duelNotices: loadDuelNotices(),
 
-  start: (url, key, self) => {
+  start: (url, key, self, topic) => {
+    // `name` keys the duel's results (vs_results, local snapshot) by route
+    // and day; `topic` is where it runs live, open only to the pair (04/12).
     const name = channelName(self.ofp);
-    // Already connected to the same channel with the same identity → nothing to do.
-    if (channel && currentChannelName === name && get().self?.identity === self.identity) {
+    // Already on the same duel and topic with the same identity → nothing to do.
+    if (
+      client &&
+      currentChannelName === name &&
+      currentTopic === (topic ?? "") &&
+      get().self?.identity === self.identity
+    ) {
       set({ self, currentChannel: name });
       return;
     }
@@ -610,6 +620,7 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
     }
 
     currentChannelName = name;
+    currentTopic = topic ?? "";
     // (v6.2.2) Rehydrates the saved result of THIS flight (if there was one) so
     // the FPM and the aircraft persist after remount/restart. If it is a new
     // flight (another route/day) there will be no record → clean slate (#4).
@@ -629,7 +640,13 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
       rivalPhase: null,
     });
 
-    const ch = client.channel(name, {
+    // No friend on this route yet: the results (an earlier or later flight
+    // of a friend) still come from vs_results; the live part waits.
+    if (!topic) {
+      fetchPersistedResults(name, self);
+      return;
+    }
+    const ch = client.channel(topic, {
       config: {
         presence: { key: self.identity },
         broadcast: { self: false },
@@ -789,6 +806,7 @@ export const useLiveVsStore = create<LiveVsState>((set, get) => {
     }
     channel = null;
     currentChannelName = "";
+    currentTopic = "";
     set({
       connected: false,
       currentChannel: "",

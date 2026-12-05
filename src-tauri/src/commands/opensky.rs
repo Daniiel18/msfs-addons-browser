@@ -37,6 +37,18 @@ pub async fn opensky_set_activation(
     opensky::status(&state.db).await.map_err(|e| e.to_string())
 }
 
+/// (05/12) Switches OpenSky real flights on or off. Switching on starts a
+/// download round in the background right away.
+#[tauri::command]
+pub async fn opensky_set_enabled(state: tauri::State<'_, AppState>, on: bool) -> Result<OpenSkyStatus, String> {
+    opensky::set_enabled(&state.db, on).await.map_err(|e| e.to_string())?;
+    if on && opensky::is_configured() {
+        let (pool, http) = (state.db.clone(), state.http.clone());
+        tauri::async_runtime::spawn(async move { opensky::run_cycle(&pool, &http).await });
+    }
+    opensky::status(&state.db).await.map_err(|e| e.to_string())
+}
+
 /// Downloads the pending windows now (without waiting for the 30 min sync).
 #[tauri::command]
 pub async fn opensky_sync_now(state: tauri::State<'_, AppState>) -> Result<SyncReport, String> {

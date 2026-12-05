@@ -3,6 +3,7 @@ import { Plane, Radio } from "lucide-react";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
 import { useSimBriefStore } from "../stores/useSimBriefStore";
 import { useUnits } from "../lib/units";
+import { t } from "../lib/i18n";
 import type { FlightStatus, SimBriefFlight } from "../lib/types";
 
 /**
@@ -289,36 +290,28 @@ export function phaseDisplay(phase: string | null): {
     },
   };
 
-  // (v2.2.0) Labels in ENGLISH — explicit user request "All
-  // absolutely all labels must be in English".
-  switch (phase) {
-    case "preflight":
-      return { short: "Pre-flight", long: "Pre-flight (cold and dark)", ...palettes.slate };
-    case "engine_running":
-      return { short: "Engines on", long: "Engines running at gate", ...palettes.sky };
-    case "pushback":
-      return { short: "Pushback", long: "Pushback in progress", ...palettes.amber };
-    case "taxi_out":
-      return { short: "Taxi out", long: "Taxi to runway", ...palettes.amber };
-    case "takeoff":
-      return { short: "Takeoff", long: "Takeoff roll", ...palettes.emerald };
-    case "climbing":
-      return { short: "Climbing", long: "Climbing", ...palettes.emerald };
-    case "cruise":
-      return { short: "Cruise", long: "Cruise", ...palettes.emerald };
-    case "descent":
-      return { short: "Descent", long: "Descending", ...palettes.emerald };
-    case "approach":
-      return { short: "Approach", long: "Final approach", ...palettes.emerald };
-    case "landed_rollout":
-      return { short: "Landing", long: "Landing roll-out", ...palettes.amber };
-    case "taxi_in":
-      return { short: "Taxi in", long: "Taxi to gate", ...palettes.amber };
-    case "parking":
-      return { short: "At gate", long: "At gate", ...palettes.sky };
-    case "deboarding":
-      return { short: "Deboarding", long: "Deboarding (engines off)", ...palettes.sky };
-    default:
-      return { short: "Flying", long: "Flight active", ...palettes.emerald };
-  }
+  // (05/12) Labels follow the app language (they were English-only since
+  // v2.2.0; the owner asked for them translated).
+  const tones: Record<string, keyof typeof palettes> = {
+    preflight: "slate",
+    engine_running: "sky",
+    pushback: "amber",
+    taxi_out: "amber",
+    takeoff: "emerald",
+    climbing: "emerald",
+    cruise: "emerald",
+    descent: "emerald",
+    approach: "emerald",
+    landed_rollout: "amber",
+    taxi_in: "amber",
+    parking: "sky",
+    deboarding: "sky",
+  };
+  const p = phase?.toLowerCase() ?? null;
+  const key = p && p in tones ? p : "default";
+  return {
+    short: t(`phase.${key}.short`),
+    long: t(`phase.${key}.long`),
+    ...palettes[tones[key] ?? "emerald"],
+  };
 }

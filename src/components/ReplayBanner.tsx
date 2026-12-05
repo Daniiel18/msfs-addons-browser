@@ -14,7 +14,7 @@
 
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { AnimatePresence, motion } from "framer-motion";
-import { PauseCircle } from "lucide-react";
+import { PauseCircle, RotateCcw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { t } from "../lib/i18n";
@@ -56,6 +56,9 @@ export function ReplayBanner() {
     };
   }, []);
 
+  // (05/12) A resumed save is not a replay: its own calmer wording.
+  const resuming = state?.cause === "reload";
+
   return (
     <AnimatePresence>
       {state && (
@@ -64,21 +67,30 @@ export function ReplayBanner() {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -20 }}
           transition={{ duration: 0.18 }}
-          className="fixed left-1/2 top-3 z-[85] -translate-x-1/2 transform rounded-full border border-rose-400/40 bg-rose-950/90 px-4 py-1.5 shadow-2xl backdrop-blur"
+          className={`fixed left-1/2 top-3 z-[85] -translate-x-1/2 transform rounded-full border px-4 py-1.5 shadow-2xl backdrop-blur ${
+            resuming ? "border-sky-400/40 bg-sky-950/90" : "border-rose-400/40 bg-rose-950/90"
+          }`}
         >
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-rose-200">
-            <PauseCircle size={14} className="text-rose-300" />
-            <span>{t("flight.replay.banner")}</span>
-            <span className="rounded bg-rose-900/80 px-1.5 py-0.5 font-mono text-[11px] text-rose-100">
-              {state.isExternalReplay
-                ? "REPLAY"
-                : state.isSlew
-                  ? "SLEW"
-                  : state.cause === "time_regress"
-                    ? "TIME"
-                    : `${state.simRate.toFixed(2)}×`}
-            </span>
-          </div>
+          {resuming ? (
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-200">
+              <RotateCcw size={14} className="animate-spin text-sky-300 [animation-direction:reverse] [animation-duration:2s]" />
+              <span>{t("flight.replay.resuming")}</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-rose-200">
+              <PauseCircle size={14} className="text-rose-300" />
+              <span>{t("flight.replay.banner")}</span>
+              <span className="rounded bg-rose-900/80 px-1.5 py-0.5 font-mono text-[11px] text-rose-100">
+                {state.isExternalReplay
+                  ? "REPLAY"
+                  : state.isSlew
+                    ? "SLEW"
+                    : state.cause === "time_regress"
+                      ? "TIME"
+                      : `${state.simRate.toFixed(2)}×`}
+              </span>
+            </div>
+          )}
         </motion.div>
       )}
     </AnimatePresence>

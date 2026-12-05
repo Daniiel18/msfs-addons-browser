@@ -60,8 +60,17 @@ export function greatCircleLine(
   for (let i = 1; i < points.length; i++) {
     const dlon = Math.abs(points[i][0] - points[i - 1][0]);
     if (dlon > 180) {
+      // (04/12) Close the arc ON the 180° meridian and reopen it on the
+      // other side, so no gap is left where it crosses.
+      const [aLon, aLat] = points[i - 1];
+      const [bLon0, bLat] = points[i];
+      const edge = aLon > 0 ? 180 : -180;
+      const bLon = aLon > 0 ? bLon0 + 360 : bLon0 - 360;
+      const t = bLon === aLon ? 0 : (edge - aLon) / (bLon - aLon);
+      const lat = aLat + (bLat - aLat) * Math.max(0, Math.min(1, t));
+      current.push([edge, lat]);
       segments_out.push(current);
-      current = [points[i]];
+      current = [[-edge, lat], points[i]];
     } else {
       current.push(points[i]);
     }

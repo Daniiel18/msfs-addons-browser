@@ -113,7 +113,13 @@ Deno.serve(async (req) => {
     deviceId = device.id;
     await sql`update licensing.devices set last_validated_at = now(), app_version = ${appVersion},
               device_name = coalesce(${deviceName}, device_name) where id = ${deviceId}`;
-    await log("validate", { user: user.id, license: license.id, device: deviceId }, null, appVersion, ip);
+    // (04/12) Routine re-checks are NOT logged as events: they ran every
+    // minute and buried the real activity (and bloated the history). The
+    // device's last_validated_at above is the heartbeat; a denial or a status
+    // change is still logged on its own path. `activate` is logged below.
+    if (action === "activate") {
+      await log("activate", { user: user.id, license: license.id, device: deviceId }, null, appVersion, ip);
+    }
   } else {
     const [{ n }] = await sql`select count(*)::int as n from licensing.devices
                               where license_id = ${license.id} and status = 'active'`;

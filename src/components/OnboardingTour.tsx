@@ -44,7 +44,7 @@ interface TourStep {
   /** (Redesign F6) Settings group that must be open for the
    *  target to exist (since v6.2.19 Settings only draws the sections of the
    *  active group; without this the Folders/Drive steps found nothing). */
-  settingsGroup?: "general" | "flight" | "data" | "storage";
+  settingsGroup?: "general" | "flight" | "integrations" | "data" | "storage";
   /** Selector of the element to highlight (`[data-tour-id="X"]`). Optional:
    *  without it, the tooltip is centered. */
   target?: string;
@@ -154,7 +154,7 @@ function buildSteps(): TourStep[] {
     },
     {
       openSettings: true,
-      settingsGroup: "data",
+      settingsGroup: "integrations",
       target: "[data-tour-id='settings-cloud']",
       title: t("tour.settings_cloud.title"),
       body: t("tour.settings_cloud.body"),

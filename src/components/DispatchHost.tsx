@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { prepareAircraftForLaunch } from "../lib/launchPrep";
 import { confirmNoGoLaunch } from "../lib/noGoGuard";
 import {
   Check,
@@ -401,7 +402,9 @@ function FlightReview({ flight: ofpFlight, seqId }: { flight: DispatchFlight | n
   const launch = async () => {
     close();
     if (!(await confirmNoGoLaunch(plan.flight?.registration))) return;
-    if (seqId !== null) await useLaunchStore.getState().launch(seqId, false, plan.changes ?? undefined);
+    if (seqId !== null && (await prepareAircraftForLaunch())) {
+      await useLaunchStore.getState().launch(seqId, false, plan.changes ?? undefined);
+    }
   };
   const title = plan.set
     ? t("dispatch.review.title_set", { name: plan.set.name })

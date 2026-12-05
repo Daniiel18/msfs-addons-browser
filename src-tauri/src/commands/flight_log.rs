@@ -55,6 +55,27 @@ pub async fn pilot_profile(
         .map_err(|e| e.to_string())
 }
 
+/// (04/12) Pilot name: where it stands (ask on first start?).
+#[tauri::command]
+pub async fn pilot_name_state(state: tauri::State<'_, AppState>) -> Result<crate::pilot_name::PilotNameState, String> {
+    Ok(crate::pilot_name::state(&state.db, &state.data_dir).await)
+}
+
+/// (04/12) Saves the pilot name (empty: the Google name) and returns the
+/// profile with it; every view listening to `pilot://profile` reloads.
+#[tauri::command]
+pub async fn pilot_name_set(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    name: String,
+) -> Result<flight_log::PilotProfile, String> {
+    use tauri::Emitter;
+    crate::pilot_name::set(&state.db, &state.data_dir, &name).await.map_err(|e| e.to_string())?;
+    let profile = flight_log::pilot_profile(&state.db).await.map_err(|e| e.to_string())?;
+    let _ = app.emit("pilot://profile", &profile);
+    Ok(profile)
+}
+
 /// (v4.23.0) INTERRUPTED flights (status='partial', unreviewed) — the
 /// frontend shows a modal for each one on opening the app asking
 /// whether to keep or delete it.
@@ -76,6 +97,15 @@ pub async fn keep_partial_flight(
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     use tauri::Emitter;
+    // (#11) A flight whose sim ended mid-flight is still open: it is closed
+    // as partial first, as the watcher would have done on reconnecting far away.
+    if flight_log::interrupted_flight(&state.db).await == Some(id) {
+        flight_log::close_flight_as_partial(&state.db, id)
+            .await
+            .map_err(|e| e.to_string())?;
+        let _ = flight_log::clear_interrupted(&state.db).await;
+        crate::mx::flight_closed(&state.db, &app, id, None).await;
+    }
     flight_log::keep_partial_flight(&state.db, id)
         .await
         .map_err(|e| e.to_string())?;
@@ -125,6 +155,9 @@ pub async fn delete_flight_log_entry(
     flight_log::delete_entry(&state.db, id)
         .await
         .map_err(|e| e.to_string())?;
+    if flight_log::interrupted_flight(&state.db).await == Some(id) {
+        let _ = flight_log::clear_interrupted(&state.db).await;
+    }
     // (v6.2.18) Notifies the views (FlightBook, dashboard) — before only
     // force_close emitted the event and the rest was left outdated.
     use tauri::Emitter;
@@ -342,4 +375,35 @@ pub async fn list_achievements(
     crate::achievements::compute_achievements(&state.db)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// (04/12) Crew VS friends: the pilot's crew (identity, friend code, friends).
+#[tauri::command]
+pub async fn crew_get(state: tauri::State<'_, AppState>) -> Result<crate::crew::CrewState, String> {
+    crate::crew::get(&state.db, &state.data_dir).await
+}
+
+#[tauri::command]
+pub async fn crew_add(state: tauri::State<'_, AppState>, code: String) -> Result<crate::crew::CrewState, String> {
+    crate::crew::add(&state.db, &state.data_dir, &code).await
+}
+
+#[tauri::command]
+pub async fn crew_respond(
+    state: tauri::State<'_, AppState>,
+    identity: String,
+    accept: bool,
+) -> Result<crate::crew::CrewState, String> {
+    crate::crew::respond(&state.db, &state.data_dir, &identity, accept).await
+}
+
+/// (04/12) Friends' activity panel: live status and latest flight of each friend.
+#[tauri::command]
+pub async fn crew_activity(state: tauri::State<'_, AppState>) -> Result<serde_json::Value, String> {
+    crate::crew::activity(&state.data_dir).await
+}
+
+#[tauri::command]
+pub async fn crew_remove(state: tauri::State<'_, AppState>, identity: String) -> Result<crate::crew::CrewState, String> {
+    crate::crew::remove(&state.db, &state.data_dir, &identity).await
 }

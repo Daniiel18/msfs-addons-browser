@@ -124,6 +124,10 @@ pub struct FlightLogEntry {
     pub metar_origin: Option<String>,
     #[sqlx(default)]
     pub metar_dest: Option<String>,
+    /// (#32) Highest simulation rate when the flight was flown with time
+    /// acceleration (e.g. 4.0 = 4x); `None` = real time.
+    #[sqlx(default)]
+    pub max_sim_rate: Option<f64>,
 }
 
 /// Result of the nearest-airport lookup. Includes
@@ -293,6 +297,20 @@ pub struct FlightFinishMetrics {
     /// resolved by proximity). If the watcher's query already had
     /// something in the column, COALESCE keeps it.
     pub fallback_arrival_gate: Option<String>,
+}
+
+/// (#32) Notes the time acceleration of flight `id`: keeps the highest
+/// rate seen. Written as it happens, so a flight resumed after a restart
+/// keeps the mark.
+pub async fn note_sim_rate(pool: &SqlitePool, id: i64, rate: f64) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE flight_log SET max_sim_rate = MAX(COALESCE(max_sim_rate, 0), ?1) WHERE id = ?2",
+    )
+    .bind(rate)
+    .bind(id)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// Closes an open flight: fills in destination, distance, duration,
@@ -954,17 +972,44 @@ pub async fn list_unacked_partial(pool: &SqlitePool) -> anyhow::Result<Vec<Fligh
                score_total, score_max, score_grade,
                COALESCE(bounced, 0) AS bounced,
                max_brake_temp_c, max_tire_wear_pct,
-               metar_origin, metar_dest
+               metar_origin, metar_dest, max_sim_rate
         FROM flight_log
-        WHERE status = 'partial'
-          AND partial_ack = 0
-          AND source = 'simconnect'
+        WHERE (status = 'partial'
+               AND partial_ack = 0
+               AND source = 'simconnect')
+           OR (ended_at IS NULL
+               AND id = (SELECT CAST(value AS INTEGER) FROM settings
+                         WHERE key = ?1 AND value <> ''))
         ORDER BY started_at DESC
         "#,
     )
+    .bind(INTERRUPTED_KEY)
     .fetch_all(pool)
     .await?;
     Ok(rows)
+}
+
+/// Settings key holding the id of the open flight whose simulator process
+/// ended mid-flight (#11). Empty when there is none.
+const INTERRUPTED_KEY: &str = "flight_interrupted_id";
+
+/// The sim process ended while flight `id` was open. The flight stays open
+/// (reopening the sim at the same place resumes it), but it is listed with
+/// the incomplete flights right away so the pilot can keep or delete it.
+pub async fn mark_interrupted(pool: &SqlitePool, id: i64) -> anyhow::Result<()> {
+    crate::settings_kv::set(pool, INTERRUPTED_KEY, &id.to_string()).await
+}
+
+/// The flight marked by [`mark_interrupted`], if any.
+pub async fn interrupted_flight(pool: &SqlitePool) -> Option<i64> {
+    crate::settings_kv::get(pool, INTERRUPTED_KEY)
+        .await
+        .and_then(|v| v.trim().parse().ok())
+}
+
+/// Forgets the interrupted flight (resumed, kept, deleted or closed).
+pub async fn clear_interrupted(pool: &SqlitePool) -> anyhow::Result<()> {
+    crate::settings_kv::set(pool, INTERRUPTED_KEY, "").await
 }
 
 /// (v4.23.0) "Keep" an incomplete flight: it becomes 'completed' (appears
@@ -1216,7 +1261,11 @@ pub async fn list_track_for_flight(
     .bind(flight_id)
     .fetch_all(pool)
     .await?;
-    Ok(rows)
+    // (05/12) Drop loading/menu positions and menu/reload excursions (e.g. the
+    // MSFS 2024 menu airport KBFI mid-flight) that would stretch every map.
+    let ll: Vec<(f64, f64)> = rows.iter().map(|p| (p.lat, p.lon)).collect();
+    let keep = track_keep_mask(&ll);
+    Ok(rows.into_iter().zip(keep).filter(|(_, k)| *k).map(|(p, _)| p).collect())
 }
 
 // (v6.2.18) `WeatherSample` + `list_weather_for_flight` REMOVED — only
@@ -1295,7 +1344,7 @@ pub async fn list_entries(pool: &SqlitePool) -> anyhow::Result<Vec<FlightLogEntr
                score_total, score_max, score_grade,
                COALESCE(bounced, 0) AS bounced,
                max_brake_temp_c, max_tire_wear_pct,
-               metar_origin, metar_dest
+               metar_origin, metar_dest, max_sim_rate
         FROM flight_log
         WHERE status = 'completed'
         ORDER BY started_at DESC
@@ -2249,10 +2298,13 @@ fn xp_to_advance(level: i64) -> i64 {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PilotProfile {
-    /// "daniel" | "hector".
+    /// Crew identity: "daniel" | "hector" (the original two), the account id
+    /// of any other pilot, or "guest" before the licence server answered.
     pub identity: String,
-    /// Visible name ("Capitán Daniel" / "Capitán Héctor").
+    /// Visible name ("Capitán <pilot name>").
     pub name: String,
+    /// (04/12) The pilot's own name, without the rank (None: not chosen yet).
+    pub pilot_name: Option<String>,
     pub email: Option<String>,
     pub total_xp: i64,
     pub level: i64,
@@ -2295,10 +2347,18 @@ pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
     if let Some(id) = seen.filter(|id| remembered.as_deref() != Some(*id)) {
         let _ = crate::settings_kv::set(pool, "crew_identity", id).await;
     }
-    let (identity, name) = match seen.or(remembered.as_deref()) {
-        Some("daniel") => ("daniel", "Capitán Daniel".to_string()),
-        Some("hector") => ("hector", "Capitán Héctor".to_string()),
-        _ => ("guest", crate::tr!("pilot.guest")),
+    // (04/12) Every signed-in pilot has a crew identity (the licence server
+    // gives it with his crew, `crew.rs`); the original two keep theirs.
+    let identity = seen
+        .map(str::to_string)
+        .or(remembered.filter(|s| !s.trim().is_empty()))
+        .unwrap_or_else(|| "guest".to_string());
+    // (04/12) Every pilot is called by the name he chose; before choosing
+    // one, plainly "Pilot".
+    let pilot_name = crate::pilot_name::local(pool).await;
+    let name = match &pilot_name {
+        Some(n) => crate::tr!("pilot.captain", name = n),
+        None => crate::tr!("pilot.guest"),
     };
 
     // Accumulated points from completed flights with a score.
@@ -2318,8 +2378,9 @@ pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
         let need = xp_to_advance(level);
         if remaining < need || level > 9999 {
             return Ok(PilotProfile {
-                identity: identity.to_string(),
+                identity: identity.clone(),
                 name: name.clone(),
+                pilot_name: pilot_name.clone(),
                 email: email.map(str::to_string),
                 total_xp,
                 level,
@@ -2341,6 +2402,106 @@ pub fn is_limbo(lat: f64, lon: f64) -> bool {
     !lat.is_finite()
         || !lon.is_finite()
         || (lat.abs() < 0.01 && (lon.abs() < 0.01 || (lon - 90.0).abs() < 0.01))
+}
+
+/// (05/12) nm beyond which two consecutive track samples can only be a
+/// teleport: MSFS left the aircraft at its menu airport (KBFI in 2024),
+/// reloaded the flight somewhere else, or sat at a loading position. Real
+/// samples are seconds apart (< ~2 nm even at jet speed), so a step this large
+/// never happens within one flight.
+const TRACK_TELEPORT_NM: f64 = 200.0;
+
+/// Which points of an ordered flight track belong to the real flown path.
+///
+/// Drops loading/menu positions (`is_limbo`) and menu/reload excursions: a run
+/// that teleports far from the path and comes back (e.g. the aircraft parked at
+/// the MSFS 2024 menu airport KBFI mid-flight) would otherwise draw a line
+/// across the globe. A point is kept when it is within `TRACK_TELEPORT_NM` of
+/// the last kept point, or when the path never returns near that anchor (a
+/// genuine onward move, not an excursion).
+pub fn track_keep_mask(pts: &[(f64, f64)]) -> Vec<bool> {
+    let mut keep = vec![false; pts.len()];
+    let near = |a: usize, lat: f64, lon: f64| haversine_nm(pts[a].0, pts[a].1, lat, lon) <= TRACK_TELEPORT_NM;
+    let mut anchor: Option<usize> = None;
+    let mut i = 0;
+    while i < pts.len() {
+        let (lat, lon) = pts[i];
+        if is_limbo(lat, lon) {
+            i += 1;
+            continue;
+        }
+        match anchor {
+            None => {
+                keep[i] = true;
+                anchor = Some(i);
+                i += 1;
+            }
+            Some(a) if near(a, lat, lon) => {
+                keep[i] = true;
+                anchor = Some(i);
+                i += 1;
+            }
+            Some(a) => {
+                // Teleport away from the path. If it returns near the anchor
+                // later, everything in between is a menu/reload excursion —
+                // skip it. If it never returns, treat this as a real move.
+                let mut j = i + 1;
+                let mut returns = false;
+                while j < pts.len() {
+                    let (la, lo) = pts[j];
+                    if !is_limbo(la, lo) && near(a, la, lo) {
+                        returns = true;
+                        break;
+                    }
+                    j += 1;
+                }
+                if returns {
+                    i = j;
+                } else {
+                    keep[i] = true;
+                    anchor = Some(i);
+                    i += 1;
+                }
+            }
+        }
+    }
+    keep
+}
+
+#[cfg(test)]
+mod track_mask_tests {
+    use super::track_keep_mask;
+
+    fn kept(pts: &[(f64, f64)]) -> Vec<(f64, f64)> {
+        let m = track_keep_mask(pts);
+        pts.iter().zip(m).filter(|(_, k)| *k).map(|(p, _)| *p).collect()
+    }
+
+    #[test]
+    fn drops_limbo_and_menu_excursions_but_keeps_the_path() {
+        // A Dublin-area flight that teleports to (0,90) loading and to KBFI
+        // (Seattle) mid-flight and comes back each time.
+        let pts = [
+            (53.43, -6.23),       // gate
+            (0.0, 90.0),          // MSFS 2024 loading position
+            (53.44, -6.25),       // back on the path
+            (47.52, -122.29),     // KBFI menu airport (teleport)
+            (47.52, -122.29),     // still parked at the menu
+            (53.46, -6.60),       // back on the path
+            (0.0, 0.0),           // world origin
+            (52.41, -6.50),       // onward (63 nm, a real step)
+        ];
+        assert_eq!(
+            kept(&pts),
+            vec![(53.43, -6.23), (53.44, -6.25), (53.46, -6.60), (52.41, -6.50)],
+        );
+    }
+
+    #[test]
+    fn a_clean_flight_is_untouched() {
+        let pts = [(51.1, -114.0), (51.5, -114.2), (52.0, -114.1)];
+        assert_eq!(kept(&pts), pts.to_vec());
+    }
 }
 
 /// (v1.1.1) Deletes "ghost flights" created by bugs of earlier
@@ -2590,5 +2751,76 @@ mod insight_tests {
         assert_eq!(i.aircraft.len(), 1, "only N1 flew to KJFK");
         assert_eq!(i.origins[0].code.as_deref(), Some("KATL"));
         assert_eq!(i.recent[0].started_at, "2026-10-11T10:00:00Z", "most recent first");
+    }
+}
+
+#[cfg(test)]
+mod interrupted_tests {
+    use super::*;
+
+    /// (#11) The sim ended mid-flight: the open flight is offered with the
+    /// incomplete ones right away, and no longer once it is forgotten.
+    #[tokio::test]
+    async fn an_interrupted_open_flight_is_listed_until_cleared() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let open = sqlx::query(
+            "INSERT INTO flight_log (started_at, origin_lat, origin_lon, origin_icao, source)
+             VALUES ('2026-12-02T21:58:00Z', 51.13, -114.01, 'CYYC', 'simconnect')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap()
+        .last_insert_rowid();
+        let ids = |rows: Vec<FlightLogEntry>| rows.into_iter().map(|r| r.id).collect::<Vec<_>>();
+
+        assert!(list_unacked_partial(&pool).await.unwrap().is_empty(), "open flights are not incomplete");
+        mark_interrupted(&pool, open).await.unwrap();
+        assert_eq!(interrupted_flight(&pool).await, Some(open));
+        assert_eq!(ids(list_unacked_partial(&pool).await.unwrap()), vec![open]);
+
+        clear_interrupted(&pool).await.unwrap();
+        assert_eq!(interrupted_flight(&pool).await, None);
+        assert!(list_unacked_partial(&pool).await.unwrap().is_empty(), "resumed: gone from the notice");
+
+        // Kept: closed as partial, then completed; never listed twice.
+        mark_interrupted(&pool, open).await.unwrap();
+        close_flight_as_partial(&pool, open).await.unwrap();
+        assert_eq!(ids(list_unacked_partial(&pool).await.unwrap()), vec![open]);
+        keep_partial_flight(&pool, open).await.unwrap();
+        assert!(list_unacked_partial(&pool).await.unwrap().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod sim_rate_tests {
+    use super::*;
+
+    /// (#32) The flight keeps the highest time acceleration it was flown at.
+    #[tokio::test]
+    async fn the_highest_sim_rate_is_kept() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO flight_log (started_at, origin_lat, origin_lon) VALUES ('2026-12-05T10:00:00Z', 0, 0) RETURNING id",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let rate = |pool: SqlitePool| async move {
+            sqlx::query_scalar::<_, Option<f64>>("SELECT max_sim_rate FROM flight_log").fetch_one(&pool).await.unwrap()
+        };
+        assert_eq!(rate(pool.clone()).await, None, "real time by default");
+        note_sim_rate(&pool, id, 4.0).await.unwrap();
+        note_sim_rate(&pool, id, 2.0).await.unwrap();
+        assert_eq!(rate(pool.clone()).await, Some(4.0));
     }
 }

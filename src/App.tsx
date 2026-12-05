@@ -8,6 +8,9 @@ import { setActiveLocale, t } from "./lib/i18n";
 import { kindFor, useAppStore } from "./stores/useAppStore";
 import { useDownloadsStore } from "./stores/useDownloadsStore";
 import { useCommunityStore } from "./stores/useCommunityStore";
+import { useReportStore } from "./stores/useReportStore";
+import { usePilotStore } from "./stores/usePilotStore";
+import { PilotNameModal } from "./components/PilotNameModal";
 import { useSimBriefStore } from "./stores/useSimBriefStore";
 import { useFlightLogStore } from "./stores/useFlightLogStore";
 import { useSettingsStore } from "./stores/useSettingsStore";
@@ -28,6 +31,7 @@ import { DownloadsButton } from "./components/DownloadsButton";
 import { PilotBadge } from "./components/PilotBadge";
 import { DownloadsPanel } from "./components/DownloadsPanel";
 import { NotificationsBell } from "./components/NotificationsBell";
+import { FriendsButton } from "./components/FriendsPanel";
 import { MapView } from "./components/MapView";
 import { AddonsView } from "./components/AddonsView";
 import { DashboardView } from "./components/DashboardView";
@@ -55,6 +59,7 @@ import {
 } from "./components/WhatsNewModal";
 import { DownloadRecoveryModal } from "./components/DownloadRecoveryModal";
 import { IncompleteFlightModal } from "./components/IncompleteFlightModal";
+import { ReportProblemModal } from "./components/ReportProblemModal";
 import { PmdgEulaModal } from "./components/PmdgEulaModal";
 import { ReplayBanner } from "./components/ReplayBanner";
 import { GsxSearchSummary } from "./components/GsxSearchSummary";
@@ -66,6 +71,7 @@ import { LaunchProgressCard } from "./components/LaunchProgressCard";
 import { DispatchHost } from "./components/DispatchHost";
 import { SplashScreen, type SplashTask } from "./components/SplashScreen";
 import type { LicenseStatus, UpdateInfo } from "./lib/types";
+import { watchLicenseChanges } from "./lib/licenseLive";
 import { FlyingNowBadge } from "./components/FlyingNowBadge";
 import { GsxRemoteBadge } from "./components/GsxRemoteBadge";
 import { OnboardingTour } from "./components/OnboardingTour";
@@ -199,12 +205,38 @@ export default function App() {
   // and flightsim.to addons are recalculated immediately.
   useEffect(() => {
     if (!isTauri) return;
+    // (#23) Answers from the developer to the pilot's reports: first look
+    // on startup; the backend announces new ones with "report://replies".
+    void useReportStore.getState().loadMine();
+    // (05/12) A chime too: an answer or a report resolved is worth hearing.
+    const offReplies = listen<{ replies?: number; resolved?: number } | null>("report://replies", (e) => {
+      if ((e.payload?.replies ?? 0) + (e.payload?.resolved ?? 0) > 0) {
+        void import("./lib/sound").then((m) => m.playNoticeChime());
+      }
+      void useReportStore.getState().loadMine();
+    });
+    // (04/12) A new pilot name (this window or another) reaches every view.
+    const offPilot = listen<import("./lib/types").PilotProfile>("pilot://profile", (e) =>
+      usePilotStore.getState().set(e.payload),
+    );
+    // (#22) A load sent to the sim (or refused by it).
+    const offLoaded = listen<{ ok: boolean; reason: string }>("autosave://loaded", async (e) => {
+      const { useToastStore } = await import("./stores/useToastStore");
+      useToastStore.getState().push(
+        e.payload.ok
+          ? { kind: "success", title: t("autosave.load.sent"), message: t("autosave.load.sent_hint") }
+          : { kind: "error", title: t("autosave.load.failed"), message: t(`autosave.load.err.${e.payload.reason}`) },
+      );
+    });
     const off = listen("fsto-account://updated", () => {
       void useGsxLocalStore.getState().refreshUpdates();
       void useFlightsimUpdateStore.getState().refreshUpdates();
     });
     return () => {
       void off.then((f) => f());
+      void offReplies.then((f) => f());
+      void offLoaded.then((f) => f());
+      void offPilot.then((f) => f());
     };
   }, []);
   const searchRequest = useAppStore((s) => s.searchRequest);
@@ -435,6 +467,23 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // (05/12) Suspending or revoking the licence on the admin site locks the app
+  // at once: the database announces the change and the app re-checks.
+  useEffect(() => {
+    if (!unlocked || !isTauri) return;
+    return watchLicenseChanges(() => {
+      void api
+        .licenseRefresh()
+        .then(applyLicense)
+        .catch(() => {});
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unlocked]);
+  // (04/12) Once the licence lets the pilot in, ask for his name if he has none.
+  useEffect(() => {
+    if (unlocked && isTauri) void usePilotStore.getState().checkName();
+  }, [unlocked]);
+  const pilotNameOpen = usePilotStore((s) => s.nameDialog !== null);
   const licenseAction = async (fn: () => Promise<LicenseStatus>) => {
     setLockBusy(true);
     setLockError(null);
@@ -1043,6 +1092,9 @@ export default function App() {
                 <GsxRemoteBadge />
                 <LiveUpdateBadge />
               </div>
+              <span className="shrink-0">
+                <FriendsButton />
+              </span>
               <span data-tour-id="header-notifications" className="shrink-0">
                 <NotificationsBell />
               </span>
@@ -1230,7 +1282,9 @@ export default function App() {
       <LaunchProgressCard />
       <DispatchHost />
       <ConfirmHost />
-      {tourOpen && (
+      {/* (04/12) The pilot's name (first start, or edited later). The tour waits for it. */}
+      <PilotNameModal />
+      {tourOpen && !pilotNameOpen && (
         <OnboardingTour
           onClose={() => setTourOpen(false)}
           onSettingsOpenChange={(o) => {
@@ -1257,6 +1311,8 @@ export default function App() {
       <WhatsNewModal />
       <DownloadRecoveryModal />
       <IncompleteFlightModal />
+      {/* (#23) Report a problem (sidebar, command palette). */}
+      <ReportProblemModal />
       {/* (16/11) PMDG EULA before using its SDK (Tech Log failures). */}
       <PmdgEulaModal />
       <ReplayBanner />
