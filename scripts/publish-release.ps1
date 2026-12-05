@@ -1,12 +1,16 @@
-# Publishes a built release to the public SimFleet repository as a DRAFT: the
+# Publishes a built release as a DRAFT to both public repositories: the
 # installer, SHA256SUMS.txt and the notes of this version from CHANGELOG.md.
-# Nothing becomes public until the owner reviews the draft on GitHub and
+# Nothing becomes public until the owner reviews each draft on GitHub and
 # presses Publish there.
 #
+# Two repositories because installed copies look for updates in different
+# places: 9.2 and later read Daniiel18/SimFleet, while 8.x, 9.0 and 9.1 read
+# Daniiel18/msfs-addons-browser (its latest release, first .exe asset).
+#
 # Usage:  powershell -File scripts\publish-release.ps1
-# Needs:  the GitHub CLI (gh), signed in with access to the public repository,
+# Needs:  the GitHub CLI (gh), signed in with access to both repositories,
 #         and a build of the current version from scripts\build-release.ps1.
-param([string]$Repo = "Daniiel18/SimFleet")
+param([string[]]$Repos = @("Daniiel18/SimFleet", "Daniiel18/msfs-addons-browser"))
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
@@ -41,10 +45,12 @@ $notes = Join-Path ([System.IO.Path]::GetTempPath()) "simfleet-notes-$version.md
 Set-Content -Path $notes -Value $section.Groups[1].Value.Trim() -Encoding UTF8
 
 try {
-    gh release create "v$version" $installer $sums --repo $Repo --draft `
-        --title "SimFleet v$version" --notes-file $notes
-    if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }
-    Write-Host "Draft release v$version created in $Repo. Review it on GitHub and publish it there." -ForegroundColor Green
+    foreach ($Repo in $Repos) {
+        gh release create "v$version" $installer $sums --repo $Repo --draft `
+            --title "SimFleet v$version" --notes-file $notes
+        if ($LASTEXITCODE -ne 0) { throw "gh release create failed in $Repo ($LASTEXITCODE)" }
+        Write-Host "Draft release v$version created in $Repo. Review it on GitHub and publish it there." -ForegroundColor Green
+    }
 }
 finally {
     Remove-Item $notes -ErrorAction SilentlyContinue
