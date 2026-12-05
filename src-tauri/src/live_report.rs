@@ -6,7 +6,7 @@
 //!
 //! · It goes to `public.fleet_live` (Supabase RPC) with the pilot's licence
 //!   session, read only by the owner's admin website (`20261129020000_fleet_live.sql`).
-//! · Flying: a ping every 15 s with the live position; idle: every 60 s.
+//! · Flying: a ping every 6 s with the live position; idle: every 20 s.
 //! · The test environment does not send unless `SIMFLEET_FLEET_REPORT_REAL`.
 
 use std::collections::VecDeque;
@@ -72,8 +72,8 @@ fn take_nav() -> Vec<Value> {
     n.drain(..).map(|(at, view)| json!({ "at": at, "view": view })).collect()
 }
 
-const FLYING_EVERY: Duration = Duration::from_secs(15);
-const IDLE_EVERY: Duration = Duration::from_secs(60);
+const FLYING_EVERY: Duration = Duration::from_secs(6);
+const IDLE_EVERY: Duration = Duration::from_secs(20);
 /// The traced route is sent downsampled to at most this many points.
 const MAX_TRACK: usize = 300;
 
