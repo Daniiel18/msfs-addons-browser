@@ -178,7 +178,13 @@ async fn send(pool: &SqlitePool, data_dir: &std::path::Path, watcher: &SharedSta
     if !resp.status().is_success() {
         let status = resp.status();
         let body: Value = resp.json().await.unwrap_or(Value::Null);
-        anyhow::bail!("{status}: {}", body.get("message").and_then(Value::as_str).unwrap_or("?"));
+        let message = body.get("message").and_then(Value::as_str).unwrap_or("?");
+        // The licence stopped being active on the server: lock without waiting
+        // for the 5-minute re-check.
+        if message == "license_required" {
+            crate::licensing::recheck_now();
+        }
+        anyhow::bail!("{status}: {message}");
     }
     Ok(payload.get("flying").and_then(Value::as_bool).unwrap_or(false))
 }

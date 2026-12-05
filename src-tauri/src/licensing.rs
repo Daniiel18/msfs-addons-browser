@@ -754,10 +754,22 @@ fn bypass() -> bool {
 /// lease still only needs a fresh sign-in every 30 days.
 const RECHECK_EVERY: Duration = Duration::from_secs(300);
 
+/// Wakes the background re-check before its 5 minutes are up.
+static RECHECK_NOW: once_cell::sync::Lazy<tokio::sync::Notify> = once_cell::sync::Lazy::new(tokio::sync::Notify::new);
+
+/// (05/12) Re-check the licence now: the server refused a licensed call
+/// (`license_required`), so it was probably suspended or revoked.
+pub fn recheck_now() {
+    RECHECK_NOW.notify_one();
+}
+
 pub fn spawn_renewal(app: tauri::AppHandle, data: PathBuf) {
     tauri::async_runtime::spawn(async move {
         loop {
-            tokio::time::sleep(RECHECK_EVERY).await;
+            tokio::select! {
+                _ = tokio::time::sleep(RECHECK_EVERY) => {}
+                _ = RECHECK_NOW.notified() => {}
+            }
             if bypass() {
                 continue;
             }

@@ -71,6 +71,7 @@ import { LaunchProgressCard } from "./components/LaunchProgressCard";
 import { DispatchHost } from "./components/DispatchHost";
 import { SplashScreen, type SplashTask } from "./components/SplashScreen";
 import type { LicenseStatus, UpdateInfo } from "./lib/types";
+import { watchLicenseChanges } from "./lib/licenseLive";
 import { FlyingNowBadge } from "./components/FlyingNowBadge";
 import { GsxRemoteBadge } from "./components/GsxRemoteBadge";
 import { OnboardingTour } from "./components/OnboardingTour";
@@ -466,6 +467,18 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // (05/12) Suspending or revoking the licence on the admin site locks the app
+  // at once: the database announces the change and the app re-checks.
+  useEffect(() => {
+    if (!unlocked || !isTauri) return;
+    return watchLicenseChanges(() => {
+      void api
+        .licenseRefresh()
+        .then(applyLicense)
+        .catch(() => {});
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unlocked]);
   // (04/12) Once the licence lets the pilot in, ask for his name if he has none.
   useEffect(() => {
     if (unlocked && isTauri) void usePilotStore.getState().checkName();
