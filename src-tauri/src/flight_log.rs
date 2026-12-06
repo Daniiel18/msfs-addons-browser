@@ -2355,7 +2355,7 @@ pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
         .unwrap_or_else(|| "guest".to_string());
     // (04/12) Every pilot is called by the name he chose; before choosing
     // one, plainly "Pilot".
-    let pilot_name = crate::pilot_name::local(pool).await;
+    let pilot_name = crate::pilot_name::local_for_account(pool).await;
     let name = match &pilot_name {
         Some(n) => crate::tr!("pilot.captain", name = n),
         None => crate::tr!("pilot.guest"),

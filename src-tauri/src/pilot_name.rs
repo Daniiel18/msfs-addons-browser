@@ -41,6 +41,14 @@ pub async fn local(pool: &SqlitePool) -> Option<String> {
     crate::settings_kv::get(pool, KEY).await.map(|s| clean(&s)).filter(|s| !s.is_empty())
 }
 
+/// (05/12) The cached name, only when it belongs to the signed-in account.
+pub async fn local_for_account(pool: &SqlitePool) -> Option<String> {
+    let name = local(pool).await?;
+    let me = current_account();
+    let owner = crate::settings_kv::get(pool, OWNER).await;
+    (me.is_none() || owner.is_some() && owner == me).then_some(name)
+}
+
 /// Collapses spaces and trims; cut to `MAX_CHARS` characters.
 pub fn clean(name: &str) -> String {
     let joined = name.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -101,21 +109,21 @@ pub(crate) async fn rpc(data: &Path, function: &str, body: Value) -> anyhow::Res
     Ok(value)
 }
 
-/// Where the name stands. Asks the server only when this PC has none (or one
-/// is waiting to be sent), so the usual start costs no request.
+/// Where the name stands. (05/12) The server decides: signed in, the
+/// account's name is always read from it, so switching accounts can never
+/// show another pilot's name. The local copy is only a cache for offline
+/// starts, and only for the account that wrote it.
 pub async fn state(pool: &SqlitePool, data: &Path) -> PilotNameState {
     let email = email(pool).await;
     let mine = local(pool).await;
     let me = current_account();
     let owner = crate::settings_kv::get(pool, OWNER).await;
-    // The local name is trusted when it is this account's (or nobody is
-    // signed in to compare with); otherwise the server says.
-    let trusted = me.is_none() || owner.is_some() && owner == me;
-    if let Some(name) = mine.clone().filter(|_| trusted) {
-        if crate::settings_kv::get(pool, PENDING).await.is_some() {
+    let mine_is_ours = mine.is_some() && (me.is_none() || owner.is_some() && owner == me);
+    // A name chosen offline that never reached the server goes first.
+    if mine_is_ours && crate::settings_kv::get(pool, PENDING).await.is_some() {
+        if let Some(name) = mine.clone() {
             push(pool, data, &name).await;
         }
-        return PilotNameState { name: Some(name), suggestion: String::new(), needs_name: false };
     }
     let remote = rpc(data, "pilot_name_get", json!({})).await;
     let (remote_name, google) = match &remote {
@@ -129,26 +137,31 @@ pub async fn state(pool: &SqlitePool, data: &Path) -> PilotNameState {
         }
     };
     if let Some(name) = remote_name {
-        if mine.as_deref() != Some(name.as_str()) && mine.is_some() {
-            tracing::info!(target: "pilot", "local pilot name belonged to another account: replaced by the server's");
+        if mine.as_deref() != Some(name.as_str()) {
+            let _ = crate::settings_kv::set(pool, KEY, &name).await;
         }
-        let _ = crate::settings_kv::set(pool, KEY, &name).await;
         mark_owner(pool).await;
         return PilotNameState { name: Some(name), suggestion: String::new(), needs_name: false };
     }
-    // The server has no name for this account but this profile does (chosen
-    // before the name reached the server, or offline): keep it and send it.
-    if let (Some(name), true) = (mine, remote.is_ok()) {
-        mark_owner(pool).await;
-        push(pool, data, &name).await;
-        return PilotNameState { name: Some(name), suggestion: String::new(), needs_name: false };
+    if remote.is_ok() {
+        // The server knows the account but has no name: this profile's own
+        // name (chosen before it reached the server) is sent; else ask.
+        if let Some(name) = mine.filter(|_| mine_is_ours) {
+            push(pool, data, &name).await;
+            return PilotNameState { name: Some(name), suggestion: String::new(), needs_name: false };
+        }
+        let _ = sqlx::query("DELETE FROM settings WHERE key = ?").bind(KEY).execute(pool).await;
+        return PilotNameState {
+            name: None,
+            suggestion: fallback(google.as_deref(), email.as_deref()),
+            needs_name: true,
+        };
     }
-    // Asked only when the server answered: without a session (the licence
-    // screen comes first) or offline there is nothing to compare with.
+    // Offline: the cached name, only if it is this account's.
     PilotNameState {
-        name: None,
-        suggestion: fallback(google.as_deref(), email.as_deref()),
-        needs_name: remote.is_ok(),
+        name: mine.filter(|_| mine_is_ours),
+        suggestion: fallback(None, email.as_deref()),
+        needs_name: false,
     }
 }
 

@@ -804,6 +804,31 @@ async fn update_sync_file(
     Ok(())
 }
 
+/// (05/12) The account's snapshot; until it exists, the pre-profile one when
+/// this account owns the PC's original data (its first sync carries it over
+/// into the account's own file; the old file is left as it is).
+async fn download_snapshot(
+    http: &reqwest::Client,
+    access_token: &str,
+    app: Option<&AppHandle>,
+    name: String,
+    legacy: Option<String>,
+) -> anyhow::Result<Option<String>> {
+    if let Some(text) = download_sync_file(http, access_token, app, &name).await? {
+        return Ok(Some(text));
+    }
+    match legacy {
+        Some(old) => {
+            let text = download_sync_file(http, access_token, app, &old).await?;
+            if text.is_some() {
+                tracing::info!(target: "cloud", "{name} not found yet: using the pre-profile snapshot {old}");
+            }
+            Ok(text)
+        }
+        None => Ok(None),
+    }
+}
+
 async fn download_sync_file(
     http: &reqwest::Client,
     access_token: &str,
@@ -849,7 +874,7 @@ async fn purge_cloud_snapshot(
 ) -> anyhow::Result<PurgeReport> {
     let mut report = PurgeReport::default();
     // Read the remote snapshot to report what is being deleted.
-    if let Some(text) = download_sync_file(http, access_token, None, crate::test_env::sync_upload_file_name()).await? {
+    if let Some(text) = download_sync_file(http, access_token, None, &crate::test_env::sync_upload_file_name()).await? {
         if let Ok(snap) = serde_json::from_str::<Snapshot>(&text) {
             report.deleted_flights = snap.flight_log.len();
             report.deleted_tracks = snap.flight_log_track.len();
@@ -857,7 +882,7 @@ async fn purge_cloud_snapshot(
         }
     }
     // Delete the Drive file if it exists.
-    if let Some(file_id) = find_sync_file(http, access_token, crate::test_env::sync_upload_file_name()).await? {
+    if let Some(file_id) = find_sync_file(http, access_token, &crate::test_env::sync_upload_file_name()).await? {
         let resp = http
             .delete(format!(
                 "https://www.googleapis.com/drive/v3/files/{}",
@@ -1841,7 +1866,7 @@ pub async fn sync_now(
     if local_count == 0 {
         let _guard = CLOUD_LOCK.lock().await;
         let access_token = fresh_access_token(pool, http).await?;
-        if let Some(text) = download_sync_file(http, &access_token, None, crate::test_env::sync_download_file_name()).await? {
+        if let Some(text) = download_snapshot(http, &access_token, None, crate::test_env::sync_download_file_name(), crate::test_env::sync_download_legacy_name()).await? {
             match serde_json::from_str::<Snapshot>(&text) {
                 Ok(remote) => {
                     let r = restore_snapshot(pool, &remote).await?;
@@ -2131,10 +2156,10 @@ pub async fn upload_all(
 
     // 1. Current remote snapshot (if it exists) — base of the merge. If it is
     //    corrupt, we start from empty (recovery: it is rewritten whole).
-    let remote_file_id = find_sync_file(http, &access_token, crate::test_env::sync_upload_file_name()).await?;
+    let remote_file_id = find_sync_file(http, &access_token, &crate::test_env::sync_upload_file_name()).await?;
     // The internal download of the remote snapshot (to merge) does NOT emit
     // progress — so the "Upload" bar shows only the upload phase.
-    let cloud: Snapshot = match download_sync_file(http, &access_token, None, crate::test_env::sync_upload_file_name()).await? {
+    let cloud: Snapshot = match download_snapshot(http, &access_token, None, crate::test_env::sync_upload_file_name(), crate::test_env::sync_upload_legacy_name()).await? {
         Some(t) => match serde_json::from_str(&t) {
             Ok(s) => s,
             Err(e) => {
@@ -2239,7 +2264,7 @@ pub async fn download_missing(
     let access_token = fresh_access_token(pool, http).await?;
 
     // download_sync_file emits the final event with the downloaded size.
-    let Some(text) = download_sync_file(http, &access_token, app, crate::test_env::sync_download_file_name()).await? else {
+    let Some(text) = download_snapshot(http, &access_token, app, crate::test_env::sync_download_file_name(), crate::test_env::sync_download_legacy_name()).await? else {
         tracing::info!(target: "cloud", "download: no remote snapshot exists yet");
         return Ok(DownloadReport::default());
     };
@@ -2798,7 +2823,12 @@ pub async fn load_from_folder(
     pool: &SqlitePool,
     folder_path: &str,
 ) -> anyhow::Result<FolderSyncLoadReport> {
-    let path = std::path::PathBuf::from(folder_path).join(crate::test_env::sync_download_file_name());
+    let mut path = std::path::PathBuf::from(folder_path).join(crate::test_env::sync_download_file_name());
+    if !path.is_file() {
+        if let Some(legacy) = crate::test_env::sync_download_legacy_name() {
+            path = std::path::PathBuf::from(folder_path).join(legacy);
+        }
+    }
     if !path.is_file() {
         return Err(anyhow!("{}", crate::tr!("cloudSync.folderBackupMissing", path = path.display())));
     }

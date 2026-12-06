@@ -189,6 +189,16 @@ pub async fn after_sign_in(user: &str, email: Option<&str>) -> Option<PathBuf> {
     Some(dir)
 }
 
+/// The signed-in account (user id of the stored lease).
+pub fn current_account() -> Option<String> {
+    crate::licensing::stored_account().map(|a| a.0)
+}
+
+/// Whether `user` owns this PC's original data (`<root>`).
+pub fn is_owner(user: &str) -> bool {
+    root().map(|r| load(r).owner.as_deref() == Some(user)).unwrap_or(false)
+}
+
 /// Closes the app and opens it again once this process is gone. Not
 /// `AppHandle::restart`: that starts the new copy while this one still runs,
 /// and the single-instance guard (or the WebView2 profile still in use) can
