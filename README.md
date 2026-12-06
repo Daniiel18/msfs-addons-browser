@@ -10,7 +10,7 @@ This is the development repository. Installers, release notes and issue
 reports live in the public repository:
 **[github.com/Daniiel18/SimFleet](https://github.com/Daniiel18/SimFleet)**.
 
-**Current version: 11.0.1** (one profile per account, confirmations that ask, Donate button). Changes per version: [`CHANGELOG.md`](CHANGELOG.md).
+**Current version: 11.0.2** (sign-out that stays signed out, one photo per account). Changes per version: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Build
 
