@@ -189,6 +189,43 @@ pub async fn after_sign_in(user: &str, email: Option<&str>) -> Option<PathBuf> {
     Some(dir)
 }
 
+/// Closes the app and opens it again once this process is gone. Not
+/// `AppHandle::restart`: that starts the new copy while this one still runs,
+/// and the single-instance guard (or the WebView2 profile still in use) can
+/// make the new copy quit at once, leaving no app open.
+pub fn relaunch(app: &tauri::AppHandle) {
+    let spawned = (|| -> std::io::Result<()> {
+        let exe = std::env::current_exe()?;
+        let script = format!(
+            "Wait-Process -Id {pid} -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500; Start-Process -FilePath '{exe}'",
+            pid = std::process::id(),
+            exe = exe.display().to_string().replace('\'', "''"),
+        );
+        let mut cmd = std::process::Command::new("powershell.exe");
+        cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+            // Outside any job of the parent (so it outlives this process);
+            // a job that forbids breaking away gets a plain child instead.
+            if cmd.creation_flags(CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB).spawn().is_ok() {
+                return Ok(());
+            }
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        cmd.spawn().map(|_| ())
+    })();
+    match spawned {
+        Ok(()) => app.exit(0),
+        Err(e) => {
+            tracing::error!(target: "profiles", "relaunch helper failed ({e}); restarting directly");
+            app.restart();
+        }
+    }
+}
+
 /// Which profile the interface runs on: "" for `<root>`'s owner, else the
 /// account id. The interface keeps its own saved state per profile.
 #[tauri::command]

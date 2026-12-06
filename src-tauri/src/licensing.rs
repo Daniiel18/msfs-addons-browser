@@ -728,7 +728,9 @@ pub async fn license_sign_in(app: tauri::AppHandle, state: tauri::State<'_, crat
                 if let Some(grant) = &drive {
                     stash_drive(&dir, grant);
                 }
-                app.restart();
+                crate::profiles::relaunch(&app);
+                // The app is closing: nothing below runs for the old profile.
+                return Ok(st);
             }
         }
     }

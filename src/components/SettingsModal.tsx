@@ -64,6 +64,7 @@ import { useCommunityStore } from "../stores/useCommunityStore";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
 import { api } from "../lib/tauri";
 import { signOutWithConfirm } from "../lib/signOut";
+import { askConfirm } from "../lib/confirmDialog";
 import { sceneriesFor } from "../lib/dispatch";
 import { gsxStatusFor } from "../lib/gsxStatus";
 import { t, intlLocale } from "../lib/i18n";
@@ -378,7 +379,7 @@ export function SettingsModal({
   };
 
   const onReset = async () => {
-    if (!window.confirm(t("settings.reset.confirm"))) return;
+    if (!(await askConfirm(t("settings.reset.confirm")))) return;
     setResetting(true);
     setFeedback(null);
     try {
@@ -2021,7 +2022,7 @@ function CloudSyncPanel({
   };
 
   const onDisconnect = async () => {
-    if (!window.confirm(t("settings.cloud.disconnect_confirm"))) return;
+    if (!(await askConfirm(t("settings.cloud.disconnect_confirm")))) return;
     try {
       await api.cloudDisconnect();
       onFeedback(t("settings.cloud.feedback.disconnected"));
@@ -2092,7 +2093,7 @@ function CloudSyncPanel({
   // connected to Google (without auth nothing can be deleted). The confirm
   // uses the same i18n texts that already existed as placeholders.
   const onPurge = async () => {
-    if (!window.confirm(t("settings.cloud.purge.confirm.body"))) return;
+    if (!(await askConfirm(t("settings.cloud.purge.confirm.body")))) return;
     setPurging(true);
     onFeedback(null);
     try {
@@ -2597,9 +2598,9 @@ function DeleteImportsButton({
 
   const onDelete = async () => {
     if (
-      !window.confirm(
+      !(await askConfirm(
         t("settings.msfs_logbook.delete_confirm"),
-      )
+      ))
     ) {
       return;
     }

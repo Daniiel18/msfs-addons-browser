@@ -19,6 +19,20 @@ use sqlx::SqlitePool;
 pub const KEY: &str = "pilot_name";
 /// The name still has to reach the server.
 const PENDING: &str = "pilot_name_pending";
+/// (05/12) Account (user id) the local name belongs to. A name kept from
+/// another account (data shared before per-account profiles) is replaced
+/// by the signed-in account's own name from the server.
+const OWNER: &str = "pilot_name_owner";
+
+fn current_account() -> Option<String> {
+    crate::licensing::stored_account().map(|a| a.0)
+}
+
+async fn mark_owner(pool: &SqlitePool) {
+    if let Some(me) = current_account() {
+        let _ = crate::settings_kv::set(pool, OWNER, &me).await;
+    }
+}
 /// Longest name accepted (the server checks the same).
 pub const MAX_CHARS: usize = 40;
 
@@ -92,7 +106,12 @@ pub(crate) async fn rpc(data: &Path, function: &str, body: Value) -> anyhow::Res
 pub async fn state(pool: &SqlitePool, data: &Path) -> PilotNameState {
     let email = email(pool).await;
     let mine = local(pool).await;
-    if let Some(name) = mine.clone() {
+    let me = current_account();
+    let owner = crate::settings_kv::get(pool, OWNER).await;
+    // The local name is trusted when it is this account's (or nobody is
+    // signed in to compare with); otherwise the server says.
+    let trusted = me.is_none() || owner.is_some() && owner == me;
+    if let Some(name) = mine.clone().filter(|_| trusted) {
         if crate::settings_kv::get(pool, PENDING).await.is_some() {
             push(pool, data, &name).await;
         }
@@ -110,7 +129,18 @@ pub async fn state(pool: &SqlitePool, data: &Path) -> PilotNameState {
         }
     };
     if let Some(name) = remote_name {
+        if mine.as_deref() != Some(name.as_str()) && mine.is_some() {
+            tracing::info!(target: "pilot", "local pilot name belonged to another account: replaced by the server's");
+        }
         let _ = crate::settings_kv::set(pool, KEY, &name).await;
+        mark_owner(pool).await;
+        return PilotNameState { name: Some(name), suggestion: String::new(), needs_name: false };
+    }
+    // The server has no name for this account but this profile does (chosen
+    // before the name reached the server, or offline): keep it and send it.
+    if let (Some(name), true) = (mine, remote.is_ok()) {
+        mark_owner(pool).await;
+        push(pool, data, &name).await;
         return PilotNameState { name: Some(name), suggestion: String::new(), needs_name: false };
     }
     // Asked only when the server answered: without a session (the licence
@@ -137,6 +167,7 @@ pub async fn set(pool: &SqlitePool, data: &Path, name: &str) -> anyhow::Result<S
     }
     crate::settings_kv::set(pool, KEY, &chosen).await?;
     crate::settings_kv::set(pool, PENDING, "1").await?;
+    mark_owner(pool).await;
     push(pool, data, &chosen).await;
     Ok(chosen)
 }
