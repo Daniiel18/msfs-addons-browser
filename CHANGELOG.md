@@ -5,6 +5,18 @@ All notable changes to SimFleet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.0.1]
+
+### Fixed
+- **Each account keeps its own data**: signing out and in with another account showed the previous pilot's flights, name, photo and friends. Now every account has its own profile on the PC (flights, FlightBook, Hangar and Tech Log, finances, settings, friends, photo and the interface's saved state). Signing in with another account restarts SimFleet in that account's profile; signing back in brings yours back. Nothing is deleted: the account that already had data on the PC keeps it where it was.
+- **Pilot name from your account**: the name is read from the server on every start, so another account's name can never show.
+- **One Drive backup per account**: two SimFleet accounts that use the same Google account no longer share a backup. Your first sync carries the existing backup over to your account's own file (the old one is left as it was).
+- **Adding a friend crashed the interface** («cannot add presence callbacks»): fixed.
+- **Confirmations now ask**: signing out, resetting settings, disconnecting Drive, deleting the cloud backup and deleting imported flights went ahead without showing «Are you sure?». They wait for your answer now.
+
+### Added
+- **Donate** button in the sidebar, above Report a problem.
+
 ## [11.0.0]
 
 ### Added
