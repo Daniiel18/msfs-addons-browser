@@ -63,6 +63,7 @@ pub fn allowed_while_locked(command: &str) -> bool {
                 | "get_update_progress"
                 | "fsto_embed_hide"
                 | "is_test_env"
+                | "profile_id"
         )
 }
 
@@ -125,8 +126,18 @@ fn now() -> i64 {
 
 // ------------------------------------------------------------------ storage
 
+/// The session belongs to the PC, not to an account profile: it lives in
+/// the data folder's root (`crate::profiles`), whichever profile is open.
 fn store_path(data: &Path) -> PathBuf {
-    data.join("license.bin")
+    crate::profiles::root().unwrap_or(data).join("license.bin")
+}
+
+/// (05/12) The account of the stored lease (user id, e-mail), if genuine and
+/// for this PC, whatever its expiry. Decides the data profile at startup.
+pub fn stored_account() -> Option<(String, Option<String>)> {
+    let s = load(Path::new(""));
+    let lease = verify(s.lease.as_deref()?, s.sig.as_deref()?).ok()?;
+    (lease.dev == device_hash()).then_some((lease.sub, lease.email))
 }
 
 fn load(data: &Path) -> Stored {
@@ -492,26 +503,21 @@ fn login_via_supabase() -> bool {
     std::env::var_os("SIMFLEET_LOGIN_VIA_SUPABASE").is_some()
 }
 
-async fn sign_in(app: &tauri::AppHandle, data: &Path) -> Result<LicenseStatus> {
-    let tokens = match google_login_client() {
-        Some((id, secret)) if !login_via_supabase() => {
-            let (tokens, drive) = sign_in_google(app, id, secret).await?;
-            if let Some(grant) = drive {
-                connect_drive(app, &grant).await;
-            }
-            tokens
-        }
-        _ => sign_in_supabase(app).await?,
+async fn sign_in(app: &tauri::AppHandle, data: &Path) -> Result<(LicenseStatus, Option<DriveGrant>)> {
+    let (tokens, drive) = match google_login_client() {
+        Some((id, secret)) if !login_via_supabase() => sign_in_google(app, id, secret).await?,
+        _ => (sign_in_supabase(app).await?, None),
     };
     let mut s = load(data);
     s.refresh_token = Some(tokens.refresh_token.clone());
     remember_session(&mut *SESSION.lock().await, &tokens);
     let st = finish(data, &mut s, &tokens.access_token, "activate").await;
     apply(&st);
-    Ok(st)
+    Ok((st, drive))
 }
 
 /// What the Google sign-in left for Drive (when the pilot granted it).
+#[derive(Serialize, Deserialize)]
 struct DriveGrant {
     refresh_token: String,
     email: String,
@@ -529,6 +535,35 @@ fn id_token_claims(id_token: &str) -> serde_json::Value {
         .and_then(|p| B64URL.decode(p.trim_end_matches('=')).ok())
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or(serde_json::Value::Null)
+}
+
+/// (05/12) A Drive grant for a profile the app restarts into: sealed in that
+/// profile's folder and connected at its next start.
+fn pending_drive_path(profile: &Path) -> PathBuf {
+    profile.join("pending_drive.bin")
+}
+
+fn stash_drive(profile: &Path, grant: &DriveGrant) {
+    let sealed = serde_json::to_vec(grant).map_err(anyhow::Error::from).and_then(|b| dpapi::protect(&b));
+    match sealed {
+        Ok(bytes) => {
+            if let Err(e) = std::fs::write(pending_drive_path(profile), bytes) {
+                tracing::warn!(target: "license", "Drive grant not kept for the new profile: {e}");
+            }
+        }
+        Err(e) => tracing::warn!(target: "license", "Drive grant not sealed: {e:#}"),
+    }
+}
+
+/// Startup: connects the Drive grant a sign-in left for this profile.
+pub fn spawn_pending_drive(app: tauri::AppHandle, profile: PathBuf) {
+    let path = pending_drive_path(&profile);
+    let Ok(bytes) = std::fs::read(&path) else { return };
+    let _ = std::fs::remove_file(&path);
+    let Some(grant) = dpapi::unprotect(&bytes).ok().and_then(|p| serde_json::from_slice::<DriveGrant>(&p).ok()) else {
+        return;
+    };
+    tauri::async_runtime::spawn(async move { connect_drive(&app, &grant).await });
 }
 
 async fn connect_drive(app: &tauri::AppHandle, grant: &DriveGrant) {
@@ -678,10 +713,28 @@ pub async fn license_refresh(app: tauri::AppHandle, state: tauri::State<'_, crat
 
 #[tauri::command]
 pub async fn license_sign_in(app: tauri::AppHandle, state: tauri::State<'_, crate::AppState>) -> Result<LicenseStatus, String> {
-    let st = sign_in(&app, &state.data_dir).await.map_err(|e| {
+    let (st, drive) = sign_in(&app, &state.data_dir).await.map_err(|e| {
         tracing::warn!(target: "license", "sign-in failed: {e:#}");
         crate::tr!("license.err.signIn", e = e)
     })?;
+    // (05/12) Each account has its own data: another account than the one
+    // whose profile is open restarts the app into its own profile, so
+    // nothing of the previous pilot (flights, name, photo, Drive) is shown
+    // or written to.
+    if let Some((user, email)) = stored_account() {
+        if let Some(dir) = crate::profiles::after_sign_in(&user, email.as_deref()).await {
+            if dir != state.data_dir {
+                tracing::info!(target: "license", "signed in with another account: restarting into {}", dir.display());
+                if let Some(grant) = &drive {
+                    stash_drive(&dir, grant);
+                }
+                app.restart();
+            }
+        }
+    }
+    if let Some(grant) = &drive {
+        connect_drive(&app, grant).await;
+    }
     remember_email(&app, &st);
     Ok(st)
 }

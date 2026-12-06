@@ -14,6 +14,7 @@ import {
   Wallet,
   Warehouse,
   Bug,
+  Heart,
 } from "lucide-react";
 import { useAppStore, type View } from "../stores/useAppStore";
 import { useFlightLogStore } from "../stores/useFlightLogStore";
@@ -25,6 +26,10 @@ import { useFstoEmbedStore } from "./FlightsimEmbed";
 import { friendFlying, useCrewLiveStore } from "../stores/useCrewLiveStore";
 import { useEscapeLayer } from "../lib/escapeLayers";
 import { useReportStore } from "../stores/useReportStore";
+import { api } from "../lib/tauri";
+
+/** (05/12) The owner's PayPal.me page, opened in the default browser. */
+const DONATE_URL = "https://www.paypal.com/paypalme/Daniiel18";
 
 /**
  * (Redesign F1) Main side menu — replaces the horizontal
@@ -309,6 +314,21 @@ export function Sidebar({ safeMode }: SidebarProps) {
         </nav>
 
         <div className="shrink-0 space-y-1 border-t border-sf-border/70 px-3 py-3">
+          {/* (05/12) Donate: a pink pill (a heart alone when collapsed). */}
+          <button
+            type="button"
+            onClick={() => void api.openExternal(DONATE_URL)}
+            onMouseEnter={(e) => !expanded && showTip(e.currentTarget, t("nav.donate"))}
+            onMouseLeave={hideTip}
+            aria-label={t("nav.donate")}
+            className={cn(
+              "mb-1 flex items-center justify-center gap-2 rounded-full border border-pink-400/40 bg-pink-500/10 text-sm font-medium text-pink-200 transition-colors hover:border-pink-400/70 hover:bg-pink-500/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-pink-400/60",
+              expanded ? "ml-1 h-9 w-fit px-4" : "mx-auto h-9 w-9",
+            )}
+          >
+            <Heart className="h-4 w-4 shrink-0 text-pink-300" strokeWidth={2.25} />
+            {expanded && <span>{t("nav.donate")}</span>}
+          </button>
           {/* (#23) Report a problem, from any screen. */}
           <SidebarButton
             icon={Bug}

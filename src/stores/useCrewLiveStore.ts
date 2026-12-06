@@ -204,6 +204,12 @@ export const useCrewLiveStore = create<CrewLiveState>((set, get) => {
 
     start: (url, key, pilot, friends, legacy) => {
       const prefix = vsChannelPrefix();
+      // Never the pilot himself, and each friend once: a second channel with
+      // the same topic is the one already subscribed, and adding callbacks
+      // to it throws ("cannot add presence callbacks after subscribe()").
+      friends = friends.filter(
+        (f, i, all) => f.identity && f.identity !== pilot.identity && all.findIndex((g) => g.identity === f.identity) === i,
+      );
       const ids = friends.map((f) => f.identity).sort();
       const sig = `${url}|${key}|${pilot.identity}|${pilot.name}|${legacy}|${ids.join(",")}`;
       if (own && channelKey === sig) return;
