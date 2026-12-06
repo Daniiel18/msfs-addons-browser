@@ -3874,7 +3874,7 @@
   "report.thread.placeholder_done": "¿Algo más sobre este reporte? Escríbelo aquí",
   "report.thread.send": "Enviar",
   "report.thread.send_hint": "Enviar (Ctrl+Enter)",
-  "report.thread.private": "Tus mensajes solo los ve el desarrollador; no se publican en GitHub.",
+  "report.thread.private": "Tus mensajes se publican también en la incidencia pública de GitHub, sin tu nombre ni tu correo (solo el código del reporte). No escribas datos personales.",
   "report.thread.error.too_many": "Has enviado muchos mensajes hoy. Prueba mañana.",
   "report.thread.error.offline": "Sin conexión. Prueba de nuevo en un momento.",
   "report.thread.error.no_session": "Hace falta tu sesión de licencia.",

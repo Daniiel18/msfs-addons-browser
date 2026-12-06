@@ -472,7 +472,7 @@ pub async fn send_message(data_dir: &Path, id: i64, body: &str) -> Result<Report
     if body.is_empty() {
         return Err("missing_text".into());
     }
-    let resp = call(data_dir, &json!({ "action": "message", "id": id, "body": body })).await.map_err(String::from)?;
+    let resp = call(data_dir, &json!({ "action": "message", "id": id, "body": body, "public": true })).await.map_err(String::from)?;
     if !resp.status().is_success() {
         return Err(refusal(resp).await);
     }

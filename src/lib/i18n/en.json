@@ -3874,7 +3874,7 @@
   "report.thread.placeholder_done": "Anything else about this report? Write it here",
   "report.thread.send": "Send",
   "report.thread.send_hint": "Send (Ctrl+Enter)",
-  "report.thread.private": "Only the developer sees your messages; they are not published on GitHub.",
+  "report.thread.private": "Your messages are also posted on the public GitHub issue, without your name or e-mail (only the report code). Don't write personal details.",
   "report.thread.error.too_many": "You have sent many messages today. Try again tomorrow.",
   "report.thread.error.offline": "No connection. Try again in a moment.",
   "report.thread.error.no_session": "Your licence session is needed.",
