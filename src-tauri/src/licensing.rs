@@ -128,6 +128,36 @@ fn now() -> i64 {
 
 /// The session belongs to the PC, not to an account profile: it lives in
 /// the data folder's root (`crate::profiles`), whichever profile is open.
+/// (05/12) Set by "Sign out" until the next sign-in: renewals already in
+/// flight must not restore the session it removed.
+static SIGNED_OUT: AtomicBool = AtomicBool::new(false);
+
+/// (05/12) The PC's data folder (where `license.bin` lives). The licence
+/// commands run before the app state is ready (the splash calls them while
+/// the data profile is still being chosen), so they wait for the folder
+/// instead of needing `AppState`.
+async fn root_dir() -> PathBuf {
+    for _ in 0..300 {
+        if let Some(r) = crate::profiles::root() {
+            return r.to_path_buf();
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    PathBuf::new()
+}
+
+/// The data folder of the profile in use, once the app state is ready.
+async fn profile_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    use tauri::Manager;
+    for _ in 0..600 {
+        if let Some(st) = app.try_state::<crate::AppState>() {
+            return Some(st.data_dir.clone());
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    None
+}
+
 fn store_path(data: &Path) -> PathBuf {
     crate::profiles::root().unwrap_or(data).join("license.bin")
 }
@@ -152,6 +182,9 @@ fn load(data: &Path) -> Stored {
 }
 
 fn save(data: &Path, s: &Stored) -> Result<()> {
+    if SIGNED_OUT.load(Ordering::SeqCst) {
+        return Ok(());
+    }
     let plain = serde_json::to_vec(s)?;
     let sealed = dpapi::protect(&plain)?;
     let path = store_path(data);
@@ -297,6 +330,9 @@ pub(crate) async fn session_access_token(data: &Path) -> Option<String> {
 }
 
 async fn access_token(data: &Path) -> std::result::Result<String, SessionError> {
+    if SIGNED_OUT.load(Ordering::SeqCst) {
+        return Err(SessionError::SignedOut);
+    }
     let mut cache = SESSION.lock().await;
     if let Some((tok, until)) = cache.as_ref() {
         if now() < *until {
@@ -392,6 +428,8 @@ async fn renew(data: &Path, action: &str) -> LicenseStatus {
             st
         }
     };
+    // Signed out while this renewal was running: its answer is stale.
+    let st = if SIGNED_OUT.load(Ordering::SeqCst) { LicenseStatus::of("signed_out") } else { st };
     apply(&st);
     st
 }
@@ -683,13 +721,13 @@ fn remember_email(app: &tauri::AppHandle, st: &LicenseStatus) {
 /// Startup: the stored lease decides at once (works offline); an online
 /// renewal follows in the background and may change the answer.
 #[tauri::command]
-pub async fn license_status(app: tauri::AppHandle, state: tauri::State<'_, crate::AppState>) -> Result<LicenseStatus, String> {
+pub async fn license_status(app: tauri::AppHandle) -> Result<LicenseStatus, String> {
     if bypass() {
         let st = LicenseStatus::of("ok");
         apply(&st);
         return Ok(st);
     }
-    let data = state.data_dir.clone();
+    let data = root_dir().await;
     let mut s = load(&data);
     let st = offline_status(&mut s);
     let _ = save(&data, &s);
@@ -702,18 +740,19 @@ pub async fn license_status(app: tauri::AppHandle, state: tauri::State<'_, crate
 /// Online check now (startup, the licence screen's "Check again", and every
 /// few hours while the app runs).
 #[tauri::command]
-pub async fn license_refresh(app: tauri::AppHandle, state: tauri::State<'_, crate::AppState>) -> Result<LicenseStatus, String> {
+pub async fn license_refresh(app: tauri::AppHandle) -> Result<LicenseStatus, String> {
     if bypass() {
         return Ok(LicenseStatus::of("ok"));
     }
-    let st = renew(&state.data_dir, "validate").await;
+    let st = renew(&root_dir().await, "validate").await;
     remember_email(&app, &st);
     Ok(st)
 }
 
 #[tauri::command]
-pub async fn license_sign_in(app: tauri::AppHandle, state: tauri::State<'_, crate::AppState>) -> Result<LicenseStatus, String> {
-    let (st, drive) = sign_in(&app, &state.data_dir).await.map_err(|e| {
+pub async fn license_sign_in(app: tauri::AppHandle) -> Result<LicenseStatus, String> {
+    SIGNED_OUT.store(false, Ordering::SeqCst);
+    let (st, drive) = sign_in(&app, &root_dir().await).await.map_err(|e| {
         tracing::warn!(target: "license", "sign-in failed: {e:#}");
         crate::tr!("license.err.signIn", e = e)
     })?;
@@ -723,7 +762,7 @@ pub async fn license_sign_in(app: tauri::AppHandle, state: tauri::State<'_, crat
     // or written to.
     if let Some((user, email)) = stored_account() {
         if let Some(dir) = crate::profiles::after_sign_in(&user, email.as_deref()).await {
-            if dir != state.data_dir {
+            if Some(dir.as_path()) != profile_dir(&app).await.as_deref() {
                 tracing::info!(target: "license", "signed in with another account: restarting into {}", dir.display());
                 if let Some(grant) = &drive {
                     stash_drive(&dir, grant);
@@ -745,8 +784,8 @@ pub async fn license_sign_in(app: tauri::AppHandle, state: tauri::State<'_, crat
 /// admin website through `public.request_license`. Works while signed in even
 /// without an active licence (that is exactly who needs it).
 #[tauri::command]
-pub async fn license_request(state: tauri::State<'_, crate::AppState>, note: Option<String>) -> Result<bool, String> {
-    let token = access_token(&state.data_dir).await.map_err(|_| "signed_out".to_string())?;
+pub async fn license_request(note: Option<String>) -> Result<bool, String> {
+    let token = access_token(&root_dir().await).await.map_err(|_| "signed_out".to_string())?;
     let (url, key) = (SUPABASE_URL, SUPABASE_ANON_KEY);
     let resp = reqwest::Client::new()
         .post(format!("{url}/rest/v1/rpc/request_license"))
@@ -765,12 +804,19 @@ pub async fn license_request(state: tauri::State<'_, crate::AppState>, note: Opt
 
 /// Signs out on this PC and frees its device slot (online when possible).
 #[tauri::command]
-pub async fn license_sign_out(app: tauri::AppHandle, state: tauri::State<'_, crate::AppState>) -> Result<LicenseStatus, String> {
-    let data = state.data_dir.clone();
-    if let Ok(tok) = access_token(&data).await {
+pub async fn license_sign_out(app: tauri::AppHandle) -> Result<LicenseStatus, String> {
+    let data = root_dir().await;
+    let token = access_token(&data).await.ok();
+    // (05/12) From here on no renewal in flight may save the session back or
+    // report the licence as valid: that brought the app back to the home
+    // screen right after signing out.
+    SIGNED_OUT.store(true, Ordering::SeqCst);
+    *SESSION.lock().await = None;
+    let _ = std::fs::remove_file(store_path(&data));
+    if let Some(tok) = token {
         let _ = call_service(&tok, "deactivate").await;
     }
-    *SESSION.lock().await = None;
+    // A save that raced the first removal is undone too.
     let _ = std::fs::remove_file(store_path(&data));
     let st = LicenseStatus::of("signed_out");
     apply(&st);
@@ -783,11 +829,11 @@ pub async fn license_sign_out(app: tauri::AppHandle, state: tauri::State<'_, cra
 /// A current Supabase access token for the interface's own Supabase clients
 /// (Crew VS, avatars, live presence), whose tables only answer licensed users.
 #[tauri::command]
-pub async fn license_access_token(state: tauri::State<'_, crate::AppState>) -> Result<String, String> {
+pub async fn license_access_token() -> Result<String, String> {
     if !is_licensed() {
         return Err("license_required".into());
     }
-    match access_token(&state.data_dir).await {
+    match access_token(&root_dir().await).await {
         Ok(t) => Ok(t),
         Err(SessionError::SignedOut) => Err("signed_out".into()),
         Err(SessionError::Offline(e)) => Err(format!("{e:#}")),
