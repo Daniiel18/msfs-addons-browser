@@ -2316,9 +2316,31 @@ pub struct PilotProfile {
     pub total_points: i64,
 }
 
+/// (05/12) The signed-in account's crew identity, asked to the licence
+/// server once per run (None: signed out or offline).
+async fn server_identity() -> Option<String> {
+    static CACHE: tokio::sync::OnceCell<Option<String>> = tokio::sync::OnceCell::const_new();
+    CACHE
+        .get_or_init(|| async {
+            let root = crate::profiles::root()?;
+            crate::licensing::stored_account()?;
+            let call = crate::pilot_name::rpc(root, "crew_get", serde_json::json!({}));
+            match tokio::time::timeout(std::time::Duration::from_secs(8), call).await {
+                Ok(Ok(v)) => v.get("identity").and_then(|i| i.as_str()).filter(|s| !s.is_empty()).map(str::to_string),
+                _ => None,
+            }
+        })
+        .await
+        .clone()
+}
+
 pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
-    // Identity by the licensed Google account (every install signs in), or
-    // the connected Drive's email for installs from before licences.
+    // (05/12) The crew identity comes from the licence server only (it tells
+    // every account apart; the original two keep "daniel" / "hector"
+    // there). It used to be guessed from the e-mail, and both of the owner's
+    // e-mails mapped to "daniel": a second account on the same PC showed his
+    // photo and joined his live channel. Read once per run; the stored copy
+    // is only for offline starts.
     let mut email: Option<String> = None;
     for key in ["license_email", "google_user_email"] {
         email = crate::settings_kv::get(pool, key).await.filter(|s| !s.trim().is_empty());
@@ -2326,33 +2348,19 @@ pub async fn pilot_profile(pool: &SqlitePool) -> anyhow::Result<PilotProfile> {
             break;
         }
     }
-    // Only the two crew members get a crew identity (Crew VS, live presence):
-    // the owner, and the other account allowed to sync. Anyone else running a
-    // public build is a guest and never joins the crew channels. The identity
-    // is remembered once an authorized Drive account was seen, so
-    // disconnecting Drive does not turn a crew member into a guest.
     let email = email.as_deref();
-    let seen = if email.is_some_and(crate::owner_ids::is_owner) {
-        Some("daniel")
-    } else if email.is_some_and(crate::owner_ids::is_sync_authorized) {
-        Some("hector")
-    } else {
-        None
-    };
-    let remembered: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = 'crew_identity'")
-        .fetch_optional(pool)
+    let remembered: Option<String> = crate::settings_kv::get(pool, "crew_identity")
         .await
-        .ok()
-        .flatten();
-    if let Some(id) = seen.filter(|id| remembered.as_deref() != Some(*id)) {
-        let _ = crate::settings_kv::set(pool, "crew_identity", id).await;
-    }
-    // (04/12) Every signed-in pilot has a crew identity (the licence server
-    // gives it with his crew, `crew.rs`); the original two keep theirs.
-    let identity = seen
-        .map(str::to_string)
-        .or(remembered.filter(|s| !s.trim().is_empty()))
-        .unwrap_or_else(|| "guest".to_string());
+        .filter(|s| !s.trim().is_empty());
+    let identity = match server_identity().await {
+        Some(id) => {
+            if remembered.as_deref() != Some(id.as_str()) {
+                let _ = crate::settings_kv::set(pool, "crew_identity", &id).await;
+            }
+            id
+        }
+        None => remembered.unwrap_or_else(|| "guest".to_string()),
+    };
     // (04/12) Every pilot is called by the name he chose; before choosing
     // one, plainly "Pilot".
     let pilot_name = crate::pilot_name::local_for_account(pool).await;

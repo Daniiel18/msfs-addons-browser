@@ -5,6 +5,13 @@ All notable changes to SimFleet are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.0.2]
+
+### Fixed
+- **Signing out stays signed out**: right after signing out SimFleet sometimes went back to the home screen on its own, because a licence check already running saved the session again.
+- **«state not managed … license_status» on start**: the licence was checked before the account's profile was ready. It now waits for it.
+- **Each account has its own photo**: two accounts of the developer shared one pilot identity, so both showed the same photo. The identity now comes from your account on the server.
+
 ## [11.0.1]
 
 ### Fixed
