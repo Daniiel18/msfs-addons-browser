@@ -7,6 +7,7 @@ import { LandingOsd } from "./components/LandingOsd";
 import { DesktopNotices } from "./components/DesktopNotices";
 import { preloadLocale } from "./lib/i18n";
 import { logUncaughtErrors } from "./lib/uiLog";
+import { applyProfileStorage } from "./lib/profileStorage";
 // (Redesign F1) Inter bundled (offline): latin + latin-ext, 4 weights.
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
@@ -63,11 +64,16 @@ if (label === "osd") {
   );
 } else {
   logUncaughtErrors();
-  root.render(
-    <React.StrictMode>
-      <ErrorBoundary>
-        <App />
-      </ErrorBoundary>
-    </React.StrictMode>,
-  );
+  // (05/12) The interface's saved state follows the account's data profile;
+  // the language is read again once it is in place.
+  void applyProfileStorage().finally(() => {
+    preloadLocale();
+    root.render(
+      <React.StrictMode>
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
+      </React.StrictMode>,
+    );
+  });
 }

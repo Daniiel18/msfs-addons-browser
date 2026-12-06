@@ -10,11 +10,15 @@
 //   { action: "mine" }                         → { reports: [...] } (own, with answers)
 //                                                  (first picks up issues closed/reopened on GitHub)
 //   { action: "seen", replyIds: number[] }     → { ok }
-//   { action: "message", id, body }            → the pilot answers in his report
+//   { action: "message", id, body, public? }   → the pilot answers in his report (public: also
+//                                                  posted on the issue with the code, no name)
 //   { action: "rate", id, satisfied, comment? } → done reports: was he satisfied?
 //                                                  (not satisfied reopens it as in_progress)
 //
 // From the admin website (fleet.admins only):
+//   { action: "sync" }                         → picks up GitHub changes (closed, reopened, deleted)
+//   { action: "delete", id }                   → deletes the report and its issue (or closes it
+//                                                  as "not planned" if the token can't delete)
 //   { action: "retry" }                        → opens the GitHub issues still missing
 //   { action: "reply", id, body }              → answer the pilot (and comment on GitHub)
 //   { action: "status", id, status }           → open | in_progress | done (closes/reopens the issue)
@@ -169,28 +173,38 @@ async function openIssue(id: number): Promise<string | null> {
   return issue.html_url as string;
 }
 
-/** Last GitHub pull per pilot (this instance), so listing stays cheap. */
+/** Last GitHub pull per pilot ("*" = the admin's pull of every report),
+ *  per instance, so listing stays cheap. */
 const LAST_PULL = new Map<string, number>();
 const PULL_EVERY_MS = 60_000;
 
 /**
  * GitHub -> SimFleet: an issue closed on GitHub (by hand or by a "Fixes #N"
- * commit) marks the pilot's report done; one reopened there puts a done
- * report back in progress. Only the pilot's own linked reports are checked,
- * at most once a minute.
+ * commit) marks the report done; one reopened there puts a done report back
+ * in progress; one deleted there (410 Gone) deletes the report; the
+ * developer's own comments there become answers the pilot sees. With a user
+ * only that pilot's linked reports are checked, without one (admin website)
+ * the most recent linked reports of everybody; at most once a minute.
  */
-async function pullIssueStates(userId: string): Promise<void> {
+async function pullIssueStates(userId: string | null): Promise<void> {
+  const key = userId ?? "*";
   const now = Date.now();
-  if (now - (LAST_PULL.get(userId) ?? 0) < PULL_EVERY_MS) return;
-  LAST_PULL.set(userId, now);
+  if (now - (LAST_PULL.get(key) ?? 0) < PULL_EVERY_MS) return;
+  LAST_PULL.set(key, now);
   const linked = await sql<{ id: number; status: string; issue_number: number }[]>`
     select id::int as id, status, issue_number from fleet.bug_reports
-    where user_id = ${userId} and issue_number is not null and not is_test
-    order by created_at desc limit 20`;
-  for (const r of linked) {
+    where issue_number is not null and not is_test
+      and (${userId}::uuid is null or user_id = ${userId}::uuid)
+    order by created_at desc limit ${userId ? 20 : 60}`;
+  await Promise.all(linked.map(async (r) => {
     const res = await github(`/issues/${r.issue_number}`, "GET", undefined);
-    if (!res?.ok) continue;
+    if (res?.status === 410) {
+      await sql`delete from fleet.bug_reports where id = ${r.id} and issue_number = ${r.issue_number}`;
+      return;
+    }
+    if (!res?.ok) return;
     const issue = await res.json();
+    await pullComments(r.id, r.issue_number).catch(() => {});
     if (issue.state === "closed" && issue.state_reason !== "not_planned" && r.status !== "done") {
       await sql`update fleet.bug_reports
                 set status = 'done', done_at = coalesce(done_at, now()), updated_at = now()
@@ -201,7 +215,79 @@ async function pullIssueStates(userId: string): Promise<void> {
                     rated_at = null, updated_at = now()
                 where id = ${r.id}`;
     }
+  }));
+}
+
+const OWNER = REPO.split("/")[0].toLowerCase();
+const PILOT_MARK = "**Pilot**";
+
+/** Public comment for a pilot's message: the report code, never the name. */
+function pilotComment(code: string, body: string): string {
+  return `${PILOT_MARK} (\`${code}\`, via SimFleet):\n\n${body}`;
+}
+
+/** Posts a message as an issue comment and links it to the reply. */
+async function postComment(replyId: number, issueNumber: number, body: string): Promise<boolean> {
+  const res = await github(`/issues/${issueNumber}/comments`, "POST", { body });
+  if (!res?.ok) return false;
+  const c = await res.json();
+  await sql`update fleet.bug_report_replies set gh_comment_id = ${c.id} where id = ${replyId}`;
+  return true;
+}
+
+/**
+ * GitHub -> SimFleet: comments the developer (the repository owner) wrote
+ * directly on the issue become answers the pilot sees. Comments posted from
+ * here are already linked; other people's comments stay on GitHub only.
+ */
+async function pullComments(reportId: number, issueNumber: number): Promise<void> {
+  const res = await github(`/issues/${issueNumber}/comments?per_page=100`, "GET", undefined);
+  if (!res?.ok) return;
+  const comments = await res.json() as { id: number; body: string; created_at: string; user?: { login?: string } }[];
+  for (const c of comments) {
+    if ((c.user?.login ?? "").toLowerCase() !== OWNER) continue;
+    const body = (c.body ?? "").trim();
+    if (!body || body.startsWith(PILOT_MARK)) continue;
+    const [known] = await sql`select 1 from fleet.bug_report_replies where gh_comment_id = ${c.id}`;
+    if (known) continue;
+    // An answer sent from the website whose comment id isn't saved yet.
+    const [same] = await sql`
+      update fleet.bug_report_replies set gh_comment_id = ${c.id}
+      where id = (select id from fleet.bug_report_replies
+                  where report_id = ${reportId} and author = 'dev' and gh_comment_id is null
+                    and body = ${body} order by created_at desc limit 1)
+      returning id`;
+    if (same) continue;
+    await sql`
+      insert into fleet.bug_report_replies (report_id, body, author, created_at, gh_comment_id)
+      values (${reportId}, ${body.slice(0, 8000)}, 'dev', ${c.created_at}, ${c.id})
+      on conflict (gh_comment_id) do nothing`;
+    await sql`update fleet.bug_reports set updated_at = now() where id = ${reportId}`;
   }
+}
+
+/**
+ * Takes a deleted report's issue off GitHub: deletes it when the token may
+ * (repository admin), otherwise closes it as "not planned".
+ */
+async function removeIssue(number: number): Promise<"deleted" | "closed" | "failed"> {
+  const res = await github(`/issues/${number}`, "GET", undefined);
+  if (res?.status === 410 || res?.status === 404) return "deleted";
+  if (!res?.ok) return "failed";
+  const issue = await res.json();
+  const token = Deno.env.get("GITHUB_TOKEN")!;
+  const del = await fetch("https://api.github.com/graphql", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "user-agent": "simfleet-report-issue" },
+    body: JSON.stringify({
+      query: "mutation($id: ID!) { deleteIssue(input: { issueId: $id }) { clientMutationId } }",
+      variables: { id: issue.node_id },
+    }),
+  }).catch(() => null);
+  if (del?.ok && !(await del.json())?.errors) return "deleted";
+  if (issue.state === "closed") return "closed";
+  const close = await github(`/issues/${number}`, "PATCH", { state: "closed", state_reason: "not_planned" });
+  return close?.ok ? "closed" : "failed";
 }
 
 function decodeBase64(s: string): Uint8Array | null {
@@ -313,7 +399,8 @@ Deno.serve(async (req) => {
   if (action === "message" || action === "rate") {
     const id = Number(body.id);
     if (!Number.isInteger(id)) return reply(400, { code: "bad_request" });
-    const [own] = await sql`select status from fleet.bug_reports where id = ${id} and user_id = ${user.id}`;
+    const [own] = await sql`select status, code, issue_number, is_test from fleet.bug_reports
+                            where id = ${id} and user_id = ${user.id}`;
     if (!own) return reply(404, { code: "not_found" });
 
     if (action === "message") {
@@ -324,11 +411,16 @@ Deno.serve(async (req) => {
         join fleet.bug_reports b on b.id = x.report_id
         where b.user_id = ${user.id} and x.author = 'pilot' and x.created_at > now() - interval '1 day'`;
       if (n >= MESSAGES_PER_DAY) return reply(429, { code: "too_many" });
-      // Private: the pilot's messages never go to the public GitHub issue.
       const [row] = await sql`
         insert into fleet.bug_report_replies (report_id, body, author) values (${id}, ${message}, 'pilot')
         returning id::int as id, body, author, created_at as "createdAt", seen_at as "seenAt"`;
       await sql`update fleet.bug_reports set updated_at = now() where id = ${id}`;
+      // Posted on the public issue (code only, no name) only from SimFleet
+      // versions that tell the pilot so (`public: true`); older ones promise
+      // the messages stay private.
+      if (body.public === true && own.issue_number && !own.is_test) {
+        await postComment(row.id, own.issue_number, pilotComment(own.code, message)).catch(() => false);
+      }
       return reply(200, { reply: row });
     }
 
@@ -355,8 +447,13 @@ Deno.serve(async (req) => {
   }
 
   // ================================================================ admin
-  if (["retry", "reply", "status", "create"].includes(action)) {
+  if (["sync", "delete", "retry", "reply", "status", "create"].includes(action)) {
     if (!(await isAdmin(user.email))) return reply(403, { code: "not_admin" });
+
+    if (action === "sync") {
+      await pullIssueStates(null).catch(() => {});
+      return reply(200, { ok: true });
+    }
 
     if (action === "retry") {
       const pending = await sql<{ id: number }[]>`
@@ -369,6 +466,15 @@ Deno.serve(async (req) => {
 
     const id = Number(body.id);
 
+    if (action === "delete") {
+      if (!Number.isInteger(id)) return reply(400, { code: "bad_request" });
+      const [r] = await sql`select issue_number from fleet.bug_reports where id = ${id}`;
+      if (!r) return reply(404, { code: "not_found" });
+      const onGithub = r.issue_number ? await removeIssue(r.issue_number) : "none";
+      await sql`delete from fleet.bug_reports where id = ${id}`;
+      return reply(200, { deleted: true, github: onGithub });
+    }
+
     if (action === "reply") {
       const message = text(body.body, 8000);
       if (!Number.isInteger(id) || !message) return reply(400, { code: "bad_request" });
@@ -379,10 +485,7 @@ Deno.serve(async (req) => {
         returning id::int as id, body, created_at as "createdAt", seen_at as "seenAt"`;
       await sql`update fleet.bug_reports set updated_at = now() where id = ${id}`;
       let commented = false;
-      if (r.issue_number) {
-        const res = await github(`/issues/${r.issue_number}/comments`, "POST", { body: message });
-        commented = !!res?.ok;
-      }
+      if (r.issue_number) commented = await postComment(row.id, r.issue_number, message).catch(() => false);
       return reply(200, { reply: row, commented });
     }
 

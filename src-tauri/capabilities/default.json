@@ -23,6 +23,7 @@
     },
     "dialog:allow-open",
     "dialog:allow-save",
+    "dialog:allow-message",
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",

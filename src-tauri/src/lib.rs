@@ -1,4 +1,5 @@
 pub mod achievements;
+pub mod profiles;
 // (16/11) AMD Adrenalin fix for MSFS (formerly a script with its scheduled task).
 #[cfg(windows)]
 pub mod adrenalin;
@@ -264,6 +265,7 @@ pub fn run() {
             // (v8.3 · Stage 6.2a) Real OpenSky flights every 30 min.
             opensky::spawn_loop(state.db.clone(), state.http.clone());
             licensing::spawn_renewal(app.handle().clone(), state.data_dir.clone());
+            licensing::spawn_pending_drive(app.handle().clone(), state.data_dir.clone());
             app.manage(state);
             techlog::spawn_watchers(app.handle().clone(), techlog_pool.clone());
             // (26/10) Updates from the flightsim.to account (on open and
@@ -517,6 +519,7 @@ pub fn run() {
             licensing::license_refresh,
             licensing::license_sign_in,
             licensing::license_sign_out,
+            profiles::profile_id,
             licensing::license_request,
             licensing::license_access_token,
             commands::stats::get_dashboard_stats,
@@ -802,6 +805,9 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
         }
     };
     std::fs::create_dir_all(&app_data_dir)?;
+    // (05/12) The PC's folder: the licence session, logs and temp stay here;
+    // each account's own data goes to its profile (resolved below).
+    profiles::set_root(&app_data_dir);
     user_backup::init(&app_data_dir);
     // (v7.4.2) Tests start from scratch (it does not copy the real legacy data).
     // Inverse lock: the main one never opens a test dir.
@@ -913,6 +919,11 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
         )));
     }
 
+    // (05/12) The signed-in account's data profile (`profiles`): from here on
+    // `app_data_dir` is that profile's folder.
+    let root_data_dir = app_data_dir.clone();
+    let app_data_dir = profiles::resolve(&root_data_dir).await;
+
     let db = db::init(&app_data_dir).await?;
 
     // (v6.2.38) Loads saved Skybound credentials into the shared `auth`.
@@ -952,7 +963,7 @@ async fn init_state(app: &tauri::AppHandle) -> anyhow::Result<AppState> {
     // download / not installable / close without installing), except what was already downloaded
     // of the downloads that continue (paused or resuming).
     if restore_ok {
-        downloads.purge_temp(&app_data_dir.join("temp")).await;
+        downloads.purge_temp(&root_data_dir.join("temp")).await;
     } else {
         tracing::warn!("downloads: purge_temp skipped because restore_persisted failed");
     }

@@ -193,25 +193,49 @@ pub fn ensure_not_test_dir(dir: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-const REAL_SYNC_FILE: &str = "msfs-addons-data.json";
-const TEST_SYNC_FILE: &str = "msfs-addons-data.PRUEBAS.json";
+const REAL_SYNC_BASE: &str = "msfs-addons-data";
+const TEST_SYNC_BASE: &str = "msfs-addons-data.PRUEBAS";
+
+/// (05/12) Each SimFleet account keeps its own snapshot, even when two
+/// accounts use the same Google account for Drive: `<base>.<user id>.json`.
+/// Signed out (nothing syncs then) it is the pre-profile `<base>.json`.
+fn account_file(base: &str) -> String {
+    match crate::profiles::current_account() {
+        Some(user) => format!("{base}.{user}.json"),
+        None => format!("{base}.json"),
+    }
+}
+
+/// The pre-profile snapshot `<base>.json`, read only by the account that
+/// owns this PC's original data, until its own snapshot exists.
+fn legacy_file(base: &str) -> Option<String> {
+    crate::profiles::current_account()
+        .filter(|u| crate::profiles::is_owner(u))
+        .map(|_| format!("{base}.json"))
+}
 
 /// Cloud sync snapshot (Drive appDataFolder and local folder) where it
 /// WRITES: upload, auto-upload after each flight, purge. In the test environment it goes to
 /// its own file and NEVER to the real one.
-pub fn sync_upload_file_name() -> &'static str {
-    if is_active() {
-        TEST_SYNC_FILE
-    } else {
-        REAL_SYNC_FILE
-    }
+pub fn sync_upload_file_name() -> String {
+    account_file(if is_active() { TEST_SYNC_BASE } else { REAL_SYNC_BASE })
 }
 
 /// Snapshot that is READ on download. In the test environment it is the REAL one (user's
 /// decision: test the download with their real flights); read-only: no
 /// write path uses this name.
-pub fn sync_download_file_name() -> &'static str {
-    REAL_SYNC_FILE
+pub fn sync_download_file_name() -> String {
+    account_file(REAL_SYNC_BASE)
+}
+
+/// Pre-profile counterpart of `sync_upload_file_name` (see `legacy_file`).
+pub fn sync_upload_legacy_name() -> Option<String> {
+    legacy_file(if is_active() { TEST_SYNC_BASE } else { REAL_SYNC_BASE })
+}
+
+/// Pre-profile counterpart of `sync_download_file_name` (see `legacy_file`).
+pub fn sync_download_legacy_name() -> Option<String> {
+    legacy_file(REAL_SYNC_BASE)
 }
 
 /// Default folder name of the Best Landings clips.
